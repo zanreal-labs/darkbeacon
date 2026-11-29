@@ -42,3 +42,40 @@ export function structureLabel(s: KnownStructureDto, systemName: string): string
   const prefix = `${systemName} - `;
   return s.name.startsWith(prefix) ? s.name.slice(prefix.length) : s.name;
 }
+
+/**
+ * The kinds of Upwell structure a pilot docks at, biggest first, each with the type names that
+ * count as it (faction Fortizars and the Palatine Keepstar are their kind).
+ */
+export const CITADEL_KINDS: ReadonlyArray<{ kind: string; match: RegExp }> = [
+  { kind: 'Keepstar', match: /Keepstar$/ },
+  { kind: 'Fortizar', match: /Fortizar$/ },
+  { kind: 'Astrahus', match: /^Astrahus$/ },
+  { kind: 'Sotiyo', match: /^Sotiyo$/ },
+  { kind: 'Azbel', match: /^Azbel$/ },
+  { kind: 'Raitaru', match: /^Raitaru$/ },
+  { kind: 'Tatara', match: /^Tatara$/ },
+  { kind: 'Athanor', match: /^Athanor$/ },
+];
+
+/** The kind of a structure type ("'Moreau' Fortizar" is a Fortizar); null for others and stations. */
+export function citadelKind(typeName: string | null): string | null {
+  if (!typeName) return null;
+  return CITADEL_KINDS.find((k) => k.match.test(typeName))?.kind ?? null;
+}
+
+/** How many of each kind a system has, biggest kind first; kinds it has none of are left out. */
+export function citadelSummary(
+  structures: readonly KnownStructureDto[],
+): Array<{ kind: string; count: number; structures: KnownStructureDto[] }> {
+  const by = new Map<string, KnownStructureDto[]>();
+  for (const s of structures) {
+    const kind = citadelKind(s.typeName);
+    if (kind) by.set(kind, [...(by.get(kind) ?? []), s]);
+  }
+  return CITADEL_KINDS.filter((k) => by.has(k.kind)).map((k) => ({
+    kind: k.kind,
+    count: by.get(k.kind)!.length,
+    structures: by.get(k.kind)!,
+  }));
+}

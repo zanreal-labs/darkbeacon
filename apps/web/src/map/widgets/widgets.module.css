@@ -142,6 +142,23 @@
   color: var(--dbk-color-text);
 }
 
+/* The citadels of a known-space system, one line under where it is. */
+.citadels {
+  margin: 0;
+  color: var(--dbk-color-text-muted);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.citadels strong {
+  color: var(--dbk-color-text);
+  font-weight: 600;
+}
+
+.citadelsGrant {
+  color: var(--dbk-color-accent-text);
+}
+
 /* The status next to the name: a dot and a word, a menu for members. */
 .statusButton {
   display: inline-flex;

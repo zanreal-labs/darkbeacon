@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { Building2, ClipboardPaste, Pencil, Plus, UsersRound } from 'lucide-react';
 import {
@@ -319,6 +320,13 @@ export function StructuresSection({
           </table>
         )}
         {known.length > 0 && <KnownStructures structures={known} systemName={name} />}
+        {inEve.access === 'scope' && (
+          // EVE only tells which citadels stand here to a character that granted the access.
+          <p className={styles.empty}>
+            Public citadels (Keepstars, Fortizars) and the ones you may use show here once a character has
+            Structures access: <Link href="/characters">grant it on Characters</Link>.
+          </p>
+        )}
       </div>
       {editing && (
         <StructureEditor

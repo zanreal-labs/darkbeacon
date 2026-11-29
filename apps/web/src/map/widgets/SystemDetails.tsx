@@ -15,7 +15,9 @@ import {
 } from '@darkbeacon/shared';
 import { cssVar } from '@darkbeacon/theme-sdk';
 import { Markdown } from '../../components/Markdown';
+import Link from 'next/link';
 import { chainPresenceText, type ChainPresence } from '../../lib/chain-presence';
+import { citadelSummary, structureLabel, useKnownStructures } from '../../lib/known-structures';
 import { IconButton, Tooltip } from '../../ui';
 import { classPill, shownSecurity, STATUS_LABEL } from '../nodeFacts';
 import node from '../SystemNode.module.css';
@@ -252,6 +254,47 @@ export function ChainPresenceLine({ presence }: { presence: ChainPresence }) {
 }
 
 /**
+ * The citadels of a known-space system as EVE lists them (public ones and those my characters may
+ * use), biggest first: "Keepstar · 2 Fortizar · Astrahus", names and owners on hover. Without a
+ * character that grants the Structures access EVE tells nothing, and the line says where to grant
+ * it; a system with none says nothing.
+ */
+export function CitadelsLine({ solarSystemId, name }: { solarSystemId: number; name: string }) {
+  const known = useKnownStructures([solarSystemId]);
+  const kinds = citadelSummary(known.bySystem.get(solarSystemId) ?? []);
+  if (kinds.length === 0) {
+    if (known.access !== 'scope') return null;
+    return (
+      <p className={styles.citadels} data-testid="citadels">
+        Citadels unknown:{' '}
+        <Link href="/characters" className={styles.citadelsGrant}>
+          give a character Structures access
+        </Link>
+      </p>
+    );
+  }
+  return (
+    <p className={styles.citadels} data-testid="citadels">
+      {kinds.map((k, i) => (
+        <span
+          key={k.kind}
+          title={k.structures
+            .map(
+              (s) =>
+                `${structureLabel(s, name)}${s.owner ? ` [${s.owner.ticker ?? s.owner.name ?? s.owner.id}]` : ''}`,
+            )
+            .join('\n')}
+        >
+          {i > 0 && <span aria-hidden> · </span>}
+          {k.count > 1 ? `${k.count} ` : ''}
+          <strong data-kind={k.kind}>{k.kind}</strong>
+        </span>
+      ))}
+    </p>
+  );
+}
+
+/**
  * The System info widget: what a pilot reads at a glance, nothing to edit. The title bar is the
  * system (pill, name, the real name under a custom one) with its status and the links out; under
  * it where it is with the effect and the statics, the system's Labels and Tags as the map draws
@@ -322,6 +365,9 @@ export function SystemInfoWidget({
         </div>
       )}
       {chain && system.status !== 'home' && <ChainPresenceLine presence={chain} />}
+      {info && !isWormholeSpace(info) && (
+        <CitadelsLine solarSystemId={system.solarSystemId} name={realName} />
+      )}
       <SystemChips system={system} labels={labels} systemLabels={systemLabels} />
       {system.description && <NotesExcerpt key={system.solarSystemId} text={system.description} />}
       <SystemIntel mapId={mapId} solarSystemId={system.solarSystemId} />

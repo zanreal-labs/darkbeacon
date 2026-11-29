@@ -347,7 +347,7 @@ function CharactersCard({ me, tracking }: { me: MeDto; tracking: MyTrackingDto |
                               )}
                               {!extras.includes('structures') && (
                                 <MenuItem icon={<Network />} href={relink(['structures'])}>
-                                  Find jump bridges it may use (structures)…
+                                  See citadels: Keepstars, Fortizars, jump bridges (structures)…
                                 </MenuItem>
                               )}
                               {!extras.includes('jumps') && (

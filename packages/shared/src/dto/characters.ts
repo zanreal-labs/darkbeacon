@@ -22,7 +22,8 @@ export const EVE_SCOPE_LABELS: Readonly<Record<string, string>> = {
   'esi-corporations.read_structures.v1': 'Corporation structures (jump bridges)',
   'esi-assets.read_assets.v1': 'Assets (the ship you fly, for jump mass)',
   'esi-wallet.read_character_wallet.v1': 'Wallet balance',
-  'esi-universe.read_structures.v1': 'Structures you may use (finding jump bridges)',
+  'esi-universe.read_structures.v1':
+    'Structures: public citadels and the ones you may use (Keepstars, Fortizars, jump bridges)',
   'esi-skills.read_skills.v1': 'Skills (jump planner)',
   'esi-characters.read_fatigue.v1': 'Jump fatigue (jump planner)',
 };
