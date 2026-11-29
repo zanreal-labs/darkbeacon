@@ -42,3 +42,26 @@ export const KnownStructuresDto = z.object({
   access: z.enum(['scope', 'unavailable']).nullable(),
 });
 export type KnownStructuresDto = z.infer<typeof KnownStructuresDto>;
+
+/**
+ * GET /api/universe/structures/systems?types=35834,40340: the systems with a public Upwell
+ * structure of one of these types, from the shared catalogue (the jump planner lands there).
+ */
+export const StructureSystemsQuery = z.object({
+  types: z
+    .string()
+    .transform((s) => s.split(',').filter(Boolean).map(Number))
+    .pipe(z.array(EveId).min(1).max(32)),
+});
+export type StructureSystemsQuery = z.infer<typeof StructureSystemsQuery>;
+
+export const StructureSystemsDto = z.object({
+  /** Each system with a public structure of an asked type, and which of those types stand there. */
+  systems: z.array(z.object({ solarSystemId: EveId, typeIds: z.array(EveId) })),
+  /**
+   * `scope` while the public catalogue was never read: no linked character granted
+   * `esi-universe.read_structures.v1`, so no public structure is known; null once it was read.
+   */
+  access: z.enum(['scope']).nullable(),
+});
+export type StructureSystemsDto = z.infer<typeof StructureSystemsDto>;

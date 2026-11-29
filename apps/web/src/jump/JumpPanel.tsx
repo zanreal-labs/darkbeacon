@@ -28,6 +28,8 @@ import {
 } from 'lucide-react';
 import {
   buildPath,
+  DOCK_STRUCTURE_HINTS,
+  DOCK_STRUCTURE_LABELS,
   inWormholeSpace,
   JUMP_HULLS,
   routes,
@@ -90,7 +92,8 @@ import { structureLabel } from '../lib/known-structures';
 import { classPill } from '../map/nodeFacts';
 import { searchSystems, securityColor, securityLabel, type StarModel } from './model';
 import type { PilotFill } from './pilot';
-import type { PlannerSettings } from './settings';
+import { LANDING_KINDS, type LandingKind, type PlannerSettings } from './settings';
+import { landingText, missLabel, type DockSystems } from './docks';
 import {
   handoverText,
   LEG_TAGS,
@@ -187,6 +190,8 @@ export interface JumpPanelProps {
   heldBy: ReadonlyMap<number, ForeignSpace>;
   /** Stations and structures EVE knows in the route's systems (by EVE id). */
   docksIn: ReadonlyMap<number, readonly KnownStructureDto[]>;
+  /** Systems with the Upwell structures the pilot lands at (`settings.landAt`). */
+  dockSystems: DockSystems;
   /** What each picker offers on focus and ranks first while typing. */
   suggestions: Readonly<Record<End, readonly Suggestion[]>>;
   ref?: Ref<HTMLDivElement>;
@@ -287,6 +292,11 @@ export function JumpPanel({ ref, ...props }: JumpPanelProps) {
     show: props.onShowLeg,
     held: props.heldBy,
     docks: props.docksIn,
+    landing: {
+      wanted: settings.landAt.length > 0,
+      miss: missLabel(settings.landAt),
+      at: (leg: JumpLegDto) => landingText(settings.landAt, props.dockSystems.bySystem.get(leg.to.id)),
+    },
   };
   const pointRow = (k: number, arrival?: { leg: PlannerLeg; n: number }) => {
     const last = k === points - 1;
@@ -486,9 +496,24 @@ interface LegHover {
   held?: ReadonlyMap<number, ForeignSpace>;
   /** Stations and structures of the systems, to say where one can dock. */
   docks?: ReadonlyMap<number, readonly KnownStructureDto[]>;
+  /** What the pilot lands at: what a jump without it says, and what a jump lands at. */
+  landing?: Landing;
   /** Only the distance under each system (a client's freight quote shows no fuel or fatigue). */
   brief?: boolean;
 }
+
+/** How legs speak of where the pilot asked to land. */
+interface Landing {
+  /** The pilot asked to land somewhere (even where no structure of the kinds is known). */
+  wanted: boolean;
+  /** A jump that lands without a dock: "no station", "no Keepstar", "no dock". */
+  miss: string;
+  /** The chosen places to dock where the leg lands ("Keepstar"); null for none known. */
+  at?(leg: JumpLegDto): string | null;
+}
+
+/** A shared route knows only whether each leg lands at a dock, not what kind. */
+const SHARED_LANDING: Landing = { wanted: false, miss: 'no dock' };
 
 /**
  * One point of the trip: its picker as wide as the panel, a grip in the margin to reorder it,
@@ -505,6 +530,7 @@ function PointRow({
   show,
   held,
   docks,
+  landing,
   children,
 }: {
   n: number;
@@ -549,6 +575,7 @@ function PointRow({
             leg={arrival.leg}
             held={held?.get(arrival.leg.to.id)}
             docks={docks?.get(arrival.leg.to.id)}
+            landsAt={landing?.at?.(arrival.leg) ?? null}
             onShow={() => show(arrival.n)}
           />
         )}
@@ -590,12 +617,15 @@ function LegStats({
   leg,
   held,
   docks,
+  landsAt = null,
   brief,
   onShow,
 }: {
   leg: JumpLegDto;
   held?: ForeignSpace;
   docks?: readonly KnownStructureDto[];
+  /** The chosen places to dock where it lands ("Keepstar"). */
+  landsAt?: string | null;
   brief?: boolean;
   onShow(): void;
 }) {
@@ -621,6 +651,8 @@ function LegStats({
               ],
             ] as Array<[string, string, undefined, string]>)
           : []),
+        // What it lands at of what the pilot asked for, by type (the structures counted above).
+        ...(landsAt ? ([['Lands at', landsAt]] as Array<[string, string]>) : []),
       ];
   return (
     <button type="button" className={styles.legStats} onClick={onShow} aria-label="Show this jump on the map">
@@ -645,6 +677,7 @@ function LegRow({
   show,
   held,
   docks,
+  landing = SHARED_LANDING,
   brief,
   passed = false,
 }: { leg: PlannerLeg; n: number; passed?: boolean } & LegHover) {
@@ -663,7 +696,9 @@ function LegRow({
         <strong>{leg.to.name}</strong>
         <span className={styles.systemRegion}>{leg.to.region}</span>
         {leg.kind !== 'jump' && !passed && <em>{LEG_TAGS[leg.kind]}</em>}
-        {leg.kind === 'jump' && !leg.to.station && !leg.stop && !brief && <em>no station</em>}
+        {leg.kind === 'jump' && !leg.stop && !brief && missOf(leg, landing) && (
+          <em>{missOf(leg, landing)}</em>
+        )}
         {leg.stop && <em>stop</em>}
       </div>
       {'hole' in leg && leg.hole && !passed && <p className={styles.hint}>{handoverText(leg)}</p>}
@@ -672,12 +707,24 @@ function LegRow({
           leg={leg}
           held={held?.get(leg.to.id)}
           docks={docks?.get(leg.to.id)}
+          landsAt={landing.at?.(leg) ?? null}
           brief={brief}
           onShow={() => show(n)}
         />
       )}
     </div>
   );
+}
+
+/**
+ * What a jump says where it lands without a dock: as asked ("no Keepstar") when the pilot asked
+ * to land somewhere, else whether it has an NPC station, as before. A plan for structure kinds
+ * none of which is known lands anywhere (`dock` null), and every jump of it lacks one.
+ */
+function missOf(leg: JumpLegDto, landing: Landing): string | null {
+  const dock = leg.to.dock ?? null;
+  if (dock === null) return landing.wanted ? landing.miss : leg.to.station ? null : 'no station';
+  return dock ? null : landing.miss;
 }
 
 /**
@@ -926,7 +973,9 @@ function suggestionKey(s: Suggestion): string {
 
 function optionsSummary(settings: PlannerSettings, props: PanelState): string {
   const parts: string[] = [];
-  if (!settings.preferStations) parts.push('any landing');
+  if (settings.landAt.length === 0) parts.push('any landing');
+  else if (settings.landAt.some((k) => k !== 'station'))
+    parts.push(`land at ${settings.landAt.map((k) => LANDING_LABELS[k]).join(', ')}`);
   if (settings.outlaw) parts.push('outlaw');
   if (settings.fatigueNow > 0) parts.push(`fatigue now ${formatMinutes(settings.fatigueNow)}`);
   if (settings.maxFatigue !== null) parts.push(`fatigue ≤ ${formatMinutes(settings.maxFatigue)}`);
@@ -1077,7 +1126,59 @@ function errorText(error: Error, fallback: string): string {
   return error instanceof ApiError ? error.message : fallback;
 }
 
-function Options({ model, ship, settings, update, avoidSystems, avoidRegions, pilot: fill }: PanelState) {
+const LANDING_LABELS: Record<LandingKind, string> = { station: 'NPC station', ...DOCK_STRUCTURE_LABELS };
+const LANDING_HINTS: Record<LandingKind, string> = {
+  station: 'NPC stations: no supercarriers or titans (they dock at Keepstars only)',
+  ...DOCK_STRUCTURE_HINTS,
+};
+
+/**
+ * Where to light the cyno, to dock: NPC stations and kinds of Upwell structures, one chip each,
+ * any together (none: land anywhere). Routes prefer them at as many jumps, never at more.
+ */
+function LandAt({ settings, update, dockSystems }: Pick<PanelState, 'settings' | 'update' | 'dockSystems'>) {
+  const chosen = settings.landAt;
+  const toggle = (kind: LandingKind) =>
+    update({
+      landAt: chosen.includes(kind)
+        ? chosen.filter((k) => k !== kind)
+        : LANDING_KINDS.filter((k) => k === kind || chosen.includes(k)),
+    });
+  const structures = chosen.some((k) => k !== 'station');
+  const known = dockSystems.bySystem.size;
+  const hint =
+    structures && dockSystems.access === 'scope' ? (
+      <>
+        Structures need a character with the Structures permission. <a href="/characters">Characters</a>
+      </>
+    ) : structures && dockSystems.ready ? (
+      `Structures known in ${formatNumber(known)} ${known === 1 ? 'system' : 'systems'}`
+    ) : chosen.length === 0 ? (
+      'Anywhere a cyno can be lit'
+    ) : null;
+  return (
+    <FieldGroup label="Land at">
+      <div className={styles.landAt}>
+        {LANDING_KINDS.map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            className={styles.landChip}
+            aria-pressed={chosen.includes(kind)}
+            title={LANDING_HINTS[kind]}
+            onClick={() => toggle(kind)}
+          >
+            {LANDING_LABELS[kind]}
+          </button>
+        ))}
+      </div>
+      {hint && <p className={styles.landHint}>{hint}</p>}
+    </FieldGroup>
+  );
+}
+
+function Options(props: PanelState) {
+  const { model, ship, settings, update, avoidSystems, avoidRegions, pilot: fill } = props;
   const searchAvoid = async (text: string) => {
     const q = text.trim().toLowerCase();
     const regions: AvoidOption[] = model.regionNames
@@ -1107,11 +1208,7 @@ function Options({ model, ship, settings, update, avoidSystems, avoidRegions, pi
           }))}
         />
       </Field>
-      <Switch
-        checked={settings.preferStations}
-        onCheckedChange={(on) => update({ preferStations: on })}
-        label="Land at NPC stations"
-      />
+      <LandAt {...props} />
       <Switch
         checked={settings.outlaw}
         onCheckedChange={(on) => update({ outlaw: on })}

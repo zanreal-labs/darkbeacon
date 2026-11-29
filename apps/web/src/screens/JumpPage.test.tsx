@@ -18,6 +18,8 @@ import {
   type RouteDto,
   type RouteStepDto,
   type StandingsDto,
+  type StructureDto,
+  type StructureSystemsDto,
   type SystemIntelDto,
   type RouteHoleDto,
   type WaypointRequest,
@@ -45,6 +47,7 @@ const ref = (i: number) => ({
   security: UNIVERSE.systems.security[i]!,
   region: 'Domain',
   station: false,
+  dock: null,
 });
 const plan: JumpPlanDto = {
   ship: ARK,
@@ -344,6 +347,127 @@ describe('JumpPage', () => {
     await waitFor(() =>
       expect(requests.at(-1)).toMatchObject({ ansiblex: [{ from: 30004759, to: 30004760 }] }),
     );
+  });
+
+  describe('where to land', () => {
+    const AHBAZON = 30005196;
+    const AMI = 30005035;
+    /** The plan as the server answers it: each leg docked or not, as the request asks. */
+    const answerDocks = async ({ request }: { request: Request }) => {
+      const body = (await request.json()) as JumpPlanRequest;
+      requests.push(body);
+      const asked = body.preferStations !== false || (body.docks ?? []).length > 0;
+      const dockOf = (to: { id: number; station: boolean }) =>
+        asked ? (body.docks ?? []).includes(to.id) || (body.preferStations !== false && to.station) : null;
+      return HttpResponse.json({
+        ...plan,
+        route: {
+          ...plan.route!,
+          legs: plan.route!.legs.map((leg) => ({ ...leg, to: { ...leg.to, dock: dockOf(leg.to) } })),
+        },
+      } satisfies JumpPlanDto);
+    };
+    const leg = (n: number) => document.querySelector<HTMLElement>(`[data-leg="${n}"]`)!;
+    const fact = (n: number, term: string) =>
+      [...leg(n).querySelectorAll('dt')].find((dt) => dt.textContent === term)?.nextElementSibling
+        ?.textContent ?? null;
+    const typesAsked: string[] = [];
+
+    beforeEach(() => {
+      typesAsked.length = 0;
+      server.use(
+        http.post(routes.jumps.plan.path, answerDocks),
+        // A public Keepstar in Ahbazon; the map's own notes have a Fortizar typed by hand in Ami.
+        http.get(routes.routing.structureSystems.path, ({ request }) => {
+          typesAsked.push(new URL(request.url).searchParams.get('types') ?? '');
+          return HttpResponse.json({
+            systems: [{ solarSystemId: AHBAZON, typeIds: [35834] }],
+            access: null,
+          } satisfies StructureSystemsDto);
+        }),
+        http.get(routes.structures.listMap.path, () =>
+          HttpResponse.json([
+            {
+              id: 's1',
+              mapId: 'm-home',
+              solarSystemId: AMI,
+              typeId: null,
+              typeName: 'Fortizar',
+              name: 'Staging',
+              owner: null,
+              status: 'powered',
+              endsAt: null,
+              notes: '',
+              createdBy: null,
+              updatedBy: null,
+              createdAt: 0,
+              updatedAt: 0,
+            },
+          ] satisfies StructureDto[]),
+        ),
+      );
+    });
+
+    it('lands at the Upwell structures picked, not at stations unless they are picked too', async () => {
+      const user = userEvent.setup();
+      window.history.replaceState(null, '', '/jump?from=Ignoitton&to=Ami&ship=Ark');
+      renderPage(CHAIN);
+      await screen.findByRole('region', { name: 'Route' });
+      // NPC stations by default: Ahbazon has none.
+      expect(requests.at(-1)).toMatchObject({ preferStations: true, docks: [] });
+      await waitFor(() => expect(leg(0).textContent).toContain('no station'));
+      expect(typesAsked).toEqual([]);
+
+      await user.click(screen.getByRole('button', { name: /Route options/ }));
+      const landAt = screen.getByRole('group', { name: 'Land at' });
+      const chip = (name: string) => within(landAt).getByRole('button', { name });
+      expect(chip('NPC station').getAttribute('aria-pressed')).toBe('true');
+      expect(chip('Keepstar').getAttribute('aria-pressed')).toBe('false');
+      expect(chip('Keepstar').getAttribute('title')).toMatch(/supercarriers and titans/);
+      await user.click(chip('Keepstar'));
+      await user.click(chip('NPC station'));
+      await waitFor(() => expect(requests.at(-1)).toMatchObject({ preferStations: false, docks: [AHBAZON] }));
+      expect(typesAsked).toContain('35834,40340');
+      // Ahbazon's Keepstar is where the first jump lands.
+      await waitFor(() => expect(fact(0, 'Lands at')).toBe('Keepstar'));
+      expect(leg(0).textContent).not.toMatch(/no (station|Keepstar|dock)/);
+      expect(within(landAt).getByText('Structures known in 1 system')).toBeTruthy();
+
+      // Fortizars too: the map's own Fortizar in Ami counts, by the type name it was given.
+      await user.click(chip('Fortizar'));
+      await waitFor(() =>
+        expect(requests.at(-1)).toMatchObject({ preferStations: false, docks: [AMI, AHBAZON] }),
+      );
+      await waitFor(() => expect(fact(1, 'Lands at')).toBe('Fortizar'));
+      expect(JSON.parse(window.localStorage.getItem(SETTINGS_KEY)!)).toMatchObject({
+        version: 5,
+        landAt: ['keepstar', 'fortizar'],
+      });
+    });
+
+    it('says when no structure is known for want of the Structures permission', async () => {
+      server.use(
+        http.get(routes.routing.structureSystems.path, () =>
+          HttpResponse.json({ systems: [], access: 'scope' } satisfies StructureSystemsDto),
+        ),
+      );
+      window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ version: 5, landAt: ['keepstar'] }));
+      window.history.replaceState(null, '', '/jump?from=Ignoitton&to=Ami&ship=Ark');
+      const user = userEvent.setup();
+      renderPage();
+      await screen.findByRole('region', { name: 'Route' });
+      expect(requests.at(-1)).toMatchObject({ preferStations: false, docks: [] });
+      // Still a route, landing where it must: the leg says what it lacks.
+      await waitFor(() => expect(leg(0).textContent).toContain('no Keepstar'));
+      await user.click(screen.getByRole('button', { name: /Route options/ }));
+      const landAt = screen.getByRole('group', { name: 'Land at' });
+      expect(
+        within(landAt).getByText(/Structures need a character with the Structures permission/),
+      ).toBeTruthy();
+      expect(within(landAt).getByRole('link', { name: 'Characters' }).getAttribute('href')).toBe(
+        '/characters',
+      );
+    });
   });
 
   it('adds the next destination at the bottom, and may end where it started', async () => {
@@ -974,7 +1098,7 @@ describe('JumpPage', () => {
       expect(requests).toHaveLength(0);
       await waitFor(() =>
         expect(JSON.parse(window.localStorage.getItem(SETTINGS_KEY)!)).toMatchObject({
-          version: 4,
+          version: 5,
           mode: 'travel',
         }),
       );

@@ -21,7 +21,13 @@ export interface PlanOptions {
   avoidSystems?: ReadonlySet<number>;
   /** Region ids, as `avoidSystems`. */
   avoidRegions?: ReadonlySet<number>;
+  /** Land in systems with an NPC station where it costs no jump (see `Cost`). */
   preferStations?: boolean;
+  /**
+   * Systems (indexes) with an Upwell structure the pilot lands at: they count as docking, as a
+   * station does with `preferStations`. With either, a stop without a dock is a miss.
+   */
+  docks?: ReadonlySet<number>;
   gates?: JumpGateUse;
   /** Never enter high-sec (the start may be in it). */
   outlaw?: boolean;
@@ -49,6 +55,8 @@ export interface PlannedLeg {
   to: number;
   /** The leg ends at a stop the pilot asked for (not the last system of the trip). */
   stop: boolean;
+  /** It lands where the pilot asked to dock; null when the pilot lands anywhere. */
+  dock: boolean | null;
   ly: number;
   fuel: number;
   bridgeFuel: number | null;
@@ -68,6 +76,8 @@ export interface PlannedRoute {
   waitMinutes: number;
   fatigueMinutes: number;
   activationMinutes: number;
+  /** Jumps that end short of a point of the trip somewhere the pilot cannot dock (as asked). */
+  misses: number;
   notes: string[];
   /** What this route beats the others of one plan at (`planJumpRoutes`); empty alone. */
   best: JumpRouteBest[];
@@ -132,6 +142,18 @@ export function canJumpFrom(space: JumpSpace, i: number): boolean {
 }
 
 /**
+ * Where the pilot asked to land: NPC stations (`preferStations`) and the systems of `docks`; null
+ * when nothing was asked (every landing is as good). A pilot who picked Keepstars only does not
+ * count a system with only an NPC station.
+ */
+export function dockingRule(space: JumpSpace, options: PlanOptions): ((i: number) => boolean) | null {
+  const stations = options.preferStations ?? false;
+  const docks = options.docks ?? new Set<number>();
+  if (!stations && docks.size === 0) return null;
+  return (i) => (stations && space.station(i)) || docks.has(i);
+}
+
+/**
  * Stargates a `shortcut` route may take after its last jump to save jumps, as in "a system one
  * gate on". Gates beyond these count like `finish` gates: only where no cyno reaches.
  */
@@ -139,10 +161,11 @@ export const SHORTCUT_GATES = 3;
 
 /**
  * Cost of a partial route, compared lexicographically in the order of its objective (`ORDERS`).
- * For `jumps`: stargates, then jumps, then stops without a station, then ly (fuel), then legs of
- * any kind, then fatigue. Gates come first in every order so a hull with a jump drive never gates
- * where it could jump: a gate is only for the end of the trip a cyno cannot reach. With `shortcut`
- * gates the first `SHORTCUT_GATES` gates are free, so gates that save a jump win.
+ * For `jumps`: stargates, then jumps, then stops without a dock (an NPC station or a structure
+ * the pilot asked for; `dockingRule`), then ly (fuel), then legs of any kind, then fatigue.
+ * Gates come first in every order so a hull with a jump drive never gates where it could jump: a
+ * gate is only for the end of the trip a cyno cannot reach. With `shortcut` gates the first
+ * `SHORTCUT_GATES` gates are free, so gates that save a jump win.
  *
  * Jumps come before legs: a jump costs isotopes, fatigue and a cyno, a gate or an Ansiblex bridge
  * costs a minute. Counting them as equals let a longer jump range (Jump Drive Calibration V)
@@ -240,7 +263,7 @@ const KINDS: JumpLegKind[] = ['jump', 'gate', 'ansiblex'];
 /**
  * Plans a jump route: fewest stargates (only where no jump reaches, e.g. into high-sec, unless
  * `shortcut` lets up to `SHORTCUT_GATES` gates save jumps), then fewest jumps, then
- * (when asked) fewest stops without an NPC station, then the fewest light years (fuel), then the
+ * (when asked) fewest stops without a dock, then the fewest light years (fuel), then the
  * fewest legs, then the least fatigue. Gates are taken only after the last jump, e.g. into high-sec, so a
  * route is never a long gate trip with jumps sprinkled in. The schedule (waits, fatigue,
  * activation timers) assumes each leg is made as soon as it may be.
@@ -325,6 +348,7 @@ export function planJumpRoute(space: JumpSpace, options: PlanOptions): PlanOutco
     return !avoided(v);
   };
 
+  const docked = dockingRule(space, options);
   const less = lessIn(ORDERS[options.objective ?? 'jumps']);
   // States: system * PHASES + phase: 0 jumping, then finishing over gates with 1, 2, ... gates
   // behind, the last phase standing for more than SHORTCUT_GATES.
@@ -363,7 +387,7 @@ export function planJumpRoute(space: JumpSpace, options: PlanOptions): PlanOutco
       if (phase === 0 && canJumpFrom(space, u)) {
         space.within(u, rangeLy, (v, ly) => {
           if (!isCynoTarget(space, v) || avoided(v)) return;
-          const miss = options.preferStations && v !== to && !space.station(v) ? 1 : 0;
+          const miss = docked && v !== to && !docked(v) ? 1 : 0;
           relax(state, v * PHASES, KIND_JUMP, [
             cost[0],
             cost[1] + 1,
@@ -471,15 +495,18 @@ export function planJumpRoutes(space: JumpSpace, options: PlanOptions): PlanOutc
     routes.push(other.route);
   }
   const metrics = Object.entries(BEST_OF) as Array<[JumpRouteBest, (r: PlannedRoute) => number]>;
-  // Only optimal routes: one that another beats or ties at everything (stargates too) is never
-  // offered, so a preference such as landing at stations cannot recommend a worse route.
-  const costs = (r: PlannedRoute) => [r.gates, ...metrics.map(([, of]) => of(r))];
+  // Only optimal routes: one that another beats or ties at everything (stargates, jumps, stops
+  // without a dock, fuel, fatigue, wait) is never offered. Stops without a dock count only when
+  // the pilot asked to dock (else they are 0 everywhere): a route that lands at the pilot's
+  // Keepstars is not beaten by a shorter one that does not, and comes first at as many jumps.
+  const costs = (r: PlannedRoute) => [r.gates, r.jumps, r.misses, r.fuel, r.fatigueMinutes, r.waitMinutes];
   const beats = (q: PlannedRoute, r: PlannedRoute) => {
     const a = costs(q);
     const b = costs(r);
     return a.every((v, k) => v <= b[k]! + 1e-9) && a.some((v, k) => v < b[k]! - 1e-9);
   };
-  // Fewest jumps first (then fuel, fatigue, wait): the recommended route is the first left.
+  // Fewest jumps first (then stops without a dock, fuel, fatigue, wait): the recommended route is
+  // the first left.
   const optimal = routes
     .filter((r) => !routes.some((q) => q !== r && beats(q, r)))
     .sort((a, b) => {
@@ -516,6 +543,8 @@ function schedule(
   const bridgeMass =
     rules.bridges && ship.portalMassFactor !== null && options.bridgeMassKg ? options.bridgeMassKg : null;
   const notes: string[] = [];
+  const docked = dockingRule(space, options);
+  const dockAt = (i: number) => (docked ? docked(i) : null);
   let fatigue = Math.max(0, options.fatigueNow ?? 0);
   let activation = 0;
   const legs: PlannedLeg[] = [];
@@ -524,6 +553,7 @@ function schedule(
     if (step.kind === 'gate') {
       legs.push({
         ...step,
+        dock: dockAt(step.to),
         ly,
         fuel: 0,
         bridgeFuel: null,
@@ -547,6 +577,7 @@ function schedule(
     if (step.kind === 'ansiblex') {
       legs.push({
         ...step,
+        dock: dockAt(step.to),
         ly,
         fuel: 0,
         bridgeFuel: null,
@@ -561,6 +592,7 @@ function schedule(
     activation = after.activation;
     legs.push({
       ...step,
+      dock: dockAt(step.to),
       ly,
       fuel: jumpFuel(ship.fuelPerLy, ly, skills, rules.jumpFreighterSkill),
       bridgeFuel:
@@ -585,6 +617,9 @@ function schedule(
     waitMinutes: legs.reduce((sum, l) => sum + l.waitMinutes, 0),
     fatigueMinutes: last?.fatigueMinutes ?? fatigue,
     activationMinutes: last?.activationMinutes ?? 0,
+    // As the search counts them: jumps landing short of a point of the trip without a dock.
+    misses: legs.filter((l, n) => l.kind === 'jump' && !l.stop && n < legs.length - 1 && l.dock === false)
+      .length,
     notes,
     best: [],
   };

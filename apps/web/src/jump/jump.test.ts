@@ -88,6 +88,7 @@ describe('formatting', () => {
       security: UNIVERSE.systems.security[i]!,
       region: i < 2 ? 'The Forge' : 'Domain',
       station: false,
+      dock: null,
     });
     const leg = { bridgeFuel: null, waitMinutes: 0, activationMinutes: 2, fatigueMinutes: 20, stop: false };
     const plan: JumpPlanDto = {

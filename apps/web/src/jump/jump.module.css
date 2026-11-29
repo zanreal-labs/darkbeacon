@@ -607,6 +607,46 @@
   gap: var(--dbk-space-3);
 }
 
+/* "Land at": NPC stations and kinds of Upwell structures, any together. */
+.landAt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dbk-space-1);
+}
+
+.landChip {
+  height: 26px;
+  padding: 0 var(--dbk-space-2);
+  border: 1px solid var(--dbk-color-border);
+  border-radius: 999px;
+  background: none;
+  color: var(--dbk-color-text-muted);
+  font: inherit;
+  font-size: var(--dbk-font-size-small);
+  cursor: pointer;
+}
+
+.landChip:hover {
+  color: var(--dbk-color-text);
+}
+
+.landChip[aria-pressed='true'] {
+  border-color: var(--dbk-color-accent);
+  background: var(--dbk-color-accent-subtle);
+  color: var(--dbk-color-text);
+}
+
+.landChip:focus-visible {
+  outline: 2px solid var(--dbk-color-focus);
+  outline-offset: 1px;
+}
+
+.landHint {
+  margin: 0;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-xs);
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;

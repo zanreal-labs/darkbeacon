@@ -19,6 +19,7 @@ const ref = (i: number) => ({
   security: UNIVERSE.systems.security[i]!,
   region: 'Domain',
   station: false,
+  dock: null,
 });
 const leg = {
   kind: 'jump' as const,
@@ -64,6 +65,7 @@ const view: JumpShareViewDto = {
     avoidSystems: [],
     avoidRegions: [],
     preferStations: false,
+    docks: [],
     gates: 'finish',
     outlaw: false,
     ansiblex: [],
