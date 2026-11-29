@@ -75,6 +75,7 @@ describeEachDialect('shared jump routes over HTTP', (t) => {
           destination: AMI,
           via: [DQ1],
           skills: { jdc: 4, jfc: 5, jf: 5 },
+          docks: [DQ1],
         },
         fuelHub: 'jita',
       },
@@ -94,6 +95,9 @@ describeEachDialect('shared jump routes over HTTP', (t) => {
       skills: { jdc: 4 },
     });
     expect(view.plan.route?.legs.some((l) => l.stop && l.to.id === DQ1)).toBe(true);
+    // Planned with the sharer's docks, which the link does not list.
+    expect(view.plan.route?.legs.find((l) => l.to.id === DQ1)?.to.dock).toBe(true);
+    expect(view.request.docks).toEqual([]);
     expect(view.fuelPrices?.prices.helium).toBe(700);
     // Nothing about who shared it.
     expect(visit.body).not.toMatch(/alice|Pilot|90000001/);

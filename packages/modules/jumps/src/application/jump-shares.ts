@@ -64,10 +64,13 @@ export class JumpShares {
         (r): r is JumpRouteDto => r !== null && share.route !== null && jumpRouteKey(r) === share.route,
       ) ?? planned.route;
     const plan: JumpPlanDto = { ...planned, route: chosen, alternatives: [] };
+    // The route still lands where the sharer's docks are; the list itself (the public catalogue
+    // and the sharer's map intel) is not shown to whoever opens the link.
+    const request = { ...share.request, docks: [] };
     // A client's freight quote shows the route and the price, never what the fuel costs.
     if (share.freight)
       return {
-        request: share.request,
+        request,
         plan: withoutFuel(plan),
         freight: share.freight,
         fuelPrices: null,
@@ -76,7 +79,7 @@ export class JumpShares {
       };
     const fuelPrices = await this.deps.fuel.at(share.fuelHub).catch(() => null);
     return {
-      request: share.request,
+      request,
       plan,
       freight: null,
       fuelPrices,

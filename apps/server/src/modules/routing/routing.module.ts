@@ -26,6 +26,7 @@ import {
   Router,
   RoutingSettings,
   RouteWatches,
+  StructureSystems,
   TheraFeed,
   TRADE_HUBS,
   WayHomePublisher,
@@ -437,6 +438,12 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
       provide: PUBLIC_STRUCTURES,
       useFactory: (database: Database) => new KyselyPublicStructureRepository(database),
       inject: [Database],
+    },
+    {
+      provide: StructureSystems,
+      useFactory: (publicStructures: KyselyPublicStructureRepository) =>
+        new StructureSystems({ publicStructures }),
+      inject: [PUBLIC_STRUCTURES],
     },
     {
       // Every structure read of the server shares one error window.

@@ -40,6 +40,7 @@ import { buildStarModel, distanceLy, isHighSec, noCynoReason, type StarModel } f
 import { useFatigueClock, useJumpPilot } from '../jump/pilot';
 import { loadSettings, saveSettings, type PlannerSettings } from '../jump/settings';
 import { useMapBridges } from '../jump/bridges';
+import { useDockSystems } from '../jump/docks';
 import { StarMap, type StarMapHandle } from '../jump/StarMap';
 import { mapLegs, travelPlan } from '../jump/travel';
 import { routeQuery, useRoutePreferences } from '../map/routes/api';
@@ -292,6 +293,12 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
   // Ansiblex bridges come from the maps I can see, only when the pilot turned them on.
   const bridgesOn = !travel && ship.ansiblex && settings.ansiblex;
   const ansiblex = useMapBridges(bridgesOn);
+  // Systems with the Upwell structures the pilot lands at: public ones and the map's own notes.
+  const dockSystems = useDockSystems(travel ? [] : settings.landAt, chain?.id ?? null);
+  const docksList = useMemo(
+    () => [...dockSystems.bySystem.keys()].filter((id) => model.indexById.has(id)).sort((a, b) => a - b),
+    [dockSystems.bySystem, model],
+  );
 
   const requestFor = (
     from: number | null,
@@ -307,7 +314,8 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
           skills,
           avoidSystems: [...avoidSystems].map((i) => model.ids[i]!),
           avoidRegions: avoidRegions.map((r) => model.regionIds[r]!),
-          preferStations: settings.preferStations,
+          preferStations: settings.landAt.includes('station'),
+          docks: docksList,
           // Stargates only where a cyno cannot be lit: into high-sec, after the last jump.
           gates: [from, ...stopsOn, to].some((i) => isHighSec(model, i)) ? 'finish' : 'never',
           outlaw: settings.outlaw,
@@ -317,8 +325,9 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
           bridgeTonnes: ship.bridges ? settings.bridgeTonnes : null,
         }
       : null;
-  // The travel mode asks the map's routing instead of the jump planner.
-  const request = travel ? null : requestFor(origin, destination, via);
+  // The travel mode asks the map's routing instead of the jump planner. A plan waits for the
+  // structures the pilot lands at, so it is not planned twice.
+  const request = travel || !dockSystems.ready ? null : requestFor(origin, destination, via);
   const plan = useQuery({
     queryKey: planKey(request),
     queryFn: ({ signal }) => fetchPlan(request!, signal),
@@ -660,6 +669,7 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
         avoidRegions={avoidRegions}
         heldBy={heldBy}
         docksIn={docks.bySystem}
+        dockSystems={dockSystems}
         rangeLy={rangeLy}
         plan={result}
         routeOptions={routeOptions}

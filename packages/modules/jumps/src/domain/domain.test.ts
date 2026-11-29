@@ -250,6 +250,52 @@ describe('planJumpRoute', () => {
     expect(path(plan(space, ARCHON, 0, 3, { preferStations: true }))).toEqual([0, 2, 3]);
   });
 
+  describe('landing at Upwell structures', () => {
+    // Two ways of two jumps: over S1 (an NPC station, 9 ly) or over S2 (no station, 10.8 ly).
+    const space = line([{ x: 0 }, { x: 5, flags: FLAG_STATION }, { x: 4, y: 3 }, { x: 9 }]);
+    const keepstarIn2 = new Set([2]);
+
+    it('lands where the chosen structures are, at the cost of fuel', () => {
+      expect(path(plan(space, ARCHON, 0, 3))).toEqual([0, 1, 3]);
+      expect(path(plan(space, ARCHON, 0, 3, { docks: keepstarIn2 }))).toEqual([0, 2, 3]);
+    });
+
+    it('does not count an NPC station unless stations are asked for too', () => {
+      // Keepstars only: S1's station is no dock, S2's Keepstar is.
+      const keepstars = plan(space, ARCHON, 0, 3, { preferStations: false, docks: keepstarIn2 });
+      expect(path(keepstars)).toEqual([0, 2, 3]);
+      // Stations and Keepstars: both are docks, the shorter way wins.
+      const both = plan(space, ARCHON, 0, 3, { preferStations: true, docks: keepstarIn2 });
+      expect(path(both)).toEqual([0, 1, 3]);
+    });
+
+    it('says where each leg lands and counts the stops without a dock', () => {
+      const asked = plan(space, ARCHON, 0, 3, { docks: keepstarIn2 });
+      if (!asked.ok) throw new Error(asked.message);
+      expect(asked.route.legs.map((l) => l.dock)).toEqual([true, false]);
+      expect(asked.route.misses).toBe(0);
+      const anywhere = plan(space, ARCHON, 0, 3);
+      expect(anywhere.ok && anywhere.route.legs.map((l) => l.dock)).toEqual([null, null]);
+      expect(anywhere.ok && anywhere.route.misses).toBe(0);
+    });
+
+    it('stays a preference: a route without a dock on the way is still found', () => {
+      // The only dock is out of reach, so the route lands without one and says so.
+      const far = line([{ x: 0 }, { x: 5 }, { x: 9 }, { x: 40 }]);
+      const outcome = plan(far, ARCHON, 0, 2, { preferStations: false, docks: new Set([3]) });
+      if (!outcome.ok) throw new Error(outcome.message);
+      expect(path(outcome)).toEqual([0, 1, 2]);
+      expect(outcome.route.legs.map((l) => l.dock)).toEqual([false, false]);
+      expect(outcome.route.misses).toBe(1);
+    });
+
+    it('never takes more jumps to land at a dock', () => {
+      // A direct jump beats two jumps over the Keepstar of S1.
+      const short = line([{ x: 0 }, { x: 3, y: 3 }, { x: 6 }]);
+      expect(path(plan(short, ARCHON, 0, 2, { docks: new Set([1]) }))).toEqual([0, 2]);
+    });
+  });
+
   it('stays out of avoided systems and regions', () => {
     const space = line([{ x: 0 }, { x: 5 }, { x: 4, y: 3, region: 1 }, { x: 9 }]);
     expect(path(plan(space, ARCHON, 0, 3, { avoidSystems: new Set([1]) }))).toEqual([0, 2, 3]);
@@ -456,19 +502,29 @@ describe('planJumpRoutes', () => {
     );
   });
 
-  it('never recommends a route another beats, even to land at a station', () => {
+  it('recommends landing at a dock and offers the shorter way as the least fuel', () => {
     // Over the station S2 is as many jumps but longer: more fuel and more fatigue than over S1.
     const stations = line([{ x: 0 }, { x: 5 }, { x: 4, y: 3, flags: FLAG_STATION }, { x: 9 }]);
-    const outcome = planJumpRoutes(stations, {
-      ship: stations.ship(ARCHON.typeId)!,
-      origin: 0,
-      destination: 3,
-      skills: { jdc: 5, jfc: 5, jf: 5 },
-      preferStations: true,
-    });
-    if (!outcome.ok) throw new Error(outcome.message);
-    expect(outcome.route.legs.map((l) => l.to)).toEqual([1, 3]);
-    expect(outcome.alternatives).toEqual([]);
+    const plan = (extra: Partial<PlanOptions>) =>
+      planJumpRoutes(stations, {
+        ship: stations.ship(ARCHON.typeId)!,
+        origin: 0,
+        destination: 3,
+        skills: { jdc: 5, jfc: 5, jf: 5 },
+        ...extra,
+      });
+    for (const asked of [{ preferStations: true }, { preferStations: false, docks: new Set([2]) }]) {
+      const outcome = plan(asked);
+      if (!outcome.ok) throw new Error(outcome.message);
+      expect(outcome.route.legs.map((l) => l.to)).toEqual([2, 3]);
+      expect(outcome.route.misses).toBe(0);
+      expect(outcome.alternatives.map((r) => r.legs.map((l) => l.to))).toEqual([[1, 3]]);
+      expect(outcome.alternatives[0]).toMatchObject({ misses: 1, best: ['fuel', 'fatigue'] });
+    }
+    // Landing anywhere, the longer way is beaten everywhere and never offered.
+    const anywhere = plan({ preferStations: false });
+    expect(anywhere.ok && anywhere.route.legs.map((l) => l.to)).toEqual([1, 3]);
+    expect(anywhere.ok && anywhere.alternatives).toEqual([]);
   });
 });
 

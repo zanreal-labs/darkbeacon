@@ -175,6 +175,26 @@ describeEachDialect('jump planner over HTTP', (t) => {
     expect(route.bridgeFuel).toBeGreaterThan(0);
   });
 
+  it('lands where the pilot docks and says so per leg', async () => {
+    const anywhere = (
+      await plan({ shipTypeId: AVATAR, origin: DQ1, destination: VFK, preferStations: false })
+    ).route!;
+    expect(anywhere.legs.every((l) => l.to.dock === null)).toBe(true);
+    // The systems of that route as the pilot's Keepstars (and one in wormhole space, ignored).
+    const stops = anywhere.legs.slice(0, -1).map((l) => l.to.id);
+    const docked = await plan({
+      shipTypeId: AVATAR,
+      origin: DQ1,
+      destination: VFK,
+      preferStations: false,
+      docks: [...stops, 31000005],
+    });
+    const route = docked.route!;
+    expect(route.jumps).toBe(anywhere.jumps);
+    expect(route.legs.slice(0, -1).every((l) => l.to.dock === true)).toBe(true);
+    expect(route.legs.at(-1)!.to.dock).toBe(false);
+  });
+
   it('refuses ships without a jump drive and systems outside known space', async () => {
     expect(
       (

@@ -4,6 +4,7 @@ import type {
   BridgeRepository,
   NewBridge,
   PublicStructureRepository,
+  PublicStructuresByType,
   RoutingSettingsRepository,
   UpwellStructure,
 } from '@darkbeacon/routing';
@@ -235,7 +236,7 @@ function chunks<T>(items: readonly T[], size = CHUNK): T[][] {
 }
 
 /** The shared catalogue of public Upwell structures (`routing_public_structures`). */
-export class KyselyPublicStructureRepository implements PublicStructureRepository {
+export class KyselyPublicStructureRepository implements PublicStructureRepository, PublicStructuresByType {
   constructor(private readonly database: Database) {}
 
   private get db() {
@@ -256,6 +257,19 @@ export class KyselyPublicStructureRepository implements PublicStructureRepositor
       typeId: r.type_id === null ? null : Number(r.type_id),
       ownerCorporationId: r.owner_id === null ? null : Number(r.owner_id),
     }));
+  }
+
+  async systemsWith(typeIds: readonly number[]): Promise<Array<{ solarSystemId: number; typeId: number }>> {
+    if (typeIds.length === 0) return [];
+    const rows = await this.db
+      .selectFrom('routing_public_structures')
+      .select(['solar_system_id', 'type_id'])
+      .distinct()
+      .where('type_id', 'in', [...typeIds])
+      .execute();
+    return rows.flatMap((r) =>
+      r.type_id === null ? [] : [{ solarSystemId: Number(r.solar_system_id), typeId: Number(r.type_id) }],
+    );
   }
 
   async readTimes(): Promise<Map<number, number>> {

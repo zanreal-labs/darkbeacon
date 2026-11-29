@@ -1011,6 +1011,15 @@ export const routes = {
       query: dto.KnownStructuresQuery,
       response: dto.KnownStructuresDto,
     }),
+    /** Systems with a public Upwell structure of some types (the jump planner's landings). */
+    structureSystems: route({
+      method: 'GET',
+      path: '/api/universe/structures/systems',
+      auth: 'account',
+      scope: { resource: 'universe', action: 'read' },
+      query: dto.StructureSystemsQuery,
+      response: dto.StructureSystemsDto,
+    }),
   },
 
   /** Way-home watches: Discord tells the pilot who set one when a way home opens. */

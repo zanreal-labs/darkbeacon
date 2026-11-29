@@ -232,6 +232,12 @@ export interface PublicStructureRepository {
   listedAt(): Promise<number | null>;
 }
 
+/** The public catalogue by structure type: where structures of some types stand. */
+export interface PublicStructuresByType {
+  /** One entry per system and type among `typeIds`, in no order. */
+  systemsWith(typeIds: readonly number[]): Promise<Array<{ solarSystemId: number; typeId: number }>>;
+}
+
 /** What reading structures' details through ESI gave. */
 export interface StructureReads {
   found: UpwellStructure[];

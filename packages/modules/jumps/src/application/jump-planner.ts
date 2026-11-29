@@ -10,11 +10,13 @@ import type {
 } from '@darkbeacon/shared';
 import {
   ANSIBLEX_RANGE_LY,
+  dockingRule,
   HULL_RULES,
   JumpSpace,
   planJumpRoutes,
   RANGE_BONUS_PER_LEVEL,
   type JumpShip,
+  type PlanOptions,
   type PlannedRoute,
 } from '../domain/index.js';
 import type { JumpSpaceSource } from '../ports/index.js';
@@ -96,7 +98,7 @@ export class JumpPlanner {
     const destination = index(request.destination, 'The destination');
     const via = request.via.map((id) => index(id, 'A stop'));
     const known = (ids: readonly number[]) => ids.flatMap((id) => space.indexOf(id) ?? []);
-    const outcome = planJumpRoutes(space, {
+    const options: PlanOptions = {
       ship,
       origin,
       destination,
@@ -106,6 +108,9 @@ export class JumpPlanner {
       avoidSystems: new Set(known(request.avoidSystems)),
       avoidRegions: new Set(request.avoidRegions),
       preferStations: request.preferStations,
+      // Systems the planner does not know (wormhole space) are no place a cyno is lit. Routes
+      // shared before docks came keep their request as it was, without them.
+      docks: new Set(known(request.docks ?? [])),
       gates: request.gates,
       outlaw: request.outlaw,
       ansiblex: request.ansiblex.flatMap(({ from, to }) => {
@@ -116,13 +121,16 @@ export class JumpPlanner {
       maxFatigue: request.maxFatigueMinutes,
       fatigueNow: request.fatigueNowMinutes,
       bridgeMassKg: request.bridgeTonnes === null ? null : request.bridgeTonnes * 1000,
-    });
+    };
+    const outcome = planJumpRoutes(space, options);
+    const docked = dockingRule(space, options);
     const ref = (i: number): JumpSystemRefDto => ({
       id: space.id(i),
       name: space.name(i),
       security: space.security(i),
       region: space.regionNameOf(i),
       station: space.station(i),
+      dock: docked ? docked(i) : null,
     });
     const ignoredAnsiblex = outcome.ignoredAnsiblex.map((x) => ({
       from: space.id(x.from),

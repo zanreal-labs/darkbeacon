@@ -125,6 +125,12 @@ export const JumpPlanRequest = z.object({
   avoidRegions: z.array(EveId).max(100).default([]),
   /** Land (light the cyno) in systems with an NPC station to dock in, even at the cost of more fuel. */
   preferStations: z.boolean().default(true),
+  /**
+   * Systems with an Upwell structure of the kinds the pilot lands at (`DOCK_STRUCTURES`), as the
+   * public catalogue and the pilot's map know them: landing there counts as docking, as a station
+   * does with `preferStations`, at the cost of more fuel. Empty: structures do not count.
+   */
+  docks: z.array(EveId).max(6000).default([]),
   /** Stargates: none by default (capitals light their way). */
   gates: JumpGateUse.default('never'),
   /** Never enter high-sec, as the `outlaw` route mode. */
@@ -150,8 +156,56 @@ export const JumpSystemRefDto = z.object({
   security: z.number(),
   region: z.string(),
   station: z.boolean(),
+  /**
+   * A place to dock the pilot asked to land at: an NPC station (`preferStations`) or a system of
+   * `docks`. Null when the plan was asked to land anywhere.
+   */
+  dock: z.boolean().nullable().default(null),
 });
 export type JumpSystemRefDto = z.infer<typeof JumpSystemRefDto>;
+
+/**
+ * Upwell structures a jump-drive pilot may want to land at, grouped as pilots pick them, with the
+ * type ids of each (as `GET /universe/types/{id}` names them) and who may dock there
+ * (wiki.eveuniversity.org/Upwell_structures, maximum docking size): Keepstars every ship,
+ * supercarriers and titans too; Fortizars and Sotiyos capitals; the rest subcapitals (the Tatara
+ * also the Rorqual).
+ */
+export const DOCK_STRUCTURES = ['keepstar', 'fortizar', 'sotiyo', 'other'] as const;
+export const DockStructure = z.enum(DOCK_STRUCTURES);
+export type DockStructure = z.infer<typeof DockStructure>;
+
+export const DOCK_STRUCTURE_TYPES: Readonly<Record<DockStructure, readonly number[]>> = {
+  // Keepstar, Upwell Palatine Keepstar.
+  keepstar: [35834, 40340],
+  // Fortizar and the faction Fortizars ('Moreau', 'Draccous', 'Horizon', 'Marginis', 'Prometheus').
+  fortizar: [35833, 47512, 47513, 47514, 47515, 47516],
+  sotiyo: [35827],
+  // Astrahus, Raitaru, Azbel, Athanor, Tatara.
+  other: [35832, 35825, 35826, 35835, 35836],
+};
+
+export const DOCK_STRUCTURE_LABELS: Readonly<Record<DockStructure, string>> = {
+  keepstar: 'Keepstar',
+  fortizar: 'Fortizar',
+  sotiyo: 'Sotiyo',
+  other: 'Other Upwell',
+};
+
+/** Who may dock at each kind, one sentence for the pilot. */
+export const DOCK_STRUCTURE_HINTS: Readonly<Record<DockStructure, string>> = {
+  keepstar: 'Keepstars dock every ship, supercarriers and titans too',
+  fortizar: 'Fortizars (faction ones too) dock capitals, not supercarriers or titans',
+  sotiyo: 'Sotiyos dock capitals, not supercarriers or titans',
+  other:
+    'Astrahus, Raitaru, Azbel, Athanor and Tatara: no carriers, dreadnoughts or supercapitals; the Tatara docks the Rorqual',
+};
+
+/** The kind of dock an Upwell type id is; null for types no pilot lands at (Ansiblex, Pharolux...). */
+export function dockStructureOf(typeId: number): DockStructure | null {
+  for (const kind of DOCK_STRUCTURES) if (DOCK_STRUCTURE_TYPES[kind].includes(typeId)) return kind;
+  return null;
+}
 
 export const JumpLegKind = z.enum(['jump', 'gate', 'ansiblex']);
 export type JumpLegKind = z.infer<typeof JumpLegKind>;

@@ -19,6 +19,7 @@ import {
   RouteQueries,
   RoutingSettings,
   RouteWatches,
+  StructureSystems,
   TheraFeed,
   Waypoints,
   type StationCatalog,
@@ -37,6 +38,7 @@ import {
   routes,
   RoutesByQuery,
   SetHubsRequest,
+  StructureSystemsQuery,
   UpdateBridgeRequest,
   UpdateMapRoutingSettingsRequest,
   UpdateRoutePreferencesRequest,
@@ -60,6 +62,7 @@ export class RoutingController {
     @Inject(ROUTING_STATIONS) private readonly stations: StationCatalog,
     @Inject(KnownStructures) private readonly structures: KnownStructures,
     @Inject(RouteWatches) private readonly watches: RouteWatches,
+    @Inject(StructureSystems) private readonly structureSystems: StructureSystems,
   ) {}
 
   @Get(nestPath(routes.routeWatches.list.path))
@@ -206,6 +209,14 @@ export class RoutingController {
     @Query(new ZodPipe(KnownStructuresQuery)) query: KnownStructuresQuery,
   ) {
     return this.structures.list(actor, query.systems);
+  }
+
+  @Get(nestPath(routes.routing.structureSystems.path))
+  structureSystemsOf(
+    @CurrentActor() actor: Actor | null,
+    @Query(new ZodPipe(StructureSystemsQuery)) query: StructureSystemsQuery,
+  ) {
+    return this.structureSystems.list(actor, query.types);
   }
 
   @Post(nestPath(routes.routing.waypoint.path))
