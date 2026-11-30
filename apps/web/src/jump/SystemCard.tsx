@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { Ban, Building2, Flag, MapPin, X } from 'lucide-react';
 import { structureLabel, useKnownStructures } from '../lib/known-structures';
 import { Avatar, Button, IconButton } from '../ui';
@@ -7,8 +8,11 @@ import { formatLy } from './format';
 import { distanceLy, hasStation, noCynoReason, securityColor, securityLabel, type StarModel } from './model';
 import styles from './jump.module.css';
 
-/** Stations and structures listed on a pinned card; the rest are counted. */
+/** Stations and structures listed on the card; the rest are counted. */
 const SHOWN_DOCKS = 8;
+
+/** A pointer resting this long on a system looks its stations and structures up. */
+const REST_MS = 400;
 
 /**
  * A system under the pointer (a preview) or clicked (pinned, with its actions): name, security,
@@ -48,9 +52,16 @@ export function SystemCard({
   const security = model.security[system]!;
   const noCyno = travel ? null : noCynoReason(model, system);
   const distance = !travel && origin !== null && origin !== system ? distanceLy(model, origin, system) : null;
-  // Where one can dock, once the card is pinned (a passing pointer asks nothing).
+  // Where one can dock, once the card is pinned or the pointer rests (a passing one asks nothing).
+  const [restedOn, setRestedOn] = useState<number | null>(null);
+  useEffect(() => {
+    if (pinned) return;
+    const timer = setTimeout(() => setRestedOn(system), REST_MS);
+    return () => clearTimeout(timer);
+  }, [system, pinned]);
   const name = model.names[system]!;
-  const known = useKnownStructures([model.ids[system]!], pinned).bySystem.get(model.ids[system]!) ?? [];
+  const lookup = useKnownStructures([model.ids[system]!], pinned || restedOn === system);
+  const known = lookup.bySystem.get(model.ids[system]!) ?? [];
   const docks = known.slice(0, SHOWN_DOCKS);
   return (
     <div
@@ -61,7 +72,7 @@ export function SystemCard({
       // Next to the pointer, but never past the right or bottom edge.
       style={{
         left: `max(8px, min(${at.x + 14}px, calc(100% - 336px)))`,
-        top: `max(8px, min(${at.y + 14}px, calc(100% - ${pinned ? 200 + docks.length * 20 : 120}px)))`,
+        top: `max(8px, min(${at.y + 14}px, calc(100% - ${(pinned ? 200 : 120) + docks.length * 20}px)))`,
       }}
     >
       <div className={styles.cardHead}>
@@ -96,7 +107,7 @@ export function SystemCard({
       )}
       {chainName && <div className={styles.cardChain}>{chainName} has a wormhole here</div>}
       {noCyno && <div className={styles.cardWarn}>{noCyno}</div>}
-      {pinned && docks.length > 0 && (
+      {docks.length > 0 && (
         <ul className={styles.cardDocks} aria-label="Stations and structures">
           {docks.map((d) => (
             <li key={d.id} title={d.name}>

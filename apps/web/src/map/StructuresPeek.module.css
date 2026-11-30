@@ -1,0 +1,68 @@
+.peek {
+  position: fixed;
+  z-index: 40;
+  width: max-content;
+  min-width: 200px;
+  max-width: 280px;
+  padding: var(--dbk-space-2) var(--dbk-space-3);
+  border: 1px solid var(--dbk-color-border);
+  border-radius: var(--dbk-radius-large);
+  background: var(--dbk-color-surface-raised);
+  box-shadow: var(--dbk-shadow-medium);
+  color: var(--dbk-color-text);
+  font-size: var(--dbk-font-size-small);
+  pointer-events: none;
+}
+
+.head {
+  margin-bottom: var(--dbk-space-1);
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.note {
+  margin: 0;
+  color: var(--dbk-color-text-muted);
+}
+
+.note + .note,
+.list + .note {
+  margin-top: var(--dbk-space-1);
+}
+
+.list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  display: flex;
+  align-items: center;
+  gap: var(--dbk-space-2);
+  min-width: 0;
+  min-height: 18px;
+}
+
+.list li > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list li > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--dbk-color-text-muted);
+}
+
+.list em,
+.list [data-more] {
+  color: var(--dbk-color-text-muted);
+  font-style: normal;
+}

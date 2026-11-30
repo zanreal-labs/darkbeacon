@@ -29,7 +29,7 @@ import {
   type UniverseSystemDto,
 } from '@darkbeacon/shared';
 import { holderStanding, useMapIntel, useRouteHubs, useStandings } from '../lib/intel';
-import { prefetchKnownStructures } from '../lib/known-structures';
+import { isKnownSpaceSystem, prefetchKnownStructures } from '../lib/known-structures';
 import type { MapPermissions } from '../lib/roles';
 import { useMe, useProviders } from '../lib/session';
 import { track } from '../lib/telemetry';
@@ -46,6 +46,7 @@ import { DEFAULT_ZOOM, FIT_MIN_ZOOM, mapTypeVars } from './mapType';
 import { homeSystem, type MapState } from './mapState';
 import { exitChips } from './nodeFacts';
 import { useViewerExits } from './routes/api';
+import { StructuresPeek } from './StructuresPeek';
 import { SystemNode, systemDisplayName, type SystemNodeType } from './SystemNode';
 import { useBookmarkLabels } from './useBookmarkLabels';
 import { useMapPreferences } from './useMapPreferences';
@@ -279,12 +280,22 @@ export function MapCanvas({
   const queryClient = useQueryClient();
   const signedIn = !readOnly && Boolean(me.data?.account);
   const hoverLookup = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lookUpLater = (solarSystemId: number | null) => {
+  // The stations and structures of the known-space system under the pointer, once it rests there.
+  const [peek, setPeek] = useState<{
+    solarSystemId: number;
+    name: string;
+    rect: { left: number; right: number; top: number };
+  } | null>(null);
+  const lookUpLater = (target: { solarSystemId: number; name: string; element: Element | null } | null) => {
     if (hoverLookup.current) clearTimeout(hoverLookup.current);
-    hoverLookup.current =
-      signedIn && solarSystemId !== null
-        ? setTimeout(() => prefetchKnownStructures(queryClient, solarSystemId), HOVER_LOOKUP_MS)
-        : null;
+    hoverLookup.current = null;
+    setPeek(null);
+    if (!signedIn || !target || !isKnownSpaceSystem(target.solarSystemId)) return;
+    hoverLookup.current = setTimeout(() => {
+      prefetchKnownStructures(queryClient, target.solarSystemId);
+      const box = target.element?.getBoundingClientRect();
+      if (box) setPeek({ solarSystemId: target.solarSystemId, name: target.name, rect: box });
+    }, HOVER_LOOKUP_MS);
   };
   useEffect(
     () => () => {
@@ -868,12 +879,14 @@ export function MapCanvas({
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onSelectionChange={onSelectionChange}
+        onMoveStart={() => lookUpLater(null)}
         onMove={(_, viewport) => {
           // Only once opened: while hidden and shown again React Flow is back at its default view.
           if (opened.current) lastView.current = viewport;
         }}
         onMoveEnd={(_, viewport) => saveViewport(viewport)}
         onNodeDragStart={(e, node, dragged) => {
+          lookUpLater(null);
           presence?.publish.activity.begin('drag', {
             verb: 'moving',
             target: { kind: 'system', id: node.id },
@@ -902,7 +915,13 @@ export function MapCanvas({
         onConnect={({ source, target }) => {
           if (source !== target) void store.addConnection(Number(source), Number(target));
         }}
-        onNodeMouseEnter={(_, node) => lookUpLater(Number(node.id))}
+        onNodeMouseEnter={(e, node) =>
+          lookUpLater({
+            solarSystemId: Number(node.id),
+            name: node.data.info?.name ?? node.id,
+            element: (e.target as Element).closest('.react-flow__node'),
+          })
+        }
         onNodeMouseLeave={() => lookUpLater(null)}
         onNodeDoubleClick={readOnly || !onEditSystem ? undefined : (_, node) => onEditSystem(Number(node.id))}
         onNodeContextMenu={
@@ -983,6 +1002,7 @@ export function MapCanvas({
           readOnly={readOnly}
         />
       </ReactFlow>
+      {peek && <StructuresPeek {...peek} />}
     </div>
   );
 }

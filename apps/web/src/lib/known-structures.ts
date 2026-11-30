@@ -29,7 +29,7 @@ async function fetchKnown(client: QueryClient, ids: readonly number[], signal?: 
 }
 
 /** Known space only: wormhole space has no structure search worth asking for. */
-const isKnownSpace = (id: number) => id >= 30_000_000 && id < 31_000_000;
+export const isKnownSpaceSystem = (id: number) => id >= 30_000_000 && id < 31_000_000;
 
 /**
  * Looks a known-space system up ahead of time (hovering it, adding it to a map): what it finds
@@ -37,7 +37,7 @@ const isKnownSpace = (id: number) => id >= 30_000_000 && id < 31_000_000;
  * jump planner. Answers still fresh are not asked for again.
  */
 export function prefetchKnownStructures(client: QueryClient, solarSystemId: number): void {
-  if (!isKnownSpace(solarSystemId)) return;
+  if (!isKnownSpaceSystem(solarSystemId)) return;
   const ids = [solarSystemId];
   void client
     .prefetchQuery({

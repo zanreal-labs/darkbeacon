@@ -459,6 +459,8 @@ export function JumpPanel({ ref, ...props }: JumpPanelProps) {
             </p>
           ) : (
             <div className={styles.settingsFoot}>
+              {/* Where to dock is chosen often: in view, not folded with the other options. */}
+              <LandAt {...props} />
               <Disclosure
                 icon={<SlidersHorizontal aria-hidden />}
                 title="Route options"
@@ -973,9 +975,6 @@ function suggestionKey(s: Suggestion): string {
 
 function optionsSummary(settings: PlannerSettings, props: PanelState): string {
   const parts: string[] = [];
-  if (settings.landAt.length === 0) parts.push('any landing');
-  else if (settings.landAt.some((k) => k !== 'station'))
-    parts.push(`land at ${settings.landAt.map((k) => LANDING_LABELS[k]).join(', ')}`);
   if (settings.outlaw) parts.push('outlaw');
   if (settings.fatigueNow > 0) parts.push(`fatigue now ${formatMinutes(settings.fatigueNow)}`);
   if (settings.maxFatigue !== null) parts.push(`fatigue ≤ ${formatMinutes(settings.maxFatigue)}`);
@@ -1208,7 +1207,6 @@ function Options(props: PanelState) {
           }))}
         />
       </Field>
-      <LandAt {...props} />
       <Switch
         checked={settings.outlaw}
         onCheckedChange={(on) => update({ outlaw: on })}
