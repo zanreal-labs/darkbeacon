@@ -54,6 +54,17 @@
   box-shadow: var(--dbk-shadow-small);
 }
 
+/* The star map's search, at the top in the middle of the free space. */
+.mapSearch {
+  position: absolute;
+  z-index: 7;
+  top: var(--dbk-space-3);
+  width: min(320px, 40%);
+  transform: translateX(-50%);
+  border-radius: var(--dbk-radius);
+  box-shadow: var(--dbk-shadow-medium);
+}
+
 /* ---- System card ---- */
 
 /* A clicked system: a panel at the map's right, the planner's mirror, scrolling its whole list. */

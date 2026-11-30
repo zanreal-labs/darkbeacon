@@ -36,6 +36,7 @@ import {
 } from '../jump/JumpPanel';
 import { holderStanding, useStandings } from '../lib/intel';
 import { useSystemMarks } from '../jump/marks';
+import { MapSearch } from '../jump/MapSearch';
 import { SystemCard } from '../jump/SystemCard';
 import {
   buildStarModel,
@@ -653,6 +654,18 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
           if (n !== undefined) chooseRoute(n);
         }}
       />
+      {!phone && (
+        <MapSearch
+          model={model}
+          favourites={favourites}
+          insets={insets}
+          onPick={(system) => {
+            setPinned({ system, at: { x: window.innerWidth / 2, y: window.innerHeight / 2 } });
+            // Once the system's panel takes the right, so the system lands in the middle of the rest.
+            requestAnimationFrame(() => mapRef.current?.centre(system));
+          }}
+        />
+      )}
       {card && <SystemCard {...cardProps(card.system)} at={card.at} pinned={phone && pinned !== null} />}
       {docked && <SystemCard {...cardProps(pinned.system)} at={pinned.at} pinned docked />}
       <JumpPanel

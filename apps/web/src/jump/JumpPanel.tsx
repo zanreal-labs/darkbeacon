@@ -592,7 +592,7 @@ function PointRow({
 }
 
 /** A system's security in the map's colours, as the chain shows it. */
-function SecPill({ security }: { security: number }) {
+export function SecPill({ security }: { security: number }) {
   return (
     <span className={styles.secPill} style={{ background: securityColor(security) }}>
       {securityLabel(security)}

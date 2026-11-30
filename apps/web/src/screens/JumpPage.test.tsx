@@ -481,6 +481,17 @@ describe('JumpPage', () => {
     });
   });
 
+  it('finds a system from the search above the map and opens its panel at the right', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '/jump?ship=Ark');
+    renderPage();
+    const search = await screen.findByRole('combobox', { name: 'Find a system on the map' });
+    await user.type(search, 'Ahba');
+    await user.click(await screen.findByRole('option', { name: /Ahbazon/ }));
+    const panel = await screen.findByRole('dialog', { name: 'Ahbazon' });
+    expect(within(panel).getByRole('button', { name: 'Start here' })).toBeTruthy();
+  });
+
   it('adds the next destination at the bottom, and may end where it started', async () => {
     window.history.replaceState(null, '', '/jump?from=Ignoitton&to=Ami&ship=Ark');
     const user = userEvent.setup();
