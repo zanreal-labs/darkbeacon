@@ -88,7 +88,7 @@ import {
   ISOTOPE_LABELS,
   routeText,
 } from './format';
-import { structureLabel } from '../lib/known-structures';
+import { structureLabel, useStructuresGrantHref } from '../lib/known-structures';
 import { classPill } from '../map/nodeFacts';
 import { searchSystems, securityColor, securityLabel, type StarModel } from './model';
 import type { PilotFill } from './pilot';
@@ -179,6 +179,8 @@ export interface JumpPanelProps {
   activeLeg: number | null;
   setActiveLeg(n: number | null): void;
   onShowLeg(n: number): void;
+  /** The route system whose jump range the map shows (clicked in the panel); null for none. */
+  rangeAt?: number | null;
   /** Travel mode: the trip between the points so far; null without a map or two points. */
   trip: TravelPlan | null;
   /** Travel mode: the map whose chain the trip is routed through; null without one. */
@@ -290,6 +292,7 @@ export function JumpPanel({ ref, ...props }: JumpPanelProps) {
     active: props.activeLeg,
     setActive: props.setActiveLeg,
     show: props.onShowLeg,
+    rangeAt: props.rangeAt ?? null,
     held: props.heldBy,
     docks: props.docksIn,
     landing: {
@@ -494,6 +497,8 @@ interface LegHover {
   active: number | null;
   setActive(n: number | null): void;
   show(n: number): void;
+  /** The system whose jump range the map shows. */
+  rangeAt?: number | null;
   /** Systems held by someone neither mine nor blue. */
   held?: ReadonlyMap<number, ForeignSpace>;
   /** Stations and structures of the systems, to say where one can dock. */
@@ -657,7 +662,13 @@ function LegStats({
         ...(landsAt ? ([['Lands at', landsAt]] as Array<[string, string]>) : []),
       ];
   return (
-    <button type="button" className={styles.legStats} onClick={onShow} aria-label="Show this jump on the map">
+    <button
+      type="button"
+      className={styles.legStats}
+      onClick={onShow}
+      aria-label="Show this jump and the range from here on the map"
+      title="Show this jump and the jump range from here"
+    >
       <dl className={styles.facts}>
         {facts.map(([term, value, tone, title]) => (
           <div key={term} title={title}>
@@ -681,8 +692,10 @@ function LegRow({
   docks,
   landing = SHARED_LANDING,
   brief,
+  rangeAt = null,
   passed = false,
 }: { leg: PlannerLeg; n: number; passed?: boolean } & LegHover) {
+  const ranged = rangeAt === leg.to.id;
   return (
     <div
       className={styles.systemCard}
@@ -690,6 +703,7 @@ function LegRow({
       data-passed={passed || undefined}
       data-leg={n}
       data-active={active === n || undefined}
+      data-range={ranged || undefined}
       onMouseEnter={() => setActive(n)}
       onMouseLeave={() => setActive(null)}
     >
@@ -702,6 +716,7 @@ function LegRow({
           <em>{missOf(leg, landing)}</em>
         )}
         {leg.stop && <em>stop</em>}
+        {ranged && <em>jump range shown</em>}
       </div>
       {'hole' in leg && leg.hole && !passed && <p className={styles.hint}>{handoverText(leg)}</p>}
       {leg.kind === 'jump' && (
@@ -1145,10 +1160,12 @@ function LandAt({ settings, update, dockSystems }: Pick<PanelState, 'settings' |
     });
   const structures = chosen.some((k) => k !== 'station');
   const known = dockSystems.bySystem.size;
+  const grant = useStructuresGrantHref();
   const hint =
     structures && dockSystems.access === 'scope' ? (
       <>
-        Structures need a character with the Structures permission. <a href="/characters">Characters</a>
+        Your alliance&apos;s structures need the Structures permission. <a href={grant}>Allow it</a> (EVE
+        sign-in)
       </>
     ) : structures && dockSystems.ready ? (
       `Structures known in ${formatNumber(known)} ${known === 1 ? 'system' : 'systems'}`

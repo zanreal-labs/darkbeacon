@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Ban, Building2, Flag, MapPin, X } from 'lucide-react';
-import { structureLabel, useKnownStructures } from '../lib/known-structures';
+import { structureLabel, useKnownStructures, useStructuresGrantHref } from '../lib/known-structures';
 import { Avatar, Button, IconButton } from '../ui';
 import { formatLy } from './format';
 import { distanceLy, hasStation, noCynoReason, securityColor, securityLabel, type StarModel } from './model';
@@ -60,8 +60,10 @@ export function SystemCard({
     return () => clearTimeout(timer);
   }, [system, pinned]);
   const name = model.names[system]!;
-  const lookup = useKnownStructures([model.ids[system]!], pinned || restedOn === system);
+  const asked = pinned || restedOn === system;
+  const lookup = useKnownStructures([model.ids[system]!], asked);
   const known = lookup.bySystem.get(model.ids[system]!) ?? [];
+  const grant = useStructuresGrantHref();
   const docks = known.slice(0, SHOWN_DOCKS);
   return (
     <div
@@ -72,7 +74,7 @@ export function SystemCard({
       // Next to the pointer, but never past the right or bottom edge.
       style={{
         left: `max(8px, min(${at.x + 14}px, calc(100% - 336px)))`,
-        top: `max(8px, min(${at.y + 14}px, calc(100% - ${(pinned ? 200 : 120) + docks.length * 20}px)))`,
+        top: `max(8px, min(${at.y + 14}px, calc(100% - ${(pinned ? 200 : 120) + Math.max(docks.length, 2) * 20}px)))`,
       }}
     >
       <div className={styles.cardHead}>
@@ -127,6 +129,27 @@ export function SystemCard({
           ))}
           {known.length > SHOWN_DOCKS && <li data-more>+{known.length - SHOWN_DOCKS} more</li>}
         </ul>
+      )}
+      {/* Said, not left blank: still asking, nothing there, or why private ones are missing. */}
+      {asked && lookup.isLoading && (
+        <div className={styles.cardNote}>Looking up stations and structures…</div>
+      )}
+      {asked && !lookup.isLoading && known.length === 0 && (
+        <div className={styles.cardNote}>No stations or structures known</div>
+      )}
+      {asked && lookup.access === 'scope' && (
+        <div className={styles.cardNote}>
+          Your alliance&apos;s structures need the Structures permission
+          {pinned && (
+            <>
+              {' '}
+              · <a href={grant}>Allow</a>
+            </>
+          )}
+        </div>
+      )}
+      {asked && lookup.access === 'unavailable' && (
+        <div className={styles.cardNote}>EVE did not answer for structures you may use</div>
       )}
       {pinned && (
         <div className={styles.cardActions}>

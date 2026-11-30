@@ -62,7 +62,9 @@ export function StructuresPeek({
         </ul>
       )}
       {known.access === 'scope' && (
-        <p className={styles.note}>Structures you may use need the Structures permission (Characters).</p>
+        <p className={styles.note}>
+          Your alliance&apos;s structures need the Structures permission (Characters page).
+        </p>
       )}
       {known.access === 'unavailable' && <p className={styles.note}>EVE did not answer for private ones.</p>}
     </div>

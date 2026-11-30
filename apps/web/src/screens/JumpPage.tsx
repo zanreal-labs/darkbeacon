@@ -199,6 +199,8 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
   const [hover, setHover] = useState<Pinned | null>(null);
   const [pinned, setPinned] = useState<Pinned | null>(null);
   const [activeLeg, setActiveLeg] = useState<number | null>(null);
+  // A route system clicked in the panel: the map shows the range of a jump from it (on that route).
+  const [rangeOn, setRangeOn] = useState<{ legs: unknown; at: number } | null>(null);
   // Phones start with the sheet folded, so the map shows first.
   const [panelOpen, setPanelOpen] = useState(() => !(window.matchMedia?.(PHONE).matches ?? false));
   const [phone, setPhone] = useState(() => window.matchMedia?.(PHONE).matches ?? false);
@@ -451,8 +453,14 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
 
   const rangeLy = ship.rangeLy * (1 + meta.rangeBonusPerLevel * skills.jdc);
   const focusLeg = activeLeg !== null && legs?.[activeLeg]?.kind === 'jump' ? legs[activeLeg]! : null;
-  // The range around the start until there is a route, then around the leg under the pointer.
-  const rangeFrom = travel ? null : focusLeg ? focusLeg.from : legs ? null : origin;
+  // A new route forgets the system whose range was asked for.
+  const rangeAt = rangeOn && rangeOn.legs === legs ? rangeOn.at : null;
+  const setRangeAt = (at: number | null) => setRangeOn(at === null ? null : { legs, at });
+  // The range around a clicked system (on the map, or a route system in the panel), else around
+  // the start until there is a route, then around the leg under the pointer.
+  const rangeFrom = travel
+    ? null
+    : (pinned?.system ?? rangeAt ?? (focusLeg ? focusLeg.from : legs ? null : origin));
   const reachable = useMemo(() => {
     if (rangeFrom === null) return null;
     const out = new Uint8Array(model.size);
@@ -556,6 +564,7 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
         }
         if (document.querySelector('[role="menu"], [role="listbox"]')) return;
         if (pinned) setPinned(null);
+        else if (rangeAt !== null) setRangeOn(null);
         else {
           dispatch({ type: 'clear' });
           setStops([]);
@@ -565,7 +574,7 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [origin, pinned]);
+  }, [origin, pinned, rangeAt]);
 
   // Room the controls take: the docked panel on the left, or the sheet's peek on phones.
   // A jump freighter's route gets its freight quote as a folded card at the map's top right.
@@ -684,8 +693,17 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
         onShowLeg={(n) => {
           const drawn = drawnLeg(n);
           const leg = drawn === null ? undefined : legs?.[drawn];
-          if (leg) mapRef.current?.fit([leg.from, leg.to]);
+          if (!leg) return;
+          // Clicked again: back to the range of the leg under the pointer.
+          if (!travel && rangeAt === leg.to) {
+            setRangeAt(null);
+            return;
+          }
+          if (!travel) setRangeAt(leg.to);
+          setPinned(null);
+          mapRef.current?.fit([leg.from, leg.to]);
         }}
+        rangeAt={travel || pinned || rangeAt === null ? null : (model.ids[rangeAt] ?? null)}
         open={panelOpen}
         setOpen={setPanelOpen}
         phone={phone}

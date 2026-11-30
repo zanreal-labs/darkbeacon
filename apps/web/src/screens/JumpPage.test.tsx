@@ -418,7 +418,6 @@ describe('JumpPage', () => {
       await waitFor(() => expect(leg(0).textContent).toContain('no station'));
       expect(typesAsked).toEqual([]);
 
-      await user.click(screen.getByRole('button', { name: /Route options/ }));
       const landAt = screen.getByRole('group', { name: 'Land at' });
       const chip = (name: string) => within(landAt).getByRole('button', { name });
       expect(chip('NPC station').getAttribute('aria-pressed')).toBe('true');
@@ -445,6 +444,21 @@ describe('JumpPage', () => {
       });
     });
 
+    it('shows the jump range from a route system clicked in the panel, until clicked again', async () => {
+      const user = userEvent.setup();
+      window.history.replaceState(null, '', '/jump?from=Ignoitton&to=Ami&ship=Ark');
+      renderPage();
+      await screen.findByRole('region', { name: 'Route' });
+      const show = () => within(leg(0)).getByRole('button', { name: /range from here/ });
+      await waitFor(() => expect(show()).toBeTruthy());
+      expect(leg(0).hasAttribute('data-range')).toBe(false);
+      await user.click(show());
+      expect(leg(0).hasAttribute('data-range')).toBe(true);
+      expect(leg(0).textContent).toContain('jump range shown');
+      await user.click(show());
+      expect(leg(0).hasAttribute('data-range')).toBe(false);
+    });
+
     it('says when no structure is known for want of the Structures permission', async () => {
       server.use(
         http.get(routes.routing.structureSystems.path, () =>
@@ -453,19 +467,16 @@ describe('JumpPage', () => {
       );
       window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ version: 5, landAt: ['keepstar'] }));
       window.history.replaceState(null, '', '/jump?from=Ignoitton&to=Ami&ship=Ark');
-      const user = userEvent.setup();
       renderPage();
       await screen.findByRole('region', { name: 'Route' });
       expect(requests.at(-1)).toMatchObject({ preferStations: false, docks: [] });
       // Still a route, landing where it must: the leg says what it lacks.
       await waitFor(() => expect(leg(0).textContent).toContain('no Keepstar'));
-      await user.click(screen.getByRole('button', { name: /Route options/ }));
+      // In view, not folded with the route options; one EVE sign-in adds the permission.
       const landAt = screen.getByRole('group', { name: 'Land at' });
-      expect(
-        within(landAt).getByText(/Structures need a character with the Structures permission/),
-      ).toBeTruthy();
-      expect(within(landAt).getByRole('link', { name: 'Characters' }).getAttribute('href')).toBe(
-        '/characters',
+      expect(within(landAt).getByText(/structures need the Structures permission/)).toBeTruthy();
+      expect(within(landAt).getByRole('link', { name: 'Allow it' }).getAttribute('href')).toMatch(
+        /extras=structures/,
       );
     });
   });

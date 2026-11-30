@@ -4,6 +4,8 @@ import { useMemo } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { routes, type KnownStructureDto, type KnownStructuresDto } from '@darkbeacon/shared';
 import { api } from './api';
+import { hereForReturn, relinkHref } from './scope-health';
+import { useMe } from './session';
 
 /** The server answers for at most this many systems at once. */
 const MAX_SYSTEMS = 25;
@@ -74,6 +76,17 @@ export function useKnownStructures(systemIds: readonly number[], enabled = true)
     return map;
   }, [query.data]);
   return { bySystem, access: query.data?.access ?? null, isLoading: query.isLoading };
+}
+
+/**
+ * EVE sign-in that adds the Structures permission to the main character (keeping the extras it
+ * already has), back to this page: what EVE's in-game map shows needs it through ESI too.
+ */
+export function useStructuresGrantHref(): string {
+  const me = useMe();
+  const characters = me.data?.characters ?? [];
+  const main = characters.find((c) => c.id === me.data?.account?.mainCharacterId) ?? characters[0];
+  return relinkHref(hereForReturn(), [...new Set([...(main?.extras ?? []), 'structures' as const])]);
 }
 
 /** A structure's own name: EVE names them "<System> - <Name>", the system is already on screen. */

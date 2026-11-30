@@ -165,6 +165,8 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
+  private toldNoReaders = false;
+
   onModuleInit(): void {
     this.registry.registerSnapshot('map', async (mapId) => ({
       exits: await this.queries.sharedExits(mapId),
@@ -272,6 +274,11 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
             `public structures: ${done.listed} listed, ${done.read} read, ${done.removed} dropped` +
               (done.failed > 0 ? `, ${done.failed} not answered` : ''),
           );
+        else if ((await this.publicStructures.readers()) === 0 && !this.toldNoReaders) {
+          // Said once per start: without such a character no citadel is known but by its owners' search.
+          this.toldNoReaders = true;
+          this.logger.warn('public structures: no linked character has the Structures permission');
+        }
       } catch (error) {
         this.logger.warn(`public structures: ${error instanceof Error ? error.message : String(error)}`);
       }

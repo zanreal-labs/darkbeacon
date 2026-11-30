@@ -82,6 +82,11 @@ export class PublicStructureCatalog {
     };
   }
 
+  /** Linked characters whose grant reads structures (none: the catalogue cannot be read). */
+  async readers(): Promise<number> {
+    return (await this.deps.characters.withScopes([UNIVERSE_STRUCTURES_SCOPE])).length;
+  }
+
   private async token(): Promise<string | null> {
     const ids = await this.deps.characters.withScopes([UNIVERSE_STRUCTURES_SCOPE]);
     for (const id of ids.slice(0, TOKEN_TRIES)) {
