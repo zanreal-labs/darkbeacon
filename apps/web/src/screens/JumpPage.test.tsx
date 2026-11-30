@@ -430,7 +430,7 @@ describe('JumpPage', () => {
       // Ahbazon's Keepstar is where the first jump lands.
       await waitFor(() => expect(fact(0, 'Lands at')).toBe('Keepstar'));
       expect(leg(0).textContent).not.toMatch(/no (station|Keepstar|dock)/);
-      expect(within(landAt).getByText('Structures known in 1 system')).toBeTruthy();
+      expect(within(landAt).getByText('Highlighted on the map · known in 1 system')).toBeTruthy();
 
       // Fortizars too: the map's own Fortizar in Ami counts, by the type name it was given.
       await user.click(chip('Fortizar'));

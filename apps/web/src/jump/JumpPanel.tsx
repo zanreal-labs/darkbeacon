@@ -1168,7 +1168,7 @@ function LandAt({ settings, update, dockSystems }: Pick<PanelState, 'settings' |
         sign-in)
       </>
     ) : structures && dockSystems.ready ? (
-      `Structures known in ${formatNumber(known)} ${known === 1 ? 'system' : 'systems'}`
+      `Highlighted on the map · known in ${formatNumber(known)} ${known === 1 ? 'system' : 'systems'}`
     ) : chosen.length === 0 ? (
       'Anywhere a cyno can be lit'
     ) : null;

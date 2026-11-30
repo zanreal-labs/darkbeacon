@@ -55,12 +55,39 @@
 }
 
 /* ---- System card ---- */
+
+/* A clicked system: a panel at the map's right, the planner's mirror, scrolling its whole list. */
+.systemPanel {
+  position: absolute;
+  z-index: 8;
+  top: var(--dbk-space-3);
+  right: var(--dbk-space-3);
+  bottom: var(--dbk-space-3);
+  width: 368px;
+  overflow-y: auto;
+  padding: var(--dbk-space-3) var(--dbk-space-4);
+  border: 1px solid var(--dbk-color-border);
+  border-radius: var(--dbk-radius-large);
+  background: var(--dbk-color-surface);
+  box-shadow: var(--dbk-shadow-medium);
+  color: var(--dbk-color-text);
+  font-size: var(--dbk-font-size-small);
+}
+
+.systemPanel .cardName {
+  font-size: var(--dbk-font-size-large);
+}
+
+.systemPanel .cardDocks {
+  gap: 4px;
+}
+
 .card {
   position: absolute;
   z-index: 6;
   width: max-content;
   min-width: 200px;
-  max-width: 320px;
+  max-width: 360px;
   padding: var(--dbk-space-2) var(--dbk-space-3);
   border: 1px solid var(--dbk-color-border);
   border-radius: var(--dbk-radius-large);
@@ -177,6 +204,13 @@
   width: 16px;
   height: 16px;
   color: var(--dbk-color-text-muted);
+}
+
+.cardDockType {
+  flex: none;
+  color: var(--dbk-color-text-muted);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .cardDocks em,

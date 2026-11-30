@@ -89,6 +89,11 @@ export function useStructuresGrantHref(): string {
   return relinkHref(hereForReturn(), [...new Set([...(main?.extras ?? []), 'structures' as const])]);
 }
 
+/** What a structure is, for a list: its type ("Fortizar"), or "NPC station"; null when unknown. */
+export function structureKindText(s: Pick<KnownStructureDto, 'typeName' | 'source'>): string | null {
+  return s.typeName ?? (s.source === 'npc' ? 'NPC station' : null);
+}
+
 /** A structure's own name: EVE names them "<System> - <Name>", the system is already on screen. */
 export function structureLabel(s: KnownStructureDto, systemName: string): string {
   const prefix = `${systemName} - `;

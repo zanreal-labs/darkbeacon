@@ -37,7 +37,14 @@ import {
 import { holderStanding, useStandings } from '../lib/intel';
 import { useSystemMarks } from '../jump/marks';
 import { SystemCard } from '../jump/SystemCard';
-import { buildStarModel, distanceLy, isHighSec, noCynoReason, type StarModel } from '../jump/model';
+import {
+  buildStarModel,
+  distanceLy,
+  hasStation,
+  isHighSec,
+  noCynoReason,
+  type StarModel,
+} from '../jump/model';
 import { useFatigueClock, useJumpPilot } from '../jump/pilot';
 import { loadSettings, saveSettings, type PlannerSettings } from '../jump/settings';
 import { useMapBridges } from '../jump/bridges';
@@ -477,6 +484,21 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
     return out;
   }, [model, rangeFrom, rangeLy]);
 
+  // The systems with the docks picked (Upwell kinds; NPC stations too when picked with them), within
+  // the range when it is shown: the map shows them as it shows the range.
+  const highlight = useMemo(() => {
+    if (travel || !settings.landAt.some((k) => k !== 'station')) return null;
+    const out = new Uint8Array(model.size);
+    for (const id of dockSystems.bySystem.keys()) {
+      const i = model.indexById.get(id);
+      if (i !== undefined) out[i] = 1;
+    }
+    if (settings.landAt.includes('station'))
+      for (let i = 0; i < model.size; i++) if (hasStation(model, i)) out[i] = 1;
+    if (reachable) for (let i = 0; i < model.size; i++) out[i] = out[i]! & reachable[i]!;
+    return out;
+  }, [travel, settings.landAt, dockSystems.bySystem, model, reachable]);
+
   const overlay: Overlay = useMemo(
     () => ({
       origin,
@@ -491,6 +513,7 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
       avoided: travel ? new Set<number>() : avoidSystems,
       exits: new Set(exits),
       favourites: favouriteSet,
+      highlight,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- drawnLeg reads travel and tripDrawn
     [
@@ -507,6 +530,7 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
       avoidSystems,
       exits,
       favouriteSet,
+      highlight,
       travel,
       tripDrawn,
     ],
@@ -588,8 +612,32 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
   // Room the controls take: the docked panel on the left, or the sheet's peek on phones.
   // A jump freighter's route gets its freight quote as a folded card at the map's top right.
   const freight = !travel && !phone && ship.hull === 'jump_freighter' && result?.route != null;
-  const insets = phone ? { left: 0, bottom: 140 } : { left: 392, right: 0, bottom: 0 };
-  const card = pinned ?? hover;
+  // A clicked system opens as a panel at the right (on phones a card by the pointer, as hovering).
+  const docked = !phone && pinned !== null;
+  const insets = phone ? { left: 0, bottom: 140 } : { left: 392, right: docked ? 392 : 0, bottom: 0 };
+  const card = phone ? (pinned ?? hover) : hover && hover.system !== pinned?.system ? hover : null;
+  const cardProps = (system: number) => ({
+    model,
+    system,
+    origin,
+    rangeLy,
+    avoided: avoidSystems.has(system),
+    chainName: exits.includes(system) ? (chain?.map ?? null) : null,
+    travel,
+    onClose: () => setPinned(null),
+    onOrigin: () => {
+      setOrigin(system);
+      setPinned(null);
+    },
+    onDestination: () => {
+      pickDestination(system);
+      setPinned(null);
+    },
+    onAvoid: () => {
+      toggleAvoid(system);
+      setPinned(null);
+    },
+  });
 
   return (
     <div className={styles.page} data-immersive>
@@ -605,32 +653,8 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
           if (n !== undefined) chooseRoute(n);
         }}
       />
-      {card && (
-        <SystemCard
-          model={model}
-          system={card.system}
-          at={card.at}
-          pinned={pinned !== null}
-          origin={origin}
-          rangeLy={rangeLy}
-          avoided={avoidSystems.has(card.system)}
-          chainName={exits.includes(card.system) ? (chain?.map ?? null) : null}
-          travel={travel}
-          onClose={() => setPinned(null)}
-          onOrigin={() => {
-            setOrigin(card.system);
-            setPinned(null);
-          }}
-          onDestination={() => {
-            pickDestination(card.system);
-            setPinned(null);
-          }}
-          onAvoid={() => {
-            toggleAvoid(card.system);
-            setPinned(null);
-          }}
-        />
-      )}
+      {card && <SystemCard {...cardProps(card.system)} at={card.at} pinned={phone && pinned !== null} />}
+      {docked && <SystemCard {...cardProps(pinned.system)} at={pinned.at} pinned docked />}
       <JumpPanel
         ref={panelRef}
         meta={meta}
@@ -717,7 +741,7 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
         setOpen={setPanelOpen}
         phone={phone}
       />
-      {freight && (
+      {freight && !docked && (
         <FreightPanel plan={result} settings={shown} update={update} fuelPrices={fuelPrices.data ?? null} />
       )}
       {!phone && (

@@ -13,7 +13,7 @@ import {
   type StructureDto,
 } from '@darkbeacon/shared';
 import { EvePicker, type EveOption } from '../../components/pickers';
-import { structureLabel, useKnownStructures } from '../../lib/known-structures';
+import { structureKindText, structureLabel, useKnownStructures } from '../../lib/known-structures';
 import { api, ApiError } from '../../lib/api';
 import type { MapPermissions } from '../../lib/roles';
 import {
@@ -445,6 +445,7 @@ function KnownStructures({
                 ) : (
                   <Building2 aria-hidden className={own.stationIcon} />
                 )}
+                {structureKindText(s) && <b className={own.structureKind}>{structureKindText(s)}</b>}
                 <span className={styles.ellipsis}>{structureLabel(s, systemName)}</span>
               </span>
             </td>

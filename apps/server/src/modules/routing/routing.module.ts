@@ -124,8 +124,11 @@ const DEBOUNCE_MS = 250;
 const PRECOMPUTED: readonly RouteMode[] = ['safer', 'highsec', 'outlaw'];
 /** The sovereignty map is looked at this often (and read again when an hour old). */
 const SOVEREIGNTY_CHECK_MS = 10 * 60_000;
-/** Whether the public structures are due is looked at this often (they are read about daily). */
-const PUBLIC_STRUCTURES_CHECK_MS = 60 * 60_000;
+/**
+ * Whether the public structures are due is looked at this often (they are read about daily): a
+ * cheap check, so a catalogue never read starts soon after the first character grants the scope.
+ */
+const PUBLIC_STRUCTURES_CHECK_MS = 5 * 60_000;
 /** Way-home watches are looked at this often without a change (expiry, a way gone for 5 minutes). */
 const WATCH_CHECK_MS = 60_000;
 

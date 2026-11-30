@@ -6,6 +6,7 @@ import type {
   PublicStructureRepository,
   PublicStructuresByType,
 } from '../ports/index.js';
+import { STRUCTURE_SEARCH_SCOPE, UNIVERSE_STRUCTURES_SCOPE } from '../domain/structures.js';
 
 export interface StructureSystemsDeps {
   publicStructures: PublicStructuresByType & Pick<PublicStructureRepository, 'listedAt'>;
@@ -15,7 +16,8 @@ export interface StructureSystemsDeps {
    */
   access?: {
     cache: Pick<AccessStructureCache, 'systemsWith'>;
-    pilots: Pick<PilotDirectory, 'charactersOf'>;
+    /** With `scopes`, `access` says whether any of my characters may search for structures. */
+    pilots: Pick<PilotDirectory, 'charactersOf'> & Partial<Pick<PilotDirectory, 'scopes'>>;
   };
 }
 
@@ -32,10 +34,11 @@ export class StructureSystems {
   async list(actor: Actor | null, typeIds: readonly number[]): Promise<StructureSystemsDto> {
     const account = requireAccount(actor);
     const types = [...new Set(typeIds)];
-    const [rows, mine, listedAt] = await Promise.all([
+    const [rows, mine, listedAt, searching] = await Promise.all([
       this.deps.publicStructures.systemsWith(types),
       this.mine(account.id, types),
       this.deps.publicStructures.listedAt(),
+      this.searching(account.id),
     ]);
     const bySystem = new Map<number, Set<number>>();
     for (const row of [...rows, ...mine]) {
@@ -47,9 +50,22 @@ export class StructureSystems {
       systems: [...bySystem]
         .sort(([a], [b]) => a - b)
         .map(([solarSystemId, set]) => ({ solarSystemId, typeIds: [...set].sort((a, b) => a - b) })),
-      // Never read: no linked character holds the scope the details need.
-      access: listedAt === null && mine.length === 0 ? 'scope' : null,
+      // None of my characters may search for the structures they may use (or, without a way to
+      // tell, nothing is known yet: the catalogue was never read and they found none).
+      access: (searching ?? (listedAt !== null || mine.length > 0)) ? null : 'scope',
     };
+  }
+
+  /** Whether any of my characters holds both structure scopes; null when that cannot be told. */
+  private async searching(accountId: string): Promise<boolean | null> {
+    const pilots = this.deps.access?.pilots;
+    if (!pilots?.scopes) return null;
+    const characters = await pilots.charactersOf(accountId);
+    for (const c of characters) {
+      const scopes = await pilots.scopes(c.id).catch(() => [] as string[]);
+      if (scopes.includes(STRUCTURE_SEARCH_SCOPE) && scopes.includes(UNIVERSE_STRUCTURES_SCOPE)) return true;
+    }
+    return false;
   }
 
   private async mine(accountId: string, types: readonly number[]) {

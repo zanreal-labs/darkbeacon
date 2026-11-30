@@ -2,7 +2,12 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Ban, Building2, Flag, MapPin, NotebookPen, Star, X } from 'lucide-react';
-import { structureLabel, useKnownStructures, useStructuresGrantHref } from '../lib/known-structures';
+import {
+  structureKindText,
+  structureLabel,
+  useKnownStructures,
+  useStructuresGrantHref,
+} from '../lib/known-structures';
 import { Avatar, Button, IconButton, Textarea } from '../ui';
 import { NOTE_MAX, useSystemMarks } from './marks';
 import { formatLy } from './format';
@@ -17,7 +22,9 @@ const REST_MS = 400;
 
 /**
  * A system under the pointer (a preview) or clicked (pinned, with its actions): name, security,
- * region, how far it is from the start and whether a jump can land there.
+ * region, how far it is from the start and whether a jump can land there. Docked, it is a panel at
+ * the map's right (the planner's mirror) with every station and structure; else a card by the
+ * pointer listing the first few.
  */
 export function SystemCard({
   model,
@@ -29,6 +36,7 @@ export function SystemCard({
   avoided,
   chainName,
   travel = false,
+  docked = false,
   onClose,
   onOrigin,
   onDestination,
@@ -45,6 +53,8 @@ export function SystemCard({
   chainName: string | null;
   /** Planning a trip without a jump drive: no range, cynos or avoid list (those are the jump mode's). */
   travel?: boolean;
+  /** A panel at the map's right, with the whole list, in place of a card by the pointer. */
+  docked?: boolean;
   onClose(): void;
   onOrigin(): void;
   onDestination(): void;
@@ -65,7 +75,7 @@ export function SystemCard({
   const lookup = useKnownStructures([model.ids[system]!], asked);
   const known = lookup.bySystem.get(model.ids[system]!) ?? [];
   const grant = useStructuresGrantHref();
-  const docks = known.slice(0, SHOWN_DOCKS);
+  const docks = docked ? known : known.slice(0, SHOWN_DOCKS);
   // My star and note on the system (kept with my preferences).
   const marks = useSystemMarks();
   const eveId = model.ids[system]!;
@@ -85,15 +95,19 @@ export function SystemCard({
   return (
     <div
       ref={ref}
-      className={styles.card}
+      className={docked ? styles.systemPanel : styles.card}
       data-pinned={pinned || undefined}
       role={pinned ? 'dialog' : 'tooltip'}
       aria-label={model.names[system]}
-      // Next to the pointer, but never past the right or bottom edge.
-      style={{
-        left: `max(8px, min(${at.x + 14}px, calc(100% - 336px)))`,
-        top: `max(8px, min(${at.y + 14}px, calc(100% - var(--card-height, 200px))))`,
-      }}
+      // Next to the pointer, but never past the right or bottom edge (docked: the stylesheet's).
+      style={
+        docked
+          ? undefined
+          : {
+              left: `max(8px, min(${at.x + 14}px, calc(100% - 376px)))`,
+              top: `max(8px, min(${at.y + 14}px, calc(100% - var(--card-height, 200px))))`,
+            }
+      }
     >
       <div className={styles.cardHead}>
         <span className={styles.secPill} style={{ background: securityColor(security) }}>
@@ -192,6 +206,7 @@ export function SystemCard({
               ) : (
                 <Building2 aria-hidden />
               )}
+              {structureKindText(d) && <b className={styles.cardDockType}>{structureKindText(d)}</b>}
               <span>{structureLabel(d, name)}</span>
               {d.owner?.ticker && <em>[{d.owner.ticker}]</em>}
             </li>

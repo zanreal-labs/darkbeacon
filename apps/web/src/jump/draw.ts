@@ -43,6 +43,11 @@ export interface Overlay {
   avoided: ReadonlySet<number>;
   /** Known-space systems the chain reaches (wormhole exits). */
   exits: ReadonlySet<number>;
+  /**
+   * Systems with the docks the pilot picked (Keepstars, Fortizars...), within the range when the
+   * range is shown: they stand out as the range does, named when there is room.
+   */
+  highlight?: Uint8Array | null;
   /** My favourite systems: always named, with a star, in the warning colour. */
   favourites?: ReadonlySet<number>;
 }
@@ -145,14 +150,17 @@ export function drawStarMap(
   ctx.fillStyle = palette.canvas;
   ctx.fillRect(0, 0, width, height);
 
-  // What stands out: the route's systems once there is a route, else the systems in range.
+  // What stands out: the route's systems once there is a route (and the systems with the docks
+  // picked), else those systems, else the systems in range.
   const route = overlay.route ?? [];
+  const highlight = overlay.highlight ?? null;
   let emphasis: Uint8Array | null = null;
   if (route.length > 0) {
-    emphasis = new Uint8Array(model.size);
+    emphasis = highlight ? Uint8Array.from(highlight) : new Uint8Array(model.size);
     for (const leg of route) emphasis[leg.from] = emphasis[leg.to] = 1;
     for (const alt of overlay.alternatives) for (const leg of alt) emphasis[leg.from] = emphasis[leg.to] = 1;
-  } else if (overlay.reachable) emphasis = overlay.reachable;
+  } else if (highlight) emphasis = highlight;
+  else if (overlay.reachable) emphasis = overlay.reachable;
   const quiet = route.length > 0 ? 0.5 : 1;
 
   // Stargates: faint at the universe view, clearer when zoomed in; the few long ones fainter still.
@@ -438,6 +446,16 @@ function drawLabels(
   }
   for (const i of [overlay.origin, overlay.destination, overlay.hover]) if (i !== null) important.add(i);
   for (const i of important) label(i, 600, 13, palette.text, true);
+  // The systems with the docks picked are named where there is room, before the rest.
+  if (overlay.highlight && scale >= SYSTEM_LABELS_FROM / 2) {
+    let named = 0;
+    for (let i = 0; i < model.size && named < 300; i++) {
+      if (overlay.highlight[i] !== 1 || important.has(i)) continue;
+      important.add(i);
+      label(i, 600, 12, palette.text, false);
+      named++;
+    }
+  }
   // My favourites keep their name at any zoom, after the route's (which win the room).
   for (const i of overlay.favourites ?? []) {
     if (important.has(i)) continue;

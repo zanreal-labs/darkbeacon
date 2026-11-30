@@ -309,6 +309,23 @@ describe('systems with structures of some types', () => {
     });
   });
 
+  it('asks for the Structures permission only while none of my characters holds it', async () => {
+    const make = (scopes: string[]) =>
+      new StructureSystems({
+        publicStructures: { listedAt: async () => null, systemsWith: async () => [] },
+        access: {
+          cache: new MemoryAccess(),
+          pilots: { charactersOf: async () => [{ id: 9001, name: 'Mine' }], scopes: async () => scopes },
+        },
+      });
+    // Granted, before the catalogue was read and before any lookup: nothing to ask for.
+    expect(await make([STRUCTURE_SEARCH_SCOPE, UNIVERSE_STRUCTURES_SCOPE]).list(VIEWER, [35834])).toEqual({
+      systems: [],
+      access: null,
+    });
+    expect(await make([STRUCTURE_SEARCH_SCOPE]).list(VIEWER, [35834])).toMatchObject({ access: 'scope' });
+  });
+
   it('knows structures from my characters before the catalogue was ever read', async () => {
     const found = setup([{ characterId: 9001, structure: structure(2001, 'Ex - Keep', 3, 35834) }]);
     expect(await found.systems.list(VIEWER, [35834])).toMatchObject({ access: null });

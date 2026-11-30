@@ -1,7 +1,7 @@
 'use client';
 
 import { Building2 } from 'lucide-react';
-import { structureLabel, useKnownStructures } from '../lib/known-structures';
+import { structureKindText, structureLabel, useKnownStructures } from '../lib/known-structures';
 import { Avatar } from '../ui';
 import styles from './StructuresPeek.module.css';
 
@@ -27,7 +27,7 @@ export function StructuresPeek({
   const docks = known.bySystem.get(solarSystemId) ?? [];
   const shown = docks.slice(0, SHOWN);
   // Right of the node, or left of it near the window's right edge.
-  const left = rect.right + 300 > window.innerWidth ? Math.max(8, rect.left - 288) : rect.right + 8;
+  const left = rect.right + 360 > window.innerWidth ? Math.max(8, rect.left - 348) : rect.right + 8;
   return (
     <div
       className={styles.peek}
@@ -54,6 +54,7 @@ export function StructuresPeek({
               ) : (
                 <Building2 aria-hidden />
               )}
+              {structureKindText(d) && <b className={styles.type}>{structureKindText(d)}</b>}
               <span>{structureLabel(d, name)}</span>
               {d.owner?.ticker && <em>[{d.owner.ticker}]</em>}
             </li>

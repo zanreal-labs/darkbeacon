@@ -1,7 +1,11 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { describeEachDialect } from '@darkbeacon/db/testing';
 import { CharacterService } from '@darkbeacon/identity';
-import { PublicStructureCatalog, UNIVERSE_STRUCTURES_SCOPE } from '@darkbeacon/routing';
+import {
+  PublicStructureCatalog,
+  STRUCTURE_SEARCH_SCOPE,
+  UNIVERSE_STRUCTURES_SCOPE,
+} from '@darkbeacon/routing';
 import { DOCK_STRUCTURE_TYPES, type MeDto, type StructureSystemsDto } from '@darkbeacon/shared';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createApp } from '../../app.js';
@@ -101,7 +105,8 @@ describeEachDialect('systems with public structures of some types over HTTP', (t
   });
 
   it('lists the systems with a structure of the asked types, each type once', async () => {
-    grant([UNIVERSE_STRUCTURES_SCOPE]);
+    // Every linked character may search for structures; the structure reads are the extra.
+    grant([STRUCTURE_SEARCH_SCOPE, UNIVERSE_STRUCTURES_SCOPE]);
     expect(await app.get(PublicStructureCatalog).refresh()).toMatchObject({ listed: 5, read: 5 });
 
     const kept = await get(`/api/universe/structures/systems?types=${keepstars}`);

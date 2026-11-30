@@ -378,7 +378,10 @@ export function StarMap({ model, overlay, insets, onHover, onPick, onPickAlterna
         role="img"
         aria-label="Star map of known space. Drag to pan, scroll or pinch to zoom, click a system for its actions."
       />
-      <div className={styles.zoom} style={{ bottom: insets.bottom + 16 }}>
+      <div
+        className={styles.zoom}
+        style={{ bottom: insets.bottom + 16, ...(insets.right ? { right: insets.right + 12 } : {}) }}
+      >
         <IconButton label="Zoom in" icon={<Plus />} tooltipSide="left" onClick={() => zoomBy(1.6)} />
         <IconButton label="Zoom out" icon={<Minus />} tooltipSide="left" onClick={() => zoomBy(1 / 1.6)} />
         <IconButton
