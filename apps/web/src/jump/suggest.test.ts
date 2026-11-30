@@ -32,6 +32,17 @@ describe('suggestions', () => {
     ]);
   });
 
+  it('offers my favourites first for a destination, after online characters for a start', () => {
+    const withStars = { ...sources, favourites: [JITA] };
+    expect(suggestionsFor('destination', withStars)[0]).toEqual({ index: JITA, why: { kind: 'favourite' } });
+    const start = suggestionsFor('origin', withStars);
+    expect(start.slice(0, 2).map((s) => [model.names[s.index], s.why.kind])).toEqual([
+      ['Ignoitton', 'character'],
+      ['Jita', 'favourite'],
+    ]);
+    expect(whyLabel({ kind: 'favourite' })).toBe('Favourite');
+  });
+
   it('names the character in a start that is also an exit, where the exit was', () => {
     const start = suggestionsFor('origin', {
       ...sources,

@@ -93,6 +93,32 @@
   color: var(--dbk-color-text-muted);
 }
 
+/* My star: filled while the system is a favourite. */
+.cardStar[data-favourite] svg,
+.cardStarMark {
+  color: var(--dbk-color-warning);
+  fill: currentColor;
+}
+
+.cardStarMark {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+/* My own note on the system. */
+.cardMyNote {
+  margin: var(--dbk-space-2) 0 0;
+  padding: var(--dbk-space-1) var(--dbk-space-2);
+  border-left: 2px solid var(--dbk-color-warning);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.cardNoteEdit {
+  margin-top: var(--dbk-space-2);
+}
+
 .cardNote {
   margin-top: var(--dbk-space-1);
   color: var(--dbk-color-text-muted);

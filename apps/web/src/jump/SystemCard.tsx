@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Ban, Building2, Flag, MapPin, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Ban, Building2, Flag, MapPin, NotebookPen, Star, X } from 'lucide-react';
 import { structureLabel, useKnownStructures, useStructuresGrantHref } from '../lib/known-structures';
-import { Avatar, Button, IconButton } from '../ui';
+import { Avatar, Button, IconButton, Textarea } from '../ui';
+import { NOTE_MAX, useSystemMarks } from './marks';
 import { formatLy } from './format';
 import { distanceLy, hasStation, noCynoReason, securityColor, securityLabel, type StarModel } from './model';
 import styles from './jump.module.css';
@@ -65,8 +66,25 @@ export function SystemCard({
   const known = lookup.bySystem.get(model.ids[system]!) ?? [];
   const grant = useStructuresGrantHref();
   const docks = known.slice(0, SHOWN_DOCKS);
+  // My star and note on the system (kept with my preferences).
+  const marks = useSystemMarks();
+  const eveId = model.ids[system]!;
+  const favourite = marks.isFavourite(eveId);
+  const note = marks.note(eveId);
+  // A note being written belongs to its system: another system's card starts without it.
+  const [writing, setWriting] = useState<{ system: number; text: string } | null>(null);
+  const draft = writing?.system === system ? writing.text : null;
+  const setDraft = (text: string | null) => setWriting(text === null ? null : { system, text });
+  const editing = pinned && draft !== null;
+  // Kept on screen by its measured height (lists, notes and hints make it grow).
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const card = ref.current;
+    if (card) card.style.setProperty('--card-height', `${card.offsetHeight + 8}px`);
+  });
   return (
     <div
+      ref={ref}
       className={styles.card}
       data-pinned={pinned || undefined}
       role={pinned ? 'dialog' : 'tooltip'}
@@ -74,7 +92,7 @@ export function SystemCard({
       // Next to the pointer, but never past the right or bottom edge.
       style={{
         left: `max(8px, min(${at.x + 14}px, calc(100% - 336px)))`,
-        top: `max(8px, min(${at.y + 14}px, calc(100% - ${(pinned ? 200 : 120) + Math.max(docks.length, 2) * 20}px)))`,
+        top: `max(8px, min(${at.y + 14}px, calc(100% - var(--card-height, 200px))))`,
       }}
     >
       <div className={styles.cardHead}>
@@ -82,6 +100,20 @@ export function SystemCard({
           {securityLabel(security)}
         </span>
         <strong className={styles.cardName}>{model.names[system]}</strong>
+        {pinned ? (
+          <IconButton
+            size="sm"
+            variant="ghost"
+            label={favourite ? 'Remove from favourites' : 'Add to favourites'}
+            icon={<Star />}
+            aria-pressed={favourite}
+            data-favourite={favourite || undefined}
+            className={styles.cardStar}
+            onClick={() => marks.toggleFavourite(eveId)}
+          />
+        ) : (
+          favourite && <Star className={styles.cardStarMark} aria-label="Favourite" />
+        )}
         {pinned && (
           <IconButton
             size="sm"
@@ -108,6 +140,43 @@ export function SystemCard({
         </div>
       )}
       {chainName && <div className={styles.cardChain}>{chainName} has a wormhole here</div>}
+      {editing ? (
+        <form
+          className={styles.cardNoteEdit}
+          onSubmit={(e) => {
+            e.preventDefault();
+            marks.setNote(eveId, draft ?? '');
+            setDraft(null);
+          }}
+        >
+          <Textarea
+            rows={3}
+            autoFocus
+            aria-label={`Note on ${name}`}
+            maxLength={NOTE_MAX}
+            value={draft ?? ''}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              // Escape leaves the note as it was (and the card stays open).
+              if (e.key === 'Escape') {
+                e.stopPropagation();
+                setDraft(null);
+              }
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit();
+            }}
+          />
+          <div className={styles.cardActions}>
+            <Button size="sm" type="submit">
+              Save note
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      ) : (
+        note && <p className={styles.cardMyNote}>{note}</p>
+      )}
       {noCyno && <div className={styles.cardWarn}>{noCyno}</div>}
       {docks.length > 0 && (
         <ul className={styles.cardDocks} aria-label="Stations and structures">
@@ -159,6 +228,11 @@ export function SystemCard({
           <Button size="sm" icon={<Flag />} onClick={onDestination}>
             Destination
           </Button>
+          {!editing && (
+            <Button size="sm" variant="ghost" icon={<NotebookPen />} onClick={() => setDraft(note ?? '')}>
+              {note ? 'Edit note' : 'Note'}
+            </Button>
+          )}
           {!travel && (
             <Button size="sm" variant="ghost" icon={<Ban />} onClick={onAvoid}>
               {avoided ? 'Stop avoiding' : 'Avoid'}

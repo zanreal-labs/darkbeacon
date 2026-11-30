@@ -35,6 +35,7 @@ import {
   type ForeignSpace,
 } from '../jump/JumpPanel';
 import { holderStanding, useStandings } from '../lib/intel';
+import { useSystemMarks } from '../jump/marks';
 import { SystemCard } from '../jump/SystemCard';
 import { buildStarModel, distanceLy, isHighSec, noCynoReason, type StarModel } from '../jump/model';
 import { useFatigueClock, useJumpPilot } from '../jump/pilot';
@@ -271,13 +272,19 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
     // eslint-disable-next-line react-hooks/exhaustive-deps -- find reads indexByName
     [settings.recent, indexByName],
   );
+  const marks = useSystemMarks();
+  const favourites = useMemo(
+    () => marks.favourites.flatMap((id) => model.indexById.get(id) ?? []),
+    [marks.favourites, model],
+  );
+  const favouriteSet = useMemo(() => new Set(favourites), [favourites]);
   const suggestions = useMemo(() => {
-    const sources: SuggestionSources = { characters, exits, mapSystems, recent };
+    const sources: SuggestionSources = { characters, exits, mapSystems, recent, favourites };
     return {
       origin: suggestionsFor('origin', sources, looping ? null : destination),
       destination: suggestionsFor('destination', sources, looping ? null : origin),
     };
-  }, [characters, exits, mapSystems, recent, origin, destination, looping]);
+  }, [characters, exits, mapSystems, recent, favourites, origin, destination, looping]);
   // Skills set by hand win over ESI's until ESI is asked again or the pilot changes (a training
   // level can be planned ahead); ESI's fatigue wins until edited, and counts down while open.
   const fill = useJumpPilot(settings.pilot);
@@ -483,6 +490,7 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
       activeLeg: drawnLeg(activeLeg),
       avoided: travel ? new Set<number>() : avoidSystems,
       exits: new Set(exits),
+      favourites: favouriteSet,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- drawnLeg reads travel and tripDrawn
     [
@@ -498,6 +506,7 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
       activeLeg,
       avoidSystems,
       exits,
+      favouriteSet,
       travel,
       tripDrawn,
     ],

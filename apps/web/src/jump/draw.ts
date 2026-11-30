@@ -43,6 +43,8 @@ export interface Overlay {
   avoided: ReadonlySet<number>;
   /** Known-space systems the chain reaches (wormhole exits). */
   exits: ReadonlySet<number>;
+  /** My favourite systems: always named, with a star, in the warning colour. */
+  favourites?: ReadonlySet<number>;
 }
 
 /** Theme colours, read from the `--dbk-*` tokens. */
@@ -414,7 +416,7 @@ function drawLabels(
     const x = sx(i);
     const y = sy(i);
     if (!visible(x, y)) return;
-    const text = model.names[i]!;
+    const text = overlay.favourites?.has(i) ? `★ ${model.names[i]!}` : model.names[i]!;
     ctx.font = `${weight} ${size}px ${family}`;
     const w = ctx.measureText(text).width;
     const lx = x + Math.max(r, 6) + 4;
@@ -436,6 +438,12 @@ function drawLabels(
   }
   for (const i of [overlay.origin, overlay.destination, overlay.hover]) if (i !== null) important.add(i);
   for (const i of important) label(i, 600, 13, palette.text, true);
+  // My favourites keep their name at any zoom, after the route's (which win the room).
+  for (const i of overlay.favourites ?? []) {
+    if (important.has(i)) continue;
+    important.add(i);
+    label(i, 600, 12, palette.warning, false);
+  }
 
   if (scale < REGION_LABELS_BELOW) {
     ctx.textAlign = 'center';

@@ -6,7 +6,8 @@ export type SuggestionWhy =
   | { kind: 'character'; names: readonly string[]; online: boolean }
   | { kind: 'exit' }
   | { kind: 'map' }
-  | { kind: 'recent' };
+  | { kind: 'recent' }
+  | { kind: 'favourite' };
 
 export interface Suggestion {
   /** Index into the star model. */
@@ -30,16 +31,19 @@ export interface SuggestionSources {
   mapSystems: readonly number[];
   /** Systems picked here before, most recent first. */
   recent: readonly number[];
+  /** Systems I starred, most recently starred first. */
+  favourites?: readonly number[];
 }
 
 export type End = 'origin' | 'destination';
 
 /**
  * The systems offered for one end of the route, best first, each once. A start is usually where a
- * character sits: characters online, the chain's exits, characters offline, recent picks, then the
- * rest of the map; a character in a system says so even where the system came earlier as an exit.
- * A destination is usually on the map: exits, the map's systems, characters, recent picks (each
- * under its first reason). The system at the other end is left out.
+ * character sits: characters online, my favourites, the chain's exits, characters offline, recent
+ * picks, then the rest of the map; a character in a system says so even where the system came
+ * earlier as an exit or a favourite. A destination is a favourite or on the map: favourites, exits,
+ * the map's systems, characters, recent picks (each under its first reason). The system at the
+ * other end is left out.
  */
 export function suggestionsFor(
   end: End,
@@ -52,10 +56,14 @@ export function suggestionsFor(
   const exits = sources.exits.map((index): Suggestion => ({ index, why: { kind: 'exit' } }));
   const map = sources.mapSystems.map((index): Suggestion => ({ index, why: { kind: 'map' } }));
   const recent = sources.recent.map((index): Suggestion => ({ index, why: { kind: 'recent' } }));
+  const favourites = (sources.favourites ?? []).map((index): Suggestion => ({
+    index,
+    why: { kind: 'favourite' },
+  }));
   const ordered =
     end === 'origin'
-      ? [...online, ...exits, ...offline, ...recent, ...map]
-      : [...exits, ...map, ...online, ...offline, ...recent];
+      ? [...online, ...favourites, ...exits, ...offline, ...recent, ...map]
+      : [...favourites, ...exits, ...map, ...online, ...offline, ...recent];
   const at = new Map<number, number>();
   const out: Suggestion[] = [];
   for (const s of ordered) {
@@ -132,6 +140,8 @@ export function whyLabel(why: SuggestionWhy): string {
       return 'On the map';
     case 'recent':
       return 'Recent';
+    case 'favourite':
+      return 'Favourite';
     case 'character': {
       const first = why.names[0]!;
       const name = first.length > 18 ? `${first.slice(0, 17)}…` : first;
