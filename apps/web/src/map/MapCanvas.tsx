@@ -20,6 +20,7 @@ import {
   type OnSelectionChangeParams,
   type Viewport,
 } from '@xyflow/react';
+import { useQueryClient } from '@tanstack/react-query';
 import '@xyflow/react/dist/style.css';
 import {
   type LabelDto,
@@ -28,6 +29,7 @@ import {
   type UniverseSystemDto,
 } from '@darkbeacon/shared';
 import { holderStanding, useMapIntel, useRouteHubs, useStandings } from '../lib/intel';
+import { prefetchKnownStructures } from '../lib/known-structures';
 import type { MapPermissions } from '../lib/roles';
 import { useMe, useProviders } from '../lib/session';
 import { track } from '../lib/telemetry';
@@ -53,6 +55,10 @@ import styles from './MapCanvas.module.css';
 const nodeTypes = { system: SystemNode };
 const edgeTypes = { connection: ConnectionEdge };
 const LONG_PRESS_MS = 500;
+/** How long the pointer rests on a system before its structures are looked up. */
+const HOVER_LOOKUP_MS = 400;
+/** Systems added at once that are still looked up (more is an import). */
+const ADDED_LOOKUPS = 3;
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 2;
@@ -267,6 +273,35 @@ export function MapCanvas({
   }, [me.data, state.characters, state.systems]);
 
   const bookmarks = useBookmarkLabels({ state, universe, systemLabels, preferences });
+
+  // Looking a system up (hovering it, someone adding it) keeps the structures my characters may
+  // use there, so the jump planner can land at them.
+  const queryClient = useQueryClient();
+  const signedIn = !readOnly && Boolean(me.data?.account);
+  const hoverLookup = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lookUpLater = (solarSystemId: number | null) => {
+    if (hoverLookup.current) clearTimeout(hoverLookup.current);
+    hoverLookup.current =
+      signedIn && solarSystemId !== null
+        ? setTimeout(() => prefetchKnownStructures(queryClient, solarSystemId), HOVER_LOOKUP_MS)
+        : null;
+  };
+  useEffect(
+    () => () => {
+      if (hoverLookup.current) clearTimeout(hoverLookup.current);
+    },
+    [],
+  );
+  const seenSystems = useRef<Set<number> | null>(null);
+  useEffect(() => {
+    const ids = [...state.systems.keys()];
+    const seen = seenSystems.current;
+    seenSystems.current = new Set(ids);
+    // The map as it opened is not looked up; an import adding many at once is not either.
+    if (!seen || !signedIn) return;
+    const added = ids.filter((id) => !seen.has(id));
+    if (added.length <= ADDED_LOOKUPS) for (const id of added) prefetchKnownStructures(queryClient, id);
+  }, [state.systems, signedIn, queryClient]);
 
   // Store -> React Flow, keeping what React Flow owns: measurements, selection, a drag in progress.
   useEffect(() => {
@@ -867,6 +902,8 @@ export function MapCanvas({
         onConnect={({ source, target }) => {
           if (source !== target) void store.addConnection(Number(source), Number(target));
         }}
+        onNodeMouseEnter={(_, node) => lookUpLater(Number(node.id))}
+        onNodeMouseLeave={() => lookUpLater(null)}
         onNodeDoubleClick={readOnly || !onEditSystem ? undefined : (_, node) => onEditSystem(Number(node.id))}
         onNodeContextMenu={
           readOnly

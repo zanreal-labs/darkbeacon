@@ -31,6 +31,7 @@ import {
   TRADE_HUBS,
   WayHomePublisher,
   Waypoints,
+  type AccessStructureCache,
   type AllianceDirectory,
   type BridgeRepository,
   type CharacterStructureSearch,
@@ -73,6 +74,7 @@ import { KyselyHubRepository } from '../../adapters/routing/kysely-hub-repositor
 import { KyselyRouteWatchRepository } from '../../adapters/routing/kysely-route-watch-repository.js';
 import {
   KyselyBridgeRepository,
+  KyselyAccessStructureCache,
   KyselyPublicStructureRepository,
   KyselyRoutingSettingsRepository,
 } from '../../adapters/routing/kysely-routing-repositories.js';
@@ -108,6 +110,7 @@ const CORPORATION_ALLIANCES = 'CorporationAlliances';
 const ALLIANCES = 'AllianceDirectory';
 const STATIONS = ROUTING_STATIONS;
 const PUBLIC_STRUCTURES = 'PublicStructureRepository';
+const ACCESS_STRUCTURES = 'AccessStructureCache';
 const STRUCTURE_READER = 'EsiStructureReader';
 const CORPORATION_NAMES = 'CorporationNames';
 
@@ -440,10 +443,18 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
       inject: [Database],
     },
     {
+      provide: ACCESS_STRUCTURES,
+      useFactory: (database: Database) => new KyselyAccessStructureCache(database),
+      inject: [Database],
+    },
+    {
       provide: StructureSystems,
-      useFactory: (publicStructures: KyselyPublicStructureRepository) =>
-        new StructureSystems({ publicStructures }),
-      inject: [PUBLIC_STRUCTURES],
+      useFactory: (
+        publicStructures: KyselyPublicStructureRepository,
+        cache: AccessStructureCache,
+        pilots: PilotDirectory,
+      ) => new StructureSystems({ publicStructures, access: { cache, pilots } }),
+      inject: [PUBLIC_STRUCTURES, ACCESS_STRUCTURES, PILOT_DIRECTORY],
     },
     {
       // Every structure read of the server shares one error window.
@@ -501,6 +512,7 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
         pilots: PilotDirectory,
         owners: CorporationNames,
         clock: Clock,
+        cache: AccessStructureCache,
       ) =>
         new KnownStructures({
           stations,
@@ -514,6 +526,8 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
           }),
           pilots,
           owners,
+          cache,
+          clock,
         }),
       inject: [
         STATIONS,
@@ -524,6 +538,7 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
         PILOT_DIRECTORY,
         CORPORATION_NAMES,
         CLOCK,
+        ACCESS_STRUCTURES,
       ],
     },
     {

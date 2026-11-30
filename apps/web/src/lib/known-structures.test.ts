@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient } from '@tanstack/react-query';
 import type { KnownStructureDto } from '@darkbeacon/shared';
-import { citadelKind, citadelSummary } from './known-structures';
+import { citadelKind, citadelSummary, prefetchKnownStructures } from './known-structures';
 
 const structure = (id: number, typeName: string | null): KnownStructureDto => ({
   id,
@@ -34,5 +35,38 @@ describe('citadels of a system', () => {
       ['Fortizar', 2],
       ['Astrahus', 1],
     ]);
+  });
+});
+
+describe('looking a system up ahead of time', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const answer = (structures: KnownStructureDto[]) =>
+    vi.fn<typeof globalThis.fetch>(async () => Response.json({ structures, access: null }));
+
+  it('asks once for a known-space system and reads the landings again when it finds mine', async () => {
+    const fetch = answer([{ ...structure(1, 'Keepstar'), source: 'access' }]);
+    vi.stubGlobal('fetch', fetch);
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    prefetchKnownStructures(client, 30000144);
+    await vi.waitFor(() => expect(invalidate).toHaveBeenCalled());
+    expect(String(fetch.mock.calls[0]![0])).toContain('systems=30000144');
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['universe', 'structures', 'systems'] });
+    prefetchKnownStructures(client, 30000144);
+    await Promise.resolve();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves wormhole space and lookups without my structures alone', async () => {
+    const fetch = answer([structure(1, 'Keepstar')]);
+    vi.stubGlobal('fetch', fetch);
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    prefetchKnownStructures(client, 31000771);
+    expect(fetch).not.toHaveBeenCalled();
+    prefetchKnownStructures(client, 30000142);
+    await vi.waitFor(() => expect(client.getQueryData(['universe', 'structures', '30000142'])).toBeTruthy());
+    expect(invalidate).not.toHaveBeenCalled();
   });
 });

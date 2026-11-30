@@ -9,12 +9,14 @@ import {
   type UpwellStructure,
 } from '../domain/structures.js';
 import type {
+  AccessStructureCache,
   AccessStructureSearch,
   PublicStructureRepository,
   PublicStructureSource,
   StructureReads,
 } from '../ports/index.js';
 import { KnownStructures, PublicStructureCatalog } from './known-structures.js';
+import { StructureSystems } from './structure-systems.js';
 
 const VIEWER: Actor = { kind: 'account', id: 'acc', instanceRole: 'user' };
 const BOTH = [STRUCTURE_SEARCH_SCOPE, UNIVERSE_STRUCTURES_SCOPE];
@@ -75,6 +77,27 @@ class MemoryPublic implements PublicStructureRepository {
   }
 }
 
+/** What characters' searches found, per character and system. */
+class MemoryAccess implements AccessStructureCache {
+  rows: Array<UpwellStructure & { characterId: number; seenAt: number }> = [];
+  async replace(characterId: number, systemId: number, found: readonly UpwellStructure[], seenAt: number) {
+    this.rows = [
+      ...this.rows.filter((r) => r.characterId !== characterId || r.solarSystemId !== systemId),
+      ...found.map((f) => ({ ...f, characterId, seenAt })),
+    ];
+  }
+  async inSystems(characterIds: readonly number[], systemIds: readonly number[]) {
+    return this.rows
+      .filter((r) => characterIds.includes(r.characterId) && systemIds.includes(r.solarSystemId))
+      .map(({ characterId: _c, seenAt: _s, ...r }) => r);
+  }
+  async systemsWith(characterIds: readonly number[], typeIds: readonly number[]) {
+    return this.rows
+      .filter((r) => characterIds.includes(r.characterId) && r.typeId !== null && typeIds.includes(r.typeId))
+      .map((r) => ({ solarSystemId: r.solarSystemId, typeId: r.typeId! }));
+  }
+}
+
 describe('merging known structures', () => {
   it('lists stations first, then structures by name, each once, without Ansiblex gates', () => {
     const merged = mergeKnownStructures({
@@ -131,6 +154,7 @@ describe('known structures of systems', () => {
     options: {
       characters?: Array<{ id: number; scopes: string[] }>;
       search?: (characterId: number, system: { id: number; name: string }) => Promise<UpwellStructure[]>;
+      cache?: AccessStructureCache;
     } = {},
   ) => {
     const publicStructures = new MemoryPublic();
@@ -148,6 +172,7 @@ describe('known structures of systems', () => {
       universe: { getSystem: (id) => SYSTEMS.find((s) => s.id === id) ?? null },
       publicStructures,
       search,
+      ...(options.cache ? { cache: options.cache, clock: new ManualClock(5_000) } : {}),
       pilots: {
         charactersOf: async () => characters.map((c) => ({ id: c.id, name: `P${c.id}` })),
         scopes: async (id) => characters.find((c) => c.id === id)?.scopes ?? [],
@@ -221,8 +246,73 @@ describe('known structures of systems', () => {
     expect((await known.list(VIEWER, [1])).access).toBeNull();
   });
 
+  it('keeps what each search found, and shows it while EVE does not answer', async () => {
+    const cache = new MemoryAccess();
+    let down = false;
+    const { known } = setup({
+      cache,
+      search: async (_, sys) => {
+        if (down) throw new EsiStructuresError('unavailable', 'EVE did not answer');
+        return sys.id === 1 ? [structure(2001, 'Perimeter - Keep', 1, 35834)] : [];
+      },
+    });
+    await known.list(VIEWER, [1, 2]);
+    expect(cache.rows).toEqual([
+      { ...structure(2001, 'Perimeter - Keep', 1, 35834), characterId: 9001, seenAt: 5_000 },
+    ]);
+
+    down = true;
+    const result = await known.list(VIEWER, [1, 2]);
+    expect(result.structures.map((s) => [s.id, s.source])).toEqual([
+      [60000001, 'npc'],
+      [2001, 'access'],
+    ]);
+    // Jita has nothing kept, so EVE failing there still says so.
+    expect(result.access).toBe('unavailable');
+  });
+
   it('wants a signed-in account', async () => {
     await expect(setup().known.list(null, [1])).rejects.toBeInstanceOf(UnauthenticatedError);
+  });
+});
+
+describe('systems with structures of some types', () => {
+  const setup = (mine: Array<{ characterId: number; structure: UpwellStructure }>) => {
+    const publicStructures = new MemoryPublic();
+    const cache = new MemoryAccess();
+    for (const m of mine) cache.rows.push({ ...m.structure, characterId: m.characterId, seenAt: 0 });
+    const systems = new StructureSystems({
+      publicStructures: {
+        listedAt: () => publicStructures.listedAt(),
+        systemsWith: async (types) =>
+          [...publicStructures.rows.values()]
+            .filter((r) => r.typeId !== null && types.includes(r.typeId))
+            .map((r) => ({ solarSystemId: r.solarSystemId, typeId: r.typeId! })),
+      },
+      access: { cache, pilots: { charactersOf: async () => [{ id: 9001, name: 'Mine' }] } },
+    });
+    return { systems, publicStructures };
+  };
+
+  it('adds what my characters found to the public catalogue', async () => {
+    const { systems, publicStructures } = setup([
+      { characterId: 9001, structure: structure(2001, 'Ex - Keep', 3, 35834) },
+      { characterId: 9002, structure: structure(2002, 'Jita - Keep', 2, 35834) },
+    ]);
+    await publicStructures.save([structure(1001, 'Perimeter - Keep', 1, 35834)], 0);
+    expect(await systems.list(VIEWER, [35834, 40340])).toEqual({
+      systems: [
+        { solarSystemId: 1, typeIds: [35834] },
+        { solarSystemId: 3, typeIds: [35834] },
+      ],
+      access: null,
+    });
+  });
+
+  it('knows structures from my characters before the catalogue was ever read', async () => {
+    const found = setup([{ characterId: 9001, structure: structure(2001, 'Ex - Keep', 3, 35834) }]);
+    expect(await found.systems.list(VIEWER, [35834])).toMatchObject({ access: null });
+    expect(await setup([]).systems.list(VIEWER, [35834])).toEqual({ systems: [], access: 'scope' });
   });
 });
 

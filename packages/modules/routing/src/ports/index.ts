@@ -267,6 +267,28 @@ export interface AccessStructureSearch {
   structuresIn(characterId: number, system: { id: number; name: string }): Promise<UpwellStructure[]>;
 }
 
+/**
+ * What each character's structure search last found, per system: the structures it may use
+ * (access lists included), kept so the jump planner can land at them without searching all of
+ * known space. Rows belong to the character.
+ */
+export interface AccessStructureCache {
+  /** What one character's search in one system found now, in place of what it found before. */
+  replace(
+    characterId: number,
+    solarSystemId: number,
+    structures: readonly UpwellStructure[],
+    seenAt: number,
+  ): Promise<void>;
+  /** What these characters last found in these systems (one row per character and structure). */
+  inSystems(characterIds: readonly number[], solarSystemIds: readonly number[]): Promise<UpwellStructure[]>;
+  /** One entry per system and type among `typeIds` these characters found, in no order. */
+  systemsWith(
+    characterIds: readonly number[],
+    typeIds: readonly number[],
+  ): Promise<Array<{ solarSystemId: number; typeId: number }>>;
+}
+
 /** Linked characters of the whole instance whose grant holds every one of `scopes`. */
 export interface ScopedCharacters {
   withScopes(scopes: readonly string[]): Promise<number[]>;

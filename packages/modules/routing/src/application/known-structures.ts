@@ -9,6 +9,7 @@ import {
   type UpwellStructure,
 } from '../domain/structures.js';
 import type {
+  AccessStructureCache,
   AccessStructureSearch,
   CorporationNames,
   PilotDirectory,
@@ -100,6 +101,12 @@ export interface KnownStructuresDeps {
   pilots: Pick<PilotDirectory, 'charactersOf' | 'scopes'>;
   /** Owners' names and tickers; without it owners are shown by id. */
   owners?: CorporationNames;
+  /**
+   * Keeps what each search found, for the jump planner, and stands in for a search EVE does not
+   * answer; without it nothing is kept.
+   */
+  cache?: AccessStructureCache;
+  clock?: Clock;
 }
 
 /** ESI's search wants at least 3 characters (`minLength: 3`, https://esi.evetech.net/meta/openapi.json). */
@@ -110,8 +117,8 @@ const SEARCHES = 2;
 /**
  * The stations and Upwell structures of some systems, as EVE says: NPC stations (static data),
  * public structures (the shared catalogue) and those the viewer's characters are on the access
- * list of (their structure search, never stored and seen by that account only). Ansiblex gates
- * are left out: the map's bridges show them.
+ * list of (their structure search, kept per character for the jump planner and seen only by the
+ * accounts the character is linked to). Ansiblex gates are left out: the map's bridges show them.
  */
 export class KnownStructures {
   constructor(private readonly deps: KnownStructuresDeps) {}
@@ -157,16 +164,35 @@ export class KnownStructures {
     const run = async () => {
       for (let next = queue.shift(); next; next = queue.shift()) {
         try {
-          rows.push(...(await search.structuresIn(next.characterId, next.system)));
+          const found = await search.structuresIn(next.characterId, next.system);
+          rows.push(...found);
+          await this.keep(next.characterId, next.system.id, found);
         } catch (error) {
           // A grant that lost a scope meanwhile is simply not asked; anything else is EVE failing.
           if (error instanceof EsiStructuresError && error.reason === 'no-scope') continue;
-          failed.any = true;
+          const kept = await this.kept(next.characterId, next.system.id);
+          if (kept.length > 0) rows.push(...kept);
+          else failed.any = true;
         }
       }
     };
     await Promise.all(Array.from({ length: Math.min(SEARCHES, queue.length) }, run));
     return { rows, problem: failed.any ? 'unavailable' : null };
+  }
+
+  /** Keeps what a search found; a cache that fails to write loses nothing the viewer sees. */
+  private async keep(
+    characterId: number,
+    systemId: number,
+    found: readonly UpwellStructure[],
+  ): Promise<void> {
+    const { cache, clock } = this.deps;
+    if (!cache) return;
+    await cache.replace(characterId, systemId, found, clock?.now() ?? Date.now()).catch(() => undefined);
+  }
+
+  private async kept(characterId: number, systemId: number): Promise<UpwellStructure[]> {
+    return (await this.deps.cache?.inSystems([characterId], [systemId]).catch(() => [])) ?? [];
   }
 
   private async owners(rows: readonly UpwellStructure[]): Promise<CorporationBook> {

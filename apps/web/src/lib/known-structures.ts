@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { routes, type KnownStructureDto, type KnownStructuresDto } from '@darkbeacon/shared';
 import { api } from './api';
 
@@ -10,18 +10,57 @@ const MAX_SYSTEMS = 25;
 
 const EMPTY: ReadonlyMap<number, readonly KnownStructureDto[]> = new Map();
 
+/** As long as an answer is fresh: the server keeps each character's search as long. */
+const FRESH_MS = 15 * 60_000;
+
+const knownKey = (ids: readonly number[]) => ['universe', 'structures', ids.join(',')];
+
+/**
+ * Asks the server for these systems; each lookup also keeps the structures my characters may use
+ * there for the jump planner, so when any turn up the planner's landings are read again.
+ */
+async function fetchKnown(client: QueryClient, ids: readonly number[], signal?: AbortSignal) {
+  const data = await api<KnownStructuresDto>(`${routes.routing.structures.path}?systems=${ids.join(',')}`, {
+    signal,
+  });
+  if (data.structures.some((s) => s.source === 'access'))
+    void client.invalidateQueries({ queryKey: ['universe', 'structures', 'systems'] });
+  return data;
+}
+
+/** Known space only: wormhole space has no structure search worth asking for. */
+const isKnownSpace = (id: number) => id >= 30_000_000 && id < 31_000_000;
+
+/**
+ * Looks a known-space system up ahead of time (hovering it, adding it to a map): what it finds
+ * is ready for System info, and the structures my characters may use there are kept for the
+ * jump planner. Answers still fresh are not asked for again.
+ */
+export function prefetchKnownStructures(client: QueryClient, solarSystemId: number): void {
+  if (!isKnownSpace(solarSystemId)) return;
+  const ids = [solarSystemId];
+  void client
+    .prefetchQuery({
+      queryKey: knownKey(ids),
+      queryFn: ({ signal }) => fetchKnown(client, ids, signal),
+      staleTime: FRESH_MS,
+      retry: false,
+    })
+    .catch(() => undefined);
+}
+
 /**
  * Stations and Upwell structures EVE knows in these systems (NPC stations, public structures and
  * those my characters may use), by system. Not the map's own structure notes.
  */
 export function useKnownStructures(systemIds: readonly number[], enabled = true) {
+  const client = useQueryClient();
   const ids = useMemo(() => [...new Set(systemIds)].sort((a, b) => a - b).slice(0, MAX_SYSTEMS), [systemIds]);
   const query = useQuery({
-    queryKey: ['universe', 'structures', ids.join(',')],
-    queryFn: ({ signal }) =>
-      api<KnownStructuresDto>(`${routes.routing.structures.path}?systems=${ids.join(',')}`, { signal }),
+    queryKey: knownKey(ids),
+    queryFn: ({ signal }) => fetchKnown(client, ids, signal),
     enabled: enabled && ids.length > 0,
-    staleTime: 15 * 60_000,
+    staleTime: FRESH_MS,
     retry: false,
   });
   const bySystem = useMemo(() => {

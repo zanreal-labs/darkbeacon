@@ -1,5 +1,6 @@
 import { bool, json, type Database } from '@darkbeacon/db';
 import type {
+  AccessStructureCache,
   BridgeRecord,
   BridgeRepository,
   NewBridge,
@@ -36,6 +37,15 @@ export interface RoutingSettingsTables {
     owner_id: number | null;
     read_at: number;
     listed_at: number;
+  };
+  routing_access_structures: {
+    character_id: number;
+    structure_id: number;
+    name: string;
+    solar_system_id: number;
+    type_id: number | null;
+    owner_id: number | null;
+    seen_at: number;
   };
 }
 
@@ -327,5 +337,93 @@ export class KyselyPublicStructureRepository implements PublicStructureRepositor
       .select((eb) => eb.fn.max('listed_at').as('at'))
       .executeTakeFirst();
     return row?.at === null || row?.at === undefined ? null : Number(row.at);
+  }
+}
+
+/** What characters' structure searches found, per character and system (`routing_access_structures`). */
+export class KyselyAccessStructureCache implements AccessStructureCache {
+  constructor(private readonly database: Database) {}
+
+  private get db() {
+    return this.database.db<RoutingSettingsTables>();
+  }
+
+  async replace(
+    characterId: number,
+    solarSystemId: number,
+    structures: readonly UpwellStructure[],
+    seenAt: number,
+  ): Promise<void> {
+    const here = structures.filter((s) => s.solarSystemId === solarSystemId);
+    await this.database.transaction(async () => {
+      await this.db
+        .deleteFrom('routing_access_structures')
+        .where('character_id', '=', characterId)
+        .where('solar_system_id', '=', solarSystemId)
+        .execute();
+      for (const part of chunks(here)) {
+        await this.db
+          .insertInto('routing_access_structures')
+          .values(
+            part.map((s) => ({
+              character_id: characterId,
+              structure_id: s.structureId,
+              name: s.name,
+              solar_system_id: s.solarSystemId,
+              type_id: s.typeId,
+              owner_id: s.ownerCorporationId,
+              seen_at: seenAt,
+            })),
+          )
+          // A structure is in one system; one that moved (never in EVE) keeps its newest place.
+          .onConflict((oc) =>
+            oc.columns(['character_id', 'structure_id']).doUpdateSet((eb) => ({
+              name: eb.ref('excluded.name'),
+              solar_system_id: eb.ref('excluded.solar_system_id'),
+              type_id: eb.ref('excluded.type_id'),
+              owner_id: eb.ref('excluded.owner_id'),
+              seen_at: eb.ref('excluded.seen_at'),
+            })),
+          )
+          .execute();
+      }
+    });
+  }
+
+  async inSystems(
+    characterIds: readonly number[],
+    solarSystemIds: readonly number[],
+  ): Promise<UpwellStructure[]> {
+    if (characterIds.length === 0 || solarSystemIds.length === 0) return [];
+    const rows = await this.db
+      .selectFrom('routing_access_structures')
+      .select(['structure_id', 'name', 'solar_system_id', 'type_id', 'owner_id'])
+      .where('character_id', 'in', [...characterIds])
+      .where('solar_system_id', 'in', [...solarSystemIds])
+      .execute();
+    return rows.map((r) => ({
+      structureId: Number(r.structure_id),
+      name: r.name,
+      solarSystemId: Number(r.solar_system_id),
+      typeId: r.type_id === null ? null : Number(r.type_id),
+      ownerCorporationId: r.owner_id === null ? null : Number(r.owner_id),
+    }));
+  }
+
+  async systemsWith(
+    characterIds: readonly number[],
+    typeIds: readonly number[],
+  ): Promise<Array<{ solarSystemId: number; typeId: number }>> {
+    if (characterIds.length === 0 || typeIds.length === 0) return [];
+    const rows = await this.db
+      .selectFrom('routing_access_structures')
+      .select(['solar_system_id', 'type_id'])
+      .distinct()
+      .where('character_id', 'in', [...characterIds])
+      .where('type_id', 'in', [...typeIds])
+      .execute();
+    return rows.flatMap((r) =>
+      r.type_id === null ? [] : [{ solarSystemId: Number(r.solar_system_id), typeId: Number(r.type_id) }],
+    );
   }
 }

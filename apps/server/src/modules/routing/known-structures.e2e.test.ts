@@ -163,6 +163,29 @@ describeEachDialect('known structures over HTTP', (t) => {
     expect(search).toBeTruthy();
   });
 
+  it('keeps what a lookup found for the jump planner, for my characters only', async () => {
+    grant([STRUCTURE_SEARCH_SCOPE, UNIVERSE_STRUCTURES_SCOPE]);
+    const raitarus = `/api/universe/structures/systems?types=35825`;
+    // The Raitaru is on the access list only: unknown until Perimeter is looked up.
+    expect((await get(raitarus)).body).toMatchObject({ systems: [] });
+    await get(`/api/universe/structures?systems=${PERIMETER}`);
+    expect((await get(raitarus)).body).toEqual({
+      systems: [{ solarSystemId: PERIMETER, typeIds: [35825] }],
+      access: null,
+    });
+
+    const login = await app
+      .getHttpAdapter()
+      .getInstance()
+      .inject({
+        method: 'POST',
+        url: '/api/auth/dev',
+        payload: { name: 'bob', character: { id: PILOT + 1, name: 'Other' } },
+      });
+    const bob = [login.headers['set-cookie']].flat()[0]!.split(';')[0]!;
+    expect((await get(raitarus, bob)).body).toMatchObject({ systems: [] });
+  });
+
   it('says when EVE did not answer the search', async () => {
     grant([STRUCTURE_SEARCH_SCOPE, UNIVERSE_STRUCTURES_SCOPE]);
     searchStatus = 503;
