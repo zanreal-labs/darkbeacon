@@ -84,7 +84,7 @@ describe('scanning cyno space for each group', () => {
     expect(await scan.run()).toMatchObject({ searched: 0 });
   });
 
-  it('hands over to the next character of the group when EVE refuses one, and stops when EVE is down', async () => {
+  it('hands over to the next character of the group when EVE refuses one, and skips what EVE does not answer', async () => {
     const refused = setup({
       characters: {
         1: { corporationId: 98000001, allianceId: 99000001 },
@@ -95,10 +95,19 @@ describe('scanning cyno space for each group', () => {
     expect(await refused.scan.run()).toMatchObject({ searched: 2, failed: false });
     expect(refused.asked.sort()).toEqual(['2:1DQ1-A', '2:T5ZI-S']);
 
+    // A system EVE does not answer for is skipped and searched again next run.
+    let calls = 0;
+    const flaky = setup({
+      characters: { 1: { corporationId: 98000001, allianceId: null } },
+      fail: () => (++calls === 1 ? new EsiStructuresError('unavailable', 'once') : null),
+    });
+    expect(await flaky.scan.run()).toMatchObject({ searched: 1, failed: false });
     const down = setup({
       characters: { 1: { corporationId: 98000001, allianceId: null } },
       fail: () => new EsiStructuresError('unavailable', 'down'),
     });
-    expect(await down.scan.run()).toEqual({ groups: 1, searched: 0, failed: true });
+    // Both systems failed, fewer than three in a row: the run ends without stopping early.
+    expect(await down.scan.run()).toEqual({ groups: 1, searched: 0, failed: false });
+    expect(down.cache.made).toEqual([]);
   });
 });

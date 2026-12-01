@@ -310,7 +310,7 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
         if (done.searched > 0 || done.failed)
           this.logger.log(
             `structure scan: ${done.searched} systems searched for ${done.groups} groups` +
-              (done.failed ? ', EVE did not answer' : ''),
+              (done.failed ? `, EVE did not answer (${done.reason ?? 'no reason'})` : ''),
           );
       } catch (error) {
         this.logger.warn(`structure scan: ${error instanceof Error ? error.message : String(error)}`);
