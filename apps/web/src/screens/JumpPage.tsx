@@ -20,7 +20,7 @@ import {
 } from '@darkbeacon/shared';
 import { api } from '../lib/api';
 import { useMyTracking } from '../lib/characters';
-import { useKnownStructures } from '../lib/known-structures';
+import { useKnownStructures, useRangeLookups } from '../lib/known-structures';
 import { useMe } from '../lib/session';
 import { usePageView } from '../lib/useTelemetry';
 import { useBreadcrumbs } from '../shell/breadcrumbs';
@@ -36,6 +36,7 @@ import {
 } from '../jump/JumpPanel';
 import { holderStanding, useStandings } from '../lib/intel';
 import { useSystemMarks } from '../jump/marks';
+import { MapFilter } from '../jump/MapFilter';
 import { MapSearch } from '../jump/MapSearch';
 import { SystemCard } from '../jump/SystemCard';
 import {
@@ -311,11 +312,27 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
   const bridgesOn = !travel && ship.ansiblex && settings.ansiblex;
   const ansiblex = useMapBridges(bridgesOn);
   // Systems with the Upwell structures the pilot lands at: public ones and the map's own notes.
-  const dockSystems = useDockSystems(travel ? [] : settings.landAt, chain?.id ?? null);
-  const docksList = useMemo(
-    () => [...dockSystems.bySystem.keys()].filter((id) => model.indexById.has(id)).sort((a, b) => a - b),
-    [dockSystems.bySystem, model],
-  );
+  const dockSystems = useDockSystems(travel ? [] : settings.filter, chain?.id ?? null);
+  // The systems that pass the filter (an NPC station, or a structure of a kind picked); null
+  // without one. The map shows only these, and jumps land only there.
+  const filtering = !travel && settings.filter.length > 0;
+  const passes = useMemo(() => {
+    if (!filtering) return null;
+    const out = new Uint8Array(model.size);
+    for (const id of dockSystems.bySystem.keys()) {
+      const i = model.indexById.get(id);
+      if (i !== undefined) out[i] = 1;
+    }
+    if (settings.filter.includes('station'))
+      for (let i = 0; i < model.size; i++) if (hasStation(model, i)) out[i] = 1;
+    return out;
+  }, [filtering, settings.filter, dockSystems.bySystem, model]);
+  const landOnly = useMemo(() => {
+    if (!passes) return null;
+    const ids: number[] = [];
+    for (let i = 0; i < model.size; i++) if (passes[i] === 1) ids.push(model.ids[i]!);
+    return ids.sort((a, b) => a - b);
+  }, [passes, model]);
 
   const requestFor = (
     from: number | null,
@@ -331,8 +348,10 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
           skills,
           avoidSystems: [...avoidSystems].map((i) => model.ids[i]!),
           avoidRegions: avoidRegions.map((r) => model.regionIds[r]!),
-          preferStations: settings.landAt.includes('station'),
-          docks: docksList,
+          // Without a filter, NPC stations are preferred where they cost no jump (as before).
+          preferStations: !filtering,
+          docks: [],
+          landOnly,
           // Stargates only where a cyno cannot be lit: into high-sec, after the last jump.
           gates: [from, ...stopsOn, to].some((i) => isHighSec(model, i)) ? 'finish' : 'never',
           outlaw: settings.outlaw,
@@ -485,20 +504,26 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
     return out;
   }, [model, rangeFrom, rangeLy]);
 
-  // The systems with the docks picked (Upwell kinds; NPC stations too when picked with them), within
-  // the range when it is shown: the map shows them as it shows the range.
+  // The systems that pass the filter, within the range when it is shown: the map shows them as it
+  // shows the range.
   const highlight = useMemo(() => {
-    if (travel || !settings.landAt.some((k) => k !== 'station')) return null;
+    if (!passes) return null;
+    if (!reachable) return passes;
     const out = new Uint8Array(model.size);
-    for (const id of dockSystems.bySystem.keys()) {
-      const i = model.indexById.get(id);
-      if (i !== undefined) out[i] = 1;
-    }
-    if (settings.landAt.includes('station'))
-      for (let i = 0; i < model.size; i++) if (hasStation(model, i)) out[i] = 1;
-    if (reachable) for (let i = 0; i < model.size; i++) out[i] = out[i]! & reachable[i]!;
+    for (let i = 0; i < model.size; i++) out[i] = passes[i]! & reachable[i]!;
     return out;
-  }, [travel, settings.landAt, dockSystems.bySystem, model, reachable]);
+  }, [passes, reachable, model]);
+  const shownCount = useMemo(() => (highlight ? highlight.reduce((n, v) => n + v, 0) : null), [highlight]);
+  // The systems in range nobody looked up yet are looked up, nearest first, while a structure kind
+  // is picked: the filter learns of the structures my characters may use there.
+  const inRange = useMemo(() => {
+    if (!reachable || rangeFrom === null || !settings.filter.some((k) => k !== 'station')) return [];
+    const ids: Array<[number, number]> = [];
+    for (let i = 0; i < model.size; i++)
+      if (reachable[i] === 1) ids.push([distanceLy(model, rangeFrom, i), model.ids[i]!]);
+    return ids.sort((a, b) => a[0] - b[0]).map(([, id]) => id);
+  }, [reachable, rangeFrom, settings.filter, model]);
+  const lookingUp = useRangeLookups(inRange, !travel && inRange.length > 0);
 
   const overlay: Overlay = useMemo(
     () => ({
@@ -655,16 +680,29 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
         }}
       />
       {!phone && (
-        <MapSearch
-          model={model}
-          favourites={favourites}
-          insets={insets}
-          onPick={(system) => {
-            setPinned({ system, at: { x: window.innerWidth / 2, y: window.innerHeight / 2 } });
-            // Once the system's panel takes the right, so the system lands in the middle of the rest.
-            requestAnimationFrame(() => mapRef.current?.centre(system));
-          }}
-        />
+        <div
+          className={styles.mapTop}
+          style={{ left: `calc(${insets.left}px + (100% - ${insets.left + (insets.right ?? 0)}px) / 2)` }}
+        >
+          <MapSearch
+            model={model}
+            favourites={favourites}
+            onPick={(system) => {
+              setPinned({ system, at: { x: window.innerWidth / 2, y: window.innerHeight / 2 } });
+              // Once the system's panel takes the right, so the system lands in the middle of the rest.
+              requestAnimationFrame(() => mapRef.current?.centre(system));
+            }}
+          />
+          {!travel && (
+            <MapFilter
+              filter={settings.filter}
+              onChange={(filter) => update({ filter })}
+              docks={dockSystems}
+              shown={shownCount}
+              lookingUp={lookingUp}
+            />
+          )}
+        </div>
       )}
       {card && <SystemCard {...cardProps(card.system)} at={card.at} pinned={phone && pinned !== null} />}
       {docked && <SystemCard {...cardProps(pinned.system)} at={pinned.at} pinned docked />}

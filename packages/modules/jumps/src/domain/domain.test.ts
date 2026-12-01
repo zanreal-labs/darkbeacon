@@ -296,6 +296,23 @@ describe('planJumpRoute', () => {
     });
   });
 
+  describe('a landing filter', () => {
+    // As above: over S1 (9 ly) or over S2 (10.8 ly); S3 is the destination.
+    const space = line([{ x: 0 }, { x: 5 }, { x: 4, y: 3 }, { x: 9 }]);
+
+    it('lands only in the filtered systems, even at more fuel', () => {
+      expect(path(plan(space, ARCHON, 0, 3))).toEqual([0, 1, 3]);
+      expect(path(plan(space, ARCHON, 0, 3, { landOnly: new Set([2]) }))).toEqual([0, 2, 3]);
+    });
+
+    it("always reaches the trip's own points, and finds no route when none of its systems helps", () => {
+      // The destination is not in the filter: it is reached all the same.
+      expect(path(plan(space, ARCHON, 0, 3, { landOnly: new Set([1]) }))).toEqual([0, 1, 3]);
+      const none = plan(space, ARCHON, 0, 3, { landOnly: new Set() });
+      expect(none.ok).toBe(false);
+    });
+  });
+
   it('stays out of avoided systems and regions', () => {
     const space = line([{ x: 0 }, { x: 5 }, { x: 4, y: 3, region: 1 }, { x: 9 }]);
     expect(path(plan(space, ARCHON, 0, 3, { avoidSystems: new Set([1]) }))).toEqual([0, 2, 3]);

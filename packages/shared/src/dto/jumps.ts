@@ -131,6 +131,11 @@ export const JumpPlanRequest = z.object({
    * does with `preferStations`, at the cost of more fuel. Empty: structures do not count.
    */
   docks: z.array(EveId).max(6000).default([]),
+  /**
+   * A filter, not a preference: jumps land only in these systems (the trip's own points apart),
+   * e.g. the systems with a Keepstar. Null: anywhere a cyno can be lit.
+   */
+  landOnly: z.array(EveId).max(8000).nullable().default(null),
   /** Stargates: none by default (capitals light their way). */
   gates: JumpGateUse.default('never'),
   /** Never enter high-sec, as the `outlaw` route mode. */

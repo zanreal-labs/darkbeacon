@@ -10,20 +10,17 @@ interface SystemOption extends PickerOption {
 }
 
 /**
- * The star map's own search, at the top in the middle of the free space: a system picked is flown
- * to and opened. Before anything is typed it offers my favourites.
+ * The star map's own search: a system picked is flown to and opened. Before anything is typed it
+ * offers my favourites.
  */
 export function MapSearch({
   model,
   favourites,
-  insets,
   onPick,
 }: {
   model: StarModel;
   /** Star model indexes of my favourite systems. */
   favourites: readonly number[];
-  /** What the panels cover at the left and right, to sit in the middle of what is left. */
-  insets: { left: number; right?: number };
   onPick(system: number): void;
 }) {
   const option = (i: number, detail?: string): SystemOption => ({
@@ -39,10 +36,7 @@ export function MapSearch({
       : favourites.slice(0, 8).map((i) => option(i, `${model.regionNames[model.regionOf[i]!]}, Favourite`)),
   });
   return (
-    <div
-      className={styles.mapSearch}
-      style={{ left: `calc(${insets.left}px + (100% - ${insets.left + (insets.right ?? 0)}px) / 2)` }}
-    >
+    <div className={styles.mapSearch}>
       <SearchPicker<SystemOption>
         value={null}
         onChange={(o) => o && onPick(o.index)}

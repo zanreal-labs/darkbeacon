@@ -408,40 +408,41 @@ describe('JumpPage', () => {
       );
     });
 
-    it('lands at the Upwell structures picked, not at stations unless they are picked too', async () => {
+    it('filters the systems: jumps land only where a structure of a kind picked stands', async () => {
       const user = userEvent.setup();
       window.history.replaceState(null, '', '/jump?from=Ignoitton&to=Ami&ship=Ark');
       renderPage(CHAIN);
       await screen.findByRole('region', { name: 'Route' });
-      // NPC stations by default: Ahbazon has none.
-      expect(requests.at(-1)).toMatchObject({ preferStations: true, docks: [] });
-      await waitFor(() => expect(leg(0).textContent).toContain('no station'));
+      // No filter: NPC stations preferred where they cost no jump, landing anywhere.
+      expect(requests.at(-1)).toMatchObject({ preferStations: true, docks: [], landOnly: null });
       expect(typesAsked).toEqual([]);
-
-      const landAt = screen.getByRole('group', { name: 'Land at' });
-      const chip = (name: string) => within(landAt).getByRole('button', { name });
-      expect(chip('NPC station').getAttribute('aria-pressed')).toBe('true');
-      expect(chip('Keepstar').getAttribute('aria-pressed')).toBe('false');
+      // The filter is on the map, not in the planner's panel.
+      expect(screen.queryByRole('group', { name: 'Land at' })).toBeNull();
+      const filter = screen.getByRole('group', { name: 'Filter systems' });
+      const chip = (name: string) => within(filter).getByRole('button', { name });
       expect(chip('Keepstar').getAttribute('title')).toMatch(/supercarriers and titans/);
       await user.click(chip('Keepstar'));
-      await user.click(chip('NPC station'));
-      await waitFor(() => expect(requests.at(-1)).toMatchObject({ preferStations: false, docks: [AHBAZON] }));
+      await waitFor(() =>
+        expect(requests.at(-1)).toMatchObject({ preferStations: false, landOnly: [AHBAZON] }),
+      );
       expect(typesAsked).toContain('35834,40340');
       // Ahbazon's Keepstar is where the first jump lands.
       await waitFor(() => expect(fact(0, 'Lands at')).toBe('Keepstar'));
-      expect(leg(0).textContent).not.toMatch(/no (station|Keepstar|dock)/);
-      expect(within(landAt).getByText('Highlighted on the map · known in 1 system')).toBeTruthy();
+      expect(within(filter).getByText(/jumps land only there/)).toBeTruthy();
 
       // Fortizars too: the map's own Fortizar in Ami counts, by the type name it was given.
       await user.click(chip('Fortizar'));
-      await waitFor(() =>
-        expect(requests.at(-1)).toMatchObject({ preferStations: false, docks: [AMI, AHBAZON] }),
-      );
-      await waitFor(() => expect(fact(1, 'Lands at')).toBe('Fortizar'));
+      await waitFor(() => expect(requests.at(-1)).toMatchObject({ landOnly: [AMI, AHBAZON] }));
       expect(JSON.parse(window.localStorage.getItem(SETTINGS_KEY)!)).toMatchObject({
-        version: 5,
-        landAt: ['keepstar', 'fortizar'],
+        version: 6,
+        filter: ['keepstar', 'fortizar'],
       });
+      // Cleared: back to the first plan (already answered), and nothing filtered any more.
+      await user.click(within(filter).getByRole('button', { name: 'Clear' }));
+      await waitFor(() =>
+        expect(JSON.parse(window.localStorage.getItem(SETTINGS_KEY)!)).toMatchObject({ filter: [] }),
+      );
+      expect(within(filter).queryByText(/jumps land only there/)).toBeNull();
     });
 
     it('shows the jump range from a route system clicked in the panel, until clicked again', async () => {
@@ -465,19 +466,19 @@ describe('JumpPage', () => {
           HttpResponse.json({ systems: [], access: 'scope' } satisfies StructureSystemsDto),
         ),
       );
-      window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ version: 5, landAt: ['keepstar'] }));
+      window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ version: 6, filter: ['keepstar'] }));
       window.history.replaceState(null, '', '/jump?from=Ignoitton&to=Ami&ship=Ark');
       renderPage();
-      await screen.findByRole('region', { name: 'Route' });
-      expect(requests.at(-1)).toMatchObject({ preferStations: false, docks: [] });
-      // Still a route, landing where it must: the leg says what it lacks.
-      await waitFor(() => expect(leg(0).textContent).toContain('no Keepstar'));
-      // In view, not folded with the route options; one EVE sign-in adds the permission.
-      const landAt = screen.getByRole('group', { name: 'Land at' });
-      expect(within(landAt).getByText(/structures need the Structures permission/)).toBeTruthy();
-      expect(within(landAt).getByRole('link', { name: 'Allow it' }).getAttribute('href')).toMatch(
+      const filter = await screen.findByRole('group', { name: 'Filter systems' });
+      // One EVE sign-in adds the permission.
+      await waitFor(() =>
+        expect(within(filter).getByText(/structures need the Structures permission/)).toBeTruthy(),
+      );
+      expect(within(filter).getByRole('link', { name: 'Allow it' }).getAttribute('href')).toMatch(
         /extras=structures/,
       );
+      // Nothing passes: the route cannot land anywhere between its points.
+      await waitFor(() => expect(requests.at(-1)).toMatchObject({ landOnly: [] }));
     });
   });
 
@@ -1120,7 +1121,7 @@ describe('JumpPage', () => {
       expect(requests).toHaveLength(0);
       await waitFor(() =>
         expect(JSON.parse(window.localStorage.getItem(SETTINGS_KEY)!)).toMatchObject({
-          version: 5,
+          version: 6,
           mode: 'travel',
         }),
       );

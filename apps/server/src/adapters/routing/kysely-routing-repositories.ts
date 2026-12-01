@@ -402,6 +402,25 @@ export class KyselyAccessStructureCache implements AccessStructureCache {
     });
   }
 
+  async lookedUp(
+    characterIds: readonly number[],
+    solarSystemIds: readonly number[],
+    since: number,
+  ): Promise<Array<{ characterId: number; solarSystemId: number }>> {
+    if (characterIds.length === 0 || solarSystemIds.length === 0) return [];
+    const rows = await this.db
+      .selectFrom('routing_access_lookups')
+      .select(['character_id', 'solar_system_id'])
+      .where('character_id', 'in', [...characterIds])
+      .where('solar_system_id', 'in', [...solarSystemIds])
+      .where('looked_at', '>=', since)
+      .execute();
+    return rows.map((r) => ({
+      characterId: Number(r.character_id),
+      solarSystemId: Number(r.solar_system_id),
+    }));
+  }
+
   async due(before: number, limit: number): Promise<Array<{ characterId: number; solarSystemId: number }>> {
     const rows = await this.db
       .selectFrom('routing_access_lookups')

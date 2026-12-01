@@ -7,41 +7,35 @@ const save = (value: object) => window.localStorage.setItem(SETTINGS_KEY, JSON.s
 describe('loadSettings', () => {
   beforeEach(() => window.localStorage.clear());
 
-  it('starts in the jump mode, landing at NPC stations', () => {
+  it('starts in the jump mode, with no filter', () => {
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
-    expect(DEFAULT_SETTINGS).toMatchObject({ version: 5, mode: 'jump', landAt: ['station'] });
+    expect(DEFAULT_SETTINGS).toMatchObject({ version: 6, mode: 'jump', filter: [] });
   });
 
   it('keeps the travel mode saved by this version', () => {
-    save({ version: 5, mode: 'travel', ship: 'Ark' });
-    expect(loadSettings()).toMatchObject({ version: 5, mode: 'travel', ship: 'Ark' });
+    save({ version: 6, mode: 'travel', ship: 'Ark' });
+    expect(loadSettings()).toMatchObject({ version: 6, mode: 'travel', ship: 'Ark' });
   });
 
   it('reads settings saved before the travel mode as the jump mode, the rest kept', () => {
     save({ version: 3, ship: 'Avatar', preferStations: false, mode: 'travel' });
-    expect(loadSettings()).toMatchObject({ version: 5, mode: 'jump', ship: 'Avatar', landAt: [] });
+    expect(loadSettings()).toMatchObject({ version: 6, mode: 'jump', ship: 'Avatar', filter: [] });
     save({ version: 4, mode: 'warp' });
     expect(loadSettings().mode).toBe('jump');
   });
 
-  it('reads the station switch of older saves as where to land', () => {
-    save({ version: 4, mode: 'travel', preferStations: true });
-    const on = loadSettings();
-    expect(on).toMatchObject({ version: 5, mode: 'travel', landAt: ['station'] });
-    expect(on).not.toHaveProperty('preferStations');
-    save({ version: 4, preferStations: false });
-    expect(loadSettings().landAt).toEqual([]);
-    // Before version 2 landing at stations was off only because it was the default.
-    save({ version: 1, preferStations: false });
-    expect(loadSettings().landAt).toEqual(['station']);
+  it('takes no filter from where older saves preferred to land', () => {
+    save({ version: 5, landAt: ['keepstar'], preferStations: true });
+    const old = loadSettings();
+    expect(old.filter).toEqual([]);
+    expect(old).not.toHaveProperty('landAt');
+    expect(old).not.toHaveProperty('preferStations');
   });
 
   it('keeps the kinds of this version in the order they are offered, and drops unknown ones', () => {
-    save({ version: 5, landAt: ['fortizar', 'citadel', 'keepstar'] });
-    expect(loadSettings().landAt).toEqual(['keepstar', 'fortizar']);
-    save({ version: 5, landAt: [] });
-    expect(loadSettings().landAt).toEqual([]);
-    save({ version: 5, landAt: 'keepstar' });
-    expect(loadSettings().landAt).toEqual(['station']);
+    save({ version: 6, filter: ['fortizar', 'citadel', 'keepstar'] });
+    expect(loadSettings().filter).toEqual(['keepstar', 'fortizar']);
+    save({ version: 6, filter: 'keepstar' });
+    expect(loadSettings().filter).toEqual([]);
   });
 });

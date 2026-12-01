@@ -54,15 +54,78 @@
   box-shadow: var(--dbk-shadow-small);
 }
 
-/* The star map's search, at the top in the middle of the free space. */
-.mapSearch {
+/* The star map's search and filter, at the top in the middle of the free space. */
+.mapTop {
   position: absolute;
   z-index: 7;
   top: var(--dbk-space-3);
-  width: min(320px, 40%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--dbk-space-2);
+  width: min(560px, 60%);
   transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.mapTop > * {
+  pointer-events: auto;
+}
+
+.mapSearch {
+  width: min(320px, 100%);
   border-radius: var(--dbk-radius);
   box-shadow: var(--dbk-shadow-medium);
+}
+
+.mapFilter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--dbk-space-1);
+  max-width: 100%;
+  padding: var(--dbk-space-1) var(--dbk-space-2);
+  border: 1px solid var(--dbk-color-border);
+  border-radius: var(--dbk-radius-large);
+  background: var(--dbk-color-surface);
+  box-shadow: var(--dbk-shadow-medium);
+}
+
+.mapFilterChips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--dbk-space-1);
+}
+
+.mapFilterIcon {
+  width: 14px;
+  height: 14px;
+  margin: 0 2px;
+  color: var(--dbk-color-text-muted);
+}
+
+.mapFilterClear {
+  padding: 0 var(--dbk-space-1);
+  border: 0;
+  background: none;
+  color: var(--dbk-color-text-muted);
+  font: inherit;
+  font-size: var(--dbk-font-size-small);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.mapFilterNote {
+  margin: 0;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+  text-align: center;
+}
+
+.mapFilterNote a {
+  color: var(--dbk-color-accent);
 }
 
 /* ---- System card ---- */

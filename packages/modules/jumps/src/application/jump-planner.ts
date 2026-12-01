@@ -111,6 +111,7 @@ export class JumpPlanner {
       // Systems the planner does not know (wormhole space) are no place a cyno is lit. Routes
       // shared before docks came keep their request as it was, without them.
       docks: new Set(known(request.docks ?? [])),
+      landOnly: request.landOnly ? new Set(known(request.landOnly)) : null,
       gates: request.gates,
       outlaw: request.outlaw,
       ansiblex: request.ansiblex.flatMap(({ from, to }) => {

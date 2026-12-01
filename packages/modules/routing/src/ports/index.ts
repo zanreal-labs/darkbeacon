@@ -283,6 +283,12 @@ export interface AccessStructureCache {
     structures: readonly UpwellStructure[],
     seenAt: number,
   ): Promise<void>;
+  /** Which of these characters' searches in these systems were made at `since` or later. */
+  lookedUp(
+    characterIds: readonly number[],
+    solarSystemIds: readonly number[],
+    since: number,
+  ): Promise<Array<{ characterId: number; solarSystemId: number }>>;
   /** Searches made before `before`, oldest first: they are due to be made again. */
   due(before: number, limit: number): Promise<Array<{ characterId: number; solarSystemId: number }>>;
   /** Forgets a character's search in a system and what it found (it may no longer search). */

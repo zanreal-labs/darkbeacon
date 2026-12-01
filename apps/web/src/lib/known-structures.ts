@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { routes, type KnownStructureDto, type KnownStructuresDto } from '@darkbeacon/shared';
 import { api } from './api';
@@ -49,6 +49,63 @@ export function prefetchKnownStructures(client: QueryClient, solarSystemId: numb
       retry: false,
     })
     .catch(() => undefined);
+}
+
+/** Systems looked up in this page's life, so a range seen again is not asked for again. */
+const lookedUp = new Set<number>();
+/** Systems asked for at once (the server's most). */
+const LOOKUP_BATCH = MAX_SYSTEMS;
+/** Most systems of one range looked up (nearest first). */
+const RANGE_LOOKUPS = 400;
+
+/**
+ * Looks up the known-space systems given (a jump range, nearest first) that this page has not
+ * yet: each lookup keeps what my characters may use there, so the planner's filter learns of the
+ * structures in range. One batch at a time; a new range stops the old one. Says how many are left.
+ */
+export function useRangeLookups(solarSystemIds: readonly number[], enabled: boolean): number {
+  const client = useQueryClient();
+  const [left, setLeft] = useState(0);
+  const key = enabled ? solarSystemIds.join(',') : '';
+  useEffect(() => {
+    if (!key) return;
+    const wanted = key
+      .split(',')
+      .map(Number)
+      .filter((id) => isKnownSpaceSystem(id) && !lookedUp.has(id))
+      .slice(0, RANGE_LOOKUPS);
+    if (wanted.length === 0) return;
+    const abort = new AbortController();
+    void (async () => {
+      for (let at = 0; at < wanted.length && !abort.signal.aborted; at += LOOKUP_BATCH) {
+        setLeft(wanted.length - at);
+        const batch = wanted.slice(at, at + LOOKUP_BATCH);
+        try {
+          await client.fetchQuery({
+            queryKey: knownKey([...batch].sort((a, b) => a - b)),
+            queryFn: ({ signal }) =>
+              fetchKnown(
+                client,
+                [...batch].sort((a, b) => a - b),
+                signal,
+              ),
+            staleTime: FRESH_MS,
+            retry: false,
+          });
+          for (const id of batch) lookedUp.add(id);
+        } catch {
+          // EVE or the server did not answer: these are asked for again with the next range.
+          if (abort.signal.aborted) return;
+        }
+      }
+      if (!abort.signal.aborted) setLeft(0);
+    })();
+    return () => {
+      abort.abort();
+      setLeft(0);
+    };
+  }, [key, client]);
+  return left;
 }
 
 /**

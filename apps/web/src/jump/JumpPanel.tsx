@@ -28,8 +28,6 @@ import {
 } from 'lucide-react';
 import {
   buildPath,
-  DOCK_STRUCTURE_HINTS,
-  DOCK_STRUCTURE_LABELS,
   inWormholeSpace,
   JUMP_HULLS,
   routes,
@@ -88,11 +86,11 @@ import {
   ISOTOPE_LABELS,
   routeText,
 } from './format';
-import { structureLabel, useStructuresGrantHref } from '../lib/known-structures';
+import { structureLabel } from '../lib/known-structures';
 import { classPill } from '../map/nodeFacts';
 import { searchSystems, securityColor, securityLabel, type StarModel } from './model';
 import type { PilotFill } from './pilot';
-import { LANDING_KINDS, type LandingKind, type PlannerSettings } from './settings';
+import type { PlannerSettings } from './settings';
 import { landingText, missLabel, type DockSystems } from './docks';
 import {
   handoverText,
@@ -192,7 +190,7 @@ export interface JumpPanelProps {
   heldBy: ReadonlyMap<number, ForeignSpace>;
   /** Stations and structures EVE knows in the route's systems (by EVE id). */
   docksIn: ReadonlyMap<number, readonly KnownStructureDto[]>;
-  /** Systems with the Upwell structures the pilot lands at (`settings.landAt`). */
+  /** Systems with the Upwell structures of the filter (`settings.filter`). */
   dockSystems: DockSystems;
   /** What each picker offers on focus and ranks first while typing. */
   suggestions: Readonly<Record<End, readonly Suggestion[]>>;
@@ -296,9 +294,9 @@ export function JumpPanel({ ref, ...props }: JumpPanelProps) {
     held: props.heldBy,
     docks: props.docksIn,
     landing: {
-      wanted: settings.landAt.length > 0,
-      miss: missLabel(settings.landAt),
-      at: (leg: JumpLegDto) => landingText(settings.landAt, props.dockSystems.bySystem.get(leg.to.id)),
+      wanted: settings.filter.length > 0,
+      miss: missLabel(settings.filter),
+      at: (leg: JumpLegDto) => landingText(settings.filter, props.dockSystems.bySystem.get(leg.to.id)),
     },
   };
   const pointRow = (k: number, arrival?: { leg: PlannerLeg; n: number }) => {
@@ -462,8 +460,6 @@ export function JumpPanel({ ref, ...props }: JumpPanelProps) {
             </p>
           ) : (
             <div className={styles.settingsFoot}>
-              {/* Where to dock is chosen often: in view, not folded with the other options. */}
-              <LandAt {...props} />
               <Disclosure
                 icon={<SlidersHorizontal aria-hidden />}
                 title="Route options"
@@ -1138,59 +1134,6 @@ function PilotHint({ pilot: fill }: PanelState) {
 
 function errorText(error: Error, fallback: string): string {
   return error instanceof ApiError ? error.message : fallback;
-}
-
-const LANDING_LABELS: Record<LandingKind, string> = { station: 'NPC station', ...DOCK_STRUCTURE_LABELS };
-const LANDING_HINTS: Record<LandingKind, string> = {
-  station: 'NPC stations: no supercarriers or titans (they dock at Keepstars only)',
-  ...DOCK_STRUCTURE_HINTS,
-};
-
-/**
- * Where to light the cyno, to dock: NPC stations and kinds of Upwell structures, one chip each,
- * any together (none: land anywhere). Routes prefer them at as many jumps, never at more.
- */
-function LandAt({ settings, update, dockSystems }: Pick<PanelState, 'settings' | 'update' | 'dockSystems'>) {
-  const chosen = settings.landAt;
-  const toggle = (kind: LandingKind) =>
-    update({
-      landAt: chosen.includes(kind)
-        ? chosen.filter((k) => k !== kind)
-        : LANDING_KINDS.filter((k) => k === kind || chosen.includes(k)),
-    });
-  const structures = chosen.some((k) => k !== 'station');
-  const known = dockSystems.bySystem.size;
-  const grant = useStructuresGrantHref();
-  const hint =
-    structures && dockSystems.access === 'scope' ? (
-      <>
-        Your alliance&apos;s structures need the Structures permission. <a href={grant}>Allow it</a> (EVE
-        sign-in)
-      </>
-    ) : structures && dockSystems.ready ? (
-      `Highlighted on the map · known in ${formatNumber(known)} ${known === 1 ? 'system' : 'systems'}`
-    ) : chosen.length === 0 ? (
-      'Anywhere a cyno can be lit'
-    ) : null;
-  return (
-    <FieldGroup label="Land at">
-      <div className={styles.landAt}>
-        {LANDING_KINDS.map((kind) => (
-          <button
-            key={kind}
-            type="button"
-            className={styles.landChip}
-            aria-pressed={chosen.includes(kind)}
-            title={LANDING_HINTS[kind]}
-            onClick={() => toggle(kind)}
-          >
-            {LANDING_LABELS[kind]}
-          </button>
-        ))}
-      </div>
-      {hint && <p className={styles.landHint}>{hint}</p>}
-    </FieldGroup>
-  );
 }
 
 function Options(props: PanelState) {

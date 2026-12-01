@@ -1,6 +1,7 @@
 import { requireAccount, type Actor, type Clock } from '@darkbeacon/core';
 import type { KnownStructuresDto } from '@darkbeacon/shared';
 import { EsiStructuresError } from '../domain/bridges.js';
+import { ACCESS_LOOKUP_EVERY_MS } from './access-structure-refresh.js';
 import {
   mergeKnownStructures,
   STRUCTURE_SEARCH_SCOPE,
@@ -163,8 +164,23 @@ export class KnownStructures {
       const system = this.deps.universe.getSystem(id);
       return system && system.name.length >= SEARCH_MIN ? [{ id, name: system.name }] : [];
     });
-    const queue = able.flatMap((characterId) => named.map((system) => ({ characterId, system })));
+    // Searched less than a day ago (a lookup, or the daily refresh): what it found is kept, so a
+    // range of systems looked up at once asks EVE only for the ones nobody searched lately.
     const rows: UpwellStructure[] = [];
+    const recent = await this.recent(
+      able,
+      named.map((s) => s.id),
+    );
+    if (recent.size > 0) {
+      // Rows of other characters there are no harm: each structure is listed once.
+      const systemsKept = [...new Set([...recent].map((key) => Number(key.split(':')[1])))];
+      rows.push(...(await this.deps.cache!.inSystems(able, systemsKept).catch(() => [])));
+    }
+    const queue = able.flatMap((characterId) =>
+      named
+        .filter((system) => !recent.has(`${characterId}:${system.id}`))
+        .map((system) => ({ characterId, system })),
+    );
     const failed = { any: false };
     const run = async () => {
       for (let next = queue.shift(); next; next = queue.shift()) {
@@ -183,6 +199,15 @@ export class KnownStructures {
     };
     await Promise.all(Array.from({ length: Math.min(SEARCHES, queue.length) }, run));
     return { rows, problem: failed.any ? 'unavailable' : null };
+  }
+
+  /** `character:system` of the searches made less than a day ago (none without a cache). */
+  private async recent(characterIds: readonly number[], systemIds: readonly number[]): Promise<Set<string>> {
+    const { cache, clock } = this.deps;
+    if (!cache || systemIds.length === 0) return new Set();
+    const since = (clock?.now() ?? Date.now()) - ACCESS_LOOKUP_EVERY_MS;
+    const made = await cache.lookedUp(characterIds, systemIds, since).catch(() => []);
+    return new Set(made.map((m) => `${m.characterId}:${m.solarSystemId}`));
   }
 
   /** Keeps what a search found; a cache that fails to write loses nothing the viewer sees. */

@@ -28,6 +28,8 @@ export interface PlanOptions {
    * station does with `preferStations`. With either, a stop without a dock is a miss.
    */
   docks?: ReadonlySet<number>;
+  /** Systems (indexes) jumps may land in, the trip's points apart; null or absent: any. */
+  landOnly?: ReadonlySet<number> | null;
   gates?: JumpGateUse;
   /** Never enter high-sec (the start may be in it). */
   outlaw?: boolean;
@@ -348,6 +350,9 @@ export function planJumpRoute(space: JumpSpace, options: PlanOptions): PlanOutco
     return !avoided(v);
   };
 
+  // The pilot's filter: jumps land only in its systems, but always at the trip's own points.
+  const landOnly = options.landOnly ?? null;
+  const filtered = (i: number) => landOnly !== null && !ends.has(i) && !landOnly.has(i);
   const docked = dockingRule(space, options);
   const less = lessIn(ORDERS[options.objective ?? 'jumps']);
   // States: system * PHASES + phase: 0 jumping, then finishing over gates with 1, 2, ... gates
@@ -386,7 +391,7 @@ export function planJumpRoute(space: JumpSpace, options: PlanOptions): PlanOutco
       }
       if (phase === 0 && canJumpFrom(space, u)) {
         space.within(u, rangeLy, (v, ly) => {
-          if (!isCynoTarget(space, v) || avoided(v)) return;
+          if (!isCynoTarget(space, v) || avoided(v) || filtered(v)) return;
           const miss = docked && v !== to && !docked(v) ? 1 : 0;
           relax(state, v * PHASES, KIND_JUMP, [
             cost[0],

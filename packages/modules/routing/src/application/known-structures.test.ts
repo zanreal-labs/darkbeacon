@@ -89,6 +89,9 @@ class MemoryAccess implements AccessStructureCache {
   async due() {
     return [];
   }
+  async lookedUp() {
+    return [];
+  }
   async forget() {}
   async postpone() {}
   async inSystems(characterIds: readonly number[], systemIds: readonly number[]) {

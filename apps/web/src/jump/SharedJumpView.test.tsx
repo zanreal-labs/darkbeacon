@@ -66,6 +66,7 @@ const view: JumpShareViewDto = {
     avoidRegions: [],
     preferStations: false,
     docks: [],
+    landOnly: null,
     gates: 'finish',
     outlaw: false,
     ansiblex: [],
