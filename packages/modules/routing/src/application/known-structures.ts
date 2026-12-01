@@ -1,7 +1,8 @@
 import { requireAccount, type Actor, type Clock } from '@darkbeacon/core';
 import type { KnownStructuresDto } from '@darkbeacon/shared';
 import { EsiStructuresError } from '../domain/bridges.js';
-import { ACCESS_LOOKUP_EVERY_MS } from './access-structure-refresh.js';
+import { STRUCTURE_SCAN_EVERY_MS } from './structure-scan.js';
+import { structureViewer } from './structure-viewer.js';
 import {
   mergeKnownStructures,
   STRUCTURE_SEARCH_SCOPE,
@@ -18,7 +19,9 @@ import type {
   PublicStructureSource,
   RoutingUniverse,
   ScopedCharacters,
+  SearchGroup,
   StationCatalog,
+  StructureViewer,
 } from '../ports/index.js';
 
 const HOUR = 60 * 60_000;
@@ -104,7 +107,7 @@ export interface KnownStructuresDeps {
   publicStructures: Pick<PublicStructureRepository, 'inSystems'>;
   /** The structures the viewer's characters may use; without it they are never searched. */
   search?: AccessStructureSearch;
-  pilots: Pick<PilotDirectory, 'charactersOf' | 'scopes'>;
+  pilots: Pick<PilotDirectory, 'charactersOf' | 'scopes' | 'affiliation'>;
   /** Owners' names and tickers; without it owners are shown by id. */
   owners?: CorporationNames;
   /**
@@ -121,10 +124,10 @@ const SEARCH_MIN = 3;
 const SEARCHES = 2;
 
 /**
- * The stations and Upwell structures of some systems, as EVE says: NPC stations (static data),
- * public structures (the shared catalogue) and those the viewer's characters are on the access
- * list of (their structure search, kept per character for the jump planner and seen only by the
- * accounts the character is linked to). Ansiblex gates are left out: the map's bridges show them.
+ * The stations and Upwell structures of some systems, as EVE says: NPC stations (static data, for
+ * everyone), public structures (the shared catalogue) and those on access lists: what the
+ * viewer's characters find, and what anyone of their alliance (else corporation) found there in
+ * the last day, kept for the jump planner. Ansiblex gates are left out: the map's bridges show them.
  */
 export class KnownStructures {
   constructor(private readonly deps: KnownStructuresDeps) {}
@@ -144,54 +147,51 @@ export class KnownStructures {
     };
   }
 
-  /** What the account's characters with both structure scopes find in each system. */
+  /**
+   * What the account's characters may use in each system: what its alliance (else corporation)
+   * found there in the last day, and for the other systems what its characters with both structure
+   * scopes find now (shared with their group). Without such a character, what the group found is
+   * all there is.
+   */
   private async access(
     accountId: string,
     systems: readonly number[],
   ): Promise<{ rows: UpwellStructure[]; problem: KnownStructuresDto['access'] }> {
-    const search = this.deps.search;
-    if (!search) return { rows: [], problem: 'scope' };
-    const characters = await this.deps.pilots.charactersOf(accountId);
+    const { search, cache, clock } = this.deps;
+    const viewer = await structureViewer(this.deps.pilots, accountId);
     const able: number[] = [];
-    for (const character of characters) {
+    for (const character of viewer.characters) {
       const scopes = await this.deps.pilots.scopes(character.id);
       if (scopes.includes(STRUCTURE_SEARCH_SCOPE) && scopes.includes(UNIVERSE_STRUCTURES_SCOPE))
         able.push(character.id);
     }
-    if (able.length === 0) return { rows: [], problem: 'scope' };
+    const rows: UpwellStructure[] = [];
+    if (!search || able.length === 0) {
+      if (cache) rows.push(...(await cache.inSystems(viewer, systems).catch(() => [])));
+      return { rows, problem: 'scope' };
+    }
+    // Searched by the group less than a day ago (a lookup, or the scan): what it found is kept, so
+    // a range of systems looked up at once asks EVE only for the ones nobody searched lately.
+    const since = (clock?.now() ?? Date.now()) - STRUCTURE_SCAN_EVERY_MS;
+    const recent = new Set(cache ? await cache.lookedUp(viewer, systems, since).catch(() => []) : []);
+    if (cache && recent.size > 0) rows.push(...(await cache.inSystems(viewer, [...recent]).catch(() => [])));
     // Structures are named "<System> - <Name>"; a name shorter than the search allows is skipped.
     const named = systems.flatMap((id) => {
       const system = this.deps.universe.getSystem(id);
-      return system && system.name.length >= SEARCH_MIN ? [{ id, name: system.name }] : [];
+      return !recent.has(id) && system && system.name.length >= SEARCH_MIN ? [{ id, name: system.name }] : [];
     });
-    // Searched less than a day ago (a lookup, or the daily refresh): what it found is kept, so a
-    // range of systems looked up at once asks EVE only for the ones nobody searched lately.
-    const rows: UpwellStructure[] = [];
-    const recent = await this.recent(
-      able,
-      named.map((s) => s.id),
-    );
-    if (recent.size > 0) {
-      // Rows of other characters there are no harm: each structure is listed once.
-      const systemsKept = [...new Set([...recent].map((key) => Number(key.split(':')[1])))];
-      rows.push(...(await this.deps.cache!.inSystems(able, systemsKept).catch(() => [])));
-    }
-    const queue = able.flatMap((characterId) =>
-      named
-        .filter((system) => !recent.has(`${characterId}:${system.id}`))
-        .map((system) => ({ characterId, system })),
-    );
+    const queue = able.flatMap((characterId) => named.map((system) => ({ characterId, system })));
     const failed = { any: false };
     const run = async () => {
       for (let next = queue.shift(); next; next = queue.shift()) {
         try {
           const found = await search.structuresIn(next.characterId, next.system);
           rows.push(...found);
-          await this.keep(next.characterId, next.system.id, found);
+          await this.keep(next.characterId, next.system.id, found, viewer.groupOf(next.characterId));
         } catch (error) {
           // A grant that lost a scope meanwhile is simply not asked; anything else is EVE failing.
           if (error instanceof EsiStructuresError && error.reason === 'no-scope') continue;
-          const kept = await this.kept(next.characterId, next.system.id);
+          const kept = await this.kept(viewer, next.system.id);
           if (kept.length > 0) rows.push(...kept);
           else failed.any = true;
         }
@@ -201,28 +201,22 @@ export class KnownStructures {
     return { rows, problem: failed.any ? 'unavailable' : null };
   }
 
-  /** `character:system` of the searches made less than a day ago (none without a cache). */
-  private async recent(characterIds: readonly number[], systemIds: readonly number[]): Promise<Set<string>> {
-    const { cache, clock } = this.deps;
-    if (!cache || systemIds.length === 0) return new Set();
-    const since = (clock?.now() ?? Date.now()) - ACCESS_LOOKUP_EVERY_MS;
-    const made = await cache.lookedUp(characterIds, systemIds, since).catch(() => []);
-    return new Set(made.map((m) => `${m.characterId}:${m.solarSystemId}`));
-  }
-
   /** Keeps what a search found; a cache that fails to write loses nothing the viewer sees. */
   private async keep(
     characterId: number,
     systemId: number,
     found: readonly UpwellStructure[],
+    group: SearchGroup,
   ): Promise<void> {
     const { cache, clock } = this.deps;
     if (!cache) return;
-    await cache.replace(characterId, systemId, found, clock?.now() ?? Date.now()).catch(() => undefined);
+    await cache
+      .replace(characterId, systemId, found, clock?.now() ?? Date.now(), group)
+      .catch(() => undefined);
   }
 
-  private async kept(characterId: number, systemId: number): Promise<UpwellStructure[]> {
-    return (await this.deps.cache?.inSystems([characterId], [systemId]).catch(() => [])) ?? [];
+  private async kept(viewer: StructureViewer, systemId: number): Promise<UpwellStructure[]> {
+    return (await this.deps.cache?.inSystems(viewer, [systemId]).catch(() => [])) ?? [];
   }
 
   private async owners(rows: readonly UpwellStructure[]): Promise<CorporationBook> {

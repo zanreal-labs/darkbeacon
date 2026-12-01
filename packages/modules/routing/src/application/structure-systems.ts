@@ -7,26 +7,27 @@ import type {
   PublicStructuresByType,
 } from '../ports/index.js';
 import { STRUCTURE_SEARCH_SCOPE, UNIVERSE_STRUCTURES_SCOPE } from '../domain/structures.js';
+import { structureViewer } from './structure-viewer.js';
 
 export interface StructureSystemsDeps {
   publicStructures: PublicStructuresByType & Pick<PublicStructureRepository, 'listedAt'>;
   /**
-   * The structures the viewer's characters found when systems were looked up (access lists
-   * included); without it only the public catalogue counts.
+   * The structures the viewer's characters and their alliance (else corporation) found, by a
+   * lookup or the scan of cyno space (access lists included); without it only the public
+   * catalogue counts.
    */
   access?: {
     cache: Pick<AccessStructureCache, 'systemsWith'>;
     /** With `scopes`, `access` says whether any of my characters may search for structures. */
-    pilots: Pick<PilotDirectory, 'charactersOf'> & Partial<Pick<PilotDirectory, 'scopes'>>;
+    pilots: Pick<PilotDirectory, 'charactersOf' | 'affiliation'> & Partial<Pick<PilotDirectory, 'scopes'>>;
   };
 }
 
 /**
- * Where Upwell structures of some types stand, for the jump planner's landings (a pilot who docks
+ * Where Upwell structures of some types stand, for the jump planner's filter (a pilot who docks
  * at Keepstars lights cynos where one is): the shared public catalogue, plus what the viewer's
- * own characters found in systems someone looked up (System info, hovering or adding a system),
- * since searching every system of known space for the structures they may use does not scale. A
- * map's own structure notes are read through the map.
+ * characters and their alliance (else corporation) found, by looking systems up or by the daily
+ * scan of the space a cyno can be lit in. A map's own structure notes are read through the map.
  */
 export class StructureSystems {
   constructor(private readonly deps: StructureSystemsDeps) {}
@@ -71,10 +72,7 @@ export class StructureSystems {
   private async mine(accountId: string, types: readonly number[]) {
     const access = this.deps.access;
     if (!access || types.length === 0) return [];
-    const characters = await access.pilots.charactersOf(accountId);
-    return access.cache.systemsWith(
-      characters.map((c) => c.id),
-      types,
-    );
+    // What the account's characters, and anyone of their alliance (else corporation), found.
+    return access.cache.systemsWith(await structureViewer(access.pilots, accountId), types);
   }
 }

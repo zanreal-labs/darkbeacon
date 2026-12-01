@@ -268,38 +268,46 @@ export interface AccessStructureSearch {
 }
 
 /**
- * What each character's structure search last found, per system: the structures it may use
- * (access lists included), kept so the jump planner can land at them without searching all of
- * known space. Rows belong to the character.
+ * Who reads what characters' structure searches found: an account's characters, and the
+ * corporations and alliances they are in. A search is shared with the searcher's alliance, else
+ * its corporation.
+ */
+export interface StructureViewer {
+  characterIds: readonly number[];
+  corporationIds: readonly number[];
+  allianceIds: readonly number[];
+}
+
+/** The corporation and alliance a character searched for (null: not known). */
+export interface SearchGroup {
+  corporationId: number | null;
+  allianceId: number | null;
+}
+
+/**
+ * What characters' structure searches last found, per character and system: the structures each
+ * may use (access lists included), kept so the jump planner can land at them without searching
+ * all of known space, and shared with the searcher's alliance (else corporation).
  */
 export interface AccessStructureCache {
   /**
    * What one character's search in one system found now (maybe nothing), in place of what it
-   * found before; the search is remembered as made at `seenAt`.
+   * found before; the search is remembered as made at `seenAt`, for `group`.
    */
   replace(
     characterId: number,
     solarSystemId: number,
     structures: readonly UpwellStructure[],
     seenAt: number,
+    group?: SearchGroup,
   ): Promise<void>;
-  /** Which of these characters' searches in these systems were made at `since` or later. */
-  lookedUp(
-    characterIds: readonly number[],
-    solarSystemIds: readonly number[],
-    since: number,
-  ): Promise<Array<{ characterId: number; solarSystemId: number }>>;
-  /** Searches made before `before`, oldest first: they are due to be made again. */
-  due(before: number, limit: number): Promise<Array<{ characterId: number; solarSystemId: number }>>;
-  /** Forgets a character's search in a system and what it found (it may no longer search). */
-  forget(characterId: number, solarSystemId: number): Promise<void>;
-  /** Counts a search as made at `at` without changing what it found (its login is out for now). */
-  postpone(characterId: number, solarSystemId: number, at: number): Promise<void>;
-  /** What these characters last found in these systems (one row per character and structure). */
-  inSystems(characterIds: readonly number[], solarSystemIds: readonly number[]): Promise<UpwellStructure[]>;
-  /** One entry per system and type among `typeIds` these characters found, in no order. */
+  /** Which of these systems a search the viewer reads was made in at `since` or later. */
+  lookedUp(viewer: StructureViewer, solarSystemIds: readonly number[], since: number): Promise<number[]>;
+  /** What the searches the viewer reads found in these systems (a structure may come more than once). */
+  inSystems(viewer: StructureViewer, solarSystemIds: readonly number[]): Promise<UpwellStructure[]>;
+  /** One entry per system and type among `typeIds` the searches the viewer reads found, in no order. */
   systemsWith(
-    characterIds: readonly number[],
+    viewer: StructureViewer,
     typeIds: readonly number[],
   ): Promise<Array<{ solarSystemId: number; typeId: number }>>;
 }

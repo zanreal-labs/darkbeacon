@@ -15,7 +15,7 @@ import { AccountService, CharacterService } from '@darkbeacon/identity';
 import { IntelNames } from '@darkbeacon/intel';
 import { PingUseCases, type MappingPorts } from '@darkbeacon/mapping';
 import {
-  AccessStructureRefresh,
+  StructureScan,
   BridgeAdmin,
   BridgeEdgeSource,
   EVE_SCOUT_POLL_MS,
@@ -132,8 +132,8 @@ const SOVEREIGNTY_CHECK_MS = 10 * 60_000;
  * cheap check, so a catalogue never read starts soon after the first character grants the scope.
  */
 const PUBLIC_STRUCTURES_CHECK_MS = 5 * 60_000;
-/** My characters' structure searches due again are looked for this often (each run takes a few). */
-const ACCESS_REFRESH_CHECK_MS = 30 * 60_000;
+/** The scan of cyno space for each group's structures runs this often (each run takes a few systems). */
+const STRUCTURE_SCAN_CHECK_MS = 5 * 60_000;
 /** Way-home watches are looked at this often without a change (expiry, a way gone for 5 minutes). */
 const WATCH_CHECK_MS = 60_000;
 
@@ -166,7 +166,7 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
     @Inject(TheraFeed) private readonly thera: TheraFeed,
     @Inject(EsiSovereignty) private readonly sovereignty: EsiSovereignty,
     @Inject(PublicStructureCatalog) private readonly publicStructures: PublicStructureCatalog,
-    @Inject(AccessStructureRefresh) private readonly accessRefresh: AccessStructureRefresh,
+    @Inject(StructureScan) private readonly structureScan: StructureScan,
     @Inject(RealtimeRegistry) private readonly registry: RealtimeRegistry,
     @Inject(EventConsumers) private readonly consumers: EventConsumers,
     @Inject(EVENT_BUS) private readonly bus: EventBus,
@@ -300,27 +300,25 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
     setTimeout(() => void readEveScout(), 2_000).unref();
     setTimeout(() => void readSovereignty(), 5_000).unref();
     setTimeout(() => void readPublicStructures(), 30_000).unref();
-    // My characters' structure searches a day old are made again, a few each run.
-    let refreshing = false;
-    const refreshAccess = async () => {
-      if (!this.leadership.isLeader() || refreshing) return;
-      refreshing = true;
+    // Each alliance (else corporation) searches the space a cyno can be lit in, a few systems a run.
+    let scanning = false;
+    const scanStructures = async () => {
+      if (!this.leadership.isLeader() || scanning) return;
+      scanning = true;
       try {
-        const done = await this.accessRefresh.run();
-        if (done.searched + done.forgotten + done.postponed > 0 || done.failed)
+        const done = await this.structureScan.run();
+        if (done.searched > 0 || done.failed)
           this.logger.log(
-            `structures my characters may use: ${done.searched} systems searched again` +
-              (done.forgotten > 0 ? `, ${done.forgotten} forgotten` : '') +
-              (done.postponed > 0 ? `, ${done.postponed} waiting for a login` : '') +
+            `structure scan: ${done.searched} systems searched for ${done.groups} groups` +
               (done.failed ? ', EVE did not answer' : ''),
           );
       } catch (error) {
-        this.logger.warn(`structure refresh: ${error instanceof Error ? error.message : String(error)}`);
+        this.logger.warn(`structure scan: ${error instanceof Error ? error.message : String(error)}`);
       } finally {
-        refreshing = false;
+        scanning = false;
       }
     };
-    setTimeout(() => void refreshAccess(), 90_000).unref();
+    setTimeout(() => void scanStructures(), 90_000).unref();
     const lookAtAllWatches = async () => {
       if (!this.leadership.isLeader()) return;
       try {
@@ -334,7 +332,7 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
       setInterval(() => void readEveScout(), EVE_SCOUT_POLL_MS).unref(),
       setInterval(() => void readSovereignty(), SOVEREIGNTY_CHECK_MS).unref(),
       setInterval(() => void readPublicStructures(), PUBLIC_STRUCTURES_CHECK_MS).unref(),
-      setInterval(() => void refreshAccess(), ACCESS_REFRESH_CHECK_MS).unref(),
+      setInterval(() => void scanStructures(), STRUCTURE_SCAN_CHECK_MS).unref(),
     );
   }
 
@@ -573,14 +571,16 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
       inject: [STRUCTURE_READER, CharacterService, CLOCK],
     },
     {
-      provide: AccessStructureRefresh,
+      provide: StructureScan,
       useFactory: (
-        cache: AccessStructureCache,
+        characters: CharacterService,
+        pilots: PilotDirectory,
         search: AccessStructureSearch,
+        cache: AccessStructureCache,
         universe: RoutingUniverse,
         clock: Clock,
-      ) => new AccessStructureRefresh({ cache, search, universe, clock }),
-      inject: [ACCESS_STRUCTURES, ACCESS_SEARCH, UNIVERSE_CATALOG, CLOCK],
+      ) => new StructureScan({ scanners: characters, pilots, search, cache, universe, clock }),
+      inject: [CharacterService, PILOT_DIRECTORY, ACCESS_SEARCH, ACCESS_STRUCTURES, UNIVERSE_CATALOG, CLOCK],
     },
     {
       provide: KnownStructures,

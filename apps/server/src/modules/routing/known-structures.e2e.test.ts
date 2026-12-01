@@ -2,8 +2,8 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { describeEachDialect } from '@darkbeacon/db/testing';
 import { CharacterService } from '@darkbeacon/identity';
 import {
-  AccessStructureRefresh,
   PublicStructureCatalog,
+  StructureScan,
   STRUCTURE_SEARCH_SCOPE,
   UNIVERSE_STRUCTURES_SCOPE,
 } from '@darkbeacon/routing';
@@ -45,8 +45,9 @@ describeEachDialect('known structures over HTTP', (t) => {
   const asked: string[] = [];
 
   const fakeFetch = async (url: string, init?: RequestInit): Promise<Response> => {
-    const { pathname } = new URL(url);
-    asked.push(`${init?.method ?? 'GET'} ${pathname}`);
+    const { pathname, searchParams } = new URL(url);
+    const term = searchParams.get('search');
+    asked.push(`${init?.method ?? 'GET'} ${pathname}${term ? ` ${term}` : ''}`);
     if (pathname === '/universe/structures') return Response.json([1035466617946]);
     const structure = /^\/universe\/structures\/(\d+)$/.exec(pathname);
     if (structure) {
@@ -99,6 +100,25 @@ describeEachDialect('known structures over HTTP', (t) => {
     vi.restoreAllMocks();
     await app.close();
   });
+
+  /** Who is in which corporation and alliance (alice's PILOT and bob's PILOT + 1, unless set). */
+  const affiliate = (of: Record<number, { corporationId: number; allianceId: number | null }>) =>
+    vi
+      .spyOn(app.get(CharacterService), 'linked')
+      .mockImplementation(async (ids) =>
+        ids.flatMap((id) =>
+          of[id]
+            ? [{ id, accountId: '', name: '', ownerHash: '', tokenValid: true, ...of[id] } as never]
+            : [],
+        ),
+      );
+  const login = async (name: string, id: number) => {
+    const response = await app
+      .getHttpAdapter()
+      .getInstance()
+      .inject({ method: 'POST', url: '/api/auth/dev', payload: { name, character: { id, name } } });
+    return [response.headers['set-cookie']].flat()[0]!.split(';')[0]!;
+  };
 
   const grant = (scopes: string[]) => {
     const characters = app.get(CharacterService);
@@ -168,8 +188,16 @@ describeEachDialect('known structures over HTTP', (t) => {
     expect(search).toBeTruthy();
   });
 
-  it('keeps what a lookup found for the jump planner, for my characters only', async () => {
+  it('keeps what a lookup found for the jump planner, for my alliance only', async () => {
     grant([STRUCTURE_SEARCH_SCOPE, UNIVERSE_STRUCTURES_SCOPE]);
+    const bob = await login('bob', PILOT + 1);
+    const carol = await login('carol', PILOT + 2);
+    affiliate({
+      [PILOT]: { corporationId: 98000001, allianceId: 99000001 },
+      // Bob: another corporation of the same alliance. Carol: another alliance.
+      [PILOT + 1]: { corporationId: 98000002, allianceId: 99000001 },
+      [PILOT + 2]: { corporationId: 98000003, allianceId: 99000002 },
+    });
     const raitarus = `/api/universe/structures/systems?types=35825`;
     // The Raitaru is on the access list only: unknown until Perimeter is looked up.
     expect((await get(raitarus)).body).toMatchObject({ systems: [] });
@@ -178,38 +206,26 @@ describeEachDialect('known structures over HTTP', (t) => {
       systems: [{ solarSystemId: PERIMETER, typeIds: [35825] }],
       access: null,
     });
-
-    const login = await app
-      .getHttpAdapter()
-      .getInstance()
-      .inject({
-        method: 'POST',
-        url: '/api/auth/dev',
-        payload: { name: 'bob', character: { id: PILOT + 1, name: 'Other' } },
-      });
-    const bob = [login.headers['set-cookie']].flat()[0]!.split(';')[0]!;
-    expect((await get(raitarus, bob)).body).toMatchObject({ systems: [] });
+    // Shared with the alliance, not beyond it.
+    expect((await get(raitarus, bob)).body).toMatchObject({ systems: [{ solarSystemId: PERIMETER }] });
+    expect((await get(raitarus, carol)).body).toMatchObject({ systems: [] });
   });
 
-  it('searches a looked-up system again a day later, so a structure gone drops out', async () => {
+  it('scans the space a cyno can be lit in, once per alliance, a few systems a run', async () => {
     grant([STRUCTURE_SEARCH_SCOPE, UNIVERSE_STRUCTURES_SCOPE]);
-    const raitarus = `/api/universe/structures/systems?types=35825`;
-    await get(`/api/universe/structures?systems=${PERIMETER}`);
-    expect((await get(raitarus)).body).toMatchObject({ systems: [{ solarSystemId: PERIMETER }] });
-    const refresh = app.get(AccessStructureRefresh);
-    // Searched just now: nothing due.
-    expect(await refresh.run()).toMatchObject({ searched: 0 });
-
-    // A day later the Raitaru is unanchored: the search no longer finds it.
-    const now = Date.now() + 25 * 60 * 60_000;
-    vi.spyOn(Date, 'now').mockReturnValue(now);
-    delete STRUCTURES[1035466617947];
-    try {
-      expect(await refresh.run()).toEqual({ searched: 1, forgotten: 0, postponed: 0, failed: false });
-      expect((await get(raitarus)).body).toMatchObject({ systems: [] });
-    } finally {
-      STRUCTURES[1035466617947] = RAITARU;
-    }
+    affiliate({ [PILOT]: { corporationId: 98000001, allianceId: 99000001 } });
+    const scan = app.get(StructureScan);
+    const first = await scan.run();
+    expect(first).toMatchObject({ groups: 1, failed: false });
+    expect(first.searched).toBeGreaterThan(10);
+    const searches = asked.filter((a) => a.startsWith(`GET /characters/${PILOT}/search`));
+    expect(searches).toHaveLength(first.searched);
+    // Perimeter is high-sec: never scanned.
+    expect(asked.some((a) => a.includes('Perimeter'))).toBe(false);
+    // The next run takes the next systems, not those searched.
+    asked.length = 0;
+    const second = await scan.run();
+    expect(second.searched).toBe(first.searched);
   });
 
   it('says when EVE did not answer the search', async () => {

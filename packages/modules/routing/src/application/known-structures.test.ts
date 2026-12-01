@@ -13,7 +13,9 @@ import type {
   AccessStructureSearch,
   PublicStructureRepository,
   PublicStructureSource,
+  SearchGroup,
   StructureReads,
+  StructureViewer,
 } from '../ports/index.js';
 import { KnownStructures, PublicStructureCatalog } from './known-structures.js';
 import { StructureSystems } from './structure-systems.js';
@@ -77,34 +79,56 @@ class MemoryPublic implements PublicStructureRepository {
   }
 }
 
-/** What characters' searches found, per character and system. */
+/** What characters' searches found, per character and system, shared as the adapter shares them. */
 class MemoryAccess implements AccessStructureCache {
-  rows: Array<UpwellStructure & { characterId: number; seenAt: number }> = [];
-  async replace(characterId: number, systemId: number, found: readonly UpwellStructure[], seenAt: number) {
+  rows: Array<UpwellStructure & { characterId: number; seenAt: number } & SearchGroup> = [];
+  lookups: Array<{ characterId: number; systemId: number; at: number } & SearchGroup> = [];
+  async replace(
+    characterId: number,
+    systemId: number,
+    found: readonly UpwellStructure[],
+    seenAt: number,
+    group: SearchGroup = { corporationId: null, allianceId: null },
+  ) {
+    this.lookups = [
+      ...this.lookups.filter((l) => l.characterId !== characterId || l.systemId !== systemId),
+      { characterId, systemId, at: seenAt, ...group },
+    ];
     this.rows = [
       ...this.rows.filter((r) => r.characterId !== characterId || r.solarSystemId !== systemId),
-      ...found.map((f) => ({ ...f, characterId, seenAt })),
+      ...found.map((f) => ({ ...f, characterId, seenAt, ...group })),
     ];
   }
-  async due() {
-    return [];
+  private reads(v: StructureViewer, r: { characterId: number } & SearchGroup) {
+    return (
+      v.characterIds.includes(r.characterId) ||
+      (r.corporationId !== null && v.corporationIds.includes(r.corporationId)) ||
+      (r.allianceId !== null && v.allianceIds.includes(r.allianceId))
+    );
   }
-  async lookedUp() {
-    return [];
+  async lookedUp(v: StructureViewer, systemIds: readonly number[], since: number) {
+    return [
+      ...new Set(
+        this.lookups
+          .filter((l) => this.reads(v, l) && systemIds.includes(l.systemId) && l.at >= since)
+          .map((l) => l.systemId),
+      ),
+    ];
   }
-  async forget() {}
-  async postpone() {}
-  async inSystems(characterIds: readonly number[], systemIds: readonly number[]) {
+  async inSystems(v: StructureViewer, systemIds: readonly number[]) {
     return this.rows
-      .filter((r) => characterIds.includes(r.characterId) && systemIds.includes(r.solarSystemId))
-      .map(({ characterId: _c, seenAt: _s, ...r }) => r);
+      .filter((r) => this.reads(v, r) && systemIds.includes(r.solarSystemId))
+      .map(({ characterId: _c, seenAt: _s, corporationId: _co, allianceId: _a, ...r }) => r);
   }
-  async systemsWith(characterIds: readonly number[], typeIds: readonly number[]) {
+  async systemsWith(v: StructureViewer, typeIds: readonly number[]) {
     return this.rows
-      .filter((r) => characterIds.includes(r.characterId) && r.typeId !== null && typeIds.includes(r.typeId))
+      .filter((r) => this.reads(v, r) && r.typeId !== null && typeIds.includes(r.typeId))
       .map((r) => ({ solarSystemId: r.solarSystemId, typeId: r.typeId! }));
   }
 }
+
+/** Every test character is in one corporation of one alliance. */
+const AFFILIATION = { corporationId: 98000001, allianceId: 99000001 };
 
 describe('merging known structures', () => {
   it('lists stations first, then structures by name, each once, without Ansiblex gates', () => {
@@ -163,6 +187,7 @@ describe('known structures of systems', () => {
       characters?: Array<{ id: number; scopes: string[] }>;
       search?: (characterId: number, system: { id: number; name: string }) => Promise<UpwellStructure[]>;
       cache?: AccessStructureCache;
+      clock?: ManualClock;
     } = {},
   ) => {
     const publicStructures = new MemoryPublic();
@@ -180,10 +205,11 @@ describe('known structures of systems', () => {
       universe: { getSystem: (id) => SYSTEMS.find((s) => s.id === id) ?? null },
       publicStructures,
       search,
-      ...(options.cache ? { cache: options.cache, clock: new ManualClock(5_000) } : {}),
+      ...(options.cache ? { cache: options.cache, clock: options.clock ?? new ManualClock(5_000) } : {}),
       pilots: {
         charactersOf: async () => characters.map((c) => ({ id: c.id, name: `P${c.id}` })),
         scopes: async (id) => characters.find((c) => c.id === id)?.scopes ?? [],
+        affiliation: async () => AFFILIATION,
       },
       owners: {
         corporations: async (ids) => {
@@ -256,9 +282,11 @@ describe('known structures of systems', () => {
 
   it('keeps what each search found, and shows it while EVE does not answer', async () => {
     const cache = new MemoryAccess();
+    const clock = new ManualClock(5_000);
     let down = false;
     const { known } = setup({
       cache,
+      clock,
       search: async (_, sys) => {
         if (down) throw new EsiStructuresError('unavailable', 'EVE did not answer');
         return sys.id === 1 ? [structure(2001, 'Perimeter - Keep', 1, 35834)] : [];
@@ -266,9 +294,11 @@ describe('known structures of systems', () => {
     });
     await known.list(VIEWER, [1, 2]);
     expect(cache.rows).toEqual([
-      { ...structure(2001, 'Perimeter - Keep', 1, 35834), characterId: 9001, seenAt: 5_000 },
+      { ...structure(2001, 'Perimeter - Keep', 1, 35834), characterId: 9001, seenAt: 5_000, ...AFFILIATION },
     ]);
 
+    // A day on, the searches are made again.
+    clock.advance(25 * 60 * 60_000);
     down = true;
     const result = await known.list(VIEWER, [1, 2]);
     expect(result.structures.map((s) => [s.id, s.source])).toEqual([
@@ -282,13 +312,53 @@ describe('known structures of systems', () => {
   it('wants a signed-in account', async () => {
     await expect(setup().known.list(null, [1])).rejects.toBeInstanceOf(UnauthenticatedError);
   });
+
+  it('reads what the alliance found in the last day instead of asking EVE again', async () => {
+    const cache = new MemoryAccess();
+    // An alliance mate (another account's character) searched Perimeter an hour ago.
+    await cache.replace(
+      7777,
+      1,
+      [structure(2002, 'Perimeter - Alliance Keep', 1, 35834)],
+      5_000 - 3_600_000,
+      {
+        corporationId: 98000009,
+        allianceId: AFFILIATION.allianceId,
+      },
+    );
+    const { known, searched } = setup({ cache });
+    const result = await known.list(VIEWER, [1, 2]);
+    expect(result.structures.filter((s) => s.source === 'access').map((s) => s.id)).toEqual([2002]);
+    // Only Jita, which nobody of the alliance searched, was asked for.
+    expect(searched).toEqual([[9001, 'Jita']]);
+  });
+
+  it('shows what the group found to a viewer whose characters may not search', async () => {
+    const cache = new MemoryAccess();
+    await cache.replace(7777, 1, [structure(2002, 'Perimeter - Alliance Keep', 1, 35834)], 0, {
+      corporationId: null,
+      allianceId: AFFILIATION.allianceId,
+    });
+    const { known, searched } = setup({ cache, characters: [{ id: 9001, scopes: [] }] });
+    const result = await known.list(VIEWER, [1]);
+    expect(result.structures.map((s) => s.id)).toContain(2002);
+    expect(result.access).toBe('scope');
+    expect(searched).toEqual([]);
+  });
 });
 
 describe('systems with structures of some types', () => {
   const setup = (mine: Array<{ characterId: number; structure: UpwellStructure }>) => {
     const publicStructures = new MemoryPublic();
     const cache = new MemoryAccess();
-    for (const m of mine) cache.rows.push({ ...m.structure, characterId: m.characterId, seenAt: 0 });
+    for (const m of mine)
+      cache.rows.push({
+        ...m.structure,
+        characterId: m.characterId,
+        seenAt: 0,
+        corporationId: null,
+        allianceId: null,
+      });
     const systems = new StructureSystems({
       publicStructures: {
         listedAt: () => publicStructures.listedAt(),
@@ -297,7 +367,13 @@ describe('systems with structures of some types', () => {
             .filter((r) => r.typeId !== null && types.includes(r.typeId))
             .map((r) => ({ solarSystemId: r.solarSystemId, typeId: r.typeId! })),
       },
-      access: { cache, pilots: { charactersOf: async () => [{ id: 9001, name: 'Mine' }] } },
+      access: {
+        cache,
+        pilots: {
+          charactersOf: async () => [{ id: 9001, name: 'Mine' }],
+          affiliation: async () => AFFILIATION,
+        },
+      },
     });
     return { systems, publicStructures };
   };
@@ -323,7 +399,11 @@ describe('systems with structures of some types', () => {
         publicStructures: { listedAt: async () => null, systemsWith: async () => [] },
         access: {
           cache: new MemoryAccess(),
-          pilots: { charactersOf: async () => [{ id: 9001, name: 'Mine' }], scopes: async () => scopes },
+          pilots: {
+            charactersOf: async () => [{ id: 9001, name: 'Mine' }],
+            scopes: async () => scopes,
+            affiliation: async () => AFFILIATION,
+          },
         },
       });
     // Granted, before the catalogue was read and before any lookup: nothing to ask for.

@@ -8,5 +8,6 @@ export * from './eve-scout.js';
 export * from './settings.js';
 export * from './known-structures.js';
 export * from './structure-systems.js';
-export * from './access-structure-refresh.js';
+export * from './structure-scan.js';
+export * from './structure-viewer.js';
 export * from './watches.js';

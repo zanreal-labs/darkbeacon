@@ -1,3 +1,4 @@
+import type { ExpressionBuilder } from 'kysely';
 import { bool, json, type Database } from '@darkbeacon/db';
 import type {
   AccessStructureCache,
@@ -7,6 +8,8 @@ import type {
   PublicStructureRepository,
   PublicStructuresByType,
   RoutingSettingsRepository,
+  SearchGroup,
+  StructureViewer,
   UpwellStructure,
 } from '@darkbeacon/routing';
 import type { MapRoutingSettingsDto, RoutePreferencesDto } from '@darkbeacon/shared';
@@ -46,11 +49,15 @@ export interface RoutingSettingsTables {
     type_id: number | null;
     owner_id: number | null;
     seen_at: number;
+    corporation_id: number | null;
+    alliance_id: number | null;
   };
   routing_access_lookups: {
     character_id: number;
     solar_system_id: number;
     looked_at: number;
+    corporation_id: number | null;
+    alliance_id: number | null;
   };
 }
 
@@ -345,7 +352,11 @@ export class KyselyPublicStructureRepository implements PublicStructureRepositor
   }
 }
 
-/** What characters' structure searches found, per character and system (`routing_access_structures`). */
+/**
+ * What characters' structure searches found, per character and system (`routing_access_structures`),
+ * and when each searched (`routing_access_lookups`), with the corporation and alliance it searched
+ * for: a viewer reads its own characters' rows and those of its corporations and alliances.
+ */
 export class KyselyAccessStructureCache implements AccessStructureCache {
   constructor(private readonly database: Database) {}
 
@@ -358,14 +369,16 @@ export class KyselyAccessStructureCache implements AccessStructureCache {
     solarSystemId: number,
     structures: readonly UpwellStructure[],
     seenAt: number,
+    group: SearchGroup = { corporationId: null, allianceId: null },
   ): Promise<void> {
     const here = structures.filter((s) => s.solarSystemId === solarSystemId);
+    const owner = { corporation_id: group.corporationId, alliance_id: group.allianceId };
     await this.database.transaction(async () => {
       await this.db
         .insertInto('routing_access_lookups')
-        .values({ character_id: characterId, solar_system_id: solarSystemId, looked_at: seenAt })
+        .values({ character_id: characterId, solar_system_id: solarSystemId, looked_at: seenAt, ...owner })
         .onConflict((oc) =>
-          oc.columns(['character_id', 'solar_system_id']).doUpdateSet({ looked_at: seenAt }),
+          oc.columns(['character_id', 'solar_system_id']).doUpdateSet({ looked_at: seenAt, ...owner }),
         )
         .execute();
       await this.db
@@ -385,6 +398,7 @@ export class KyselyAccessStructureCache implements AccessStructureCache {
               type_id: s.typeId,
               owner_id: s.ownerCorporationId,
               seen_at: seenAt,
+              ...owner,
             })),
           )
           // A structure is in one system; one that moved (never in EVE) keeps its newest place.
@@ -395,6 +409,8 @@ export class KyselyAccessStructureCache implements AccessStructureCache {
               type_id: eb.ref('excluded.type_id'),
               owner_id: eb.ref('excluded.owner_id'),
               seen_at: eb.ref('excluded.seen_at'),
+              corporation_id: eb.ref('excluded.corporation_id'),
+              alliance_id: eb.ref('excluded.alliance_id'),
             })),
           )
           .execute();
@@ -403,92 +419,76 @@ export class KyselyAccessStructureCache implements AccessStructureCache {
   }
 
   async lookedUp(
-    characterIds: readonly number[],
+    viewer: StructureViewer,
     solarSystemIds: readonly number[],
     since: number,
-  ): Promise<Array<{ characterId: number; solarSystemId: number }>> {
-    if (characterIds.length === 0 || solarSystemIds.length === 0) return [];
-    const rows = await this.db
-      .selectFrom('routing_access_lookups')
-      .select(['character_id', 'solar_system_id'])
-      .where('character_id', 'in', [...characterIds])
-      .where('solar_system_id', 'in', [...solarSystemIds])
-      .where('looked_at', '>=', since)
-      .execute();
-    return rows.map((r) => ({
-      characterId: Number(r.character_id),
-      solarSystemId: Number(r.solar_system_id),
-    }));
+  ): Promise<number[]> {
+    if (!reads(viewer) || solarSystemIds.length === 0) return [];
+    const found = new Set<number>();
+    for (const part of chunks(solarSystemIds, 500)) {
+      const rows = await this.db
+        .selectFrom('routing_access_lookups')
+        .select('solar_system_id')
+        .where((eb) => readable(eb, viewer))
+        .where('solar_system_id', 'in', [...part])
+        .where('looked_at', '>=', since)
+        .execute();
+      for (const r of rows) found.add(Number(r.solar_system_id));
+    }
+    return [...found];
   }
 
-  async due(before: number, limit: number): Promise<Array<{ characterId: number; solarSystemId: number }>> {
-    const rows = await this.db
-      .selectFrom('routing_access_lookups')
-      .select(['character_id', 'solar_system_id'])
-      .where('looked_at', '<', before)
-      .orderBy('looked_at')
-      .limit(limit)
-      .execute();
-    return rows.map((r) => ({
-      characterId: Number(r.character_id),
-      solarSystemId: Number(r.solar_system_id),
-    }));
-  }
-
-  async postpone(characterId: number, solarSystemId: number, at: number): Promise<void> {
-    await this.db
-      .updateTable('routing_access_lookups')
-      .set({ looked_at: at })
-      .where('character_id', '=', characterId)
-      .where('solar_system_id', '=', solarSystemId)
-      .execute();
-  }
-
-  async forget(characterId: number, solarSystemId: number): Promise<void> {
-    await this.database.transaction(async () => {
-      for (const table of ['routing_access_lookups', 'routing_access_structures'] as const)
-        await this.db
-          .deleteFrom(table)
-          .where('character_id', '=', characterId)
-          .where('solar_system_id', '=', solarSystemId)
-          .execute();
-    });
-  }
-
-  async inSystems(
-    characterIds: readonly number[],
-    solarSystemIds: readonly number[],
-  ): Promise<UpwellStructure[]> {
-    if (characterIds.length === 0 || solarSystemIds.length === 0) return [];
-    const rows = await this.db
-      .selectFrom('routing_access_structures')
-      .select(['structure_id', 'name', 'solar_system_id', 'type_id', 'owner_id'])
-      .where('character_id', 'in', [...characterIds])
-      .where('solar_system_id', 'in', [...solarSystemIds])
-      .execute();
-    return rows.map((r) => ({
-      structureId: Number(r.structure_id),
-      name: r.name,
-      solarSystemId: Number(r.solar_system_id),
-      typeId: r.type_id === null ? null : Number(r.type_id),
-      ownerCorporationId: r.owner_id === null ? null : Number(r.owner_id),
-    }));
+  async inSystems(viewer: StructureViewer, solarSystemIds: readonly number[]): Promise<UpwellStructure[]> {
+    if (!reads(viewer) || solarSystemIds.length === 0) return [];
+    const out: UpwellStructure[] = [];
+    for (const part of chunks(solarSystemIds, 500)) {
+      const rows = await this.db
+        .selectFrom('routing_access_structures')
+        .select(['structure_id', 'name', 'solar_system_id', 'type_id', 'owner_id'])
+        .where((eb) => readable(eb, viewer))
+        .where('solar_system_id', 'in', [...part])
+        .execute();
+      out.push(
+        ...rows.map((r) => ({
+          structureId: Number(r.structure_id),
+          name: r.name,
+          solarSystemId: Number(r.solar_system_id),
+          typeId: r.type_id === null ? null : Number(r.type_id),
+          ownerCorporationId: r.owner_id === null ? null : Number(r.owner_id),
+        })),
+      );
+    }
+    return out;
   }
 
   async systemsWith(
-    characterIds: readonly number[],
+    viewer: StructureViewer,
     typeIds: readonly number[],
   ): Promise<Array<{ solarSystemId: number; typeId: number }>> {
-    if (characterIds.length === 0 || typeIds.length === 0) return [];
+    if (!reads(viewer) || typeIds.length === 0) return [];
     const rows = await this.db
       .selectFrom('routing_access_structures')
       .select(['solar_system_id', 'type_id'])
       .distinct()
-      .where('character_id', 'in', [...characterIds])
+      .where((eb) => readable(eb, viewer))
       .where('type_id', 'in', [...typeIds])
       .execute();
-    return rows.flatMap((r) =>
-      r.type_id === null ? [] : [{ solarSystemId: Number(r.solar_system_id), typeId: Number(r.type_id) }],
-    );
+    return rows.map((r) => ({ solarSystemId: Number(r.solar_system_id), typeId: Number(r.type_id) }));
   }
+}
+
+/** A viewer reads something: it has characters, corporations or alliances. */
+const reads = (v: StructureViewer) =>
+  v.characterIds.length + v.corporationIds.length + v.allianceIds.length > 0;
+
+/** Rows of the viewer's characters, corporations or alliances. */
+function readable(
+  eb: ExpressionBuilder<RoutingSettingsTables, 'routing_access_structures' | 'routing_access_lookups'>,
+  viewer: StructureViewer,
+) {
+  const any = [];
+  if (viewer.characterIds.length > 0) any.push(eb('character_id', 'in', [...viewer.characterIds]));
+  if (viewer.corporationIds.length > 0) any.push(eb('corporation_id', 'in', [...viewer.corporationIds]));
+  if (viewer.allianceIds.length > 0) any.push(eb('alliance_id', 'in', [...viewer.allianceIds]));
+  return eb.or(any);
 }
