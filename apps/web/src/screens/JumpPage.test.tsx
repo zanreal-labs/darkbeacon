@@ -419,9 +419,11 @@ describe('JumpPage', () => {
       // The filter is a list opened beside the map's search, not in the planner's panel.
       expect(screen.queryByRole('group', { name: 'Land at' })).toBeNull();
       await user.click(screen.getByRole('button', { name: 'Filter systems' }));
-      const filter = await screen.findByRole('group', { name: 'Filter systems' });
-      const kind = (name: string) => within(filter).getByRole('checkbox', { name: new RegExp(`^${name}`) });
-      expect(within(filter).getByText('Keepstar').getAttribute('title')).toMatch(/supercarriers and titans/);
+      const filter = await screen.findByRole('menu');
+      const kind = (name: string) => within(filter).getByRole('menuitemcheckbox', { name });
+      expect(within(kind('Keepstar')).getByText('Keepstar').getAttribute('title')).toMatch(
+        /supercarriers and titans/,
+      );
       await user.click(kind('Keepstar'));
       await waitFor(() =>
         expect(requests.at(-1)).toMatchObject({ preferStations: false, landOnly: [AHBAZON] }),
@@ -439,7 +441,7 @@ describe('JumpPage', () => {
         filter: ['keepstar', 'fortizar'],
       });
       // Cleared: back to the first plan (already answered), and nothing filtered any more.
-      await user.click(within(filter).getByRole('button', { name: 'Clear the filter' }));
+      await user.click(within(filter).getByRole('menuitem', { name: 'Clear filter' }));
       await waitFor(() =>
         expect(JSON.parse(window.localStorage.getItem(SETTINGS_KEY)!)).toMatchObject({ filter: [] }),
       );
@@ -469,17 +471,15 @@ describe('JumpPage', () => {
       );
       window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ version: 6, filter: ['keepstar'] }));
       window.history.replaceState(null, '', '/jump?from=Ignoitton&to=Ami&ship=Ark');
-      renderPage();
       const user = userEvent.setup();
-      await user.click(await screen.findByRole('button', { name: 'Filter: Keepstar' }));
-      const filter = await screen.findByRole('group', { name: 'Filter systems' });
+      renderPage();
+      // Once the route is there (the filter's systems are known), the filter's menu is opened.
+      await screen.findByRole('region', { name: 'Route' });
+      await user.click(screen.getByRole('button', { name: 'Filter: Keepstar' }));
+      const filter = await screen.findByRole('menu');
       // One EVE sign-in adds the permission.
-      await waitFor(() =>
-        expect(within(filter).getByText(/structures need the Structures permission/)).toBeTruthy(),
-      );
-      expect(within(filter).getByRole('link', { name: 'Allow it' }).getAttribute('href')).toMatch(
-        /extras=structures/,
-      );
+      const allow = await within(filter).findByRole('menuitem', { name: /Allow your alliance/ });
+      expect(allow.getAttribute('href')).toMatch(/extras=structures/);
       // Nothing passes: the route cannot land anywhere between its points.
       await waitFor(() => expect(requests.at(-1)).toMatchObject({ landOnly: [] }));
     });

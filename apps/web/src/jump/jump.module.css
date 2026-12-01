@@ -106,40 +106,24 @@
   color: var(--dbk-color-text);
 }
 
-.mapFilterButton b {
+/* On: a dot in the corner; it pulses while systems in range are looked up. */
+.mapFilterDot {
   position: absolute;
-  top: -7px;
-  right: -7px;
-  min-width: 16px;
-  padding: 0 4px;
-  line-height: 16px;
-  border-radius: 999px;
-  background: var(--dbk-color-accent);
-  color: var(--dbk-color-accent-contrast);
-  font-size: var(--dbk-font-size-xs);
-  font-weight: 600;
-}
-
-.mapFilterButton:focus-visible {
-  outline: 2px solid var(--dbk-color-focus);
-  outline-offset: 1px;
-}
-
-/* Looking systems in range up: a small pulsing dot in the corner. */
-.mapFilterBusy {
-  position: absolute;
-  bottom: 3px;
-  right: 3px;
-  width: 6px;
-  height: 6px;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--dbk-color-accent);
-  animation: mapFilterPulse 1s ease-in-out infinite alternate;
+}
+
+.mapFilterDot[data-busy] {
+  animation: mapFilterPulse 0.8s ease-in-out infinite alternate;
 }
 
 @keyframes mapFilterPulse {
   from {
-    opacity: 0.3;
+    opacity: 0.25;
   }
   to {
     opacity: 1;
@@ -147,74 +131,35 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mapFilterBusy {
+  .mapFilterDot[data-busy] {
     animation: none;
   }
 }
 
-.mapFilterList {
-  display: grid;
-  gap: 2px;
-  padding: var(--dbk-space-3) var(--dbk-space-2) var(--dbk-space-2);
+.mapFilterMenu {
+  width: 248px;
 }
 
-/* Each kind a whole row to click, as a menu's items. */
-.mapFilterList .mapFilterItem {
-  display: flex;
-  align-items: center;
-  gap: var(--dbk-space-3);
-  min-height: 34px;
-  padding: 0 var(--dbk-space-2);
-  border-radius: var(--dbk-radius);
-  font-size: var(--dbk-font-size-small);
+.mapFilterLink {
+  text-decoration: none;
 }
 
-.mapFilterList .mapFilterItem:hover {
-  background: var(--dbk-color-surface-raised);
+.mapFilterIconImg {
+  flex: none;
+  border-radius: 4px;
 }
 
-.mapFilterList .mapFilterItem > button {
-  margin-top: 0;
-}
-
-/* What the filter left, under the kinds, apart from them. */
-.mapFilterFoot {
-  display: grid;
-  gap: var(--dbk-space-2);
-  margin-top: var(--dbk-space-2);
-  padding: var(--dbk-space-3) var(--dbk-space-2) var(--dbk-space-1);
-  border-top: 1px solid var(--dbk-color-border);
-}
-
-.mapFilterLede {
-  margin: 0 var(--dbk-space-2) var(--dbk-space-2);
-  color: var(--dbk-color-text-muted);
-  font-size: var(--dbk-font-size-xs);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.mapFilterNote {
+.mapFilterSummary {
   margin: 0;
+  padding: 6px var(--dbk-space-2) 8px;
   color: var(--dbk-color-text-muted);
   font-size: var(--dbk-font-size-small);
+  line-height: 1.45;
 }
 
-.mapFilterNote a {
-  color: var(--dbk-color-accent);
-}
-
-.mapFilterClear {
-  justify-self: start;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--dbk-color-text-muted);
-  font: inherit;
-  font-size: var(--dbk-font-size-small);
-  text-decoration: underline;
-  cursor: pointer;
+.mapFilterSummary strong {
+  color: var(--dbk-color-text);
+  font-weight: 600;
 }
 
 /* ---- System card ---- */

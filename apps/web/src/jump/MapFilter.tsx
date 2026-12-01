@@ -1,9 +1,9 @@
 'use client';
 
-import { Filter } from 'lucide-react';
+import { Building2, Filter, KeyRound, X } from 'lucide-react';
 import { DOCK_STRUCTURE_HINTS, DOCK_STRUCTURE_LABELS } from '@darkbeacon/shared';
 import { useStructuresGrantHref } from '../lib/known-structures';
-import { Checkbox, Popover, PopoverContent, PopoverTrigger } from '../ui';
+import { Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui';
 import type { DockSystems } from './docks';
 import { formatNumber } from './format';
 import { LANDING_KINDS, type LandingKind } from './settings';
@@ -14,12 +14,33 @@ const HINTS: Record<LandingKind, string> = {
   station: 'No supercarriers or titans (they dock at Keepstars only)',
   ...DOCK_STRUCTURE_HINTS,
 };
+/** The type whose icon stands for each kind (Other Upwell: the Astrahus). */
+const ICON_TYPE: Partial<Record<LandingKind, number>> = {
+  keepstar: 35834,
+  fortizar: 35833,
+  sotiyo: 35827,
+  other: 35832,
+};
+
+function KindIcon({ kind }: { kind: LandingKind }) {
+  const type = ICON_TYPE[kind];
+  if (!type) return <Building2 aria-hidden />;
+  return (
+    <img
+      className={styles.mapFilterIconImg}
+      src={`https://images.evetech.net/types/${type}/icon?size=32`}
+      alt=""
+      width={18}
+      height={18}
+    />
+  );
+}
 
 /**
- * The star map's filter, an icon beside its search that opens a list: pick NPC stations or kinds
+ * The star map's filter, an icon beside its search that opens a menu: tick NPC stations or kinds
  * of Upwell structures and only systems with one stand out on the map, and jumps land only there.
- * While on, the icon carries how many systems pass; the list also says what is still being looked
- * up in range and when the Structures permission is missing.
+ * The menu stays open while ticking; under the kinds it says how many systems pass, what is still
+ * being looked up in range, and when the Structures permission is missing.
  */
 export function MapFilter({
   filter,
@@ -39,60 +60,64 @@ export function MapFilter({
   const grant = useStructuresGrantHref();
   const set = (kind: LandingKind, on: boolean) =>
     onChange(LANDING_KINDS.filter((k) => (k === kind ? on : filter.includes(k))));
-  const structures = filter.some((k) => k !== 'station');
-  const count = filter.length > 0 && shown !== null && docks.ready ? formatNumber(shown) : null;
+  const active = filter.length > 0;
+  const names = filter.map((k) => LABELS[k]).join(', ');
+  const count = active && shown !== null && docks.ready ? shown : null;
   return (
-    <Popover>
-      <PopoverTrigger asChild>
+    <Menu>
+      <MenuTrigger asChild>
         <button
           type="button"
           className={styles.mapFilterButton}
-          data-active={filter.length > 0 || undefined}
-          aria-label={
-            filter.length > 0 ? `Filter: ${filter.map((k) => LABELS[k]).join(', ')}` : 'Filter systems'
-          }
+          data-active={active || undefined}
+          aria-label={active ? `Filter: ${names}` : 'Filter systems'}
+          title={active ? `Filter: ${names}` : 'Filter systems'}
         >
           <Filter aria-hidden />
-          {count !== null && <b>{count}</b>}
-          {lookingUp > 0 && <span className={styles.mapFilterBusy} aria-hidden />}
-        </button>
-      </PopoverTrigger>
-      <PopoverContent width={260} align="end" aria-label="Filter systems">
-        <div className={styles.mapFilterList} role="group" aria-label="Filter systems">
-          <p className={styles.mapFilterLede}>Show only systems with</p>
-          {LANDING_KINDS.map((kind) => (
-            <Checkbox
-              key={kind}
-              checked={filter.includes(kind)}
-              onCheckedChange={(on) => set(kind, on)}
-              className={styles.mapFilterItem}
-              label={<span title={HINTS[kind]}>{LABELS[kind]}</span>}
-            />
-          ))}
-          {(filter.length > 0 || (structures && docks.access === 'scope')) && (
-            <div className={styles.mapFilterFoot}>
-              {filter.length > 0 && (
-                <p className={styles.mapFilterNote}>
-                  {count === null
-                    ? 'Finding the systems…'
-                    : `${count} ${shown === 1 ? 'system' : 'systems'} · jumps land only there`}
-                  {lookingUp > 0 && ` · looking up ${formatNumber(lookingUp)} in range`}
-                </p>
-              )}
-              {structures && docks.access === 'scope' && (
-                <p className={styles.mapFilterNote}>
-                  Your alliance&apos;s structures need the Structures permission. <a href={grant}>Allow it</a>
-                </p>
-              )}
-              {filter.length > 0 && (
-                <button type="button" className={styles.mapFilterClear} onClick={() => onChange([])}>
-                  Clear the filter
-                </button>
-              )}
-            </div>
+          {(active || lookingUp > 0) && (
+            <span className={styles.mapFilterDot} data-busy={lookingUp > 0 || undefined} aria-hidden />
           )}
-        </div>
-      </PopoverContent>
-    </Popover>
+        </button>
+      </MenuTrigger>
+      <MenuContent className={styles.mapFilterMenu}>
+        <MenuLabel>Show only systems with</MenuLabel>
+        {LANDING_KINDS.map((kind) => (
+          <MenuCheckboxItem
+            key={kind}
+            checked={filter.includes(kind)}
+            onCheckedChange={(on) => set(kind, on)}
+            // Ticking several kinds keeps the menu open.
+            onSelect={(e) => e.preventDefault()}
+            icon={<KindIcon kind={kind} />}
+          >
+            <span title={HINTS[kind]}>{LABELS[kind]}</span>
+          </MenuCheckboxItem>
+        ))}
+        {active && (
+          <>
+            <MenuSeparator />
+            <p className={styles.mapFilterSummary}>
+              {count === null ? (
+                'Finding the systems…'
+              ) : (
+                <>
+                  <strong>{formatNumber(count)}</strong> {count === 1 ? 'system' : 'systems'} · jumps land
+                  only there
+                </>
+              )}
+              {lookingUp > 0 && <span> · looking up {formatNumber(lookingUp)} in range</span>}
+            </p>
+            {filter.some((k) => k !== 'station') && docks.access === 'scope' && (
+              <MenuItem href={grant} icon={<KeyRound />} className={styles.mapFilterLink}>
+                Allow your alliance&apos;s structures
+              </MenuItem>
+            )}
+            <MenuItem icon={<X />} onSelect={() => onChange([])}>
+              Clear filter
+            </MenuItem>
+          </>
+        )}
+      </MenuContent>
+    </Menu>
   );
 }
