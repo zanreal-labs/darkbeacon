@@ -54,60 +54,141 @@
   box-shadow: var(--dbk-shadow-small);
 }
 
-/* The star map's search and filter, at the top in the middle of the free space. */
+/* The star map's search and filter, side by side at the top in the middle of the free space. */
 .mapTop {
   position: absolute;
   z-index: 7;
   top: var(--dbk-space-3);
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--dbk-space-2);
-  width: min(560px, 60%);
+  align-items: stretch;
+  gap: var(--dbk-space-1);
+  width: min(460px, 60%);
   transform: translateX(-50%);
-  pointer-events: none;
-}
-
-.mapTop > * {
-  pointer-events: auto;
 }
 
 .mapSearch {
-  width: min(320px, 100%);
+  flex: 1;
+  min-width: 0;
   border-radius: var(--dbk-radius);
   box-shadow: var(--dbk-shadow-medium);
 }
 
-.mapFilter {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--dbk-space-1);
-  max-width: 100%;
-  padding: var(--dbk-space-1) var(--dbk-space-2);
-  border: 1px solid var(--dbk-color-border);
-  border-radius: var(--dbk-radius-large);
-  background: var(--dbk-color-surface);
-  box-shadow: var(--dbk-shadow-medium);
-}
-
-.mapFilterChips {
-  display: flex;
-  flex-wrap: wrap;
+/* The filter's icon, square beside the search; while on, how many systems pass sits on it. */
+.mapFilterButton {
+  position: relative;
+  display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  gap: var(--dbk-space-1);
+  width: 36px;
+  border: 1px solid var(--dbk-color-border);
+  border-radius: var(--dbk-radius);
+  background: var(--dbk-color-surface);
+  box-shadow: var(--dbk-shadow-medium);
+  color: var(--dbk-color-text-muted);
+  font: inherit;
+  cursor: pointer;
 }
 
-.mapFilterIcon {
-  width: 14px;
-  height: 14px;
-  margin: 0 2px;
+.mapFilterButton svg {
+  width: 16px;
+  height: 16px;
+}
+
+.mapFilterButton:hover,
+.mapFilterButton[data-state='open'] {
+  color: var(--dbk-color-text);
+}
+
+.mapFilterButton[data-active] {
+  border-color: var(--dbk-color-accent);
+  background: var(--dbk-color-accent-subtle);
+  color: var(--dbk-color-text);
+}
+
+.mapFilterButton b {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 16px;
+  padding: 0 4px;
+  line-height: 16px;
+  border-radius: 999px;
+  background: var(--dbk-color-accent);
+  color: var(--dbk-color-accent-contrast);
+  font-size: var(--dbk-font-size-xs);
+  font-weight: 600;
+}
+
+.mapFilterButton:focus-visible {
+  outline: 2px solid var(--dbk-color-focus);
+  outline-offset: 1px;
+}
+
+/* Looking systems in range up: a small pulsing dot in the corner. */
+.mapFilterBusy {
+  position: absolute;
+  bottom: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dbk-color-accent);
+  animation: mapFilterPulse 1s ease-in-out infinite alternate;
+}
+
+@keyframes mapFilterPulse {
+  from {
+    opacity: 0.3;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mapFilterBusy {
+    animation: none;
+  }
+}
+
+.mapFilterList {
+  display: grid;
+  gap: 6px;
+  padding: var(--dbk-space-1);
+}
+
+/* What the filter left, under the kinds, apart from them. */
+.mapFilterFoot {
+  display: grid;
+  gap: 6px;
+  margin-top: 2px;
+  padding-top: var(--dbk-space-2);
+  border-top: 1px solid var(--dbk-color-border);
+}
+
+.mapFilterLede {
+  margin: 0 0 2px;
   color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.mapFilterNote {
+  margin: 0;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
+.mapFilterNote a {
+  color: var(--dbk-color-accent);
 }
 
 .mapFilterClear {
-  padding: 0 var(--dbk-space-1);
+  justify-self: start;
+  padding: 0;
   border: 0;
   background: none;
   color: var(--dbk-color-text-muted);
@@ -115,17 +196,6 @@
   font-size: var(--dbk-font-size-small);
   text-decoration: underline;
   cursor: pointer;
-}
-
-.mapFilterNote {
-  margin: 0;
-  color: var(--dbk-color-text-muted);
-  font-size: var(--dbk-font-size-small);
-  text-align: center;
-}
-
-.mapFilterNote a {
-  color: var(--dbk-color-accent);
 }
 
 /* ---- System card ---- */

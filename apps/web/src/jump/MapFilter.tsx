@@ -2,22 +2,24 @@
 
 import { Filter } from 'lucide-react';
 import { DOCK_STRUCTURE_HINTS, DOCK_STRUCTURE_LABELS } from '@darkbeacon/shared';
-import { formatNumber } from './format';
 import { useStructuresGrantHref } from '../lib/known-structures';
+import { Checkbox, Popover, PopoverContent, PopoverTrigger } from '../ui';
 import type { DockSystems } from './docks';
+import { formatNumber } from './format';
 import { LANDING_KINDS, type LandingKind } from './settings';
 import styles from './jump.module.css';
 
 const LABELS: Record<LandingKind, string> = { station: 'NPC station', ...DOCK_STRUCTURE_LABELS };
 const HINTS: Record<LandingKind, string> = {
-  station: 'NPC stations: no supercarriers or titans (they dock at Keepstars only)',
+  station: 'No supercarriers or titans (they dock at Keepstars only)',
   ...DOCK_STRUCTURE_HINTS,
 };
 
 /**
- * The star map's filter, under its search: pick NPC stations or kinds of Upwell structures and
- * only systems with one stand out on the map, and jumps land only there. Says how many systems
- * pass, what is still being looked up in range, and when the Structures permission is missing.
+ * The star map's filter, an icon beside its search that opens a list: pick NPC stations or kinds
+ * of Upwell structures and only systems with one stand out on the map, and jumps land only there.
+ * While on, the icon carries how many systems pass; the list also says what is still being looked
+ * up in range and when the Structures permission is missing.
  */
 export function MapFilter({
   filter,
@@ -35,49 +37,61 @@ export function MapFilter({
   lookingUp: number;
 }) {
   const grant = useStructuresGrantHref();
-  const toggle = (kind: LandingKind) =>
-    onChange(
-      filter.includes(kind)
-        ? filter.filter((k) => k !== kind)
-        : LANDING_KINDS.filter((k) => k === kind || filter.includes(k)),
-    );
+  const set = (kind: LandingKind, on: boolean) =>
+    onChange(LANDING_KINDS.filter((k) => (k === kind ? on : filter.includes(k))));
   const structures = filter.some((k) => k !== 'station');
+  const count = filter.length > 0 && shown !== null && docks.ready ? formatNumber(shown) : null;
   return (
-    <div className={styles.mapFilter} role="group" aria-label="Filter systems">
-      <div className={styles.mapFilterChips}>
-        <Filter aria-hidden className={styles.mapFilterIcon} />
-        {LANDING_KINDS.map((kind) => (
-          <button
-            key={kind}
-            type="button"
-            className={styles.landChip}
-            aria-pressed={filter.includes(kind)}
-            title={HINTS[kind]}
-            onClick={() => toggle(kind)}
-          >
-            {LABELS[kind]}
-          </button>
-        ))}
-        {filter.length > 0 && (
-          <button type="button" className={styles.mapFilterClear} onClick={() => onChange([])}>
-            Clear
-          </button>
-        )}
-      </div>
-      {filter.length > 0 && (
-        <p className={styles.mapFilterNote}>
-          {shown === null || !docks.ready
-            ? 'Finding the systems…'
-            : `${formatNumber(shown)} ${shown === 1 ? 'system' : 'systems'} · jumps land only there`}
-          {lookingUp > 0 && ` · looking up ${formatNumber(lookingUp)} in range`}
-          {structures && docks.access === 'scope' && (
-            <>
-              {' · '}
-              Your alliance&apos;s structures need the Structures permission. <a href={grant}>Allow it</a>
-            </>
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className={styles.mapFilterButton}
+          data-active={filter.length > 0 || undefined}
+          aria-label={
+            filter.length > 0 ? `Filter: ${filter.map((k) => LABELS[k]).join(', ')}` : 'Filter systems'
+          }
+        >
+          <Filter aria-hidden />
+          {count !== null && <b>{count}</b>}
+          {lookingUp > 0 && <span className={styles.mapFilterBusy} aria-hidden />}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent width={240} align="end" aria-label="Filter systems">
+        <div className={styles.mapFilterList} role="group" aria-label="Filter systems">
+          <p className={styles.mapFilterLede}>Show only systems with</p>
+          {LANDING_KINDS.map((kind) => (
+            <Checkbox
+              key={kind}
+              checked={filter.includes(kind)}
+              onCheckedChange={(on) => set(kind, on)}
+              label={<span title={HINTS[kind]}>{LABELS[kind]}</span>}
+            />
+          ))}
+          {(filter.length > 0 || (structures && docks.access === 'scope')) && (
+            <div className={styles.mapFilterFoot}>
+              {filter.length > 0 && (
+                <p className={styles.mapFilterNote}>
+                  {count === null
+                    ? 'Finding the systems…'
+                    : `${count} ${shown === 1 ? 'system' : 'systems'} · jumps land only there`}
+                  {lookingUp > 0 && ` · looking up ${formatNumber(lookingUp)} in range`}
+                </p>
+              )}
+              {structures && docks.access === 'scope' && (
+                <p className={styles.mapFilterNote}>
+                  Your alliance&apos;s structures need the Structures permission. <a href={grant}>Allow it</a>
+                </p>
+              )}
+              {filter.length > 0 && (
+                <button type="button" className={styles.mapFilterClear} onClick={() => onChange([])}>
+                  Clear the filter
+                </button>
+              )}
+            </div>
           )}
-        </p>
-      )}
-    </div>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

@@ -416,12 +416,13 @@ describe('JumpPage', () => {
       // No filter: NPC stations preferred where they cost no jump, landing anywhere.
       expect(requests.at(-1)).toMatchObject({ preferStations: true, docks: [], landOnly: null });
       expect(typesAsked).toEqual([]);
-      // The filter is on the map, not in the planner's panel.
+      // The filter is a list opened beside the map's search, not in the planner's panel.
       expect(screen.queryByRole('group', { name: 'Land at' })).toBeNull();
-      const filter = screen.getByRole('group', { name: 'Filter systems' });
-      const chip = (name: string) => within(filter).getByRole('button', { name });
-      expect(chip('Keepstar').getAttribute('title')).toMatch(/supercarriers and titans/);
-      await user.click(chip('Keepstar'));
+      await user.click(screen.getByRole('button', { name: 'Filter systems' }));
+      const filter = await screen.findByRole('group', { name: 'Filter systems' });
+      const kind = (name: string) => within(filter).getByRole('checkbox', { name: new RegExp(`^${name}`) });
+      expect(within(filter).getByText('Keepstar').getAttribute('title')).toMatch(/supercarriers and titans/);
+      await user.click(kind('Keepstar'));
       await waitFor(() =>
         expect(requests.at(-1)).toMatchObject({ preferStations: false, landOnly: [AHBAZON] }),
       );
@@ -431,14 +432,14 @@ describe('JumpPage', () => {
       expect(within(filter).getByText(/jumps land only there/)).toBeTruthy();
 
       // Fortizars too: the map's own Fortizar in Ami counts, by the type name it was given.
-      await user.click(chip('Fortizar'));
+      await user.click(kind('Fortizar'));
       await waitFor(() => expect(requests.at(-1)).toMatchObject({ landOnly: [AMI, AHBAZON] }));
       expect(JSON.parse(window.localStorage.getItem(SETTINGS_KEY)!)).toMatchObject({
         version: 6,
         filter: ['keepstar', 'fortizar'],
       });
       // Cleared: back to the first plan (already answered), and nothing filtered any more.
-      await user.click(within(filter).getByRole('button', { name: 'Clear' }));
+      await user.click(within(filter).getByRole('button', { name: 'Clear the filter' }));
       await waitFor(() =>
         expect(JSON.parse(window.localStorage.getItem(SETTINGS_KEY)!)).toMatchObject({ filter: [] }),
       );
@@ -469,6 +470,8 @@ describe('JumpPage', () => {
       window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ version: 6, filter: ['keepstar'] }));
       window.history.replaceState(null, '', '/jump?from=Ignoitton&to=Ami&ship=Ark');
       renderPage();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Filter: Keepstar' }));
       const filter = await screen.findByRole('group', { name: 'Filter systems' });
       // One EVE sign-in adds the permission.
       await waitFor(() =>
