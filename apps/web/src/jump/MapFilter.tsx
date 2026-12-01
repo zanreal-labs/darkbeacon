@@ -57,7 +57,7 @@ export function MapFilter({
           {lookingUp > 0 && <span className={styles.mapFilterBusy} aria-hidden />}
         </button>
       </PopoverTrigger>
-      <PopoverContent width={240} align="end" aria-label="Filter systems">
+      <PopoverContent width={260} align="end" aria-label="Filter systems">
         <div className={styles.mapFilterList} role="group" aria-label="Filter systems">
           <p className={styles.mapFilterLede}>Show only systems with</p>
           {LANDING_KINDS.map((kind) => (
@@ -65,6 +65,7 @@ export function MapFilter({
               key={kind}
               checked={filter.includes(kind)}
               onCheckedChange={(on) => set(kind, on)}
+              className={styles.mapFilterItem}
               label={<span title={HINTS[kind]}>{LABELS[kind]}</span>}
             />
           ))}

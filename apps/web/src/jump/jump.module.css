@@ -154,21 +154,40 @@
 
 .mapFilterList {
   display: grid;
-  gap: 6px;
-  padding: var(--dbk-space-1);
+  gap: 2px;
+  padding: var(--dbk-space-3) var(--dbk-space-2) var(--dbk-space-2);
+}
+
+/* Each kind a whole row to click, as a menu's items. */
+.mapFilterList .mapFilterItem {
+  display: flex;
+  align-items: center;
+  gap: var(--dbk-space-3);
+  min-height: 34px;
+  padding: 0 var(--dbk-space-2);
+  border-radius: var(--dbk-radius);
+  font-size: var(--dbk-font-size-small);
+}
+
+.mapFilterList .mapFilterItem:hover {
+  background: var(--dbk-color-surface-raised);
+}
+
+.mapFilterList .mapFilterItem > button {
+  margin-top: 0;
 }
 
 /* What the filter left, under the kinds, apart from them. */
 .mapFilterFoot {
   display: grid;
-  gap: 6px;
-  margin-top: 2px;
-  padding-top: var(--dbk-space-2);
+  gap: var(--dbk-space-2);
+  margin-top: var(--dbk-space-2);
+  padding: var(--dbk-space-3) var(--dbk-space-2) var(--dbk-space-1);
   border-top: 1px solid var(--dbk-color-border);
 }
 
 .mapFilterLede {
-  margin: 0 0 2px;
+  margin: 0 var(--dbk-space-2) var(--dbk-space-2);
   color: var(--dbk-color-text-muted);
   font-size: var(--dbk-font-size-xs);
   font-weight: 600;
