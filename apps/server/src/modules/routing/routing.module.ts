@@ -274,8 +274,11 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
     };
     // One process reads the shared catalogue; when it was read is in the database, so restarts
     // and a new leader do not read it again before it is due.
+    // One read at a time: the first read of the catalogue takes minutes, longer than the check.
+    let readingPublic = false;
     const readPublicStructures = async () => {
-      if (!this.leadership.isLeader()) return;
+      if (!this.leadership.isLeader() || readingPublic) return;
+      readingPublic = true;
       try {
         const done = await this.publicStructures.refresh();
         if (done)
@@ -290,14 +293,18 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
         }
       } catch (error) {
         this.logger.warn(`public structures: ${error instanceof Error ? error.message : String(error)}`);
+      } finally {
+        readingPublic = false;
       }
     };
     setTimeout(() => void readEveScout(), 2_000).unref();
     setTimeout(() => void readSovereignty(), 5_000).unref();
     setTimeout(() => void readPublicStructures(), 30_000).unref();
     // My characters' structure searches a day old are made again, a few each run.
+    let refreshing = false;
     const refreshAccess = async () => {
-      if (!this.leadership.isLeader()) return;
+      if (!this.leadership.isLeader() || refreshing) return;
+      refreshing = true;
       try {
         const done = await this.accessRefresh.run();
         if (done.searched + done.forgotten + done.postponed > 0 || done.failed)
@@ -309,6 +316,8 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
           );
       } catch (error) {
         this.logger.warn(`structure refresh: ${error instanceof Error ? error.message : String(error)}`);
+      } finally {
+        refreshing = false;
       }
     };
     setTimeout(() => void refreshAccess(), 90_000).unref();
