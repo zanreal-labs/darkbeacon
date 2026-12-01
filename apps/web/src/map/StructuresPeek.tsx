@@ -62,7 +62,7 @@ export function StructuresPeek({
               <OwnerTag owner={d.owner} standings={standings} />
             </li>
           ))}
-          {docks.length > SHOWN && <li data-more>+{docks.length - SHOWN} more</li>}
+          {docks.length > SHOWN && <li data-more>+{docks.length - SHOWN} more · all in System info</li>}
         </ul>
       )}
       {known.access === 'scope' && (

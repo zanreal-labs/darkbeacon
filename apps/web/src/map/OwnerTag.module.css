@@ -1,0 +1,15 @@
+/* An owner's ticker; with a standing, a tag in the game's colour of it with white text. */
+.tag {
+  flex: none;
+  color: var(--dbk-color-text-muted);
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.tag:not([data-tone='neutral']) {
+  padding: 0 5px;
+  border-radius: 4px;
+  color: #fff;
+  font-weight: 600;
+  line-height: 1.5;
+}

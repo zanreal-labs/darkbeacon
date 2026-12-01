@@ -3,6 +3,7 @@
 import { standingTone, type KnownStructureDto } from '@darkbeacon/shared';
 import { cssVar } from '@darkbeacon/theme-sdk';
 import { STANDING_COLOR, STANDING_LABEL } from './nodeFacts';
+import styles from './OwnerTag.module.css';
 
 /**
  * My standing towards a structure's owner: its alliance's when I set one (the game's way of
@@ -17,8 +18,9 @@ export function ownerStanding(
 }
 
 /**
- * A structure owner's ticker in the game colour of my standing towards it (blue, neutral, red),
- * with a dot so the colour reads even at a glance; the standing level in its title.
+ * A structure owner's ticker as a tag in the game colour of my standing towards it (blue, light
+ * blue, orange, red; white text reads on all of them, in both themes); neutral owners stay plain.
+ * The owner's name and the standing level are in its title.
  */
 export function OwnerTag({
   owner,
@@ -32,28 +34,13 @@ export function OwnerTag({
   if (!owner) return null;
   const tone = standingTone(ownerStanding(owner, standings));
   const text = owner.ticker ? `[${owner.ticker}]` : (owner.name ?? `#${owner.id}`);
-  const color = tone === 'neutral' ? undefined : cssVar(STANDING_COLOR[tone]);
   return (
     <em
-      className={className}
+      className={[styles.tag, className].filter(Boolean).join(' ')}
       data-tone={tone}
       title={`${owner.name ?? text} · ${STANDING_LABEL[tone]}`}
-      style={color ? { color, fontWeight: 600 } : undefined}
+      style={tone === 'neutral' ? undefined : { background: cssVar(STANDING_COLOR[tone]) }}
     >
-      {color && (
-        <span
-          aria-hidden
-          style={{
-            display: 'inline-block',
-            width: 7,
-            height: 7,
-            marginRight: 4,
-            borderRadius: '50%',
-            background: color,
-            verticalAlign: 'middle',
-          }}
-        />
-      )}
       {text}
     </em>
   );

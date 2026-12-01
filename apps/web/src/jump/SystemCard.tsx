@@ -214,7 +214,9 @@ export function SystemCard({
               <OwnerTag owner={d.owner} standings={standings} />
             </li>
           ))}
-          {known.length > SHOWN_DOCKS && <li data-more>+{known.length - SHOWN_DOCKS} more</li>}
+          {!docked && known.length > SHOWN_DOCKS && (
+            <li data-more>+{known.length - SHOWN_DOCKS} more · click for all</li>
+          )}
         </ul>
       )}
       {/* Said, not left blank: still asking, nothing there, or why private ones are missing. */}
