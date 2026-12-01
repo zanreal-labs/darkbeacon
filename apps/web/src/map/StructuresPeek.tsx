@@ -3,6 +3,8 @@
 import { Building2 } from 'lucide-react';
 import { structureKindText, structureLabel, useKnownStructures } from '../lib/known-structures';
 import { Avatar } from '../ui';
+import { OwnerTag } from './OwnerTag';
+import { useStandings } from '../lib/intel';
 import styles from './StructuresPeek.module.css';
 
 /** Stations and structures listed; the rest are counted. */
@@ -24,6 +26,7 @@ export function StructuresPeek({
   rect: { left: number; right: number; top: number };
 }) {
   const known = useKnownStructures([solarSystemId]);
+  const standings = useStandings();
   const docks = known.bySystem.get(solarSystemId) ?? [];
   const shown = docks.slice(0, SHOWN);
   // Right of the node, or left of it near the window's right edge.
@@ -56,7 +59,7 @@ export function StructuresPeek({
               )}
               {structureKindText(d) && <b className={styles.type}>{structureKindText(d)}</b>}
               <span>{structureLabel(d, name)}</span>
-              {d.owner?.ticker && <em>[{d.owner.ticker}]</em>}
+              <OwnerTag owner={d.owner} standings={standings} />
             </li>
           ))}
           {docks.length > SHOWN && <li data-more>+{docks.length - SHOWN} more</li>}

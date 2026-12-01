@@ -15,6 +15,7 @@ const PILOT = 90000001;
 const JITA = 30000142;
 const PERIMETER = 30000144;
 const CORP = 98000001;
+const ALLIANCE = 99000001;
 
 /** ESI's public structures and a character's structure search, as a fake network. */
 const STRUCTURES: Record<number, object> = {
@@ -55,7 +56,8 @@ describeEachDialect('known structures over HTTP', (t) => {
     }
     if (pathname === '/universe/names')
       return Response.json([{ id: CORP, name: 'Trade Corp', category: 'corporation' }]);
-    if (pathname === `/corporations/${CORP}`) return Response.json({ name: 'Trade Corp', ticker: 'TRADE' });
+    if (pathname === `/corporations/${CORP}`)
+      return Response.json({ name: 'Trade Corp', ticker: 'TRADE', alliance_id: ALLIANCE });
     return Response.json({ error: 'Not found' }, { status: 404 });
   };
 
@@ -142,7 +144,7 @@ describeEachDialect('known structures over HTTP', (t) => {
         solarSystemId: PERIMETER,
         typeId: 35825,
         typeName: 'Raitaru',
-        owner: { id: CORP, name: 'Trade Corp', ticker: 'TRADE' },
+        owner: { id: CORP, name: 'Trade Corp', ticker: 'TRADE', allianceId: ALLIANCE },
         source: 'access',
       },
       {
@@ -151,7 +153,7 @@ describeEachDialect('known structures over HTTP', (t) => {
         solarSystemId: PERIMETER,
         typeId: 35834,
         typeName: 'Keepstar',
-        owner: { id: CORP, name: 'Trade Corp', ticker: 'TRADE' },
+        owner: { id: CORP, name: 'Trade Corp', ticker: 'TRADE', allianceId: ALLIANCE },
         source: 'public',
       },
     ]);

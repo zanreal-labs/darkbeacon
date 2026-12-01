@@ -17,8 +17,18 @@ export const KnownStructureDto = z.object({
   /** The structure's type (Astrahus, Raitaru...); null for NPC stations and when ESI leaves it out. */
   typeId: EveId.nullable(),
   typeName: z.string().nullable(),
-  /** The owning corporation; null for NPC stations. */
-  owner: z.object({ id: EveId, name: z.string().nullable(), ticker: z.string().nullable() }).nullable(),
+  /**
+   * The owning corporation, with its alliance (null: none, or not known yet) for standings set
+   * alliance-wide; null for NPC stations.
+   */
+  owner: z
+    .object({
+      id: EveId,
+      name: z.string().nullable(),
+      ticker: z.string().nullable(),
+      allianceId: EveId.nullable().optional(),
+    })
+    .nullable(),
   source: KnownStructureSource,
 });
 export type KnownStructureDto = z.infer<typeof KnownStructureDto>;

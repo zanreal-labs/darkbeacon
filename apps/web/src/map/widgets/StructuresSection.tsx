@@ -31,6 +31,8 @@ import {
 import { WidgetWindow } from './WidgetWindow';
 import { ownerOf, StructureEditor, type StructureDraft } from './StructureEditor';
 import { useSystemList } from './useSystemList';
+import { useStandings } from '../../lib/intel';
+import { OwnerTag } from '../OwnerTag';
 import styles from './widgets.module.css';
 import own from './records.module.css';
 
@@ -419,6 +421,7 @@ function KnownStructures({
   structures: readonly KnownStructureDto[];
   systemName: string;
 }) {
+  const standings = useStandings();
   return (
     <table className={`${styles.table} ${own.structureTable}`}>
       <thead>
@@ -458,9 +461,7 @@ function KnownStructures({
                     size={16}
                     shape="rounded"
                   />
-                  <span className={styles.ellipsis}>
-                    {s.owner.ticker ? `[${s.owner.ticker}]` : (s.owner.name ?? '')}
-                  </span>
+                  <OwnerTag owner={s.owner} standings={standings} className={styles.ellipsis} />
                 </span>
               ) : (
                 <span className="subtle">NPC</span>

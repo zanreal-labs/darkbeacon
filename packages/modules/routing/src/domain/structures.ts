@@ -50,8 +50,14 @@ export interface NpcStation {
   solarSystemId: number;
 }
 
-/** Names and tickers of corporations; a corporation left out is shown by its id only. */
-export type CorporationBook = ReadonlyMap<number, { name: string | null; ticker: string | null }>;
+/**
+ * Names, tickers and alliances of corporations (the alliance tells standings set alliance-wide);
+ * a corporation left out is shown by its id only.
+ */
+export type CorporationBook = ReadonlyMap<
+  number,
+  { name: string | null; ticker: string | null; allianceId?: number | null }
+>;
 
 /**
  * Ansiblex gates are left out of known structures: the map's bridges show them (and a gate is
@@ -102,7 +108,14 @@ export function mergeKnownStructures(input: {
         typeId: row.typeId,
         typeName: row.typeId === null ? null : (UPWELL_TYPE_NAMES.get(row.typeId) ?? null),
         owner:
-          owner === null ? null : { id: owner, name: known?.name ?? null, ticker: known?.ticker ?? null },
+          owner === null
+            ? null
+            : {
+                id: owner,
+                name: known?.name ?? null,
+                ticker: known?.ticker ?? null,
+                allianceId: known?.allianceId ?? null,
+              },
         source,
       });
     }

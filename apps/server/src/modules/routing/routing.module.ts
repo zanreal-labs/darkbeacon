@@ -481,18 +481,34 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
     {
       // Corporation names and tickers as intel keeps them (stored, a week fresh).
       provide: CORPORATION_NAMES,
-      useFactory: (names: IntelNames): CorporationNames => ({
-        corporations: async (ids) => {
-          const book = await names.lookup(ids, ids);
-          return new Map(
-            ids.flatMap((id) => {
-              const known = book.get(id);
-              return known ? [[id, { name: known.name, ticker: known.ticker ?? null }] as const] : [];
-            }),
-          );
-        },
-      }),
-      inject: [IntelNames],
+      useFactory: (names: IntelNames, alliances: CorporationAlliances): CorporationNames => {
+        return {
+          corporations: async (ids) => {
+            const [book, allianceOf] = await Promise.all([
+              names.lookup(ids, ids),
+              alliances.alliancesOf(ids).catch(() => new Map<number, number | null>()),
+            ]);
+            return new Map(
+              ids.flatMap((id) => {
+                const known = book.get(id);
+                return known
+                  ? [
+                      [
+                        id,
+                        {
+                          name: known.name,
+                          ticker: known.ticker ?? null,
+                          allianceId: allianceOf.get(id) ?? null,
+                        },
+                      ] as const,
+                    ]
+                  : [];
+              }),
+            );
+          },
+        };
+      },
+      inject: [IntelNames, CORPORATION_ALLIANCES],
     },
     {
       provide: PublicStructureCatalog,

@@ -12,6 +12,8 @@ import { Avatar, Button, IconButton, Textarea } from '../ui';
 import { NOTE_MAX, useSystemMarks } from './marks';
 import { formatLy } from './format';
 import { distanceLy, hasStation, noCynoReason, securityColor, securityLabel, type StarModel } from './model';
+import { OwnerTag } from '../map/OwnerTag';
+import { useStandings } from '../lib/intel';
 import styles from './jump.module.css';
 
 /** Stations and structures listed on the card; the rest are counted. */
@@ -75,6 +77,7 @@ export function SystemCard({
   const lookup = useKnownStructures([model.ids[system]!], asked);
   const known = lookup.bySystem.get(model.ids[system]!) ?? [];
   const grant = useStructuresGrantHref();
+  const standings = useStandings();
   const docks = docked ? known : known.slice(0, SHOWN_DOCKS);
   // My star and note on the system (kept with my preferences).
   const marks = useSystemMarks();
@@ -208,7 +211,7 @@ export function SystemCard({
               )}
               {structureKindText(d) && <b className={styles.cardDockType}>{structureKindText(d)}</b>}
               <span>{structureLabel(d, name)}</span>
-              {d.owner?.ticker && <em>[{d.owner.ticker}]</em>}
+              <OwnerTag owner={d.owner} standings={standings} />
             </li>
           ))}
           {known.length > SHOWN_DOCKS && <li data-more>+{known.length - SHOWN_DOCKS} more</li>}
