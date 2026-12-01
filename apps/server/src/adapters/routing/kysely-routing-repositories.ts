@@ -47,6 +47,11 @@ export interface RoutingSettingsTables {
     owner_id: number | null;
     seen_at: number;
   };
+  routing_access_lookups: {
+    character_id: number;
+    solar_system_id: number;
+    looked_at: number;
+  };
 }
 
 const toRecord = (r: BridgeRow): BridgeRecord => ({
@@ -357,6 +362,13 @@ export class KyselyAccessStructureCache implements AccessStructureCache {
     const here = structures.filter((s) => s.solarSystemId === solarSystemId);
     await this.database.transaction(async () => {
       await this.db
+        .insertInto('routing_access_lookups')
+        .values({ character_id: characterId, solar_system_id: solarSystemId, looked_at: seenAt })
+        .onConflict((oc) =>
+          oc.columns(['character_id', 'solar_system_id']).doUpdateSet({ looked_at: seenAt }),
+        )
+        .execute();
+      await this.db
         .deleteFrom('routing_access_structures')
         .where('character_id', '=', characterId)
         .where('solar_system_id', '=', solarSystemId)
@@ -387,6 +399,40 @@ export class KyselyAccessStructureCache implements AccessStructureCache {
           )
           .execute();
       }
+    });
+  }
+
+  async due(before: number, limit: number): Promise<Array<{ characterId: number; solarSystemId: number }>> {
+    const rows = await this.db
+      .selectFrom('routing_access_lookups')
+      .select(['character_id', 'solar_system_id'])
+      .where('looked_at', '<', before)
+      .orderBy('looked_at')
+      .limit(limit)
+      .execute();
+    return rows.map((r) => ({
+      characterId: Number(r.character_id),
+      solarSystemId: Number(r.solar_system_id),
+    }));
+  }
+
+  async postpone(characterId: number, solarSystemId: number, at: number): Promise<void> {
+    await this.db
+      .updateTable('routing_access_lookups')
+      .set({ looked_at: at })
+      .where('character_id', '=', characterId)
+      .where('solar_system_id', '=', solarSystemId)
+      .execute();
+  }
+
+  async forget(characterId: number, solarSystemId: number): Promise<void> {
+    await this.database.transaction(async () => {
+      for (const table of ['routing_access_lookups', 'routing_access_structures'] as const)
+        await this.db
+          .deleteFrom(table)
+          .where('character_id', '=', characterId)
+          .where('solar_system_id', '=', solarSystemId)
+          .execute();
     });
   }
 

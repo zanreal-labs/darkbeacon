@@ -273,13 +273,22 @@ export interface AccessStructureSearch {
  * known space. Rows belong to the character.
  */
 export interface AccessStructureCache {
-  /** What one character's search in one system found now, in place of what it found before. */
+  /**
+   * What one character's search in one system found now (maybe nothing), in place of what it
+   * found before; the search is remembered as made at `seenAt`.
+   */
   replace(
     characterId: number,
     solarSystemId: number,
     structures: readonly UpwellStructure[],
     seenAt: number,
   ): Promise<void>;
+  /** Searches made before `before`, oldest first: they are due to be made again. */
+  due(before: number, limit: number): Promise<Array<{ characterId: number; solarSystemId: number }>>;
+  /** Forgets a character's search in a system and what it found (it may no longer search). */
+  forget(characterId: number, solarSystemId: number): Promise<void>;
+  /** Counts a search as made at `at` without changing what it found (its login is out for now). */
+  postpone(characterId: number, solarSystemId: number, at: number): Promise<void>;
   /** What these characters last found in these systems (one row per character and structure). */
   inSystems(characterIds: readonly number[], solarSystemIds: readonly number[]): Promise<UpwellStructure[]>;
   /** One entry per system and type among `typeIds` these characters found, in no order. */

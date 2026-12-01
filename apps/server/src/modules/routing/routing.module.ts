@@ -15,6 +15,7 @@ import { AccountService, CharacterService } from '@darkbeacon/identity';
 import { IntelNames } from '@darkbeacon/intel';
 import { PingUseCases, type MappingPorts } from '@darkbeacon/mapping';
 import {
+  AccessStructureRefresh,
   BridgeAdmin,
   BridgeEdgeSource,
   EVE_SCOUT_POLL_MS,
@@ -32,6 +33,7 @@ import {
   WayHomePublisher,
   Waypoints,
   type AccessStructureCache,
+  type AccessStructureSearch,
   type AllianceDirectory,
   type BridgeRepository,
   type CharacterStructureSearch,
@@ -111,6 +113,7 @@ const ALLIANCES = 'AllianceDirectory';
 const STATIONS = ROUTING_STATIONS;
 const PUBLIC_STRUCTURES = 'PublicStructureRepository';
 const ACCESS_STRUCTURES = 'AccessStructureCache';
+const ACCESS_SEARCH = 'AccessStructureSearch';
 const STRUCTURE_READER = 'EsiStructureReader';
 const CORPORATION_NAMES = 'CorporationNames';
 
@@ -129,6 +132,8 @@ const SOVEREIGNTY_CHECK_MS = 10 * 60_000;
  * cheap check, so a catalogue never read starts soon after the first character grants the scope.
  */
 const PUBLIC_STRUCTURES_CHECK_MS = 5 * 60_000;
+/** My characters' structure searches due again are looked for this often (each run takes a few). */
+const ACCESS_REFRESH_CHECK_MS = 30 * 60_000;
 /** Way-home watches are looked at this often without a change (expiry, a way gone for 5 minutes). */
 const WATCH_CHECK_MS = 60_000;
 
@@ -161,6 +166,7 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
     @Inject(TheraFeed) private readonly thera: TheraFeed,
     @Inject(EsiSovereignty) private readonly sovereignty: EsiSovereignty,
     @Inject(PublicStructureCatalog) private readonly publicStructures: PublicStructureCatalog,
+    @Inject(AccessStructureRefresh) private readonly accessRefresh: AccessStructureRefresh,
     @Inject(RealtimeRegistry) private readonly registry: RealtimeRegistry,
     @Inject(EventConsumers) private readonly consumers: EventConsumers,
     @Inject(EVENT_BUS) private readonly bus: EventBus,
@@ -289,6 +295,23 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
     setTimeout(() => void readEveScout(), 2_000).unref();
     setTimeout(() => void readSovereignty(), 5_000).unref();
     setTimeout(() => void readPublicStructures(), 30_000).unref();
+    // My characters' structure searches a day old are made again, a few each run.
+    const refreshAccess = async () => {
+      if (!this.leadership.isLeader()) return;
+      try {
+        const done = await this.accessRefresh.run();
+        if (done.searched + done.forgotten + done.postponed > 0 || done.failed)
+          this.logger.log(
+            `structures my characters may use: ${done.searched} systems searched again` +
+              (done.forgotten > 0 ? `, ${done.forgotten} forgotten` : '') +
+              (done.postponed > 0 ? `, ${done.postponed} waiting for a login` : '') +
+              (done.failed ? ', EVE did not answer' : ''),
+          );
+      } catch (error) {
+        this.logger.warn(`structure refresh: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    };
+    setTimeout(() => void refreshAccess(), 90_000).unref();
     const lookAtAllWatches = async () => {
       if (!this.leadership.isLeader()) return;
       try {
@@ -302,6 +325,7 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
       setInterval(() => void readEveScout(), EVE_SCOUT_POLL_MS).unref(),
       setInterval(() => void readSovereignty(), SOVEREIGNTY_CHECK_MS).unref(),
       setInterval(() => void readPublicStructures(), PUBLIC_STRUCTURES_CHECK_MS).unref(),
+      setInterval(() => void refreshAccess(), ACCESS_REFRESH_CHECK_MS).unref(),
     );
   }
 
@@ -528,13 +552,34 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
       inject: [PUBLIC_STRUCTURES, STRUCTURE_READER, CharacterService, CLOCK],
     },
     {
+      // One search for lookups and the daily refresh, so they share its 15-minute memory.
+      provide: ACCESS_SEARCH,
+      useFactory: (reader: EsiStructureReader, characters: CharacterService, clock: Clock) =>
+        new EsiAccessStructureSearch({
+          reader,
+          clock,
+          scopes: (id) => characters.scopes(id),
+          accessToken: (id) => characters.accessToken(id),
+        }),
+      inject: [STRUCTURE_READER, CharacterService, CLOCK],
+    },
+    {
+      provide: AccessStructureRefresh,
+      useFactory: (
+        cache: AccessStructureCache,
+        search: AccessStructureSearch,
+        universe: RoutingUniverse,
+        clock: Clock,
+      ) => new AccessStructureRefresh({ cache, search, universe, clock }),
+      inject: [ACCESS_STRUCTURES, ACCESS_SEARCH, UNIVERSE_CATALOG, CLOCK],
+    },
+    {
       provide: KnownStructures,
       useFactory: (
         stations: StationCatalog,
         universe: RoutingUniverse,
         publicStructures: PublicStructureRepository,
-        reader: EsiStructureReader,
-        characters: CharacterService,
+        search: AccessStructureSearch,
         pilots: PilotDirectory,
         owners: CorporationNames,
         clock: Clock,
@@ -544,12 +589,7 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
           stations,
           universe,
           publicStructures,
-          search: new EsiAccessStructureSearch({
-            reader,
-            clock,
-            scopes: (id) => characters.scopes(id),
-            accessToken: (id) => characters.accessToken(id),
-          }),
+          search,
           pilots,
           owners,
           cache,
@@ -559,8 +599,7 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
         STATIONS,
         UNIVERSE_CATALOG,
         PUBLIC_STRUCTURES,
-        STRUCTURE_READER,
-        CharacterService,
+        ACCESS_SEARCH,
         PILOT_DIRECTORY,
         CORPORATION_NAMES,
         CLOCK,

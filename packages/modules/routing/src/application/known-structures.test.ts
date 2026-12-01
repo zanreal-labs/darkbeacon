@@ -86,6 +86,11 @@ class MemoryAccess implements AccessStructureCache {
       ...found.map((f) => ({ ...f, characterId, seenAt })),
     ];
   }
+  async due() {
+    return [];
+  }
+  async forget() {}
+  async postpone() {}
   async inSystems(characterIds: readonly number[], systemIds: readonly number[]) {
     return this.rows
       .filter((r) => characterIds.includes(r.characterId) && systemIds.includes(r.solarSystemId))

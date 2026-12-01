@@ -2,6 +2,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { describeEachDialect } from '@darkbeacon/db/testing';
 import { CharacterService } from '@darkbeacon/identity';
 import {
+  AccessStructureRefresh,
   PublicStructureCatalog,
   STRUCTURE_SEARCH_SCOPE,
   UNIVERSE_STRUCTURES_SCOPE,
@@ -17,6 +18,8 @@ const PERIMETER = 30000144;
 const CORP = 98000001;
 const ALLIANCE = 99000001;
 
+const RAITARU = { name: 'Perimeter - Home', owner_id: CORP, solar_system_id: PERIMETER, type_id: 35825 };
+
 /** ESI's public structures and a character's structure search, as a fake network. */
 const STRUCTURES: Record<number, object> = {
   1035466617946: {
@@ -25,7 +28,7 @@ const STRUCTURES: Record<number, object> = {
     solar_system_id: PERIMETER,
     type_id: 35834,
   },
-  1035466617947: { name: 'Perimeter - Home', owner_id: CORP, solar_system_id: PERIMETER, type_id: 35825 },
+  1035466617947: RAITARU,
   1035466617948: {
     name: 'Perimeter » Jita - Bridge',
     owner_id: CORP,
@@ -186,6 +189,27 @@ describeEachDialect('known structures over HTTP', (t) => {
       });
     const bob = [login.headers['set-cookie']].flat()[0]!.split(';')[0]!;
     expect((await get(raitarus, bob)).body).toMatchObject({ systems: [] });
+  });
+
+  it('searches a looked-up system again a day later, so a structure gone drops out', async () => {
+    grant([STRUCTURE_SEARCH_SCOPE, UNIVERSE_STRUCTURES_SCOPE]);
+    const raitarus = `/api/universe/structures/systems?types=35825`;
+    await get(`/api/universe/structures?systems=${PERIMETER}`);
+    expect((await get(raitarus)).body).toMatchObject({ systems: [{ solarSystemId: PERIMETER }] });
+    const refresh = app.get(AccessStructureRefresh);
+    // Searched just now: nothing due.
+    expect(await refresh.run()).toMatchObject({ searched: 0 });
+
+    // A day later the Raitaru is unanchored: the search no longer finds it.
+    const now = Date.now() + 25 * 60 * 60_000;
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+    delete STRUCTURES[1035466617947];
+    try {
+      expect(await refresh.run()).toEqual({ searched: 1, forgotten: 0, postponed: 0, failed: false });
+      expect((await get(raitarus)).body).toMatchObject({ systems: [] });
+    } finally {
+      STRUCTURES[1035466617947] = RAITARU;
+    }
   });
 
   it('says when EVE did not answer the search', async () => {
