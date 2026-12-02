@@ -17,6 +17,7 @@ import {
 import type { Connection, MapSystem } from '../domain/map.js';
 import { placeSystem } from '../domain/placement.js';
 import { changes, defined } from '../domain/rules.js';
+import { pairKey } from '../domain/stamps.js';
 import { MappingUseCases, type EventBatch, type MappingPorts, type UpdateOptions } from './base.js';
 import { renumberBookmarks } from './bookmark-numbers.js';
 import { guardPinged } from './pings.js';
@@ -246,6 +247,14 @@ export class SystemUseCases extends MappingUseCases {
     const hidden = { ...system, visible: false };
     await this.ports.systems.update(hidden);
     for (const connection of await this.ports.connections.listForSystem(system.mapId, system.solarSystemId)) {
+      // Gone with its system (removed here, or deleted on a synced Wanderer map): maps merging
+      // this one drop their older copies of it too, as for any removed connection.
+      await this.ports.stamps.putTombstone(
+        system.mapId,
+        'connection',
+        pairKey(connection.source, connection.target),
+        this.ports.clock.now(),
+      );
       await removeConnection(this.ports, events, connection);
     }
     events.add('system.removed', { solarSystemId: system.solarSystemId }, before);

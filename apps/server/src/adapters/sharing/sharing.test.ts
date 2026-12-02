@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mapStream, newEvent, type DomainEvent } from '@darkbeacon/core';
 import { describeEachDialect } from '@darkbeacon/db/testing';
-import { BookmarkNumberUseCases, type ChainMap } from '@darkbeacon/mapping';
+import { BookmarkNumberUseCases, ChainImportUseCases, type ChainMap } from '@darkbeacon/mapping';
 import { shareScope } from '@darkbeacon/shared';
 import type {
   ConnectionDto,
@@ -353,6 +353,30 @@ describeEachDialect('sharing and merged chains', (t) => {
     expect((await view(alliance.id)).systems).toEqual([]);
     await env.sharing.update(carol, alliance.id, b.id, { hidden: false });
     expect((await view(alliance.id)).systems).toHaveLength(3);
+  });
+
+  it.each([
+    ['deleted on a synced Wanderer map', 'sync'],
+    ['removed here', 'remove'],
+  ] as const)('drops the connections of a system %s over older copies elsewhere', async (_, how) => {
+    await share(corpA, alice, 'read');
+    await share(corpB, bob, 'read');
+    expect(edge((await view(alliance.id)).connections, c5, c1)).toBeDefined();
+    env.clock.advance(1_000);
+    // A Wanderer sync hides the system it deleted there; removing it here hides it the same way.
+    if (how === 'sync')
+      await new ChainImportUseCases(env.ports).putSystem(alice, corpA.id, c1, { visible: false });
+    else await env.systems.remove(alice, corpA.id, c1);
+    await env.settle();
+    expect(await env.ports.connections.findBetween(corpA.id, c5, c1)).toBeNull();
+    expect(await env.ports.connections.findBetween(corpB.id, c5, c1)).not.toBeNull();
+    expect(edge((await view(alliance.id)).connections, c5, c1)).toBeUndefined();
+    // Corp B looking at it again brings it back.
+    env.clock.advance(1_000);
+    const inB = (await env.ports.connections.findBetween(corpB.id, c5, c1))!;
+    await env.connections.update(bob, corpB.id, inB.id, { massStatus: 'fresh' });
+    await env.settle();
+    expect(edge((await view(alliance.id)).connections, c5, c1)).toBeDefined();
   });
 
   it('keeps a deleted signature deleted against older copies elsewhere', async () => {
