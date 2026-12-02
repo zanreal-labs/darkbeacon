@@ -15,7 +15,7 @@ import {
   type WormholeTypeDto,
 } from '@darkbeacon/shared';
 import { cssVar } from '@darkbeacon/theme-sdk';
-import { Lock, MapPin, MessageSquareText, Users } from 'lucide-react';
+import { Lock, MapPin, MessageSquareText, Pin, Users } from 'lucide-react';
 import { staticFacts, useWormholeTypes } from '../lib/wormholes';
 import { PluginSlot } from '../plugins/PluginSlot';
 import { Tooltip, useToast } from '../ui';
@@ -48,6 +48,11 @@ export interface SystemNodeData extends Record<string, unknown> {
   bookmark?: string | null;
   /** For an exit to known space: the nearest hub, from the routing API (shown below the node). */
   hub?: NearestHub | null;
+  /**
+   * For an exit to known space: how far each system I pinned is from here (gates, Thera and
+   * Turnur holes as my route options allow), next to the nearest hub.
+   */
+  pinnedWays?: readonly PinnedWay[];
   /** One of the viewer's own characters is here: the pilot count is in the accent colour. */
   mine?: boolean;
   /** Sovereignty and kills of the last hour (system intel); undefined while loading. */
@@ -68,6 +73,15 @@ export interface SystemNodeData extends Record<string, unknown> {
 }
 
 export type SystemNodeType = Node<SystemNodeData, 'system'>;
+
+/** A pinned system's distance from an exit; `jumps` null while asked or without a way. */
+export interface PinnedWay {
+  solarSystemId: number;
+  name: string;
+  jumps: number | null;
+  /** The way takes a Thera or Turnur hole first. */
+  hole: 'thera' | 'turnur' | null;
+}
 
 const SIDES = [Position.Top, Position.Right, Position.Bottom, Position.Left];
 
@@ -235,6 +249,7 @@ export const SystemNode = memo(function SystemNode({
     mapId,
     bookmark,
     hub,
+    pinnedWays = [],
     mine,
     intel,
     standing,
@@ -245,6 +260,13 @@ export const SystemNode = memo(function SystemNode({
   } = data;
   const toast = useToast();
   const name = nodeName(system, info);
+  const sovereignty = (
+    <NodeSovereignty
+      intel={intel}
+      className={pinnedWays.length > 0 ? styles.sovInline : styles.sov}
+      {...(standing != null ? { standing: standingTone(standing) } : {})}
+    />
+  );
   // A status someone set wins; an unmarked system takes the game colour of the holder's standing.
   const tint = nodeTint(system.status, standing);
   const kills = intel?.kills1h ?? 0;
@@ -393,25 +415,44 @@ export const SystemNode = memo(function SystemNode({
         </span>
       </div>
 
-      {hub && (
-        <span className={styles.hub} title={nearestHubTitle(hub, info?.name ?? name)}>
-          {hub.name} {hub.jumps}j
-          {square && (
-            <span
-              className={styles.square}
-              data-space={hub.space}
-              style={{ background: square }}
-              aria-hidden
-            />
+      {(hub || pinnedWays.length > 0) && (
+        <span className={styles.hubs}>
+          {hub && (
+            <span className={styles.hub} title={nearestHubTitle(hub, info?.name ?? name)}>
+              {hub.name} {hub.jumps}j
+              {square && (
+                <span
+                  className={styles.square}
+                  data-space={hub.space}
+                  style={{ background: square }}
+                  aria-hidden
+                />
+              )}
+            </span>
           )}
+          {pinnedWays.map((w) => (
+            <span
+              key={w.solarSystemId}
+              className={styles.hub}
+              data-pinned
+              title={
+                w.jumps === null
+                  ? `Pinned: ${w.name}, no way from ${info?.name ?? name} with your route options`
+                  : `Pinned: ${w.name}, ${w.jumps} jump${w.jumps === 1 ? '' : 's'} from ${info?.name ?? name}` +
+                    (w.hole ? ` through a ${w.hole === 'thera' ? 'Thera' : 'Turnur'} hole` : '') +
+                    ', with your route options'
+              }
+            >
+              <Pin aria-hidden />
+              {w.name} {w.jumps === null ? '–' : `${w.jumps}j`}
+            </span>
+          ))}
+          {/* With pinned systems the row is long: the holder follows it instead of overlapping it. */}
+          {pinnedWays.length > 0 && sovereignty}
         </span>
       )}
 
-      <NodeSovereignty
-        intel={intel}
-        className={styles.sov}
-        {...(standing != null ? { standing: standingTone(standing) } : {})}
-      />
+      {pinnedWays.length === 0 && sovereignty}
     </div>
   );
 });

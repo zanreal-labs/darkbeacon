@@ -266,7 +266,8 @@
 .systemLabel,
 .bookmark,
 .hub,
-.sov {
+.sov,
+.sovInline {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -330,11 +331,37 @@
   display: none;
 }
 
-.hub {
+/* Below the left edge: the nearest hub and the systems I pinned, side by side. */
+.hubs {
   position: absolute;
   top: calc(100% + 6px);
   left: calc(-1 * var(--dbk-node-border-width));
+  display: flex;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.hub {
   font-variant-numeric: tabular-nums;
+}
+
+.hub[data-pinned] {
+  gap: 4px;
+  border-color: var(--dbk-security-special, #b98cf5);
+  pointer-events: auto;
+  cursor: help;
+}
+
+.hub[data-pinned] svg {
+  width: 12px;
+  height: 12px;
+  color: var(--dbk-security-special, #b98cf5);
+}
+
+/* The holder after the hub and pinned chips, in their row. */
+.sovInline {
+  pointer-events: auto;
+  cursor: help;
 }
 
 /* Who holds the system, below its right edge; coloured by the viewer's standing (NodeIntel). */

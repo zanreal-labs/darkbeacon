@@ -296,8 +296,9 @@ describe('SystemNode', () => {
       }),
     });
     const hubChip = screen.getByText('Dodixie 7j');
-    expect(hubChip.parentElement).toBe(box(exit.container));
-    expect(hubChip.nextElementSibling).toBe(screen.getByText('[CONDI]'));
+    // The nearest hub (and any pinned system) in one row below the left edge.
+    expect(hubChip.parentElement!.parentElement).toBe(box(exit.container));
+    expect(hubChip.parentElement!.nextElementSibling).toBe(screen.getByText('[CONDI]'));
     exit.unmount();
     renderNode({ intel: intel({}) });
     expect(screen.queryByText(/^\[/)).toBeNull();

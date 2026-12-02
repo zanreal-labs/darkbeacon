@@ -47,7 +47,8 @@ import { homeSystem, type MapState } from './mapState';
 import { exitChips } from './nodeFacts';
 import { useViewerExits } from './routes/api';
 import { StructuresPeek } from './StructuresPeek';
-import { SystemNode, systemDisplayName, type SystemNodeType } from './SystemNode';
+import { usePinnedWays } from './routes/pinnedWays';
+import { SystemNode, systemDisplayName, type PinnedWay, type SystemNodeType } from './SystemNode';
 import { useBookmarkLabels } from './useBookmarkLabels';
 import { useMapPreferences } from './useMapPreferences';
 import type { MapStore } from './useMapStore';
@@ -60,6 +61,7 @@ const LONG_PRESS_MS = 500;
 const HOVER_LOOKUP_MS = 400;
 /** How long the stations peek stays after the pointer leaves its system (time to move onto it). */
 const PEEK_LINGER_MS = 300;
+const NO_WAYS: PinnedWay[] = [];
 /** Systems added at once that are still looked up (more is an import). */
 const ADDED_LOOKUPS = 3;
 
@@ -252,6 +254,16 @@ export function MapCanvas({
   const routeHubs = useRouteHubs(mapId, !readOnly);
   // An exit's nearest-hub chip routes as the viewer's Routes widget does from that exit.
   const viewerExits = useViewerExits(mapId, !readOnly);
+  // How far the systems I pinned (Turnur...) are from each exit to known space.
+  const exitIds = useMemo(
+    () => [
+      ...new Set(
+        (viewerExits.data?.exits ?? []).filter((e) => e.kind === 'connected').map((e) => e.solarSystemId),
+      ),
+    ],
+    [viewerExits.data],
+  );
+  const pinnedWays = usePinnedWays(mapId, exitIds, !readOnly);
   const chips = useMemo(
     () => exitChips(viewerExits.data?.exits, state.exits, readOnly || viewerExits.isError),
     [viewerExits.data, viewerExits.isError, readOnly, state.exits],
@@ -374,6 +386,7 @@ export function MapCanvas({
             characters: here.get(system.solarSystemId) ?? 0,
             bookmark: bookmarks.get(system.solarSystemId) ?? null,
             hub: hubs.get(system.solarSystemId) ?? null,
+            pinnedWays: pinnedWays.get(system.solarSystemId) ?? NO_WAYS,
             mine: myLocation?.solarSystemId === system.solarSystemId,
             intel: intel.systems.get(system.solarSystemId),
             standing: holderStanding(intel.systems.get(system.solarSystemId), standings),
@@ -398,6 +411,7 @@ export function MapCanvas({
     state.systems,
     state.characters,
     chips,
+    pinnedWays,
     labels,
     systemLabels,
     universe,

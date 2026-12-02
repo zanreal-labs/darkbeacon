@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type MouseEvent } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { Bell, Menu as MenuIcon, Plus, X } from 'lucide-react';
+import { Bell, Menu as MenuIcon, Pin, PinOff, Plus, X } from 'lucide-react';
 import {
   routes,
   type CharacterDto,
@@ -30,6 +30,7 @@ import {
   useToast,
 } from '../../ui';
 import { hubMenu, stationsMenu, waypointMenu } from '../menus/routes';
+import { useSystemMarks } from '../../jump/marks';
 import { WidgetWindow } from '../widgets/WidgetWindow';
 import { readStored, writeStored } from '../widgets/storage';
 import {
@@ -592,6 +593,8 @@ function BestExits({
     })
     .sort((a, b) => a.route.jumps! - b.route.jumps! || a.exit.name.localeCompare(b.exit.name));
   const option: TargetOption = { key: String(to), label: target.name, target };
+  const marks = useSystemMarks();
+  const pinned = marks.isRoutePinned(to);
   const here = best.data?.steps[0]?.name ?? null;
 
   return (
@@ -607,6 +610,19 @@ function BestExits({
           clearLabel="Look for ways to another system"
           search={searchTargets}
           onChange={(picked) => (picked ? setTarget(picked.target) : setPicking(true))}
+        />
+        <IconButton
+          size="sm"
+          variant="ghost"
+          label={
+            pinned
+              ? `Unpin ${target.name}`
+              : `Pin ${target.name}: its jumps under every exit of the map, and in the jump planner`
+          }
+          tooltipSide="left"
+          icon={pinned ? <PinOff /> : <Pin />}
+          aria-pressed={pinned}
+          onClick={() => marks.togglePinnedRoute(to)}
         />
       </div>
       {solarSystemId === to ? (
@@ -772,6 +788,7 @@ function SystemRouteMenu({
   onClose(): void;
 }) {
   const toast = useToast();
+  const marks = useSystemMarks();
   const loaded = useStations(target.stations ? null : target.solarSystemId);
   const stations = target.stations ?? loaded.data;
   const system = { solarSystemId: target.solarSystemId, name: target.name };
@@ -781,6 +798,18 @@ function SystemRouteMenu({
   ];
   const hubItems = hubMenu({ hubs, canEdit, toggle: (list, _hub, on) => onToggleHub(list, on) }, system);
   if (hubItems.length > 0) items.push({ kind: 'separator' }, ...hubItems);
+  if (target.known) {
+    const pinned = marks.isRoutePinned(target.solarSystemId);
+    items.push(
+      { kind: 'separator' },
+      {
+        kind: 'action',
+        label: pinned ? 'Unpin' : 'Pin: jumps from every exit',
+        icon: pinned ? <PinOff /> : <Pin />,
+        onSelect: () => marks.togglePinnedRoute(target.solarSystemId),
+      },
+    );
+  }
   if (canEdit && target.known)
     items.push(
       { kind: 'separator' },

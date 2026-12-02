@@ -72,8 +72,10 @@ export function usePreference<T extends object>(
   area: string,
   defaults: T,
   valid: (value: unknown) => value is T,
+  /** Off: the defaults, and nothing asked of the server (a public view has no account). */
+  { enabled = true }: { enabled?: boolean } = {},
 ): [T, (patch: Partial<T>) => void] {
-  const query = usePreferences();
+  const query = usePreferences({ enabled });
   const save = useSavePreferences();
   const stored = query.data?.preferences[area];
   const value = valid(stored) ? { ...defaults, ...stored } : defaults;

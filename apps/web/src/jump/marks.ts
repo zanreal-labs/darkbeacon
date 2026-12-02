@@ -69,8 +69,8 @@ export function withNote(marks: SystemMarks, id: number, text: string): Record<s
  * the star map; a note shows on the system's card; a pinned system keeps its best way there on
  * the map.
  */
-export function useSystemMarks() {
-  const [marks, set] = usePreference<SystemMarks>(MARKS_AREA, DEFAULTS, isSystemMarks);
+export function useSystemMarks(enabled = true) {
+  const [marks, set] = usePreference<SystemMarks>(MARKS_AREA, DEFAULTS, isSystemMarks, { enabled });
   return useMemo(
     () => ({
       favourites: marks.favourites,
