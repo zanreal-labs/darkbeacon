@@ -1,5 +1,6 @@
 'use client';
 
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Building2 } from 'lucide-react';
 import { structureKindText, structureLabel, useKnownStructures } from '../lib/known-structures';
 import { Avatar } from '../ui';
@@ -7,36 +8,52 @@ import { OwnerTag } from './OwnerTag';
 import { useStandings } from '../lib/intel';
 import styles from './StructuresPeek.module.css';
 
-/** Stations and structures listed; the rest are counted. */
+/** Stations and structures listed until the rest are asked for. */
 const SHOWN = 10;
 
 /**
  * The stations and Upwell structures of a known-space system under the pointer, next to its node:
  * NPC stations, public structures and those my characters may use (looking them up keeps those for
- * the jump planner). Out of the pointer's way: it takes no clicks.
+ * the jump planner). The pointer may move onto it (it stays while the pointer is on it), where
+ * "+N more" opens the whole list.
  */
 export function StructuresPeek({
   solarSystemId,
   name,
   rect,
+  onEnter,
+  onLeave,
 }: {
   solarSystemId: number;
   name: string;
   /** The node on screen (client coordinates). */
   rect: { left: number; right: number; top: number };
+  /** The pointer moved onto the peek (mouse events: they come after the node's mouse leave). */
+  onEnter?(): void;
+  onLeave?(): void;
 }) {
+  // Kept inside the window: moved up by its measured height when the node is low on screen.
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el) el.style.setProperty('--peek-height', `${el.offsetHeight}px`);
+  });
+  const [all, setAll] = useState(false);
   const known = useKnownStructures([solarSystemId]);
   const standings = useStandings();
   const docks = known.bySystem.get(solarSystemId) ?? [];
-  const shown = docks.slice(0, SHOWN);
+  const shown = all ? docks : docks.slice(0, SHOWN);
   // Right of the node, or left of it near the window's right edge.
   const left = rect.right + 360 > window.innerWidth ? Math.max(8, rect.left - 348) : rect.right + 8;
   return (
     <div
       className={styles.peek}
-      role="tooltip"
+      ref={ref}
+      role="group"
       aria-label={`Stations and structures in ${name}`}
-      style={{ left, top: Math.max(8, rect.top) }}
+      style={{ left, top: `max(8px, min(${rect.top}px, calc(100vh - var(--peek-height, 0px) - 8px)))` }}
+      onMouseEnter={onEnter}
+      onMouseLeave={onLeave}
     >
       <div className={styles.head}>Stations and structures</div>
       {known.isLoading ? (
@@ -62,7 +79,13 @@ export function StructuresPeek({
               <OwnerTag owner={d.owner} standings={standings} />
             </li>
           ))}
-          {docks.length > SHOWN && <li data-more>+{docks.length - SHOWN} more · all in System info</li>}
+          {shown.length < docks.length && (
+            <li data-more>
+              <button type="button" className={styles.more} onClick={() => setAll(true)}>
+                +{docks.length - shown.length} more
+              </button>
+            </li>
+          )}
         </ul>
       )}
       {known.access === 'scope' && (

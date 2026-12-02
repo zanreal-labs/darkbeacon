@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type MouseEvent } from 'react';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { Bell, Menu as MenuIcon, Plus, X } from 'lucide-react';
 import {
   routes,
@@ -9,6 +10,7 @@ import {
   type HubRoutesDto,
   type RoutesByEntryDto,
   type RoutesByKind,
+  type RouteDto,
   type RouteStepDto,
   type UniverseSystemDto,
 } from '@darkbeacon/shared';
@@ -39,15 +41,33 @@ import {
   useRoutesBy,
   useRouteWatches,
   useStations,
+  useViewerExits,
+  routeQuery,
 } from './api';
 import { optionsSummary, RouteSettingsMenu } from './RouteSettingsMenu';
 import { RouteStrip } from './RouteStrip';
 import { WatchChips, WatchForm, type WatchTarget } from './RouteWatches';
 import styles from './routes.module.css';
 
-type Tab = 'map' | 'personal' | 'by';
+type Tab = 'map' | 'personal' | 'by' | 'exits';
 const TAB_KEY = 'dbk-routes-tab';
-const isTab = (v: unknown): v is Tab => v === 'map' || v === 'personal' || v === 'by';
+const isTab = (v: unknown): v is Tab => v === 'map' || v === 'personal' || v === 'by' || v === 'exits';
+
+/** The system the Exits tab looks for ways to, kept between visits; Turnur until another is picked. */
+interface WayTarget {
+  solarSystemId: number;
+  name: string;
+}
+const TARGET_KEY = 'dbk-routes-target';
+const TURNUR_TARGET: WayTarget = { solarSystemId: 30002086, name: 'Turnur' };
+const isWayTarget = (v: unknown): v is WayTarget =>
+  typeof v === 'object' &&
+  v !== null &&
+  Number.isSafeInteger((v as WayTarget).solarSystemId) &&
+  typeof (v as WayTarget).name === 'string';
+
+/** The ways out are asked again this often: EVE-Scout's holes and the chain change. */
+const WAYS_AGAIN_MS = 2 * 60_000;
 
 const BY_KINDS: ReadonlyArray<{ value: RoutesByKind; label: string }> = [
   { value: 'blueLoot', label: 'Blue loot buyers' },
@@ -121,6 +141,7 @@ export function RoutesWidget(props: Props) {
             { value: 'map', label: <TabLabel name="Map" count={counts.map} /> },
             { value: 'personal', label: <TabLabel name="Mine" count={counts.personal} /> },
             { value: 'by', label: 'Nearest' },
+            { value: 'exits', label: 'Exits' },
           ]}
         />
       }
@@ -213,8 +234,14 @@ function RoutesBody({
   useRouteRefresh(mapId);
   const hubs = useHubs(mapId);
   const toggleHub = useHubToggle(mapId, toast);
-  const hubList = tab === 'by' ? 'map' : tab;
-  const hubRoutes = useHubRoutes(mapId, solarSystemId, hubList, preferences, tab !== 'by');
+  const hubList = tab === 'personal' ? 'personal' : 'map';
+  const hubRoutes = useHubRoutes(
+    mapId,
+    solarSystemId,
+    hubList,
+    preferences,
+    tab === 'map' || tab === 'personal',
+  );
   const by = useRoutesBy(mapId, solarSystemId, kind, highsec, preferences, tab === 'by');
   const optionsSet = optionsSummary(preferences) !== null;
   const counts = { map: hubs.data?.map.length ?? 0, personal: hubs.data?.personal.length ?? 0 };
@@ -248,7 +275,17 @@ function RoutesBody({
       {watches.data && (
         <WatchChips mapId={mapId} list={watches.data} myAccountId={me.data?.account.id ?? null} />
       )}
-      {tab === 'by' ? (
+      {tab === 'exits' ? (
+        <BestExits
+          mapId={mapId}
+          solarSystemId={solarSystemId}
+          preferences={preferences}
+          onMap={onMap}
+          onSelect={select}
+          onMenu={(target, e) => openMenu({ ...target, known: true }, e)}
+          onStepMenu={stepMenu}
+        />
+      ) : tab === 'by' ? (
         <>
           <div className={styles.bar}>
             <Select
@@ -465,6 +502,198 @@ function HubRow({
 
 interface SystemOption extends PickerOption {
   system: UniverseSystemDto;
+}
+
+interface TargetOption extends PickerOption {
+  target: WayTarget;
+}
+
+async function searchTargets(text: string) {
+  const found = await api<UniverseSystemDto[]>(
+    `${routes.universe.searchSystems.path}?${new URLSearchParams({ q: text, limit: '8' })}`,
+  );
+  return {
+    options: found.map((system): TargetOption => ({
+      key: String(system.id),
+      label: system.name,
+      detail: system.regionName,
+      target: { solarSystemId: system.id, name: system.name },
+    })),
+  };
+}
+
+/** A way goes back into the chain's wormhole space (so it is another exit's way, not this one's). */
+export function backIntoChain(route: RouteDto, onMap: ReadonlySet<number>): boolean {
+  return route.steps
+    .slice(1)
+    .some((s) => onMap.has(s.solarSystemId) && isWormholeClass(s.whClass) && s.whClass !== 12);
+}
+
+/**
+ * The Exits tab: the ways to one system (Turnur until another is picked, kept between visits).
+ * First the best way from the selected system, then every exit of the chain by how many jumps it
+ * is from there, as the viewer's route options allow (Thera and Turnur holes, bridges, skips); an
+ * exit whose best way goes back into the chain is left out, as another exit's way. Asked again
+ * every two minutes.
+ */
+function BestExits({
+  mapId,
+  solarSystemId,
+  preferences,
+  onMap,
+  onSelect,
+  onMenu,
+  onStepMenu,
+}: {
+  mapId: string;
+  solarSystemId: number;
+  preferences: ReturnType<typeof useRoutePreferences>['preferences'];
+  onMap: ReadonlySet<number>;
+  onSelect(id: number): void;
+  onMenu(target: { solarSystemId: number; name: string }, e: MouseEvent): void;
+  onStepMenu(step: RouteStepDto, at: { x: number; y: number }): void;
+}) {
+  const [target, setTargetState] = useState<WayTarget>(() =>
+    typeof window === 'undefined' ? TURNUR_TARGET : (readStored(TARGET_KEY, isWayTarget) ?? TURNUR_TARGET),
+  );
+  const [picking, setPicking] = useState(false);
+  const setTarget = (next: WayTarget) => {
+    setTargetState(next);
+    setPicking(false);
+    writeStored(TARGET_KEY, next);
+  };
+  const to = target.solarSystemId;
+  const exits = useViewerExits(mapId);
+  const connected = [
+    ...new Map(
+      (exits.data?.exits ?? [])
+        .filter((e) => e.kind === 'connected' && e.solarSystemId !== to)
+        .map((e) => [e.solarSystemId, e] as const),
+    ).values(),
+  ];
+  const best = useQuery({
+    ...routeQuery(mapId, solarSystemId, to, preferences),
+    enabled: solarSystemId !== to,
+    refetchInterval: WAYS_AGAIN_MS,
+    retry: false,
+  });
+  const byExit = useQueries({
+    queries: connected.map((e) => ({
+      ...routeQuery(mapId, e.solarSystemId, to, preferences),
+      refetchInterval: WAYS_AGAIN_MS,
+      retry: false,
+    })),
+  });
+  const waiting = exits.isPending || byExit.some((q) => q.isPending);
+  const ways = connected
+    .flatMap((exit, k) => {
+      const route = byExit[k]?.data;
+      return route && route.jumps !== null && !backIntoChain(route, onMap) ? [{ exit, route }] : [];
+    })
+    .sort((a, b) => a.route.jumps! - b.route.jumps! || a.exit.name.localeCompare(b.exit.name));
+  const option: TargetOption = { key: String(to), label: target.name, target };
+  const here = best.data?.steps[0]?.name ?? null;
+
+  return (
+    <>
+      <div className={styles.bar}>
+        <SearchPicker<TargetOption>
+          aria-label="Ways to"
+          placeholder="System name…"
+          minLength={2}
+          value={picking ? null : option}
+          cacheKey={['route-target-search']}
+          empty="No system by that name"
+          clearLabel="Look for ways to another system"
+          search={searchTargets}
+          onChange={(picked) => (picked ? setTarget(picked.target) : setPicking(true))}
+        />
+      </div>
+      {solarSystemId === to ? (
+        <p className={styles.hint}>The selected system is {target.name}.</p>
+      ) : (
+        <ul className={styles.list} aria-label={`Best way to ${target.name}`}>
+          <WayRow
+            name={here ? `From ${here}` : 'From here'}
+            id={solarSystemId}
+            route={best.data}
+            pending={best.isPending}
+            onMap={onMap}
+            onSelect={onSelect}
+            onMenu={(e) => onMenu(target, e)}
+            onStepMenu={onStepMenu}
+          />
+        </ul>
+      )}
+      <p className={styles.hint}>
+        {waiting
+          ? 'Weighing the exits…'
+          : connected.length === 0
+            ? 'The chain has no exit to known space.'
+            : ways.length === 0
+              ? `No exit leads to ${target.name} with your route options.`
+              : `Exits by jumps to ${target.name}:`}
+      </p>
+      {ways.length > 0 && (
+        <ul className={styles.list} aria-label={`Exits by jumps to ${target.name}`}>
+          {ways.map(({ exit, route }) => (
+            <WayRow
+              key={exit.solarSystemId}
+              name={exit.name}
+              id={exit.solarSystemId}
+              route={route}
+              pending={false}
+              onMap={onMap}
+              onSelect={onSelect}
+              onMenu={(e) => onMenu(exit, e)}
+              onStepMenu={onStepMenu}
+            />
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/** One way of the Exits tab: where it starts, the systems on the way as a strip, the jumps. */
+function WayRow({
+  name,
+  id,
+  route,
+  pending,
+  onMap,
+  onSelect,
+  onMenu,
+  onStepMenu,
+}: {
+  name: string;
+  id: number;
+  route: RouteDto | undefined;
+  pending: boolean;
+  onMap: ReadonlySet<number>;
+  onSelect(id: number): void;
+  onMenu(e: MouseEvent): void;
+  onStepMenu(step: RouteStepDto, at: { x: number; y: number }): void;
+}) {
+  const jumps = route?.jumps ?? null;
+  return (
+    <li
+      className={styles.row}
+      data-unreachable={(!pending && jumps === null) || undefined}
+      onContextMenu={onMenu}
+    >
+      <NameButton id={id} name={name} onMap={onMap} onSelect={onSelect} />
+      {pending ? (
+        <span className={styles.none}>Looking…</span>
+      ) : jumps === null ? (
+        <span className={styles.none}>No connection</span>
+      ) : (
+        <RouteStrip steps={route!.steps} onSelect={(s) => onSelect(s.solarSystemId)} onMenu={onStepMenu} />
+      )}
+      <span className={styles.jumps}>{jumps ?? ''}</span>
+      <RowMenuButton onOpen={onMenu} />
+    </li>
+  );
 }
 
 function AddHub({

@@ -58,6 +58,8 @@ const edgeTypes = { connection: ConnectionEdge };
 const LONG_PRESS_MS = 500;
 /** How long the pointer rests on a system before its structures are looked up. */
 const HOVER_LOOKUP_MS = 400;
+/** How long the stations peek stays after the pointer leaves its system (time to move onto it). */
+const PEEK_LINGER_MS = 300;
 /** Systems added at once that are still looked up (more is an import). */
 const ADDED_LOOKUPS = 3;
 
@@ -286,9 +288,22 @@ export function MapCanvas({
     name: string;
     rect: { left: number; right: number; top: number };
   } | null>(null);
+  // Leaving the node keeps the peek a moment, so the pointer can move onto it (and stay there).
+  const peekHide = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const keepPeek = () => {
+    if (peekHide.current) clearTimeout(peekHide.current);
+    peekHide.current = null;
+  };
+  const leaveNode = () => {
+    if (hoverLookup.current) clearTimeout(hoverLookup.current);
+    hoverLookup.current = null;
+    keepPeek();
+    peekHide.current = setTimeout(() => setPeek(null), PEEK_LINGER_MS);
+  };
   const lookUpLater = (target: { solarSystemId: number; name: string; element: Element | null } | null) => {
     if (hoverLookup.current) clearTimeout(hoverLookup.current);
     hoverLookup.current = null;
+    keepPeek();
     setPeek(null);
     if (!signedIn || !target || !isKnownSpaceSystem(target.solarSystemId)) return;
     hoverLookup.current = setTimeout(() => {
@@ -300,6 +315,7 @@ export function MapCanvas({
   useEffect(
     () => () => {
       if (hoverLookup.current) clearTimeout(hoverLookup.current);
+      if (peekHide.current) clearTimeout(peekHide.current);
     },
     [],
   );
@@ -922,7 +938,7 @@ export function MapCanvas({
             element: (e.target as Element).closest('.react-flow__node'),
           })
         }
-        onNodeMouseLeave={() => lookUpLater(null)}
+        onNodeMouseLeave={leaveNode}
         onNodeDoubleClick={readOnly || !onEditSystem ? undefined : (_, node) => onEditSystem(Number(node.id))}
         onNodeContextMenu={
           readOnly
@@ -1002,7 +1018,9 @@ export function MapCanvas({
           readOnly={readOnly}
         />
       </ReactFlow>
-      {peek && <StructuresPeek {...peek} />}
+      {peek && (
+        <StructuresPeek key={peek.solarSystemId} {...peek} onEnter={keepPeek} onLeave={() => setPeek(null)} />
+      )}
     </div>
   );
 }

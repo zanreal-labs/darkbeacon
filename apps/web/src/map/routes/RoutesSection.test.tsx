@@ -8,6 +8,8 @@ import {
   routes,
   type HubRouteDto,
   type HubRoutesDto,
+  type MapExitDto,
+  type RouteDto,
   type RouteStepDto,
   type RouteWatchDto,
   type RouteWatchListDto,
@@ -76,7 +78,7 @@ const watch = (extra: Partial<RouteWatchDto> = {}): RouteWatchDto => ({
 });
 /** What the next hub routes request answers for the map's hubs. */
 let mapHubRoutes: Pick<HubRoutesDto, 'routes' | 'unreachable'> = { routes: [jita, far] };
-setupMockServer(
+const server = setupMockServer(
   http.get(routes.accounts.me.path, () => HttpResponse.json(meFixture())),
   http.get(routes.routing.hubs.path, () => HttpResponse.json({ trade: [], map: [jita, far], personal: [] })),
   http.get(routes.routing.hubRoutes.path, ({ request }) => {
@@ -178,6 +180,67 @@ describe('route strip', () => {
 });
 
 describe('routes section', () => {
+  it('ranks the exits by jumps to Turnur, through its holes, after the best way from here', async () => {
+    const exit = (solarSystemId: number, name: string): MapExitDto => ({
+      kind: 'connected',
+      solarSystemId,
+      name,
+      security: 0.3,
+      whClass: 8,
+      classLabel: null,
+      connectionId: `c-${name}`,
+      chainSystemId: 31000001,
+      statics: [],
+      nearest: null,
+      hubs: [],
+    });
+    const TURNUR = step(30002086, 'Turnur', 0.39, { regionName: 'Metropolis' });
+    const way = (from: RouteStepDto, ...rest: RouteStepDto[]): RouteDto => ({
+      from: from.solarSystemId,
+      to: 30002086,
+      mode: 'shortest',
+      jumps: rest.length,
+      steps: [{ ...from, via: 'start' }, ...rest],
+      securityStatus: null,
+    });
+    const tama = step(30002813, 'Tama', 0.3, { regionName: 'The Citadel' });
+    const hek = step(30002053, 'Hek', 0.5, { regionName: 'Metropolis' });
+    const asked: string[] = [];
+    server.use(
+      http.get(routes.routing.exits.path, () =>
+        HttpResponse.json({ mode: 'shortest', exits: [exit(30002813, 'Tama'), exit(30002053, 'Hek')] }),
+      ),
+      http.get(routes.routing.route.path, ({ request }) => {
+        const from = new URL(request.url).searchParams.get('from');
+        asked.push(`${from}>${new URL(request.url).searchParams.get('to')}`);
+        if (from === '30002813')
+          return HttpResponse.json(
+            way(tama, step(30000001, 'Nonni', 0.4), step(30000002, 'Kedama', 0.4), TURNUR),
+          );
+        if (from === '30002053')
+          return HttpResponse.json(way(hek, { ...TURNUR, edge: 'eve-scout', via: 'gate' }));
+        return HttpResponse.json(
+          way(START, { ...hek, via: 'wormhole', connectionId: 'c-Hek' }, { ...TURNUR, edge: 'eve-scout' }),
+        );
+      }),
+    );
+    section();
+    const tabs = await screen.findByRole('radiogroup', { name: 'Routes to' });
+    await userEvent.click(within(tabs).getByRole('radio', { name: 'Exits' }));
+    const best = await screen.findByRole('list', { name: 'Best way to Turnur' });
+    await waitFor(() => expect(within(best).getByRole('listitem').textContent).toBe('From J1000012'));
+    const ranked = await screen.findByRole('list', { name: 'Exits by jumps to Turnur' });
+    await waitFor(() =>
+      expect(
+        within(ranked)
+          .getAllByRole('listitem')
+          .map((r) => r.textContent),
+      ).toEqual(['Hek1', 'Tama3']),
+    );
+    expect(asked).toContain('31000001>30002086');
+    expect(window.localStorage.getItem('dbk-routes-tab')).toBe('"exits"');
+  });
+
   it('lists the map hubs nearest first, with a strip per route and a dash without one', async () => {
     const select = section();
     const list = await screen.findByRole('list', { name: 'Routes to map hubs' });
@@ -212,7 +275,7 @@ describe('routes section', () => {
         within(tabs)
           .getAllByRole('radio')
           .map((t) => t.textContent),
-      ).toEqual(['Map 2', 'Mine', 'Nearest']),
+      ).toEqual(['Map 2', 'Mine', 'Nearest', 'Exits']),
     );
     await userEvent.click(within(tabs).getByRole('radio', { name: 'Mine' }));
     expect(await screen.findByText(/No hubs of yours/)).toBeTruthy();

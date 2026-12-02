@@ -11,7 +11,8 @@
   box-shadow: var(--dbk-shadow-medium);
   color: var(--dbk-color-text);
   font-size: var(--dbk-font-size-small);
-  pointer-events: none;
+  max-height: min(calc(100vh - 16px), 560px);
+  overflow-y: auto;
 }
 
 .head {
@@ -72,4 +73,17 @@
 .list [data-more] {
   color: var(--dbk-color-text-muted);
   font-style: normal;
+}
+
+.more {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dbk-color-accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.more:hover {
+  text-decoration: underline;
 }
