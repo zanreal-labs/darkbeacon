@@ -7,7 +7,7 @@ import { DEFAULT_ROUTE_PREFERENCES, routes, type RouteDto, type RouteStepDto } f
 import { MAP_ID, meFixture } from '../../test/fixtures';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../../test/setup';
 import { ToastProvider, TooltipProvider } from '../../ui';
-import { PinnedSystemsBar, wayParts } from './PinnedSystemsBar';
+import { noAnsiblex, PinnedSystemsBar } from './PinnedSystemsBar';
 
 installFlowMocks();
 
@@ -46,7 +46,27 @@ setupMockServer(
       effect: null,
     }),
   ),
-  http.get(routes.routing.exits.path, () => HttpResponse.json({ mode: 'shortest', exits: [] })),
+  // One exit, Hek, off J100001.
+  http.get(routes.routing.exits.path, () =>
+    HttpResponse.json({
+      mode: 'shortest',
+      exits: [
+        {
+          kind: 'connected',
+          solarSystemId: 30002053,
+          name: 'Hek',
+          security: 0.5,
+          whClass: 7,
+          classLabel: null,
+          connectionId: 'c1',
+          chainSystemId: 31000001,
+          statics: [],
+          nearest: null,
+          hubs: [],
+        },
+      ],
+    }),
+  ),
   http.get(routes.routing.route.path, ({ request }) => {
     const url = new URL(request.url);
     asked.push(`${url.searchParams.get('from')}>${url.searchParams.get('to')}`);
@@ -54,12 +74,16 @@ setupMockServer(
       from: 31000001,
       to: TURNUR,
       mode: 'shortest',
-      jumps: 2,
-      steps: [
-        step(31000001, 'J100001', { via: 'start', whClass: 3, security: -1 }),
-        step(30002053, 'Hek', { via: 'wormhole', connectionId: 'c1' }),
-        step(TURNUR, 'Turnur', { edge: 'eve-scout' }),
-      ],
+      // Longer without the bridges.
+      jumps: url.searchParams.get('bridges') === 'false' ? 5 : 2,
+      steps:
+        url.searchParams.get('from') === '30002053'
+          ? [step(30002053, 'Hek', { via: 'start' }), step(TURNUR, 'Turnur', { edge: 'eve-scout' })]
+          : [
+              step(31000001, 'J100001', { via: 'start', whClass: 3, security: -1 }),
+              step(30002053, 'Hek', { via: 'wormhole', connectionId: 'c1' }),
+              step(TURNUR, 'Turnur', { edge: 'eve-scout' }),
+            ],
       securityStatus: null,
     } satisfies RouteDto);
   }),
@@ -81,31 +105,28 @@ describe('pinned systems bar', () => {
     );
     const bar = await screen.findByRole('group', { name: 'Pinned systems' });
     const chip = await within(bar).findByRole('button', { name: /^Turnur: 2 j from J100001/ });
-    await waitFor(() => expect(chip.textContent).toBe('Turnur2 j'));
+    await waitFor(() => expect(chip.textContent).toBe('Turnur2 j5'));
     expect(asked).toContain(`31000001>${TURNUR}`);
     await userEvent.click(chip);
-    const best = await screen.findByRole('region', { name: 'Best way to Turnur' });
-    await waitFor(() => expect(best.textContent).toMatch(/^2 jumps from J100001/));
-    // The way written out: every system named, the holes marked.
-    expect(within(best).getByRole('list', { name: 'The way' }).textContent).toBe(
-      'C3 J100001hole0.4 Hekhole0.4 Turnur',
+    // Jumps from each exit, as Routes counts them, and without Ansiblex bridges when longer.
+    const exits = await screen.findByRole('region', { name: 'Jumps to Turnur from each exit' });
+    await waitFor(() =>
+      expect(
+        within(exits)
+          .getAllByRole('listitem')
+          .map((r) => r.textContent),
+      ).toEqual(['0.5 Hek2 j5 j']),
     );
     expect(screen.getByRole('button', { name: 'Unpin Turnur' })).toBeTruthy();
     expect(within(bar).getByRole('button', { name: /^Pin a system/ })).toBeTruthy();
   });
 });
 
-describe('a way written out', () => {
-  it('names the ends and both sides of every hole or bridge, and counts the gates between', () => {
-    const steps = [
-      step(1, 'A', { via: 'start' }),
-      step(2, 'B'),
-      step(3, 'C'),
-      step(4, 'D'),
-      step(5, 'E', { via: 'bridge', edge: 'ansiblex' }),
-      step(6, 'F'),
-      step(7, 'G'),
-    ];
-    expect(wayParts(steps).map((p) => ('gates' in p ? p.gates : p.name))).toEqual(['A', 2, 'D', 'E', 1, 'G']);
+describe('jumps without bridges', () => {
+  it('says the jumps without bridges only when they differ', () => {
+    expect(noAnsiblex(14, 9)).toBe('14');
+    expect(noAnsiblex(9, 9)).toBeNull();
+    expect(noAnsiblex(undefined, 9)).toBeNull();
+    expect(noAnsiblex(null, 9)).toBe('–');
   });
 });

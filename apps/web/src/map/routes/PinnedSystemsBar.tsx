@@ -3,13 +3,7 @@
 import { useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { Pin, PinOff, Plus } from 'lucide-react';
-import {
-  routes,
-  type RouteDto,
-  type RoutePreferencesDto,
-  type RouteStepDto,
-  type UniverseSystemDto,
-} from '@darkbeacon/shared';
+import { routes, type RoutePreferencesDto, type UniverseSystemDto } from '@darkbeacon/shared';
 import { cssVar } from '@darkbeacon/theme-sdk';
 import { api } from '../../lib/api';
 import { systemClass, useUniverseSystems } from '../../lib/universe';
@@ -30,7 +24,6 @@ import styles from './routes.module.css';
 
 /** The ways are asked again this often: EVE-Scout's holes and the chain change. */
 const AGAIN_MS = 2 * 60_000;
-const TURNUR_ID = 30002086;
 
 interface SystemOption extends PickerOption {
   system: UniverseSystemDto;
@@ -81,6 +74,17 @@ export function PinnedSystemsBar({
       retry: false,
     })),
   });
+  // The same ways without Ansiblex bridges, when my route options take them: how far it is when a
+  // bridge is down, or for a ship that may not use them.
+  const withBridges = routing.preferences.bridges;
+  const noBridges = useQueries({
+    queries: pins.map((to) => ({
+      ...routeQuery(mapId, fromId ?? 0, to, { ...routing.preferences, bridges: false }),
+      enabled: withBridges && fromId !== null && fromId !== to && routing.loaded,
+      refetchInterval: AGAIN_MS,
+      retry: false,
+    })),
+  });
   const select = (id: number) => {
     if (onMap.has(id)) onSelectSystem(id);
   };
@@ -121,8 +125,10 @@ export function PinnedSystemsBar({
                 <Pin aria-hidden />
                 <span>{name}</span>
                 <b>{value}</b>
-                {summary?.hole && (
-                  <em data-hub={summary.hole.hub}>{summary.hole.hub === 'thera' ? 'Thera' : 'Turnur'}</em>
+                {summary && noAnsiblex(noBridges[k]?.data?.jumps, summary.jumps) !== null && (
+                  <small title="Without Ansiblex bridges">
+                    {noAnsiblex(noBridges[k]?.data?.jumps, summary.jumps)}
+                  </small>
                 )}
               </button>
             </PopoverTrigger>
@@ -135,7 +141,6 @@ export function PinnedSystemsBar({
             >
               <PinnedCard
                 mapId={mapId}
-                fromId={fromId}
                 target={{ solarSystemId: id, name }}
                 info={info}
                 preferences={routing.preferences}
@@ -199,78 +204,22 @@ function PinAnother({ count, onPin }: { count: number; onPin(system: UniverseSys
   );
 }
 
-/** How a step of a way is reached, when it is not a stargate: said on the step. */
-function stepVia(step: RouteStepDto): string | null {
-  if (step.edge === 'eve-scout') return 'hole';
-  if (step.edge === 'ansiblex' || step.via === 'bridge') return 'Ansiblex';
-  if (step.via === 'wormhole') return 'hole';
-  return null;
-}
-
 /**
- * The systems of a way worth naming: the ends and both sides of every hole or bridge; runs of
- * stargates between them fold into "N gates".
+ * The jumps without Ansiblex bridges, as said next to the jumps with them: null when no different
+ * (bridges off, not asked yet, or no bridge on the way); "–" when there is no way without them.
  */
-export function wayParts(steps: readonly RouteStepDto[]): Array<RouteStepDto | { gates: number }> {
-  const keep = (k: number) =>
-    k === 0 ||
-    k === steps.length - 1 ||
-    stepVia(steps[k]!) !== null ||
-    (k + 1 < steps.length && stepVia(steps[k + 1]!) !== null);
-  const parts: Array<RouteStepDto | { gates: number }> = [];
-  let folded = 0;
-  steps.forEach((step, k) => {
-    if (keep(k)) {
-      if (folded > 0) parts.push({ gates: folded });
-      folded = 0;
-      parts.push(step);
-    } else folded++;
-  });
-  return parts;
-}
-
-/** The way written out: each named system in its space's colour, how it is reached, gates counted. */
-function WayLine({
-  route,
-  onMap,
-  onSelect,
-}: {
-  route: RouteDto;
-  onMap: ReadonlySet<number>;
-  onSelect(id: number): void;
-}) {
-  return (
-    <ol className={styles.wayLine} aria-label="The way">
-      {wayParts(route.steps).map((part, k) =>
-        'gates' in part ? (
-          <li key={`g${k}`} data-gates>
-            {part.gates} {part.gates === 1 ? 'gate' : 'gates'}
-          </li>
-        ) : (
-          <li key={part.solarSystemId}>
-            {stepVia(part) && <em data-via={stepVia(part)}>{stepVia(part)}</em>}
-            <button
-              type="button"
-              data-on-map={onMap.has(part.solarSystemId) || undefined}
-              onClick={() => onSelect(part.solarSystemId)}
-              title={onMap.has(part.solarSystemId) ? `${part.name}: show on the map` : part.name}
-            >
-              <span style={{ color: stepClassColor(part) }}>{stepClass(part)}</span> {part.name}
-            </button>
-          </li>
-        ),
-      )}
-    </ol>
-  );
+export function noAnsiblex(without: number | null | undefined, withThem: number | null): string | null {
+  if (without === undefined || withThem === null) return null;
+  if (without === null) return '–';
+  return without !== withThem ? String(without) : null;
 }
 
 /**
- * What a pinned chip opens: the system, how many jumps the best way from the selected system is
- * and the way written out, then every exit of the chain by jumps to it.
+ * What a pinned chip opens: the system, and how many jumps it is from each exit of the chain (as
+ * the Routes widget counts them), with Ansiblex bridges and, when longer, without them.
  */
 function PinnedCard({
   mapId,
-  fromId,
   target,
   info,
   preferences,
@@ -279,7 +228,6 @@ function PinnedCard({
   onUnpin,
 }: {
   mapId: string;
-  fromId: number | null;
   target: { solarSystemId: number; name: string };
   info: UniverseSystemDto | undefined;
   preferences: RoutePreferencesDto;
@@ -287,16 +235,11 @@ function PinnedCard({
   onSelect(id: number): void;
   onUnpin(): void;
 }) {
-  const { best, connected, ways, waiting } = useWaysTo(
-    mapId,
-    fromId,
-    target.solarSystemId,
-    preferences,
-    onMap,
-  );
+  const to = target.solarSystemId;
+  const { connected, ways, waiting } = useWaysTo(mapId, null, to, preferences, onMap);
+  const plain = useWaysTo(mapId, null, to, { ...preferences, bridges: false }, onMap);
+  const plainJumps = new Map(plain.ways.map((w) => [w.exit.solarSystemId, w.route.jumps]));
   const cls = info ? systemClass(info) : null;
-  const route = best.data;
-  const from = route?.steps[0]?.name ?? null;
   return (
     <>
       <div className={styles.pinCardHead}>
@@ -313,36 +256,22 @@ function PinnedCard({
           onClick={onUnpin}
         />
       </div>
-      <section className={styles.pinCardBest} aria-label={`Best way to ${target.name}`}>
-        {fromId === null ? (
-          <p className={styles.hint}>Add a system to the map to look for ways from it.</p>
-        ) : fromId === target.solarSystemId ? (
-          <p className={styles.hint}>You have it selected.</p>
-        ) : best.isPending ? (
-          <p className={styles.hint}>Looking for the way…</p>
-        ) : !route || route.jumps === null ? (
-          <p className={styles.hint}>No way there with your route options.</p>
-        ) : (
-          <>
-            <p className={styles.pinCardJumps}>
-              <b>{route.jumps}</b> {route.jumps === 1 ? 'jump' : 'jumps'} from {from}
-            </p>
-            <WayLine route={route} onMap={onMap} onSelect={onSelect} />
-          </>
-        )}
-      </section>
-      <section className={styles.pinCardExits} aria-label={`Exits by jumps to ${target.name}`}>
-        <h4>From each exit</h4>
+      <section className={styles.pinCardExits} aria-label={`Jumps to ${target.name} from each exit`}>
         {waiting ? (
-          <p className={styles.hint}>Weighing the exits…</p>
+          <p className={styles.hint}>Counting…</p>
         ) : connected.length === 0 ? (
           <p className={styles.hint}>The chain has no exit to known space.</p>
         ) : ways.length === 0 ? (
           <p className={styles.hint}>No exit leads there with your route options.</p>
         ) : (
           <ul>
-            {ways.map(({ exit, route: way }) => {
-              const hole = way.steps.slice(1).find((st) => st.edge === 'eve-scout');
+            {ways.map(({ exit, route }) => {
+              const without = preferences.bridges
+                ? noAnsiblex(
+                    plain.waiting ? undefined : (plainJumps.get(exit.solarSystemId) ?? null),
+                    route.jumps,
+                  )
+                : null;
               return (
                 <li key={exit.solarSystemId}>
                   <button
@@ -355,10 +284,8 @@ function PinnedCard({
                     </span>{' '}
                     {exit.name}
                   </button>
-                  {hole && (
-                    <em data-via="hole">{hole.hole?.hubSystemId === TURNUR_ID ? 'Turnur' : 'Thera'}</em>
-                  )}
-                  <b>{way.jumps} j</b>
+                  <b>{route.jumps} j</b>
+                  {without !== null && <small title="Without Ansiblex bridges">{without} j</small>}
                 </li>
               );
             })}

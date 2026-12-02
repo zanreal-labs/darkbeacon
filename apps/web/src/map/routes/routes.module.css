@@ -451,6 +451,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The jumps without Ansiblex bridges, quieter, after the jumps with them. */
+.pinChip small {
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.pinChip small::before {
+  content: '/ ';
+}
+
 .pinChip em {
   padding: 0 5px;
   border-radius: 4px;
@@ -497,50 +508,6 @@
   font-size: var(--dbk-font-size-small);
 }
 
-.pinCardJumps {
-  margin: 0;
-  color: var(--dbk-color-text-muted);
-}
-
-.pinCardJumps b {
-  color: var(--dbk-color-text);
-  font-size: var(--dbk-font-size-large, 18px);
-  font-variant-numeric: tabular-nums;
-}
-
-.pinCardBest {
-  display: grid;
-  gap: 6px;
-}
-
-/* The way written out: named systems with their space, folded gates, holes and bridges marked. */
-.wayLine {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--dbk-font-size-small);
-}
-
-.wayLine li {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.wayLine li + li::before {
-  content: '›';
-  color: var(--dbk-color-text-subtle);
-}
-
-.wayLine li[data-gates] {
-  color: var(--dbk-color-text-muted);
-}
-
-.wayLine button,
 .pinCardExits button {
   padding: 0;
   border: 0;
@@ -551,18 +518,15 @@
   cursor: pointer;
 }
 
-.wayLine button span,
 .pinCardExits button span {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
-.wayLine button[data-on-map]:hover,
 .pinCardExits button:hover {
   text-decoration: underline;
 }
 
-.wayLine em,
 .pinCardExits em {
   padding: 0 5px;
   border-radius: 4px;
@@ -573,24 +537,9 @@
   font-weight: 600;
 }
 
-.wayLine em[data-via='Ansiblex'] {
-  background: var(--dbk-color-success);
-}
-
 .pinCardExits {
   display: grid;
   gap: 4px;
-  padding-top: var(--dbk-space-2);
-  border-top: 1px solid var(--dbk-color-border);
-}
-
-.pinCardExits h4 {
-  margin: 0;
-  color: var(--dbk-color-text-muted);
-  font-size: var(--dbk-font-size-xs);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .pinCardExits ul {
@@ -611,5 +560,13 @@
 
 .pinCardExits li b {
   margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Without Ansiblex bridges: quieter, after the jumps with them. */
+.pinCardExits li small {
+  min-width: 4ch;
+  color: var(--dbk-color-text-muted);
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
