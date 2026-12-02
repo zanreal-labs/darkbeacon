@@ -11,6 +11,7 @@ import {
   type UnitOfWork,
 } from '@darkbeacon/core';
 import { Database } from '@darkbeacon/db';
+import { KyselyShareRepository } from '../../adapters/sharing/kysely-sharing.js';
 import { AccountService, CharacterService } from '@darkbeacon/identity';
 import { IntelNames } from '@darkbeacon/intel';
 import { PingUseCases, type MappingPorts } from '@darkbeacon/mapping';
@@ -49,7 +50,7 @@ import {
   type StationCatalog,
   type WaypointGateway,
 } from '@darkbeacon/routing';
-import { isEventOfType, type RouteMode } from '@darkbeacon/shared';
+import { isEventOfType, LOCAL_INSTANCE, type RouteMode } from '@darkbeacon/shared';
 import {
   EsiPilotDirectory,
   HttpWaypointGateway,
@@ -228,6 +229,13 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
           )
             return;
         }
+        if (event.type === 'routes.bridges_changed') {
+          // Composites merging this map route over its bridges too: every routed map looks again.
+          const maps = this.router.activeMaps();
+          this.router.invalidateAll();
+          for (const mapId of new Set([stream.id, ...maps])) this.schedule(mapId);
+          return;
+        }
         if (event.type !== 'routes.hubs_changed') this.router.invalidate(stream.id);
         else this.router.forgetDerived(stream.id);
         this.schedule(stream.id);
@@ -243,6 +251,8 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
           'routes.hubs_changed',
           'routes.bridges_changed',
           'routes.settings_changed',
+          // A composite's sources changed: their bridges with them.
+          'map.sources_changed',
           'routes.watch_added',
         ],
       },
@@ -644,6 +654,7 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
         bridges: BridgeRepository,
         thera: TheraFeed,
         sovereignty: EsiSovereignty,
+        database: Database,
       ) => {
         const router = new Router({
           universe,
@@ -651,11 +662,17 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
           invasion: StaticInvasionLookup.load(),
           sovereignty,
         });
-        router.addEdgeSource(new BridgeEdgeSource(bridges));
+        // A composite routes over its sources' bridges too (the shares it merges, not hidden).
+        const shares = new KyselyShareRepository(database);
+        const sourcesOf = async (mapId: string) =>
+          (await shares.listActiveForTarget({ instance: LOCAL_INSTANCE, mapId }))
+            .filter((share) => !share.hidden && share.source.instance === LOCAL_INSTANCE)
+            .map((share) => share.source.mapId);
+        router.addEdgeSource(new BridgeEdgeSource(bridges, sourcesOf));
         router.addEdgeSource(thera);
         return router;
       },
-      inject: [UNIVERSE_CATALOG, MAPPING_PORTS, BRIDGE_REPOSITORY, TheraFeed, EsiSovereignty],
+      inject: [UNIVERSE_CATALOG, MAPPING_PORTS, BRIDGE_REPOSITORY, TheraFeed, EsiSovereignty, Database],
     },
     {
       provide: RouteQueries,

@@ -18,7 +18,7 @@ import type {
   NewBridge,
   RoutingUniverse,
 } from '../ports/index.js';
-import { BridgeAdmin } from './bridges.js';
+import { BridgeAdmin, BridgeEdgeSource } from './bridges.js';
 
 const system = (id: number, name: string, security = -0.4): UniverseSystemDto => ({
   id,
@@ -289,5 +289,37 @@ describe('finding jump bridges in EVE', () => {
   it("refuses someone else's character", async () => {
     const { admin } = setup({ corporation: async () => [], search: async () => [] });
     await expect(admin.readFromEsi(MANAGER, 'm', 1)).rejects.toThrow(/Character/);
+  });
+});
+
+describe('bridges as router edges', () => {
+  const row = (id: string, mapId: string, a: number, b: number): BridgeRecord => ({
+    id,
+    mapId,
+    a,
+    b,
+    dangerous: false,
+    source: 'paste',
+    structureId: null,
+    structureName: null,
+    ownerCorporationId: null,
+    ownerAllianceId: null,
+    createdAt: 0,
+  });
+
+  it("routes a composite over its sources' bridges too, each pair once", async () => {
+    const bridges = new MemoryBridges();
+    bridges.rows = [row('own', 'alliance', 1, 2), row('a', 'corp-a', 2, 1), row('b', 'corp-b', 3, 4)];
+    const sources = new BridgeEdgeSource(bridges, async (mapId) =>
+      mapId === 'alliance' ? ['corp-a', 'corp-b'] : [],
+    );
+    const edges = await sources.edges('alliance');
+    expect(edges.map((e) => [e.a, e.b, e.via])).toEqual([
+      [1, 2, 'bridge'],
+      [3, 4, 'bridge'],
+    ]);
+    // A plain map keeps its own.
+    expect((await sources.edges('corp-b')).map((e) => [e.a, e.b])).toEqual([[3, 4]]);
+    expect((await new BridgeEdgeSource(bridges).edges('alliance')).map((e) => [e.a, e.b])).toEqual([[1, 2]]);
   });
 });
