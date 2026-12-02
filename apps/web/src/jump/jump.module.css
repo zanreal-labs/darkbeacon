@@ -107,6 +107,20 @@
   color: var(--dbk-color-text);
 }
 
+/* On phones the pinned ways sit alone at the top of the map. */
+.mapTopPhone {
+  position: absolute;
+  z-index: 7;
+  top: var(--dbk-space-2);
+  right: var(--dbk-space-2);
+  left: var(--dbk-space-2);
+}
+
+.mapTopPhone .pinnedRouteOpen,
+.mapTopPhone .pinnedRouteUnpin {
+  min-height: 34px;
+}
+
 /* The pinned ways: a row of chips under the search, centred. */
 .pinnedRoutes {
   display: flex;

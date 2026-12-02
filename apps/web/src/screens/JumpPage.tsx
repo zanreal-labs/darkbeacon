@@ -686,6 +686,30 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
     },
   });
 
+  // The systems I pinned a way to: under the search, or at the top of the map on phones.
+  const pinnedRoutes = (
+    <PinnedRoutes
+      model={model}
+      mapId={mapId}
+      from={pinFrom?.at ?? null}
+      fromName={pinFrom?.name ?? null}
+      targets={marks.routes}
+      preferences={routing.preferences}
+      ready={routing.loaded}
+      onOpen={(target) => {
+        // The way planned as a trip: any ship, over gates, the chain and the holes.
+        update({ mode: 'travel' });
+        dispatch({ type: 'set', origin: pinFrom!.at, destination: target });
+        setStops([]);
+        setActiveLeg(null);
+        setPinned(null);
+        // On phones the answer is the map: the sheet folds.
+        if (phone) setPanelOpen(false);
+      }}
+      onUnpin={(id) => marks.togglePinnedRoute(id)}
+    />
+  );
+
   return (
     <div className={styles.page} data-immersive>
       <StarMap
@@ -728,26 +752,10 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
               lookingUp={lookingUp}
             />
           )}
-          <PinnedRoutes
-            model={model}
-            mapId={mapId}
-            from={pinFrom?.at ?? null}
-            fromName={pinFrom?.name ?? null}
-            targets={marks.routes}
-            preferences={routing.preferences}
-            ready={routing.loaded}
-            onOpen={(target) => {
-              // The way planned as a trip: any ship, over gates, the chain and the holes.
-              update({ mode: 'travel' });
-              dispatch({ type: 'set', origin: pinFrom!.at, destination: target });
-              setStops([]);
-              setActiveLeg(null);
-              setPinned(null);
-            }}
-            onUnpin={(id) => marks.togglePinnedRoute(id)}
-          />
+          {pinnedRoutes}
         </div>
       )}
+      {phone && marks.routes.length > 0 && <div className={styles.mapTopPhone}>{pinnedRoutes}</div>}
       {card && <SystemCard {...cardProps(card.system)} at={card.at} pinned={phone && pinned !== null} />}
       {docked && <SystemCard {...cardProps(pinned.system)} at={pinned.at} pinned docked />}
       <JumpPanel
