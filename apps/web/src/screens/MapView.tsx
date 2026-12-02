@@ -24,6 +24,8 @@ import { track } from '../lib/telemetry';
 import { useUniverseSystems } from '../lib/universe';
 import { useMapSettings } from '../lib/useMapSettings';
 import { usePageView } from '../lib/useTelemetry';
+import { PinnedSystemsBar } from '../map/routes/PinnedSystemsBar';
+import { useSystemMarks } from '../jump/marks';
 import { AddSystemSearch, type OnMapEntry } from '../map/AddSystemSearch';
 import { OnlyTrackedGate, untrackedOf } from '../map/OnlyTrackedGate';
 import { useMapIntel as useSystemIntel, useSetStanding, useStandingsQuery } from '../lib/intel';
@@ -257,6 +259,8 @@ export function MapView({
   const connectionPlugins = useSlot('connectionContextMenu', map.id);
   const widgetPlugins = useSlot('widget', map.id);
   const hubMenu = useHubMenu(map.id, can.edit, toast);
+  // Pinned systems (Turnur...): chips in the top bar, jumps under every exit.
+  const systemMarks = useSystemMarks();
   // Saved views: quick slots 1, 2, 3 and the Views menu, where the tracking button was.
   const views = useViews({
     mapId: map.id,
@@ -574,7 +578,10 @@ export function MapView({
           characters: me.data?.characters,
           notify: toast,
           onManageLabels: () => settings.show('labels'),
-          routes: hubMenu,
+          routes: {
+            ...hubMenu,
+            pins: { has: systemMarks.isRoutePinned, toggle: systemMarks.togglePinnedRoute },
+          },
           onManageTags: () => settings.show('tags'),
           ...holderOf(sys.solarSystemId),
           info: universe.get(sys.solarSystemId),
@@ -788,6 +795,13 @@ export function MapView({
             canAdd={can.edit}
             focusToken={focus.search}
             placeholder={addAt ? 'Add a system at the pointer…' : undefined}
+            pins={{ has: systemMarks.isRoutePinned, toggle: systemMarks.togglePinnedRoute }}
+          />
+          <PinnedSystemsBar
+            mapId={map.id}
+            fromId={widgetSystem?.solarSystemId ?? null}
+            onMap={onMap}
+            onSelectSystem={(id) => select(id, true)}
           />
           {store.pendingCount > 0 && (
             <span className={styles.saving} role="status">

@@ -55,7 +55,7 @@ const TAB_KEY = 'dbk-routes-tab';
 const isTab = (v: unknown): v is Tab => v === 'map' || v === 'personal' || v === 'by' || v === 'exits';
 
 /** The system the Exits tab looks for ways to, kept between visits; Turnur until another is picked. */
-interface WayTarget {
+export interface WayTarget {
   solarSystemId: number;
   name: string;
 }
@@ -537,23 +537,7 @@ export function backIntoChain(route: RouteDto, onMap: ReadonlySet<number>): bool
  * exit whose best way goes back into the chain is left out, as another exit's way. Asked again
  * every two minutes.
  */
-function BestExits({
-  mapId,
-  solarSystemId,
-  preferences,
-  onMap,
-  onSelect,
-  onMenu,
-  onStepMenu,
-}: {
-  mapId: string;
-  solarSystemId: number;
-  preferences: ReturnType<typeof useRoutePreferences>['preferences'];
-  onMap: ReadonlySet<number>;
-  onSelect(id: number): void;
-  onMenu(target: { solarSystemId: number; name: string }, e: MouseEvent): void;
-  onStepMenu(step: RouteStepDto, at: { x: number; y: number }): void;
-}) {
+function BestExits({ mapId, solarSystemId, preferences, onMap, onSelect, onMenu, onStepMenu }: WaysProps) {
   const [target, setTargetState] = useState<WayTarget>(() =>
     typeof window === 'undefined' ? TURNUR_TARGET : (readStored(TARGET_KEY, isWayTarget) ?? TURNUR_TARGET),
   );
@@ -564,39 +548,9 @@ function BestExits({
     writeStored(TARGET_KEY, next);
   };
   const to = target.solarSystemId;
-  const exits = useViewerExits(mapId);
-  const connected = [
-    ...new Map(
-      (exits.data?.exits ?? [])
-        .filter((e) => e.kind === 'connected' && e.solarSystemId !== to)
-        .map((e) => [e.solarSystemId, e] as const),
-    ).values(),
-  ];
-  const best = useQuery({
-    ...routeQuery(mapId, solarSystemId, to, preferences),
-    enabled: solarSystemId !== to,
-    refetchInterval: WAYS_AGAIN_MS,
-    retry: false,
-  });
-  const byExit = useQueries({
-    queries: connected.map((e) => ({
-      ...routeQuery(mapId, e.solarSystemId, to, preferences),
-      refetchInterval: WAYS_AGAIN_MS,
-      retry: false,
-    })),
-  });
-  const waiting = exits.isPending || byExit.some((q) => q.isPending);
-  const ways = connected
-    .flatMap((exit, k) => {
-      const route = byExit[k]?.data;
-      return route && route.jumps !== null && !backIntoChain(route, onMap) ? [{ exit, route }] : [];
-    })
-    .sort((a, b) => a.route.jumps! - b.route.jumps! || a.exit.name.localeCompare(b.exit.name));
   const option: TargetOption = { key: String(to), label: target.name, target };
   const marks = useSystemMarks();
   const pinned = marks.isRoutePinned(to);
-  const here = best.data?.steps[0]?.name ?? null;
-
   return (
     <>
       <div className={styles.bar}>
@@ -617,7 +571,7 @@ function BestExits({
           label={
             pinned
               ? `Unpin ${target.name}`
-              : `Pin ${target.name}: its jumps under every exit of the map, and in the jump planner`
+              : `Pin ${target.name}: always at the top of the map, its jumps under every exit, and in the jump planner`
           }
           tooltipSide="left"
           icon={pinned ? <PinOff /> : <Pin />}
@@ -625,6 +579,57 @@ function BestExits({
           onClick={() => marks.togglePinnedRoute(to)}
         />
       </div>
+      <WaysTo
+        mapId={mapId}
+        solarSystemId={solarSystemId}
+        preferences={preferences}
+        onMap={onMap}
+        onSelect={onSelect}
+        onMenu={onMenu}
+        onStepMenu={onStepMenu}
+        target={target}
+      />
+    </>
+  );
+}
+
+interface WaysProps {
+  mapId: string;
+  /** The selected system: the best way starts there. */
+  solarSystemId: number;
+  preferences: ReturnType<typeof useRoutePreferences>['preferences'];
+  onMap: ReadonlySet<number>;
+  onSelect(id: number): void;
+  onMenu?(target: { solarSystemId: number; name: string }, e: MouseEvent): void;
+  onStepMenu?(step: RouteStepDto, at: { x: number; y: number }): void;
+}
+
+/**
+ * The ways to one system: the best from the selected system, then the chain's exits by how many
+ * jumps it is from each (an exit whose best way goes back into the chain is left out, as another
+ * exit's way). Asked again every two minutes. The Exits tab and a pinned system's card show it.
+ */
+export function WaysTo({
+  mapId,
+  solarSystemId,
+  preferences,
+  onMap,
+  onSelect,
+  onMenu,
+  onStepMenu,
+  target,
+}: WaysProps & { target: WayTarget }) {
+  const to = target.solarSystemId;
+  const { best, connected, ways, waiting } = useWaysTo(mapId, solarSystemId, to, preferences, onMap);
+  const here = best.data?.steps[0]?.name ?? null;
+  const menu = (t: { solarSystemId: number; name: string }) => (e: MouseEvent) => {
+    if (onMenu) onMenu(t, e);
+    else e.preventDefault();
+  };
+  const stepMenu = onStepMenu ?? (() => undefined);
+
+  return (
+    <>
       {solarSystemId === to ? (
         <p className={styles.hint}>The selected system is {target.name}.</p>
       ) : (
@@ -636,8 +641,8 @@ function BestExits({
             pending={best.isPending}
             onMap={onMap}
             onSelect={onSelect}
-            onMenu={(e) => onMenu(target, e)}
-            onStepMenu={onStepMenu}
+            onMenu={menu(target)}
+            onStepMenu={stepMenu}
           />
         </ul>
       )}
@@ -661,14 +666,57 @@ function BestExits({
               pending={false}
               onMap={onMap}
               onSelect={onSelect}
-              onMenu={(e) => onMenu(exit, e)}
-              onStepMenu={onStepMenu}
+              onMenu={menu(exit)}
+              onStepMenu={stepMenu}
             />
           ))}
         </ul>
       )}
     </>
   );
+}
+
+/**
+ * The ways to one system: the best from `from`, and the chain's exits by jumps to it (an exit
+ * whose best way goes back into the chain is left out, as another exit's way), asked again every
+ * two minutes.
+ */
+export function useWaysTo(
+  mapId: string,
+  from: number | null,
+  to: number,
+  preferences: ReturnType<typeof useRoutePreferences>['preferences'],
+  onMap: ReadonlySet<number>,
+) {
+  const exits = useViewerExits(mapId);
+  const connected = [
+    ...new Map(
+      (exits.data?.exits ?? [])
+        .filter((e) => e.kind === 'connected' && e.solarSystemId !== to)
+        .map((e) => [e.solarSystemId, e] as const),
+    ).values(),
+  ];
+  const best = useQuery({
+    ...routeQuery(mapId, from ?? 0, to, preferences),
+    enabled: from !== null && from !== to,
+    refetchInterval: WAYS_AGAIN_MS,
+    retry: false,
+  });
+  const byExit = useQueries({
+    queries: connected.map((e) => ({
+      ...routeQuery(mapId, e.solarSystemId, to, preferences),
+      refetchInterval: WAYS_AGAIN_MS,
+      retry: false,
+    })),
+  });
+  const waiting = exits.isPending || byExit.some((q) => q.isPending);
+  const ways = connected
+    .flatMap((exit, k) => {
+      const route = byExit[k]?.data;
+      return route && route.jumps !== null && !backIntoChain(route, onMap) ? [{ exit, route }] : [];
+    })
+    .sort((a, b) => a.route.jumps! - b.route.jumps! || a.exit.name.localeCompare(b.exit.name));
+  return { best, connected, ways, waiting };
 }
 
 /** One way of the Exits tab: where it starts, the systems on the way as a strip, the jumps. */

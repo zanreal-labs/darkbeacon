@@ -402,3 +402,214 @@
     transition: none;
   }
 }
+
+/* ---- Pinned systems: chips in the map's top bar, next to the search ---- */
+.pinBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dbk-space-1);
+  min-width: 0;
+}
+
+.pinChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--dbk-control-height);
+  padding: 0 10px;
+  border: 1px solid var(--dbk-color-border);
+  border-radius: var(--dbk-radius);
+  background: var(--dbk-color-surface);
+  box-shadow: var(--dbk-shadow-medium);
+  color: var(--dbk-color-text);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pinChip:hover,
+.pinChip[data-state='open'] {
+  border-color: var(--dbk-security-special, #b98cf5);
+}
+
+.pinChip svg {
+  width: 14px;
+  height: 14px;
+  color: var(--dbk-security-special, #b98cf5);
+}
+
+.pinChip[data-add] svg {
+  color: var(--dbk-color-text-muted);
+}
+
+.pinChip[data-add] {
+  color: var(--dbk-color-text-muted);
+}
+
+.pinChip b {
+  font-variant-numeric: tabular-nums;
+}
+
+.pinChip em {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--dbk-security-special, #b98cf5);
+  color: #1a1024;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+/* What a pinned chip opens: the system, then the best way and every exit by jumps. */
+.pinCard {
+  display: grid;
+  gap: var(--dbk-space-2);
+  padding: var(--dbk-space-3);
+  overflow: hidden;
+}
+
+.pinCard .list {
+  margin: 0;
+}
+
+.pinCardHead {
+  display: flex;
+  align-items: center;
+  gap: var(--dbk-space-2);
+}
+
+.pinCardHead > button {
+  margin-left: auto;
+}
+
+.pinCardHead strong {
+  font-size: var(--dbk-font-size-large, 16px);
+}
+
+.pinCardClass {
+  font-weight: 700;
+  font-size: var(--dbk-font-size-small);
+}
+
+.pinCardRegion {
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
+.pinCardJumps {
+  margin: 0;
+  color: var(--dbk-color-text-muted);
+}
+
+.pinCardJumps b {
+  color: var(--dbk-color-text);
+  font-size: var(--dbk-font-size-large, 18px);
+  font-variant-numeric: tabular-nums;
+}
+
+.pinCardBest {
+  display: grid;
+  gap: 6px;
+}
+
+/* The way written out: named systems with their space, folded gates, holes and bridges marked. */
+.wayLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--dbk-font-size-small);
+}
+
+.wayLine li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wayLine li + li::before {
+  content: '›';
+  color: var(--dbk-color-text-subtle);
+}
+
+.wayLine li[data-gates] {
+  color: var(--dbk-color-text-muted);
+}
+
+.wayLine button,
+.pinCardExits button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dbk-color-text);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wayLine button span,
+.pinCardExits button span {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.wayLine button[data-on-map]:hover,
+.pinCardExits button:hover {
+  text-decoration: underline;
+}
+
+.wayLine em,
+.pinCardExits em {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--dbk-security-special, #b98cf5);
+  color: #1a1024;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.wayLine em[data-via='Ansiblex'] {
+  background: var(--dbk-color-success);
+}
+
+.pinCardExits {
+  display: grid;
+  gap: 4px;
+  padding-top: var(--dbk-space-2);
+  border-top: 1px solid var(--dbk-color-border);
+}
+
+.pinCardExits h4 {
+  margin: 0;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.pinCardExits ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--dbk-font-size-small);
+}
+
+.pinCardExits li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+}
+
+.pinCardExits li b {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}

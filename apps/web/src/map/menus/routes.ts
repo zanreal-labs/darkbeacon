@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import type { CharacterDto, HubsDto, StationDto } from '@darkbeacon/shared';
-import { Building2, MapPin, MapPinPlus, Navigation, Star, UserRound, Users } from 'lucide-react';
+import { Building2, MapPin, MapPinPlus, Navigation, Pin, Star, UserRound, Users } from 'lucide-react';
 import type { MenuItem } from '../../components/ContextMenu';
 import type { ToastInput } from '../../ui';
 import { sendWaypoint, type WaypointMode } from '../routes/api';
@@ -142,6 +142,8 @@ export interface HubMenuContext {
   /** Members may change the map's hubs. */
   canEdit: boolean;
   toggle(list: 'map' | 'personal', hub: { solarSystemId: number; name: string }, on: boolean): void;
+  /** Pinned systems: their jumps in the map's top bar and under every exit. */
+  pins?: { has(id: number): boolean; toggle(id: number): void };
 }
 
 /** "Map hub" and "My hub" toggles for a system. */
@@ -171,5 +173,15 @@ export function hubMenu(
     checked: has('personal'),
     onSelect: () => ctx.toggle('personal', system, !has('personal')),
   });
+  const pins = ctx.pins;
+  if (pins)
+    items.push({
+      kind: 'check',
+      label: 'Pinned',
+      title: 'Its jumps in the top bar and under every exit',
+      icon: icon(Pin),
+      checked: pins.has(system.solarSystemId),
+      onSelect: () => pins.toggle(system.solarSystemId),
+    });
   return items;
 }

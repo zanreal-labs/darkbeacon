@@ -165,3 +165,33 @@
   border-color: var(--dbk-color-accent);
   color: var(--dbk-color-text);
 }
+
+/* Pins a system (its jumps in the top bar) without adding it. */
+.pin {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dbk-radius-small);
+  background: none;
+  color: var(--dbk-color-text-subtle);
+  cursor: pointer;
+}
+
+.pin svg {
+  width: 13px;
+  height: 13px;
+}
+
+.pin:hover {
+  background: var(--dbk-color-surface-hover);
+  color: var(--dbk-color-text);
+}
+
+.pin[data-on] {
+  color: var(--dbk-security-special, #b98cf5);
+}

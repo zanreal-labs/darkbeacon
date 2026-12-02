@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import { useQuery } from '@tanstack/react-query';
 import { routes, type UniverseSystemDto } from '@darkbeacon/shared';
 import { cssVar } from '@darkbeacon/theme-sdk';
-import { Search } from 'lucide-react';
+import { Pin, Search } from 'lucide-react';
 import { api } from '../lib/api';
 import { systemClass } from '../lib/universe';
 import { Kbd } from '../ui';
@@ -44,6 +44,8 @@ interface Props {
   /** Bumped to focus the input (e.g. "Add system here" from the menu). */
   focusToken?: number;
   placeholder?: string;
+  /** Pinned systems (their jumps show in the top bar): a pin on each row toggles it. */
+  pins?: { has(id: number): boolean; toggle(id: number): void };
 }
 
 type Row =
@@ -97,6 +99,7 @@ export function AddSystemSearch({
   chainHint,
   focusToken = 0,
   placeholder,
+  pins,
 }: Props) {
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
@@ -232,6 +235,26 @@ export function AddSystemSearch({
                 </span>
                 {onMap.has(id) && <span className={styles.onMap}>On map</span>}
                 {hint && <span className={styles.chainHint}>{hint}</span>}
+                {pins && (
+                  <button
+                    type="button"
+                    className={styles.pin}
+                    data-on={pins.has(id) || undefined}
+                    aria-pressed={pins.has(id)}
+                    aria-label={pins.has(id) ? `Unpin ${info?.name ?? ''}` : `Pin ${info?.name ?? ''}`}
+                    title={
+                      pins.has(id)
+                        ? 'Unpin'
+                        : 'Pin: its jumps in the top bar and under every exit, without adding it to the map'
+                    }
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      pins.toggle(id);
+                    }}
+                  >
+                    <Pin aria-hidden />
+                  </button>
+                )}
                 {onPickHere && row.kind === 'universe' && !onMap.has(id) && (
                   <button
                     type="button"
