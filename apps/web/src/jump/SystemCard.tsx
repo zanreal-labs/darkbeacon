@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Ban, Building2, Flag, MapPin, NotebookPen, Star, X } from 'lucide-react';
+import { Ban, Building2, Flag, MapPin, NotebookPen, Pin, PinOff, Star, X } from 'lucide-react';
+import { inWormholeSpace, type TheraConnectionDto } from '@darkbeacon/shared';
 import {
   structureKindText,
   structureLabel,
@@ -10,6 +11,8 @@ import {
 } from '../lib/known-structures';
 import { Avatar, Button, IconButton, Textarea } from '../ui';
 import { NOTE_MAX, useSystemMarks } from './marks';
+import { hoursLeft, shipSizeLabel } from './holes';
+import { THERA, TURNUR } from './travel';
 import { formatLy } from './format';
 import { distanceLy, hasStation, noCynoReason, securityColor, securityLabel, type StarModel } from './model';
 import { OwnerTag } from '../map/OwnerTag';
@@ -18,6 +21,9 @@ import styles from './jump.module.css';
 
 /** Stations and structures listed on the card; the rest are counted. */
 const SHOWN_DOCKS = 8;
+
+/** Holes listed on a hub's card by the pointer; the rest are counted. */
+const SHOWN_HOLES = 6;
 
 /** A pointer resting this long on a system looks its stations and structures up. */
 const REST_MS = 400;
@@ -39,6 +45,7 @@ export function SystemCard({
   chainName,
   travel = false,
   docked = false,
+  holes = [],
   onClose,
   onOrigin,
   onDestination,
@@ -57,6 +64,10 @@ export function SystemCard({
   travel?: boolean;
   /** A panel at the map's right, with the whole list, in place of a card by the pointer. */
   docked?: boolean;
+  /**
+   * EVE-Scout's holes coming out here, or (on Thera's and Turnur's cards) every hole of the hub.
+   */
+  holes?: readonly TheraConnectionDto[];
   onClose(): void;
   onOrigin(): void;
   onDestination(): void;
@@ -83,6 +94,9 @@ export function SystemCard({
   const marks = useSystemMarks();
   const eveId = model.ids[system]!;
   const favourite = marks.isFavourite(eveId);
+  const routePinned = marks.isRoutePinned(eveId);
+  const hub = eveId === TURNUR || eveId === THERA;
+  const shownHoles = docked || !hub ? holes : holes.slice(0, SHOWN_HOLES);
   const note = marks.note(eveId);
   // A note being written belongs to its system: another system's card starts without it.
   const [writing, setWriting] = useState<{ system: number; text: string } | null>(null);
@@ -157,6 +171,49 @@ export function SystemCard({
         </div>
       )}
       {chainName && <div className={styles.cardChain}>{chainName} has a wormhole here</div>}
+      {holes.length > 0 && (
+        <ul className={styles.cardHoles} aria-label={hub ? `${name} holes` : 'Thera and Turnur holes'}>
+          {hub && (
+            <li data-head>
+              {holes.length} {holes.length === 1 ? 'hole' : 'holes'} listed by EVE-Scout
+            </li>
+          )}
+          {shownHoles.map((h) => {
+            // On the hub's card each hole is named by where it comes out, with the hub's signature.
+            const facts = [
+              hub ? h.hubSignature : h.signature,
+              shipSizeLabel(h.maxShipSize),
+              hoursLeft(h),
+            ].filter(Boolean);
+            return (
+              <li key={h.id}>
+                {hub ? (
+                  <>
+                    {inWormholeSpace(h.solarSystemId) ? (
+                      <span className={styles.secPill} data-wh>
+                        WH
+                      </span>
+                    ) : (
+                      <span className={styles.secPill} style={{ background: securityColor(h.security) }}>
+                        {securityLabel(h.security)}
+                      </span>
+                    )}
+                    <span>
+                      {h.name} <small>{h.regionName}</small>
+                    </span>
+                  </>
+                ) : (
+                  <em data-hub={h.hub}>{h.hub === 'thera' ? 'Thera' : 'Turnur'} hole</em>
+                )}
+                <small>{facts.join(' · ')}</small>
+              </li>
+            );
+          })}
+          {shownHoles.length < holes.length && (
+            <li data-more>+{holes.length - shownHoles.length} more · click for all</li>
+          )}
+        </ul>
+      )}
       {editing ? (
         <form
           className={styles.cardNoteEdit}
@@ -247,6 +304,15 @@ export function SystemCard({
           </Button>
           <Button size="sm" icon={<Flag />} onClick={onDestination}>
             Destination
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={routePinned ? <PinOff /> : <Pin />}
+            aria-pressed={routePinned}
+            onClick={() => marks.togglePinnedRoute(eveId)}
+          >
+            {routePinned ? 'Unpin route' : 'Pin route'}
           </Button>
           {!editing && (
             <Button size="sm" variant="ghost" icon={<NotebookPen />} onClick={() => setDraft(note ?? '')}>

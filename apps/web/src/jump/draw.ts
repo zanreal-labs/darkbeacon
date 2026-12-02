@@ -1,3 +1,4 @@
+import type { HoleMark } from './holes';
 import { BUCKET_POCHVEN, BUCKET_ZARZAKH, COLOR_BUCKETS, type StarModel } from './model';
 
 /** What part of the map is on screen: `scale` px per light year around the centre `cx, cy` (ly). */
@@ -50,6 +51,11 @@ export interface Overlay {
   highlight?: Uint8Array | null;
   /** My favourite systems: always named, with a star, in the warning colour. */
   favourites?: ReadonlySet<number>;
+  /**
+   * EVE-Scout's Thera and Turnur holes: where each comes out is ringed and named in the special
+   * colour, and Turnur's are joined to Turnur (`turnur`, its index; Thera is off the map).
+   */
+  holes?: { turnur: number | null; marks: readonly HoleMark[] } | null;
 }
 
 /** Theme colours, read from the `--dbk-*` tokens. */
@@ -278,6 +284,40 @@ export function drawStarMap(
     ctx.stroke();
   }
 
+  // Thera and Turnur holes: Turnur's joined to it by a faint hole line, every far side ringed.
+  const holes = overlay.holes;
+  if (holes && holes.marks.length > 0) {
+    if (holes.turnur !== null) {
+      const tx = sx(holes.turnur);
+      const ty = sy(holes.turnur);
+      ctx.globalAlpha = 0.45;
+      ctx.strokeStyle = palette.special;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([9, 4, 2, 4]);
+      ctx.beginPath();
+      for (const m of holes.marks) {
+        if (m.hub !== 'turnur') continue;
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(sx(m.at), sy(m.at));
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+    }
+    ctx.strokeStyle = palette.special;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    const d = Math.max(5, r + 3);
+    for (const m of holes.marks) {
+      const x = sx(m.at);
+      const y = sy(m.at);
+      if (!visible(x, y)) continue;
+      ctx.moveTo(x + d, y);
+      ctx.arc(x, y, d, 0, Math.PI * 2);
+    }
+    ctx.stroke();
+  }
+
   // Other routes first, faint, so the chosen one reads on top of them.
   ctx.globalAlpha = 0.4;
   for (const alt of overlay.alternatives) {
@@ -420,11 +460,11 @@ function drawLabels(
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  const label = (i: number, weight: number, size: number, color: string, force: boolean) => {
+  const label = (i: number, weight: number, size: number, color: string, force: boolean, suffix = '') => {
     const x = sx(i);
     const y = sy(i);
     if (!visible(x, y)) return;
-    const text = overlay.favourites?.has(i) ? `★ ${model.names[i]!}` : model.names[i]!;
+    const text = (overlay.favourites?.has(i) ? `★ ${model.names[i]!}` : model.names[i]!) + suffix;
     ctx.font = `${weight} ${size}px ${family}`;
     const w = ctx.measureText(text).width;
     const lx = x + Math.max(r, 6) + 4;
@@ -461,6 +501,17 @@ function drawLabels(
     if (important.has(i)) continue;
     important.add(i);
     label(i, 600, 12, palette.warning, false);
+  }
+  const turnur = overlay.holes?.turnur ?? null;
+  if (turnur !== null && overlay.holes!.marks.length > 0 && !important.has(turnur)) {
+    important.add(turnur);
+    label(turnur, 700, 12, palette.special, false);
+  }
+  // Where the holes come out, with their hub, at any zoom where there is room.
+  for (const m of overlay.holes?.marks ?? []) {
+    if (important.has(m.at)) continue;
+    important.add(m.at);
+    label(m.at, 600, 11, palette.special, false, m.hub === 'thera' ? ' · Thera' : ' · Turnur');
   }
 
   if (scale < REGION_LABELS_BELOW) {

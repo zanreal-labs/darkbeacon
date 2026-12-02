@@ -31,6 +31,8 @@ export interface PlannerSettings {
   filter: LandingKind[];
   /** Take the maps' Ansiblex bridges (ships that may). Off unless the pilot turns it on. */
   ansiblex: boolean;
+  /** Draw EVE-Scout's Thera and Turnur holes on the map. On unless the pilot turns it off. */
+  holes: boolean;
   outlaw: boolean;
   maxFatigue: number | null;
   fatigueNow: number;
@@ -63,6 +65,7 @@ export const DEFAULT_SETTINGS: PlannerSettings = {
   freight: DEFAULT_FREIGHT,
   filter: [],
   ansiblex: false,
+  holes: true,
   outlaw: false,
   maxFatigue: null,
   fatigueNow: 0,
@@ -91,6 +94,7 @@ export function loadSettings(): PlannerSettings {
       mode: (parsed.version ?? 1) >= 4 && parsed.mode === 'travel' ? 'travel' : 'jump',
       filter: filterFrom(parsed),
       ansiblex: parsed.ansiblex === true,
+      holes: parsed.holes !== false,
       skills: { ...DEFAULT_SETTINGS.skills, ...parsed.skills },
       pilot: typeof parsed.pilot === 'number' ? parsed.pilot : null,
       skillsByHand: parsed.skillsByHand === true,

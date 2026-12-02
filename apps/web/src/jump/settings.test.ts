@@ -9,7 +9,14 @@ describe('loadSettings', () => {
 
   it('starts in the jump mode, with no filter', () => {
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
-    expect(DEFAULT_SETTINGS).toMatchObject({ version: 6, mode: 'jump', filter: [] });
+    expect(DEFAULT_SETTINGS).toMatchObject({ version: 6, mode: 'jump', filter: [], holes: true });
+  });
+
+  it('shows the Thera and Turnur holes unless turned off', () => {
+    save({ version: 6 });
+    expect(loadSettings().holes).toBe(true);
+    save({ version: 6, holes: false });
+    expect(loadSettings().holes).toBe(false);
   });
 
   it('keeps the travel mode saved by this version', () => {

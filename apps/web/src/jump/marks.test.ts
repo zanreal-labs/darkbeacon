@@ -3,7 +3,9 @@ import {
   FAVOURITES_MAX,
   isSystemMarks,
   NOTE_MAX,
+  PINNED_ROUTES_MAX,
   toggleFavourite,
+  togglePinnedRoute,
   withNote,
   type SystemMarks,
 } from './marks';
@@ -37,5 +39,18 @@ describe('system marks', () => {
     expect(isSystemMarks({ favourites: ['1'], notes: {} })).toBe(false);
     expect(isSystemMarks({ favourites: [], notes: { '1': 2 } })).toBe(false);
     expect(isSystemMarks(null)).toBe(false);
+  });
+
+  it('pins a way first in the list, unpins it, and keeps the newest few', () => {
+    expect(togglePinnedRoute(empty, 30002086)).toEqual([30002086]);
+    expect(togglePinnedRoute({ ...empty, routes: [30002086] }, 30002086)).toEqual([]);
+    const full = Array.from({ length: PINNED_ROUTES_MAX }, (_, k) => k + 1);
+    expect(togglePinnedRoute({ ...empty, routes: full }, 99)).toEqual([99, ...full.slice(0, -1)]);
+  });
+
+  it('reads marks saved before pinning, and refuses pins that are not system ids', () => {
+    expect(isSystemMarks({ favourites: [], notes: {} })).toBe(true);
+    expect(isSystemMarks({ favourites: [], notes: {}, routes: [30002086] })).toBe(true);
+    expect(isSystemMarks({ favourites: [], notes: {}, routes: ['Turnur'] })).toBe(false);
   });
 });

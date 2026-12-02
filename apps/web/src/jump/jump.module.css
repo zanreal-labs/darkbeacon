@@ -60,6 +60,7 @@
   z-index: 7;
   top: var(--dbk-space-3);
   display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: var(--dbk-space-1);
   width: min(460px, 60%);
@@ -104,6 +105,83 @@
   border-color: var(--dbk-color-accent);
   background: var(--dbk-color-accent-subtle);
   color: var(--dbk-color-text);
+}
+
+/* The pinned ways: a row of chips under the search, centred. */
+.pinnedRoutes {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--dbk-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pinnedRoute {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--dbk-color-border);
+  border-radius: var(--dbk-radius);
+  background: var(--dbk-color-surface);
+  box-shadow: var(--dbk-shadow-medium);
+  font-size: var(--dbk-font-size-sm);
+}
+
+.pinnedRouteOpen,
+.pinnedRouteUnpin {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: none;
+  color: var(--dbk-color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pinnedRouteOpen {
+  padding: 4px 4px 4px 8px;
+}
+
+.pinnedRouteOpen:disabled {
+  cursor: default;
+}
+
+.pinnedRouteOpen svg {
+  width: 13px;
+  height: 13px;
+  color: var(--dbk-color-text-muted);
+}
+
+.pinnedRouteOpen b {
+  font-variant-numeric: tabular-nums;
+}
+
+.pinnedRouteOpen em {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--dbk-security-special, #b98cf5);
+  color: #1a1024;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.pinnedRouteUnpin {
+  padding: 4px 6px;
+  color: var(--dbk-color-text-muted);
+}
+
+.pinnedRouteUnpin svg {
+  width: 12px;
+  height: 12px;
+}
+
+.pinnedRouteOpen:hover:not(:disabled),
+.pinnedRouteUnpin:hover {
+  background: var(--dbk-color-surface-hover);
 }
 
 /* On: a dot in the corner; it pulses while systems in range are looked up. */
@@ -1153,4 +1231,58 @@
     width: auto;
     max-height: 45%;
   }
+}
+
+/* EVE-Scout's holes on a system's card: the hole (or, on a hub's card, where each comes out). */
+.cardHoles {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: var(--dbk-space-1) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--dbk-font-size-sm);
+}
+
+.cardHoles li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cardHoles li > span:not([class]) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardHoles small {
+  margin-left: auto;
+  color: var(--dbk-color-text-muted);
+  white-space: nowrap;
+}
+
+.cardHoles span small {
+  margin-left: 4px;
+}
+
+.cardHoles em {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--dbk-security-special, #b98cf5);
+  color: #1a1024;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.cardHoles li[data-head],
+.cardHoles li[data-more] {
+  color: var(--dbk-color-text-muted);
+}
+
+/* A hole into wormhole space: no security, the special colour. */
+.cardHoles .secPill[data-wh] {
+  background: var(--dbk-security-special, #b98cf5);
 }

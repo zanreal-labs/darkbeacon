@@ -37,6 +37,9 @@ import {
 import { holderStanding, useStandings } from '../lib/intel';
 import { useSystemMarks } from '../jump/marks';
 import { MapFilter } from '../jump/MapFilter';
+import { HolesToggle } from '../jump/HolesToggle';
+import { holeMarks, holesFor, useEveScout } from '../jump/holes';
+import { PinnedRoutes } from '../jump/PinnedRoutes';
 import { MapSearch } from '../jump/MapSearch';
 import { SystemCard } from '../jump/SystemCard';
 import {
@@ -52,7 +55,7 @@ import { loadSettings, saveSettings, type PlannerSettings } from '../jump/settin
 import { useMapBridges } from '../jump/bridges';
 import { useDockSystems } from '../jump/docks';
 import { StarMap, type StarMapHandle } from '../jump/StarMap';
-import { mapLegs, travelPlan } from '../jump/travel';
+import { mapLegs, travelPlan, TURNUR } from '../jump/travel';
 import { routeQuery, useRoutePreferences } from '../map/routes/api';
 import { pushRecent, suggestionsFor, type CharacterPlace, type SuggestionSources } from '../jump/suggest';
 import styles from '../jump/jump.module.css';
@@ -377,7 +380,22 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
   // Travel mode: the route between each two points of the trip, with the viewer's route options
   // (as the map's Routes, Routes By and the rally card ask, so they share one cache).
   const mapId = chain?.id ?? null;
-  const routing = useRoutePreferences(travel && mapId !== null);
+  const routing = useRoutePreferences((travel || marks.routes.length > 0) && mapId !== null);
+  // The pinned ways start at the start, else where my characters are (one online first).
+  const pinFrom = useMemo((): { at: number; name: string } | null => {
+    if (origin !== null) return { at: origin, name: model.names[origin]! };
+    const c = characters.find((p) => p.online) ?? characters[0];
+    return c ? { at: c.system, name: `${model.names[c.system]!} (${c.name})` } : null;
+  }, [origin, characters, model]);
+  // EVE-Scout's Thera and Turnur holes: drawn on the map, listed on the cards where they come out.
+  const scout = useEveScout();
+  const holes = useMemo(
+    () =>
+      settings.holes
+        ? { turnur: model.indexById.get(TURNUR) ?? null, marks: holeMarks(scout.data, model) }
+        : null,
+    [settings.holes, scout.data, model],
+  );
   const tripPoints = useMemo(
     () =>
       travel && origin !== null && destination !== null && (origin !== destination || via.length > 0)
@@ -540,6 +558,7 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
       exits: new Set(exits),
       favourites: favouriteSet,
       highlight,
+      holes,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- drawnLeg reads travel and tripDrawn
     [
@@ -557,6 +576,7 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
       exits,
       favouriteSet,
       highlight,
+      holes,
       travel,
       tripDrawn,
     ],
@@ -650,6 +670,7 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
     avoided: avoidSystems.has(system),
     chainName: exits.includes(system) ? (chain?.map ?? null) : null,
     travel,
+    holes: holesFor(scout.data, model.ids[system]!),
     onClose: () => setPinned(null),
     onOrigin: () => {
       setOrigin(system);
@@ -693,6 +714,11 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
               requestAnimationFrame(() => mapRef.current?.centre(system));
             }}
           />
+          <HolesToggle
+            on={settings.holes}
+            count={scout.data?.connections.length ?? null}
+            onChange={(holes) => update({ holes })}
+          />
           {!travel && (
             <MapFilter
               filter={settings.filter}
@@ -702,6 +728,24 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
               lookingUp={lookingUp}
             />
           )}
+          <PinnedRoutes
+            model={model}
+            mapId={mapId}
+            from={pinFrom?.at ?? null}
+            fromName={pinFrom?.name ?? null}
+            targets={marks.routes}
+            preferences={routing.preferences}
+            ready={routing.loaded}
+            onOpen={(target) => {
+              // The way planned as a trip: any ship, over gates, the chain and the holes.
+              update({ mode: 'travel' });
+              dispatch({ type: 'set', origin: pinFrom!.at, destination: target });
+              setStops([]);
+              setActiveLeg(null);
+              setPinned(null);
+            }}
+            onUnpin={(id) => marks.togglePinnedRoute(id)}
+          />
         </div>
       )}
       {card && <SystemCard {...cardProps(card.system)} at={card.at} pinned={phone && pinned !== null} />}

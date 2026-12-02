@@ -141,6 +141,8 @@ const server = setupMockServer(
   http.get(routes.intel.systems.path, () =>
     HttpResponse.json({ systems: [], live: false } satisfies MapIntelDto),
   ),
+  // EVE-Scout lists no hole unless a test says otherwise.
+  http.get(routes.routing.eveScout.path, () => HttpResponse.json({ connections: [], fetchedAt: null })),
   // No price unless a test says otherwise: the summary shows the isotopes alone.
   http.get(routes.jumps.fuelPrices.path, () => new HttpResponse(null, { status: 503 })),
   // Ayla Vex (online) sits in Ignoitton.
@@ -1009,6 +1011,34 @@ describe('JumpPage', () => {
       ).toMatch(/Ami/);
       const totals = screen.getByRole('region', { name: 'Route totals' });
       expect(totals.textContent).toBe('5 jumpsGates1Wormholes2Thera2');
+      await waitFor(() => expect(window.location.search).toBe('?from=Ignoitton&to=Ami&mode=travel'));
+    });
+
+    it('keeps a pinned way on the map, through the holes, and plans it on a click', async () => {
+      server.use(
+        http.get(routes.characters.preferences.path, () =>
+          HttpResponse.json({
+            preferences: { systems: { favourites: [], notes: {}, routes: [30005035] } },
+            updatedAt: 0,
+          }),
+        ),
+      );
+      const user = userEvent.setup();
+      renderPage(CHAIN);
+      // The holes EVE-Scout lists are on the map unless turned off.
+      expect(
+        await screen.findByRole('button', { name: 'Hide Thera and Turnur holes (2 listed by EVE-Scout)' }),
+      ).toBeTruthy();
+      const pinned = await screen.findByRole('list', { name: 'Pinned routes' });
+      // From where Ayla Vex (online) is, as the jump mode has no start yet.
+      const open = await within(pinned).findByRole('button', {
+        name: /^Plan the way to Ami: From Ignoitton/,
+      });
+      await waitFor(() => expect(open.textContent).toBe('Ami5 jThera'));
+      expect(asked[0]!.searchParams.get('from')).toBe('30002647');
+      expect(asked[0]!.searchParams.get('to')).toBe('30005035');
+      await user.click(open);
+      await screen.findByRole('region', { name: 'Route' });
       await waitFor(() => expect(window.location.search).toBe('?from=Ignoitton&to=Ami&mode=travel'));
     });
 
