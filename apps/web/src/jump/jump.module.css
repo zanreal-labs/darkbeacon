@@ -101,9 +101,11 @@
   color: var(--dbk-color-text);
 }
 
+/* The accent tint is translucent: laid over the surface so the map does not show through. */
 .mapFilterButton[data-active] {
   border-color: var(--dbk-color-accent);
-  background: var(--dbk-color-accent-subtle);
+  background:
+    linear-gradient(var(--dbk-color-accent-subtle), var(--dbk-color-accent-subtle)), var(--dbk-color-surface);
   color: var(--dbk-color-text);
 }
 
