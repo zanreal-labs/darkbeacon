@@ -186,6 +186,21 @@ describe('import decisions', () => {
     ).toBe(false);
   });
 
+  it('hides a system Wanderer hid while an earlier pull kept it shown, unless changed here since', () => {
+    const hidden = { ...planned, fields: { ...planned.fields, visible: false } };
+    const shown = { ...here, locked: false, updatedAt: 1_000 };
+    // The base already says hidden: an earlier pull without removals kept it shown here.
+    const base = decideSystem(hidden, undefined, null, labelIds, { removeMissing: false }).written;
+    const decide = (system: MapSystemDto, importedAt: number | null, removeMissing = true) =>
+      decideSystem(hidden, system, base, labelIds, { removeMissing, importedAt }).write.visible;
+    expect(decide(shown, 2_000)).toBe(false);
+    // Removals off, never pulled into it, locked, or shown again here after that pull: kept.
+    expect(decide(shown, 2_000, false)).toBeUndefined();
+    expect(decide(shown, null)).toBeUndefined();
+    expect(decide({ ...shown, locked: true }, 2_000)).toBeUndefined();
+    expect(decide({ ...shown, updatedAt: 3_000 }, 2_000)).toBeUndefined();
+  });
+
   it('marks a connection end of life from Wanderer but never clears a mark made here', () => {
     const eol = plan.connections.find((c) => c.fields.timeStatus === 'eol')!;
     const fresh: ConnectionDto = {

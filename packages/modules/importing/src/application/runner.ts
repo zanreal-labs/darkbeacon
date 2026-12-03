@@ -296,7 +296,7 @@ export class ImportRunner {
           current,
           (link?.written as SystemWrite) ?? null,
           labelIds,
-          options,
+          { ...options, importedAt: link?.importedAt ?? null },
           systemLabelIds,
         );
         if (chain && !chain.has(planned.solarSystemId) && !current?.visible) {

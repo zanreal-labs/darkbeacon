@@ -73,7 +73,11 @@ export function decideSystem(
   here: MapSystemDto | undefined,
   base: SystemWrite | null,
   labelIds: ReadonlyMap<string, string>,
-  options: { removeMissing: boolean },
+  /**
+   * `importedAt`: when an earlier pull last wrote the system (its link), so a system nobody
+   * changed here since can follow Wanderer hiding it.
+   */
+  options: { removeMissing: boolean; importedAt?: number | null },
   /** The map's id of each planned Label id (by name); unknown ones are left out. */
   systemLabelIds: ReadonlyMap<string, string> = new Map(),
 ): Decision<SystemWrite> {
@@ -114,6 +118,18 @@ export function decideSystem(
       // A hidden system here is shown when Wanderer shows it; Wanderer hiding one is a removal.
       (field === 'visible' && value === false),
   });
+  // Wanderer hid it: a removal. An earlier pull without removals kept it shown here while taking
+  // Wanderer's hidden as the base, so the merge sees no change; hide it all the same, unless it is
+  // locked or someone changed it here since that pull (a pilot's jump shows it again).
+  if (
+    options.removeMissing &&
+    here.visible &&
+    !wanderer.visible &&
+    !here.locked &&
+    options.importedAt != null &&
+    here.updatedAt <= options.importedAt
+  )
+    patch.visible = false;
   return outcome(patch, wanderer, conflicts);
 }
 
