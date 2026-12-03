@@ -1446,6 +1446,16 @@ export const routes = {
       mapRole: 'viewer',
       response: dto.ImportSyncDto.nullable(),
     }),
+    /** Whether the running sync removes what Wanderer removed (managers). */
+    updateSync: route({
+      method: 'PATCH',
+      path: '/api/maps/:mapId/import-sync',
+      auth: 'account',
+      scope: { resource: 'maps', action: 'write' },
+      mapRole: 'manager',
+      body: dto.UpdateImportSyncRequest,
+      response: dto.ImportSyncDto,
+    }),
     stopSync: route({
       method: 'DELETE',
       path: '/api/maps/:mapId/import-sync',

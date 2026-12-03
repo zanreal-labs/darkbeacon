@@ -158,6 +158,16 @@ export function useImportSync(mapId: string | undefined) {
   });
 }
 
+/** Whether the map's sync removes what Wanderer removed. */
+export function useUpdateSync(mapId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: { removeMissing: boolean }) =>
+      api<ImportSyncDto>(buildPath(r.updateSync.path, { mapId }), { method: 'PATCH', json: patch }),
+    onSuccess: (sync) => queryClient.setQueryData(importSyncKey(mapId), sync),
+  });
+}
+
 export function useStopSync(mapId: string) {
   const queryClient = useQueryClient();
   return useMutation({

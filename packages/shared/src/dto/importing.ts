@@ -302,6 +302,10 @@ export const ImportSyncDto = z.object({
 });
 export type ImportSyncDto = z.infer<typeof ImportSyncDto>;
 
+/** PATCH /api/maps/:mapId/import-sync: whether each pull removes what Wanderer removed. */
+export const UpdateImportSyncRequest = z.object({ removeMissing: z.boolean() });
+export type UpdateImportSyncRequest = z.infer<typeof UpdateImportSyncRequest>;
+
 /** `data` of a snapshot on an `import:<jobId>` stream. */
 export interface ImportJobSnapshot {
   job?: ImportJobDto;

@@ -532,6 +532,33 @@ describeEachDialect('imports from Wanderer over HTTP', (t) => {
     expect(history.entries.map((e) => e.diff.syncing?.after)).toEqual([false, true]);
   });
 
+  it('removes the connections Wanderer removed once the running sync is told to', async () => {
+    await allowPrivate();
+    const job = await importNew(owner, { keepSyncing: { intervalMinutes: 5 } });
+    const mapId = job.mapId!;
+    const deps = app.get<ImportingDeps>(IMPORTING_DEPS);
+    const pull = async () => {
+      const record = (await deps.syncs.find(job.syncId!))!;
+      await deps.syncs.update({ ...record, nextRunAt: 0 });
+      expect(await app.get(SyncScheduler).tick()).toBe(1);
+      await drain();
+    };
+    const before = (await snapshot(owner, mapId)).connections.length;
+    expect(before).toBeGreaterThan(0);
+    wanderer.map.connections.pop();
+    // Set up without removals: the connection stays.
+    await pull();
+    expect((await snapshot(owner, mapId)).connections).toHaveLength(before);
+
+    const patched = await owner.json<ImportSyncDto>(`/api/maps/${mapId}/import-sync`, {
+      method: 'PATCH',
+      json: { removeMissing: true },
+    });
+    expect(patched).toMatchObject({ removeMissing: true, enabled: true });
+    await pull();
+    expect((await snapshot(owner, mapId)).connections).toHaveLength(before - 1);
+  });
+
   it("a sync's pull removes the signatures Wanderer deleted or replaced, not ones changed or deleted here", async () => {
     await allowPrivate();
     const job = await importNew(owner, { keepSyncing: { intervalMinutes: 5 } });

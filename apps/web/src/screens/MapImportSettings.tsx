@@ -3,9 +3,9 @@
 import Link from 'next/link';
 import { Import, RefreshCw } from 'lucide-react';
 import type { MapDto } from '@darkbeacon/shared';
-import { useImportSync, useStopSync } from '../lib/imports';
+import { useImportSync, useStopSync, useUpdateSync } from '../lib/imports';
 import { relativeTime } from '../lib/time';
-import { Badge, Button, Card, CardBody, CardFooter, CardHeader, Stack, useToast } from '../ui';
+import { Badge, Button, Card, CardBody, CardFooter, CardHeader, Checkbox, Stack, useToast } from '../ui';
 
 /**
  * Map settings, Import: bring a Wanderer map into this one (the import screen, merging), and the
@@ -14,6 +14,7 @@ import { Badge, Button, Card, CardBody, CardFooter, CardHeader, Stack, useToast 
 export function MapImportSettings({ map }: { map: MapDto }) {
   const sync = useImportSync(map.id);
   const stop = useStopSync(map.id);
+  const update = useUpdateSync(map.id);
   const toast = useToast();
   const running = sync.data?.enabled ? sync.data : null;
   return (
@@ -47,6 +48,26 @@ export function MapImportSettings({ map }: { map: MapDto }) {
               {running.lastRunAt ? `Last pulled ${relativeTime(running.lastRunAt)}.` : 'Not pulled yet.'}
               {running.lastError ? ` ${running.lastError}` : ''}
             </p>
+            <Checkbox
+              checked={running.removeMissing}
+              disabled={update.isPending}
+              onCheckedChange={(on) =>
+                update.mutate(
+                  { removeMissing: on === true },
+                  {
+                    onSuccess: (sync) =>
+                      toast({
+                        title: sync.removeMissing
+                          ? 'The next pull removes what Wanderer removed'
+                          : 'Pulls keep what Wanderer removed',
+                        tone: 'success',
+                      }),
+                  },
+                )
+              }
+              label="Remove what Wanderer removed"
+              description="Systems and connections deleted on Wanderer go here too, unless someone changed them here since. Signatures always follow Wanderer."
+            />
           </CardBody>
           <CardFooter>
             <Button

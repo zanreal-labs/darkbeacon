@@ -289,6 +289,42 @@ export class ImportService {
     return sync ? toSyncDto(sync) : null;
   }
 
+  /**
+   * Whether each pull removes the systems and connections Wanderer removed (managers); without it
+   * only signatures follow Wanderer's removals.
+   */
+  async updateSync(
+    actor: Actor | null,
+    mapId: string,
+    patch: { removeMissing: boolean },
+  ): Promise<ImportSyncDto> {
+    const account = requireAccount(actor);
+    await this.requireMergeRole(account, mapId);
+    const sync = await this.deps.syncs.activeForMap(mapId);
+    if (!sync) throw new NotFoundError('Sync');
+    if (sync.removeMissing === patch.removeMissing) return toSyncDto(sync);
+    await this.deps.uow.transaction(async () => {
+      sync.removeMissing = patch.removeMissing;
+      await this.deps.syncs.update(sync);
+      await this.deps.events.append([
+        newEvent({
+          stream: mapStream(mapId),
+          type: 'import.sync_changed',
+          actor: actorRef(account),
+          data: {
+            syncId: sync.id,
+            source: sync.source,
+            enabled: sync.enabled,
+            intervalMinutes: sync.intervalMinutes,
+            reason: patch.removeMissing ? 'Removes what Wanderer removed' : 'Keeps what Wanderer removed',
+          },
+          occurredAt: this.deps.clock.now(),
+        }),
+      ]);
+    });
+    return toSyncDto(sync);
+  }
+
   /** Stops pulling from Wanderer (managers). */
   async stopSync(actor: Actor | null, mapId: string): Promise<void> {
     const account = requireAccount(actor);

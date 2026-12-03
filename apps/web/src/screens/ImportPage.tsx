@@ -637,7 +637,9 @@ function TargetCard({ job, into }: { job: ImportJobDto; into: string | null }) {
   const [name, setName] = useState(fallbackName);
   const [slug, setSlug] = useState<string | null>(null);
   const [includeAccess, setIncludeAccess] = useState(true);
-  const [removeMissing, setRemoveMissing] = useState(false);
+  // On unless turned off: a sync mirrors Wanderer, removals included (only what it brought and
+  // nobody changed here since).
+  const [removeMissing, setRemoveMissing] = useState(true);
   const [keepSyncing, setKeepSyncing] = useState(false);
   const [interval, setInterval_] = useState('15');
   const plan = useImportPlan(job.id, mode === 'new' ? { mode } : mapId ? { mode, mapId } : null);
@@ -658,7 +660,15 @@ function TargetCard({ job, into }: { job: ImportJobDto; into: string | null }) {
         ? { mapId }
         : // Without an address of their own, the server picks a free one from the name.
           { name: name.trim(), ...(slug !== null && shownSlug.length >= 2 ? { slug: shownSlug } : {}) }),
-      ...(api && keepSyncing ? { keepSyncing: { intervalMinutes: Number(interval), removeMissing } } : {}),
+      // A new map has no such option on screen: its sync follows Wanderer's removals.
+      ...(api && keepSyncing
+        ? {
+            keepSyncing: {
+              intervalMinutes: Number(interval),
+              removeMissing: mode === 'new' || removeMissing,
+            },
+          }
+        : {}),
     });
   };
 

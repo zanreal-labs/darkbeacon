@@ -1,4 +1,16 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Query, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Res,
+} from '@nestjs/common';
 import { ValidationError, type Actor } from '@darkbeacon/core';
 import { ImportService } from '@darkbeacon/importing';
 import {
@@ -6,6 +18,7 @@ import {
   nestPath,
   routes,
   StartImportRequest,
+  UpdateImportSyncRequest,
   WandererApiSourceRequest,
   WandererDbConnectRequest,
   WandererDbSourceRequest,
@@ -130,6 +143,15 @@ export class ImportsController {
   @Get(nestPath(r.sync.path))
   sync(@CurrentActor() actor: Actor | null, @Param('mapId') mapId: string): Promise<ImportSyncDto | null> {
     return this.imports.sync(actor, mapId);
+  }
+
+  @Patch(nestPath(r.updateSync.path))
+  updateSync(
+    @CurrentActor() actor: Actor | null,
+    @Param('mapId') mapId: string,
+    @Body(new ZodPipe(UpdateImportSyncRequest)) body: UpdateImportSyncRequest,
+  ): Promise<ImportSyncDto> {
+    return this.imports.updateSync(actor, mapId, body);
   }
 
   @Delete(nestPath(r.stopSync.path))
