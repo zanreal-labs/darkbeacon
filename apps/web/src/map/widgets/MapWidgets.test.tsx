@@ -496,6 +496,32 @@ describe('widget windows', () => {
     expect(windowBox('Signatures')).toEqual(moved);
   });
 
+  it('lets a menu opened from a title bar be used: its items do not start a drag', async () => {
+    const capture = vi.fn();
+    const before = HTMLElement.prototype.setPointerCapture;
+    HTMLElement.prototype.setPointerCapture = capture;
+    try {
+      const user = userEvent.setup();
+      wrap(<Widgets state={{}} />);
+      const sigs = windowBox('Signatures');
+      await user.click(within(region('Signatures')).getByRole('button', { name: 'Signature settings' }));
+      // Opened from the keyboard: jsdom has no pointer path into the submenu.
+      (await screen.findByRole('menuitem', { name: 'Show' })).focus();
+      await user.keyboard('{ArrowRight}');
+      const relic = await screen.findByRole('menuitemcheckbox', { name: 'Relic' });
+      // The menu sits in a portal, but React passes its pointer events up to the title bar.
+      await user.click(relic);
+      expect(capture).not.toHaveBeenCalled();
+      expect(JSON.parse(window.localStorage.getItem('dbk-signature-prefs')!)).toMatchObject({
+        groups: { relic: false },
+      });
+      await user.keyboard('{Escape}{Escape}');
+      expect(windowBox('Signatures')).toEqual(sigs);
+    } finally {
+      HTMLElement.prototype.setPointerCapture = before;
+    }
+  });
+
   it('never leaves a docked window under one dropped over the column', () => {
     wrap(<Widgets state={{}} />);
     // Signatures dropped partly over the column, lower down: the others stack around it.

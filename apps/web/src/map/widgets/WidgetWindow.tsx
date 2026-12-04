@@ -254,6 +254,9 @@ export function WidgetWindow({ id, title, count, summary, alert, actions, headin
 
   const startDrag = (e: ReactPointerEvent) => {
     if (e.button !== 0 || (e.target as HTMLElement).closest(INTERACTIVE)) return;
+    // React passes events up through portals: a menu or popover opened from the title bar is not
+    // the title bar, and capturing its pointer would keep its items from being chosen.
+    if (!e.currentTarget.contains(e.target as Node)) return;
     const start = box;
     follow(
       e,
