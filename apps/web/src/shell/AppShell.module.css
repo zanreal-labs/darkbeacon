@@ -387,6 +387,11 @@ button.railLink {
 
 @media (max-width: 767px) {
   .shell {
+    /* Pinned to the screen's edges: in the installed iOS app 100dvh falls short of the screen by
+       the status bar, leaving a band under the bottom bar. */
+    position: fixed;
+    inset: 0;
+    height: auto;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: var(--topbar-row) minmax(0, 1fr) auto;
     grid-template-areas:
