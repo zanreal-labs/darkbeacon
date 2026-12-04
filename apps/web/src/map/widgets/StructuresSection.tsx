@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { Building2, ClipboardPaste, Pencil, Plus, UsersRound } from 'lucide-react';
 import {
   buildPath,
@@ -30,7 +30,7 @@ import {
 } from '../../ui';
 import { WidgetWindow } from './WidgetWindow';
 import { ownerOf, StructureEditor, type StructureDraft } from './StructureEditor';
-import { StructureStatusLine } from './StructureStatus';
+import { replacedByEve, StructureStatusLine } from './StructureStatus';
 import { useSystemList } from './useSystemList';
 import { useStandings } from '../../lib/intel';
 import { OwnerTag } from '../OwnerTag';
@@ -57,6 +57,7 @@ function useNow() {
 
 /** Known space: systems below this id (wormhole systems start at 31 000 000). */
 const WORMHOLE_IDS = 31_000_000;
+const EMPTY_KNOWN: readonly KnownStructureDto[] = [];
 
 /**
  * Structures in the system: paste d-scan rows (one structure each) or a structure's timer (its
@@ -90,9 +91,16 @@ export function StructuresSection({
   const [selected, setSelected] = useState<string | null>(null);
   const [owners, setOwners] = useState(false);
   const [busy, setBusy] = useState(false);
-  const list = structures.data ?? [];
-  const inEve = useKnownStructures([solarSystemId], solarSystemId < WORMHOLE_IDS);
-  const known = inEve.bySystem.get(solarSystemId) ?? [];
+  const noted = useMemo(() => structures.data ?? [], [structures.data]);
+  // In a wormhole EVE lists only my corporations' structures (with their fuel and timers).
+  const inEve = useKnownStructures([solarSystemId]);
+  const known = inEve.bySystem.get(solarSystemId) ?? EMPTY_KNOWN;
+  // A noted structure that EVE reports as one of ours (same name and owner) is shown as EVE's
+  // reading, with fuel and timers, instead of the note.
+  const list = useMemo(() => {
+    const replaced = replacedByEve(noted, known, name);
+    return replaced.size === 0 ? noted : noted.filter((s) => !replaced.has(s.id));
+  }, [noted, known, name]);
   // The timer that runs out first, for the title bar.
   const next = list
     .filter((s) => TIMED_STRUCTURE_STATUSES.includes(s.status) && s.endsAt !== null && s.endsAt > now)
@@ -323,7 +331,7 @@ export function StructuresSection({
           </table>
         )}
         {known.length > 0 && <KnownStructures structures={known} systemName={name} />}
-        {inEve.access === 'scope' && (
+        {inEve.access === 'scope' && solarSystemId < WORMHOLE_IDS && (
           // EVE only tells which citadels stand here to a character that granted the access.
           <p className={styles.empty}>
             Public citadels (Keepstars, Fortizars) and the ones you may use show here once a character has

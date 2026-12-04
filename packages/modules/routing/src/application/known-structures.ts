@@ -125,6 +125,8 @@ export interface KnownStructuresDeps {
 const SEARCH_MIN = 3;
 /** Character and system searches run at once (each reads up to eight structures at a time). */
 const SEARCHES = 2;
+/** Solar system ids from here on are wormhole space (J-space, Thera, Pochven's are below). */
+const WORMHOLE_SPACE = 31_000_000;
 
 /**
  * The stations and Upwell structures of some systems, as EVE says: NPC stations (static data, for
@@ -139,9 +141,14 @@ export class KnownStructures {
     const account = requireAccount(actor);
     const systems = [...new Set(solarSystemIds)];
     const stations = systems.flatMap((id) => this.deps.stations.stationsIn(id));
+    // EVE's structure search is asked about known space only; in a wormhole the structures worth
+    // listing are my corporations' own, read with their fuel and timers.
+    const kspace = systems.filter((id) => id < WORMHOLE_SPACE);
     const [publicRows, access, ours] = await Promise.all([
       this.deps.publicStructures.inSystems(systems),
-      this.access(account.id, systems),
+      kspace.length > 0
+        ? this.access(account.id, kspace)
+        : Promise.resolve({ rows: [] as UpwellStructure[], problem: null }),
       this.deps.status?.forAccount(account.id, systems).catch(() => []) ?? Promise.resolve([]),
     ]);
     // My corporations' structures are there even when no search found them yet.

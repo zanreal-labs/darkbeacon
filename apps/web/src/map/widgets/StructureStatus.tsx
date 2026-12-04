@@ -5,10 +5,13 @@ import {
   FUEL_CRITICAL_MS,
   FUEL_LOW_MS,
   structureTrouble,
+  type KnownStructureDto,
+  type StructureDto,
   type StructureState,
   type StructureStatusDto,
   type StructureTrouble,
 } from '@darkbeacon/shared';
+import { structureLabel } from '../../lib/known-structures';
 import styles from './StructureStatus.module.css';
 
 const HOUR = 60 * 60_000;
@@ -161,4 +164,32 @@ export function worstTrouble(statuses: readonly StructureStatusDto[], now: numbe
       worst = trouble;
   }
   return worst;
+}
+
+const plain = (name: string) => name.trim().toLowerCase();
+
+/**
+ * The structures noted on the map that one of my corporations' structures read from EVE stands in
+ * for: the same name (with or without EVE's "<System> - " prefix) and the same owner (by id, else
+ * by name). EVE's reading, with fuel and timers, is shown in their place.
+ */
+export function replacedByEve(
+  noted: readonly StructureDto[],
+  eve: readonly KnownStructureDto[],
+  systemName: string,
+): Set<string> {
+  const replaced = new Set<string>();
+  for (const s of noted) {
+    if (!s.owner) continue;
+    const owner = s.owner;
+    const same = eve.some(
+      (k) =>
+        k.status &&
+        k.owner &&
+        (owner.id !== null ? k.owner.id === owner.id : plain(k.owner.name ?? '') === plain(owner.name)) &&
+        (plain(k.name) === plain(s.name) || plain(structureLabel(k, systemName)) === plain(s.name)),
+    );
+    if (same) replaced.add(s.id);
+  }
+  return replaced;
 }

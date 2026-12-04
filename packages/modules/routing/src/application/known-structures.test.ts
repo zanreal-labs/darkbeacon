@@ -18,6 +18,7 @@ import type {
   StructureViewer,
 } from '../ports/index.js';
 import { KnownStructures, PublicStructureCatalog } from './known-structures.js';
+import type { CorporationStructure } from './structure-status.js';
 import { StructureSystems } from './structure-systems.js';
 
 const VIEWER: Actor = { kind: 'account', id: 'acc', instanceRole: 'user' };
@@ -188,6 +189,7 @@ describe('known structures of systems', () => {
       search?: (characterId: number, system: { id: number; name: string }) => Promise<UpwellStructure[]>;
       cache?: AccessStructureCache;
       clock?: ManualClock;
+      ours?: CorporationStructure[];
     } = {},
   ) => {
     const publicStructures = new MemoryPublic();
@@ -206,6 +208,14 @@ describe('known structures of systems', () => {
       publicStructures,
       search,
       ...(options.cache ? { cache: options.cache, clock: options.clock ?? new ManualClock(5_000) } : {}),
+      ...(options.ours
+        ? {
+            status: {
+              forAccount: async (_: string, systems?: readonly number[]) =>
+                options.ours!.filter((s) => !systems || systems.includes(s.solarSystemId)),
+            },
+          }
+        : {}),
       pilots: {
         charactersOf: async () => characters.map((c) => ({ id: c.id, name: `P${c.id}` })),
         scopes: async (id) => characters.find((c) => c.id === id)?.scopes ?? [],
@@ -243,6 +253,29 @@ describe('known structures of systems', () => {
     // Only the character with both scopes searches, once per system.
     expect(searched).toEqual([[9001, 'Perimeter']]);
     expect(owned).toEqual([[98000001, 98000003]]);
+  });
+
+  it("lists my corporations' structures in a wormhole with their status, without asking EVE's search", async () => {
+    const J = 31001269;
+    const status = {
+      fuelExpires: 2_000_000,
+      state: 'shield_vulnerable' as const,
+      stateTimerStart: null,
+      stateTimerEnd: null,
+      reinforceHour: 19,
+      services: [],
+      unanchorsAt: null,
+      readAt: 1_000,
+    };
+    const { known, searched } = setup({
+      ours: [
+        { ...structure(3001, 'J164751 - Fab', J, 35836, 98000004), ownerCorporationId: 98000004, status },
+      ],
+    });
+    const result = await known.list(VIEWER, [J]);
+    expect(searched).toEqual([]);
+    expect(result.access).toBeNull();
+    expect(result.structures.map((s) => [s.id, s.status?.reinforceHour])).toEqual([[3001, 19]]);
   });
 
   it('says when no character may search structures, and skips names too short to search', async () => {
