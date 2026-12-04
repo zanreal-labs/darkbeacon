@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest';
+import { ManualClock } from '@darkbeacon/core';
+import { FUEL_CRITICAL_MS, FUEL_LOW_MS, structureTrouble, type StructureStatusDto } from '@darkbeacon/shared';
+import { EsiStructuresError } from '../domain/bridges.js';
+import {
+  CORPORATION_STRUCTURES_READ_SCOPE,
+  STRUCTURE_STATUS_EVERY_MS,
+  StructureStatusBook,
+  type CorporationStructure,
+  type CorporationStructureReader,
+  type CorporationStructureRepository,
+} from './structure-status.js';
+
+const NOW = 1_800_000_000_000;
+const HOUR = 60 * 60_000;
+
+const status = (patch: Partial<StructureStatusDto> = {}): StructureStatusDto => ({
+  fuelExpires: NOW + 30 * 24 * HOUR,
+  state: 'shield_vulnerable',
+  stateTimerStart: null,
+  stateTimerEnd: null,
+  reinforceHour: 18,
+  services: [{ name: 'Manufacturing (Standard)', online: true }],
+  unanchorsAt: null,
+  readAt: NOW,
+  ...patch,
+});
+
+const structure = (id: number, corporationId: number, solarSystemId = 30000142): CorporationStructure => ({
+  structureId: id,
+  name: `Jita - ${id}`,
+  solarSystemId,
+  typeId: 35832,
+  ownerCorporationId: corporationId,
+  status: status(),
+});
+
+class MemoryRepo implements CorporationStructureRepository {
+  rows = new Map<number, CorporationStructure[]>();
+  reads = new Map<number, number>();
+  async replace(corporationId: number, structures: readonly CorporationStructure[], readAt: number) {
+    this.rows.set(corporationId, [...structures]);
+    this.reads.set(corporationId, readAt);
+  }
+  async readTimes(ids: readonly number[]) {
+    return new Map(ids.flatMap((id) => (this.reads.has(id) ? [[id, this.reads.get(id)!] as const] : [])));
+  }
+  async ofCorporations(ids: readonly number[], systems?: readonly number[]) {
+    return ids
+      .flatMap((id) => this.rows.get(id) ?? [])
+      .filter((s) => !systems || systems.includes(s.solarSystemId));
+  }
+}
+
+/** Characters 1 and 2 in corporation 100 (1 lacks the role), 3 in corporation 200; 4 in none. */
+function setup(
+  answers: Record<number, () => Promise<{ corporationId: number; structures: CorporationStructure[] }>>,
+) {
+  const clock = new ManualClock(NOW);
+  const repo = new MemoryRepo();
+  const asked: number[] = [];
+  const reader: CorporationStructureReader = {
+    structures: (id) => {
+      asked.push(id);
+      return answers[id]!();
+    },
+  };
+  const corporations: Record<number, number> = { 1: 100, 2: 100, 3: 200 };
+  const book = new StructureStatusBook({
+    reader,
+    repo,
+    clock,
+    characters: {
+      withScopes: async (scopes) => (scopes.includes(CORPORATION_STRUCTURES_READ_SCOPE) ? [1, 2, 3] : []),
+    },
+    pilots: {
+      affiliation: async (id) =>
+        corporations[id] ? { corporationId: corporations[id]!, allianceId: null } : null,
+      charactersOf: async (account) =>
+        account === 'mine'
+          ? [{ id: 2, name: 'Two' }]
+          : account === 'both'
+            ? [
+                { id: 2, name: 'Two' },
+                { id: 3, name: 'Three' },
+              ]
+            : [{ id: 4, name: 'Four' }],
+    },
+  });
+  return { book, repo, clock, asked };
+}
+
+describe('the structure status of my corporations', () => {
+  it('reads each corporation with the first character that has the role, about hourly', async () => {
+    const { book, repo, clock, asked } = setup({
+      1: async () => {
+        throw new EsiStructuresError('forbidden', 'no role');
+      },
+      2: async () => ({ corporationId: 100, structures: [structure(11, 100), structure(12, 100, 30000144)] }),
+      3: async () => ({ corporationId: 200, structures: [structure(21, 200)] }),
+    });
+    expect(await book.refresh()).toEqual({ read: 2, structures: 3, refused: 0, failed: 0 });
+    expect(asked).toEqual([1, 2, 3]);
+    expect(repo.rows.get(100)?.map((s) => s.structureId)).toEqual([11, 12]);
+
+    // Not due yet: nothing is asked.
+    clock.advance(STRUCTURE_STATUS_EVERY_MS - 1);
+    expect(await book.refresh()).toEqual({ read: 0, structures: 0, refused: 0, failed: 0 });
+    expect(asked).toHaveLength(3);
+    clock.advance(1);
+    await book.refresh();
+    expect(asked).toHaveLength(6);
+  });
+
+  it('counts a corporation nobody may read as refused, and one EVE does not answer for as failed', async () => {
+    const { book, repo, clock, asked } = setup({
+      1: async () => {
+        throw new EsiStructuresError('no-token', 'none');
+      },
+      2: async () => {
+        throw new EsiStructuresError('forbidden', 'no role');
+      },
+      3: async () => {
+        throw new EsiStructuresError('unavailable', 'down');
+      },
+    });
+    expect(await book.refresh()).toEqual({ read: 0, structures: 0, refused: 1, failed: 1 });
+    expect(repo.reads.size).toBe(0);
+    // EVE's silence is tried again at the next check; a refusal only about hourly (403s cost).
+    clock.advance(5 * 60_000);
+    expect(await book.refresh()).toEqual({ read: 0, structures: 0, refused: 0, failed: 1 });
+    expect(asked).toEqual([1, 2, 3, 3]);
+    clock.advance(STRUCTURE_STATUS_EVERY_MS);
+    await book.refresh();
+    expect(asked).toEqual([1, 2, 3, 3, 1, 2, 3]);
+  });
+
+  it('shows an account only the structures of its own characters’ corporations', async () => {
+    const { book } = setup({
+      1: async () => ({ corporationId: 100, structures: [structure(11, 100), structure(12, 100, 30000144)] }),
+      2: async () => ({ corporationId: 100, structures: [] }),
+      3: async () => ({ corporationId: 200, structures: [structure(21, 200)] }),
+    });
+    await book.refresh();
+    expect((await book.forAccount('mine')).map((s) => s.structureId)).toEqual([11, 12]);
+    expect((await book.forAccount('mine', [30000144])).map((s) => s.structureId)).toEqual([12]);
+    expect((await book.forAccount('both')).map((s) => s.structureId).sort()).toEqual([11, 12, 21]);
+    expect(await book.forAccount('stranger')).toEqual([]);
+  });
+});
+
+describe('what is wrong with a structure', () => {
+  it('puts a running timer first, then unanchoring and fuel', () => {
+    expect(structureTrouble(status(), NOW)).toBeNull();
+    expect(structureTrouble(status({ state: 'armor_reinforce' }), NOW)).toBe('reinforced');
+    expect(structureTrouble(status({ state: 'hull_reinforce', fuelExpires: null }), NOW)).toBe('reinforced');
+    expect(structureTrouble(status({ state: 'hull_vulnerable' }), NOW)).toBe('vulnerable');
+    expect(structureTrouble(status({ unanchorsAt: NOW + HOUR }), NOW)).toBe('unanchoring');
+    expect(structureTrouble(status({ fuelExpires: null }), NOW)).toBe('low-power');
+    expect(structureTrouble(status({ fuelExpires: NOW - 1 }), NOW)).toBe('low-power');
+    expect(structureTrouble(status({ fuelExpires: NOW + FUEL_CRITICAL_MS - 1 }), NOW)).toBe('fuel-critical');
+    expect(structureTrouble(status({ fuelExpires: NOW + FUEL_LOW_MS - 1 }), NOW)).toBe('fuel-low');
+    expect(structureTrouble(status({ fuelExpires: NOW + FUEL_LOW_MS }), NOW)).toBeNull();
+  });
+});

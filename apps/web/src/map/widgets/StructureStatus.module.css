@@ -1,0 +1,51 @@
+/* One line of small chips under a structure's name: fuel, state, timers, services. */
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+  font-size: var(--map-text-secondary, 12px);
+  line-height: 1;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--dbk-color-border);
+  border-radius: var(--dbk-radius-small);
+  color: var(--dbk-color-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.chip svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.chip b {
+  color: var(--dbk-color-text);
+  font-weight: 650;
+}
+
+.chip[data-tone='warning'] {
+  border-color: var(--dbk-color-warning);
+  background: var(--dbk-color-warning-subtle);
+  color: var(--dbk-color-text);
+}
+
+.chip[data-tone='danger'] {
+  border-color: var(--dbk-color-danger);
+  background: var(--dbk-color-danger-subtle);
+  color: var(--dbk-color-text);
+}
+
+.subtle {
+  color: var(--dbk-color-text-subtle);
+  font-variant-numeric: tabular-nums;
+}

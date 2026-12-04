@@ -9,6 +9,74 @@ import { EveId } from './common.js';
 export const KnownStructureSource = z.enum(['npc', 'public', 'access']);
 export type KnownStructureSource = z.infer<typeof KnownStructureSource>;
 
+/**
+ * An Upwell structure's state as ESI's corporation structures list says (`state`): reinforced,
+ * vulnerable to the next stage, anchoring and so on. A state ESI adds later reads as `unknown`.
+ */
+export const StructureState = z.enum([
+  'anchor_vulnerable',
+  'anchoring',
+  'armor_reinforce',
+  'armor_vulnerable',
+  'deploy_vulnerable',
+  'fitting_invulnerable',
+  'hull_reinforce',
+  'hull_vulnerable',
+  'online_deprecated',
+  'onlining_vulnerable',
+  'shield_vulnerable',
+  'unanchored',
+  'unknown',
+]);
+export type StructureState = z.infer<typeof StructureState>;
+
+/**
+ * How one of my corporations' structures stands, as a character of it with the Station_Manager
+ * role reads it (ESI `GET /corporations/{id}/structures`, scope `esi-corporations.read_structures.v1`,
+ * cached an hour by ESI). ESI gives no shield or armour percentages, only the state and its timer.
+ */
+export const StructureStatusDto = z.object({
+  /** When the fuel runs out; null: no fuel in it (low power). */
+  fuelExpires: z.number().nullable(),
+  state: StructureState,
+  /** The current state's timer (a reinforcement's end: when it comes out and can be shot again). */
+  stateTimerStart: z.number().nullable(),
+  stateTimerEnd: z.number().nullable(),
+  /** The hour (EVE time, 0-23) reinforcements end around; null when not known. */
+  reinforceHour: z.number().int().nullable(),
+  services: z.array(z.object({ name: z.string(), online: z.boolean() })),
+  /** When unanchoring ends, while it unanchors. */
+  unanchorsAt: z.number().nullable(),
+  /** When this was read from EVE. */
+  readAt: z.number(),
+});
+export type StructureStatusDto = z.infer<typeof StructureStatusDto>;
+
+const DAY_MS = 24 * 60 * 60_000;
+/** Fuel for less than this is worth a look... */
+export const FUEL_LOW_MS = 7 * DAY_MS;
+/** ...and less than this needs a refuel now. */
+export const FUEL_CRITICAL_MS = 2 * DAY_MS;
+
+/** What is wrong with a structure, worst first; null when nothing is. */
+export type StructureTrouble =
+  'reinforced' | 'vulnerable' | 'unanchoring' | 'low-power' | 'fuel-critical' | 'fuel-low';
+
+/**
+ * The worst thing about a structure now: reinforced (a timer runs), open to the next stage of an
+ * attack, unanchoring, out of fuel (low power), fuel for under two days, under a week.
+ */
+export function structureTrouble(status: StructureStatusDto, now: number): StructureTrouble | null {
+  if (status.state === 'armor_reinforce' || status.state === 'hull_reinforce') return 'reinforced';
+  if (status.state === 'armor_vulnerable' || status.state === 'hull_vulnerable') return 'vulnerable';
+  if (status.unanchorsAt !== null && status.unanchorsAt > now) return 'unanchoring';
+  if (status.fuelExpires === null || status.fuelExpires <= now) return 'low-power';
+  const left = status.fuelExpires - now;
+  if (left < FUEL_CRITICAL_MS) return 'fuel-critical';
+  if (left < FUEL_LOW_MS) return 'fuel-low';
+  return null;
+}
+
 /** A station or Upwell structure in a system, as EVE says (not the map's own structure notes). */
 export const KnownStructureDto = z.object({
   id: EveId,
@@ -30,6 +98,8 @@ export const KnownStructureDto = z.object({
     })
     .nullable(),
   source: KnownStructureSource,
+  /** Fuel, state and timers, for a structure of one of my corporations; absent otherwise. */
+  status: StructureStatusDto.optional(),
 });
 export type KnownStructureDto = z.infer<typeof KnownStructureDto>;
 

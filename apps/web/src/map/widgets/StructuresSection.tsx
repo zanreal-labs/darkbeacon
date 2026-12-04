@@ -30,6 +30,7 @@ import {
 } from '../../ui';
 import { WidgetWindow } from './WidgetWindow';
 import { ownerOf, StructureEditor, type StructureDraft } from './StructureEditor';
+import { StructureStatusLine } from './StructureStatus';
 import { useSystemList } from './useSystemList';
 import { useStandings } from '../../lib/intel';
 import { OwnerTag } from '../OwnerTag';
@@ -413,6 +414,10 @@ const SOURCE_LABEL: Record<KnownStructureDto['source'], string> = {
   access: 'You have access',
 };
 
+/** Where a row comes from, with "your corporation's" for one whose fuel and state are read. */
+const sourceLabel = (s: KnownStructureDto) =>
+  s.status ? "Your corporation's: fuel and state read from EVE" : SOURCE_LABEL[s.source];
+
 /** What EVE says is in the system: read-only, owner by ticker, where the row comes from on hover. */
 function KnownStructures({
   structures,
@@ -422,6 +427,7 @@ function KnownStructures({
   systemName: string;
 }) {
   const standings = useStandings();
+  const now = useNow();
   return (
     <table className={`${styles.table} ${own.structureTable}`}>
       <thead>
@@ -436,7 +442,7 @@ function KnownStructures({
             <td>
               <span
                 className={own.structureName}
-                title={[s.typeName, s.name, SOURCE_LABEL[s.source]].filter(Boolean).join('\n')}
+                title={[s.typeName, s.name, sourceLabel(s)].filter(Boolean).join('\n')}
               >
                 {s.typeId ? (
                   <Avatar
@@ -451,6 +457,7 @@ function KnownStructures({
                 {structureKindText(s) && <b className={own.structureKind}>{structureKindText(s)}</b>}
                 <span className={styles.ellipsis}>{structureLabel(s, systemName)}</span>
               </span>
+              {s.status && <StructureStatusLine status={s.status} now={now} />}
             </td>
             <td>
               {s.owner ? (

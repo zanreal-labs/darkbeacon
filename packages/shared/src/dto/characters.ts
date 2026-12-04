@@ -19,7 +19,8 @@ export const EVE_SCOPE_LABELS: Readonly<Record<string, string>> = {
   'esi-characters.read_contacts.v1': 'Character contacts (standings)',
   'esi-corporations.read_contacts.v1': 'Corporation contacts (standings)',
   'esi-alliances.read_contacts.v1': 'Alliance contacts (standings)',
-  'esi-corporations.read_structures.v1': 'Corporation structures (jump bridges)',
+  'esi-corporations.read_structures.v1':
+    'Corporation structures (jump bridges; fuel and timers with Station_Manager)',
   'esi-assets.read_assets.v1': 'Assets (the ship you fly, for jump mass)',
   'esi-wallet.read_character_wallet.v1': 'Wallet balance',
   'esi-universe.read_structures.v1':

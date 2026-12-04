@@ -49,7 +49,19 @@
   min-height: 18px;
 }
 
-.list li > span {
+.list li[data-status] {
+  flex-wrap: wrap;
+  padding-bottom: 2px;
+}
+
+/* Under the name, lined up with it past the icon. */
+.status {
+  flex-basis: 100%;
+  margin-top: 0;
+  padding-left: calc(16px + var(--dbk-space-2));
+}
+
+.list li > span:not(.status) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

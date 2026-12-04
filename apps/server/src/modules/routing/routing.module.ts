@@ -28,7 +28,9 @@ import {
   Router,
   RoutingSettings,
   RouteWatches,
+  StructureStatusBook,
   StructureSystems,
+  STRUCTURE_STATUS_CHECK_MS,
   TheraFeed,
   TRADE_HUBS,
   WayHomePublisher,
@@ -73,6 +75,8 @@ import {
   StaticInvasionLookup,
   StaticStationCatalog,
 } from '../../adapters/routing/external-adapters.js';
+import { EsiCorporationStructureReader } from '../../adapters/routing/esi-corporation-structures.js';
+import { KyselyCorporationStructureRepository } from '../../adapters/routing/kysely-corporation-structures.js';
 import { KyselyHubRepository } from '../../adapters/routing/kysely-hub-repository.js';
 import { KyselyRouteWatchRepository } from '../../adapters/routing/kysely-route-watch-repository.js';
 import {
@@ -169,6 +173,7 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
     @Inject(EsiSovereignty) private readonly sovereignty: EsiSovereignty,
     @Inject(PublicStructureCatalog) private readonly publicStructures: PublicStructureCatalog,
     @Inject(StructureScan) private readonly structureScan: StructureScan,
+    @Inject(StructureStatusBook) private readonly structureStatus: StructureStatusBook,
     @Inject(RealtimeRegistry) private readonly registry: RealtimeRegistry,
     @Inject(EventConsumers) private readonly consumers: EventConsumers,
     @Inject(EVENT_BUS) private readonly bus: EventBus,
@@ -347,6 +352,26 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
       }
     };
     setTimeout(() => void scanStructures(), 90_000).unref();
+    // Fuel, state and timers of our corporations' structures, read with a Station_Manager's login.
+    let readingStatus = false;
+    const readStructureStatus = async () => {
+      if (!this.leadership.isLeader() || readingStatus) return;
+      readingStatus = true;
+      try {
+        const done = await this.structureStatus.refresh();
+        if (done.read > 0 || done.failed > 0)
+          this.logger.log(
+            `structure status: ${done.structures} structures of ${done.read} corporations read` +
+              (done.refused ? `, ${done.refused} without a Station_Manager` : '') +
+              (done.failed ? `, EVE did not answer for ${done.failed}` : ''),
+          );
+      } catch (error) {
+        this.logger.warn(`structure status: ${error instanceof Error ? error.message : String(error)}`);
+      } finally {
+        readingStatus = false;
+      }
+    };
+    setTimeout(() => void readStructureStatus(), 60_000).unref();
     const lookAtAllWatches = async () => {
       if (!this.leadership.isLeader()) return;
       try {
@@ -361,6 +386,7 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
       setInterval(() => void readSovereignty(), SOVEREIGNTY_CHECK_MS).unref(),
       setInterval(() => void readPublicStructures(), PUBLIC_STRUCTURES_CHECK_MS).unref(),
       setInterval(() => void scanStructures(), STRUCTURE_SCAN_CHECK_MS).unref(),
+      setInterval(() => void readStructureStatus(), STRUCTURE_STATUS_CHECK_MS).unref(),
     );
   }
 
@@ -611,6 +637,32 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
       inject: [CharacterService, PILOT_DIRECTORY, ACCESS_SEARCH, ACCESS_STRUCTURES, UNIVERSE_CATALOG, CLOCK],
     },
     {
+      provide: StructureStatusBook,
+      useFactory: (
+        config: AppConfig,
+        characters: CharacterService,
+        pilots: PilotDirectory,
+        database: Database,
+        clock: Clock,
+        fetchFn: typeof fetch,
+      ) =>
+        new StructureStatusBook({
+          reader: new EsiCorporationStructureReader({
+            userAgent: userAgent(config),
+            scopes: (id) => characters.scopes(id),
+            accessToken: (id) => characters.accessToken(id),
+            now: () => clock.now(),
+            fetch: fetchFn,
+            baseUrl: config.esiBaseUrl,
+          }),
+          repo: new KyselyCorporationStructureRepository(database),
+          characters,
+          pilots,
+          clock,
+        }),
+      inject: [APP_CONFIG, CharacterService, PILOT_DIRECTORY, Database, CLOCK, HTTP_FETCH],
+    },
+    {
       provide: KnownStructures,
       useFactory: (
         stations: StationCatalog,
@@ -621,6 +673,7 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
         owners: CorporationNames,
         clock: Clock,
         cache: AccessStructureCache,
+        status: StructureStatusBook,
       ) =>
         new KnownStructures({
           stations,
@@ -631,6 +684,7 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
           owners,
           cache,
           clock,
+          status,
         }),
       inject: [
         STATIONS,
@@ -641,6 +695,7 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
         CORPORATION_NAMES,
         CLOCK,
         ACCESS_STRUCTURES,
+        StructureStatusBook,
       ],
     },
     {

@@ -2,6 +2,7 @@ import { requireAccount, type Actor, type Clock } from '@darkbeacon/core';
 import type { KnownStructuresDto } from '@darkbeacon/shared';
 import { EsiStructuresError } from '../domain/bridges.js';
 import { STRUCTURE_SCAN_EVERY_MS } from './structure-scan.js';
+import type { StructureStatusBook } from './structure-status.js';
 import { structureViewer } from './structure-viewer.js';
 import {
   mergeKnownStructures,
@@ -115,6 +116,8 @@ export interface KnownStructuresDeps {
    * answer; without it nothing is kept.
    */
   cache?: AccessStructureCache;
+  /** Fuel, state and timers of the viewer's corporations' structures; without it none are shown. */
+  status?: Pick<StructureStatusBook, 'forAccount'>;
   clock?: Clock;
 }
 
@@ -136,13 +139,23 @@ export class KnownStructures {
     const account = requireAccount(actor);
     const systems = [...new Set(solarSystemIds)];
     const stations = systems.flatMap((id) => this.deps.stations.stationsIn(id));
-    const [publicRows, access] = await Promise.all([
+    const [publicRows, access, ours] = await Promise.all([
       this.deps.publicStructures.inSystems(systems),
       this.access(account.id, systems),
+      this.deps.status?.forAccount(account.id, systems).catch(() => []) ?? Promise.resolve([]),
     ]);
-    const owners = await this.owners([...publicRows, ...access.rows]);
+    // My corporations' structures are there even when no search found them yet.
+    const accessRows = [...access.rows, ...ours];
+    const owners = await this.owners([...publicRows, ...accessRows]);
+    const statuses = new Map(ours.map((s) => [s.structureId, s.status]));
     return {
-      structures: mergeKnownStructures({ stations, public: publicRows, access: access.rows, owners }),
+      structures: mergeKnownStructures({
+        stations,
+        public: publicRows,
+        access: accessRows,
+        owners,
+        statuses,
+      }),
       access: access.problem,
     };
   }

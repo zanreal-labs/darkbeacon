@@ -1,4 +1,4 @@
-import type { KnownStructureDto, KnownStructureSource } from '@darkbeacon/shared';
+import type { KnownStructureDto, KnownStructureSource, StructureStatusDto } from '@darkbeacon/shared';
 import { ANSIBLEX_TYPE_ID } from './bridges.js';
 
 /** The ESI scope of `GET /characters/{character_id}/search` (every category, structures too). */
@@ -78,6 +78,8 @@ export function mergeKnownStructures(input: {
   public: readonly UpwellStructure[];
   access: readonly UpwellStructure[];
   owners: CorporationBook;
+  /** Fuel, state and timers of my corporations' structures, by structure id. */
+  statuses?: ReadonlyMap<number, StructureStatusDto>;
 }): KnownStructureDto[] {
   const seen = new Set<number>();
   const result: KnownStructureDto[] = [];
@@ -117,6 +119,7 @@ export function mergeKnownStructures(input: {
                 allianceId: known?.allianceId ?? null,
               },
         source,
+        ...(input.statuses?.has(row.structureId) ? { status: input.statuses.get(row.structureId)! } : {}),
       });
     }
   };

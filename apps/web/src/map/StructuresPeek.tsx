@@ -5,6 +5,7 @@ import { Building2 } from 'lucide-react';
 import { structureKindText, structureLabel, useKnownStructures } from '../lib/known-structures';
 import { Avatar } from '../ui';
 import { OwnerTag } from './OwnerTag';
+import { StructureStatusLine } from './widgets/StructureStatus';
 import { useStandings } from '../lib/intel';
 import styles from './StructuresPeek.module.css';
 
@@ -41,7 +42,12 @@ export function StructuresPeek({
   const [all, setAll] = useState(false);
   const known = useKnownStructures([solarSystemId]);
   const standings = useStandings();
-  const docks = known.bySystem.get(solarSystemId) ?? [];
+  // My corporations' structures first: their fuel and timers are what the peek is looked at for.
+  const docks = [...(known.bySystem.get(solarSystemId) ?? [])].sort(
+    (a, b) => Number(Boolean(b.status)) - Number(Boolean(a.status)),
+  );
+  // The peek lives for a glance: the time it opened is close enough for days and hours left.
+  const [now] = useState(Date.now);
   const shown = all ? docks : docks.slice(0, SHOWN);
   // Right of the node, or left of it near the window's right edge.
   const left = rect.right + 360 > window.innerWidth ? Math.max(8, rect.left - 348) : rect.right + 8;
@@ -63,7 +69,7 @@ export function StructuresPeek({
       ) : (
         <ul className={styles.list}>
           {shown.map((d) => (
-            <li key={d.id} title={d.name}>
+            <li key={d.id} title={d.name} data-status={d.status ? '' : undefined}>
               {d.typeId ? (
                 <Avatar
                   src={`https://images.evetech.net/types/${d.typeId}/icon?size=32`}
@@ -77,6 +83,7 @@ export function StructuresPeek({
               {structureKindText(d) && <b className={styles.type}>{structureKindText(d)}</b>}
               <span>{structureLabel(d, name)}</span>
               <OwnerTag owner={d.owner} standings={standings} />
+              {d.status && <StructureStatusLine status={d.status} now={now} className={styles.status} />}
             </li>
           ))}
           {shown.length < docks.length && (
