@@ -181,20 +181,27 @@ interface Props {
 
 /**
  * Where the map opens: the viewer's last view of it, else the whole chain when it fits at the
- * readable zoom, else their own location, else home, else the system changed last, at that zoom. The whole chain is never fitted on open
- * (chains get huge); "Fit chain" does that on demand.
+ * readable zoom, else their own location, else home, else the system changed last, at that zoom.
+ * On a phone it opens on home first (the screen shows a few systems; a view saved on a desktop
+ * lands somewhere in the middle of the chain). The whole chain is never fitted on open (chains get
+ * huge); "Fit chain" does that on demand.
  */
 export function openingFocus({
   mine,
   home,
   latest,
+  phone = false,
 }: {
   mine: number | null;
   home: number | null;
   latest: number | null;
+  phone?: boolean;
 }): number | null {
-  return mine ?? home ?? latest;
+  return phone ? (home ?? mine ?? latest) : (mine ?? home ?? latest);
 }
+
+/** Canvases narrower than this are a phone's. */
+const PHONE_WIDTH = 760;
 
 export function MapCanvas({
   mapId,
@@ -533,7 +540,8 @@ export function MapCanvas({
     if (!nodes.every((n) => n.measured?.width)) return; // runs again once React Flow measured them
     opened.current = true;
     if (reopen()) return;
-    if (isViewport(preferences.viewport)) {
+    const phone = (canvasRef.current?.getBoundingClientRect().width ?? Infinity) < PHONE_WIDTH;
+    if (!phone && isViewport(preferences.viewport)) {
       // Saved as the point in the middle of the view, so it fits a phone and a desktop alike. A
       // saved view that shows none of the map's systems (they were hidden, moved or imported since)
       // is not restored: the map opens as if nothing was saved.
@@ -564,6 +572,7 @@ export function MapCanvas({
     const bounds = boundsOf(rectsOf());
     const visible = visibleBox();
     if (
+      !phone &&
       bounds &&
       visible &&
       bounds.width * DEFAULT_ZOOM <= visible.width - 96 &&
@@ -574,6 +583,7 @@ export function MapCanvas({
     }
     const systems = [...state.systems.values()];
     const id = openingFocus({
+      phone,
       mine: myLocation?.solarSystemId ?? null,
       home: homeSystem(state.systems, state.connections)?.solarSystemId ?? null,
       latest:
@@ -606,7 +616,7 @@ export function MapCanvas({
     const bounds = boundsOf(rectsOf());
     const box = canvasRef.current?.getBoundingClientRect();
     if (!bounds || !box) return;
-    const phone = box.width < 760;
+    const phone = box.width < PHONE_WIDTH;
     const viewport = fitViewport(
       bounds,
       box,

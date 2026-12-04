@@ -8,4 +8,9 @@ describe('openingFocus', () => {
     expect(openingFocus({ mine: null, home: null, latest: 3 })).toBe(3);
     expect(openingFocus({ mine: null, home: null, latest: null })).toBeNull();
   });
+
+  it('opens a phone on home first', () => {
+    expect(openingFocus({ phone: true, mine: 1, home: 2, latest: 3 })).toBe(2);
+    expect(openingFocus({ phone: true, mine: 1, home: null, latest: 3 })).toBe(1);
+  });
 });

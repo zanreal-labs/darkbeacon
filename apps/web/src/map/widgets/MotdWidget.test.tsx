@@ -229,6 +229,24 @@ describe('the message of the day', () => {
     expect(motdWindow()).toBeTruthy();
   });
 
+  it('opens by itself on a phone only the first time it sees the message, then again once it changes', () => {
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('max-width'),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+    const first = view({ initial: MOTD });
+    expect(motdWindow()).toBeTruthy();
+    first.unmount();
+    const again = view({ initial: MOTD });
+    expect(motdWindow()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Message of the day' })).toBeTruthy();
+    again.unmount();
+    view({ initial: `${MOTD}\n\nNew staging tonight.` });
+    expect(motdWindow()).toBeTruthy();
+  });
+
   it('stands at the top of the column', () => {
     expect(DOCK_ORDER[0]).toBe('motd');
     expect(dockOrder(['signatures', 'info', 'motd'])).toEqual(['motd', 'info', 'signatures']);

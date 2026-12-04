@@ -60,7 +60,7 @@ import {
   SignaturesSection,
   useSignaturePaste,
 } from './SignaturesSection';
-import { MotdWidget, type MotdState } from './MotdWidget';
+import { firstSightOfMotd, MotdWidget, type MotdState } from './MotdWidget';
 import { usePhone } from './storage';
 import { StructuresSection } from './StructuresSection';
 import { SystemInfoWidget } from './SystemDetails';
@@ -283,13 +283,13 @@ export function MapWidgets(props: Props) {
   // A widget hidden while open in the sheet closes it.
   if (open && !visible.includes(open)) setOpen(null);
 
-  // On phones a message of the day opens in the sheet the first time it shows (and once more
-  // whenever it changes), as the column shows it on wide screens.
+  // On phones a message of the day opens in the sheet the first time this phone sees it (and once
+  // more whenever it changes), not at every visit; it stays a tap away in the bar.
   const motdKey = motd?.shown && !motd.editing ? `${props.mapId}\n${motd.text}` : null;
   const [motdOpened, setMotdOpened] = useState<string | null>(null);
   if (phone && shown && motdKey && motdOpened !== motdKey) {
     setMotdOpened(motdKey);
-    setOpen('motd');
+    if (firstSightOfMotd(props.mapId, motd!.text)) setOpen('motd');
   }
 
   const reportBadge = useCallback((id: string, badge: WidgetBadge) => {

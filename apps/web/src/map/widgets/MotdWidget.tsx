@@ -23,6 +23,21 @@ export function motdFingerprint(text: string): string {
   return `${text.length}:${(hash >>> 0).toString(36)}`;
 }
 
+/** The message each viewer's phone already opened, per map: it opens by itself only once. */
+export const MOTD_SEEN_KEY = 'dbk-motd-seen';
+
+/**
+ * Whether a phone should open this message by itself: only the first time it sees it (and once
+ * more when it changes), not at every visit. Remembers it as seen.
+ */
+export function firstSightOfMotd(mapId: string, text: string): boolean {
+  const seen = readStored(MOTD_SEEN_KEY, isHiddenMap) ?? {};
+  const fingerprint = motdFingerprint(text);
+  if (seen[mapId] === fingerprint) return false;
+  writeStored(MOTD_SEEN_KEY, { ...seen, [mapId]: fingerprint });
+  return true;
+}
+
 const readHidden = (): Record<string, string> =>
   (typeof window === 'undefined' ? null : readStored(MOTD_HIDDEN_KEY, isHiddenMap)) ?? {};
 
