@@ -13,6 +13,8 @@ export const STRUCTURE_STATUS_EVERY_MS = 55 * 60_000;
 export const STRUCTURE_STATUS_CHECK_MS = 5 * 60_000;
 /** Characters of one corporation tried (a token, the role) before giving up until the next round. */
 const TRIES = 5;
+/** NPC corporations' ids lie below this; they own no structures, and asking ESI is a 403. */
+const PLAYER_CORPORATIONS = 2_000_000;
 
 /** One of a corporation's structures with how it stands. */
 export interface CorporationStructure extends UpwellStructure {
@@ -73,7 +75,7 @@ export class StructureStatusBook {
     const byCorporation = new Map<number, number[]>();
     for (const id of ids) {
       const corporationId = (await pilots.affiliation(id).catch(() => null))?.corporationId;
-      if (!corporationId) continue;
+      if (!corporationId || corporationId < PLAYER_CORPORATIONS) continue;
       byCorporation.set(corporationId, [...(byCorporation.get(corporationId) ?? []), id]);
     }
     const now = clock.now();
