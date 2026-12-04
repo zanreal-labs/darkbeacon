@@ -9,6 +9,7 @@ import { BreadcrumbProvider } from './breadcrumbs';
 import { ConnectionIndicator } from './ConnectionIndicator';
 import { EveStatus } from './EveStatus';
 import { HelpMenu } from './HelpMenu';
+import { NotificationsMenu } from './NotificationsMenu';
 import { JumpIcon } from './JumpIcon';
 import { LogoMark } from './Logo';
 import { MapSettingsRailButton } from './MapSettingsButton';
@@ -132,6 +133,7 @@ export function AppShell({
                 <MapSettingsRailButton />
               </Suspense>
               <HelpMenu placement="rail" />
+              <NotificationsMenu placement="rail" />
             </span>
           </nav>
           <header className={styles.topbar}>
@@ -146,6 +148,7 @@ export function AppShell({
             <EveStatus />
             <ConnectionIndicator />
             <HelpMenu placement="topbar" />
+            <NotificationsMenu placement="topbar" />
             <ThemeMenu />
             {account}
           </header>

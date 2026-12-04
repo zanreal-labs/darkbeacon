@@ -5,6 +5,9 @@ export const CACHE_PREFIX = 'darkbeacon-';
 export const OFFLINE_PAGE = '/offline.html';
 /** Fetched when the worker installs, so the offline page works the first time the network goes. */
 export const PRECACHE = [OFFLINE_PAGE, '/icons/mark.svg', '/favicon.svg'] as const;
+/** What a device notification shows next to the text. */
+export const PUSH_ICON = '/icons/icon-192.png';
+export const PUSH_BADGE = '/icons/mark.svg';
 
 /**
  * The service worker served at `/sw.js`. Its text changes with every build (the cache name holds
@@ -41,6 +44,48 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+});
+
+// Notifications of the maps this person may see (the bell), sent by the server through Web Push.
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch (error) {
+    data = { body: event.data ? event.data.text() : '' };
+  }
+  event.waitUntil(
+    (async () => {
+      await self.registration.showNotification(data.title || 'Darkbeacon', {
+        body: data.body || '',
+        tag: data.tag,
+        icon: ${JSON.stringify(PUSH_ICON)},
+        badge: ${JSON.stringify(PUSH_BADGE)},
+        data: { url: data.url || '/' },
+        // An attack or a structure out of fuel stays on screen until someone looks.
+        requireInteraction: data.severity === 'danger',
+      });
+      // Open pages refresh the bell at once.
+      for (const client of await self.clients.matchAll({ type: 'window' }))
+        client.postMessage({ type: 'NOTIFICATION' });
+    })(),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      for (const client of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) {
+        if (!('focus' in client)) continue;
+        await client.focus();
+        if ('navigate' in client) await client.navigate(url).catch(() => {});
+        return;
+      }
+      await self.clients.openWindow(url);
+    })(),
+  );
 });
 
 self.addEventListener('fetch', (event) => {
