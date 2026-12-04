@@ -758,7 +758,7 @@ function mapFromRow(row: MapRow): ChainMap {
     name: row.name,
     ...(row.description ? { description: row.description } : {}),
     ...(row.motd ? { motd: row.motd } : {}),
-    ...(row.kind === 'composite' ? { kind: 'composite' as const } : {}),
+    ...(row.kind === 'composite' || row.kind === 'hub' ? { kind: row.kind as 'composite' | 'hub' } : {}),
     ownerAccountId: row.owner_account_id,
     settings: json.decode<ChainMap['settings']>(row.settings)!,
     labels: json.decode<ChainMap['labels']>(row.labels)!,

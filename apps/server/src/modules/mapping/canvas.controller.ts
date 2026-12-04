@@ -15,6 +15,7 @@ import {
   routes,
   type ChainPresenceListDto,
   type LinkedMapDto,
+  type SharedSystemDto,
   type MapDto,
   type MapPingDto,
   type PasteSystemsResultDto,
@@ -52,6 +53,14 @@ export class CanvasController {
     @Param('solarSystemId', new ZodPipe(SolarSystemId)) solarSystemId: number,
   ): Promise<LinkedMapDto[]> {
     return this.linked.elsewhere(actor, mapId, solarSystemId);
+  }
+
+  @Get(nestPath(routes.linkedMaps.shared.path))
+  sharedSystems(
+    @CurrentActor() actor: Actor | null,
+    @Param('mapId') mapId: string,
+  ): Promise<SharedSystemDto[]> {
+    return this.linked.shared(actor, mapId);
   }
 
   @Get(nestPath(routes.pings.list.path))

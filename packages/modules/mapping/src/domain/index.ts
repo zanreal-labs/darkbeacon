@@ -11,3 +11,4 @@ export * from './signature-paste.js';
 export * from './stamps.js';
 export * from './structure-paste.js';
 export * from './chain-presence.js';
+export * from './hub-maps.js';

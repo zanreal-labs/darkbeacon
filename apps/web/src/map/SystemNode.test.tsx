@@ -422,6 +422,26 @@ describe('SystemNode', () => {
     expect(list.textContent).toContain('ship unknown');
   });
 
+  it('marks a system the viewer has on other maps, naming them', () => {
+    const { container, unmount } = renderNode({
+      system: systemFixture(31000001),
+      elsewhere: [
+        { mapId: 'a', slug: 'thera', name: 'Thera', home: null },
+        { mapId: 'b', slug: 'scouts', name: 'Scouts', home: 31000002 },
+      ],
+    });
+    const mark = container.querySelector('[data-elsewhere]')!;
+    expect(mark.getAttribute('title')).toBe('Also on Thera, Scouts');
+    expect(screen.getByLabelText('Also on Thera, Scouts')).toBeTruthy();
+    unmount();
+    // On no other map: no mark.
+    expect(
+      renderNode({ system: systemFixture(31000001), elsewhere: [] }).container.querySelector(
+        '[data-elsewhere]',
+      ),
+    ).toBeNull();
+  });
+
   it('draws the padlock for a lock of its own and for one a merged map holds, naming that map', () => {
     const own = renderNode({ system: systemFixture(31000001, { locked: true }) });
     const mine = own.container.querySelector('[data-locked]')!;

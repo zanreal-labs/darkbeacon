@@ -1,6 +1,7 @@
 import {
   capMapRole,
   hasMapRole,
+  OPEN_MAP_OWNER,
   requireMapRole,
   resolveMapRole,
   type Actor,
@@ -28,6 +29,8 @@ export interface AccessServiceDeps {
  * - Service keys hold the roles an instance admin gave them; a public visitor is a viewer of
  *   the one map whose link it came through; system and plugin actors act as admin.
  * - Instance owners and admins get no implicit map access.
+ * - The maps the server keeps for everyone (`OPEN_MAP_OWNER`: Thera and Turnur) are viewed by
+ *   every signed-in account and every key that may read maps; only the system writes them.
  * - A credential (API key, MCP client) lowers the role to what its scopes allow (`capMapRole`).
  */
 export class AccessService implements MapAccess {
@@ -41,6 +44,7 @@ export class AccessService implements MapAccess {
   private async ownRole(actor: Actor, mapId: string): Promise<MapRole | null> {
     const owner = await this.deps.ownership.ownerOf(mapId);
     if (owner === null) return null;
+    if (owner === OPEN_MAP_OWNER) return this.openRole(actor, mapId);
     switch (actor.kind) {
       case 'system':
       case 'plugin':
@@ -58,6 +62,23 @@ export class AccessService implements MapAccess {
         if (owner === actor.id) return 'admin';
         return resolveMapRole(grantsFor(rules, subjects));
       }
+    }
+  }
+
+  /** On a map kept for everyone: the system writes it, everyone else views it. */
+  private async openRole(actor: Actor, mapId: string): Promise<MapRole | null> {
+    switch (actor.kind) {
+      case 'system':
+        return 'admin';
+      case 'plugin':
+        return 'viewer';
+      case 'apiToken':
+        // A key that may read some map may read these.
+        return actor.roles.allMaps !== null || Object.keys(actor.roles.maps).length > 0 ? 'viewer' : null;
+      case 'public':
+        return actor.mapId === mapId ? 'viewer' : null;
+      case 'account':
+        return (await this.deps.subjects.subjectsOf(actor.id)).disabled ? null : 'viewer';
     }
   }
 
@@ -95,6 +116,8 @@ export class AccessService implements MapAccess {
     ]);
     if (subjects.disabled) return [];
     const result = owned.map((mapId) => ({ mapId, role: 'admin' as GrantingMapRole }));
+    for (const mapId of await this.deps.ownership.mapsOwnedBy(OPEN_MAP_OWNER))
+      result.push({ mapId, role: 'viewer' });
     const byMap = new Map<string, AccessRule[]>();
     for (const rule of await this.deps.rules.listMatching(subjectKeys(subjects))) {
       if (owned.includes(rule.mapId)) continue;

@@ -7,6 +7,7 @@ import {
   WORMHOLE_EFFECTS,
   wormholeDestination,
   type LabelDto,
+  type LinkedMapDto,
   type MapSystemDto,
   standingTone,
   type SystemIntelDto,
@@ -15,7 +16,7 @@ import {
   type WormholeTypeDto,
 } from '@darkbeacon/shared';
 import { cssVar } from '@darkbeacon/theme-sdk';
-import { Lock, MapPin, MessageSquareText, Pin, Users } from 'lucide-react';
+import { Layers, Lock, MapPin, MessageSquareText, Pin, Users } from 'lucide-react';
 import { staticFacts, useWormholeTypes } from '../lib/wormholes';
 import { PluginSlot } from '../plugins/PluginSlot';
 import { Tooltip, useToast } from '../ui';
@@ -70,6 +71,8 @@ export interface SystemNodeData extends Record<string, unknown> {
   pilots?: ReadonlyArray<{ id: number; name: string; ship: string | null; mine: boolean }>;
   /** A route hub of the map or of the viewer: a small pin in the corner. */
   routeHub?: 'map' | 'personal' | null;
+  /** The other maps the viewer may open that show this system too (merged maps left out). */
+  elsewhere?: readonly LinkedMapDto[] | undefined;
 }
 
 export type SystemNodeType = Node<SystemNodeData, 'system'>;
@@ -170,6 +173,11 @@ export function systemTooltip(
   return lines.join('\n');
 }
 
+/** What the shared-system mark says: the other maps the system is on. */
+export function sharedTitle(maps: readonly LinkedMapDto[]): string {
+  return `Also on ${maps.map((m) => m.name).join(', ')}`;
+}
+
 function PillContent({ info }: { info: UniverseSystemDto | undefined }) {
   const pill = classPill(info);
   const style =
@@ -257,6 +265,7 @@ export const SystemNode = memo(function SystemNode({
     withAccount,
     pilots,
     routeHub,
+    elsewhere,
   } = data;
   const toast = useToast();
   const name = nodeName(system, info);
@@ -376,6 +385,11 @@ export const SystemNode = memo(function SystemNode({
               title={`Notes: ${system.description.trim().slice(0, 200)}`}
             >
               <MessageSquareText aria-label="Has notes" />
+            </span>
+          )}
+          {elsewhere && elsewhere.length > 0 && (
+            <span className={styles.lock} data-elsewhere title={sharedTitle(elsewhere)}>
+              <Layers aria-label={sharedTitle(elsewhere)} />
             </span>
           )}
           {routeHub && (

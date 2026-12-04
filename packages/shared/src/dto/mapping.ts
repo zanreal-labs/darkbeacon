@@ -128,7 +128,11 @@ export const Slug = z
  * `standard`: a map of its own systems (it may merge shared maps too); `composite`: a map with no
  * objects of its own that merges other maps (an alliance chain). Absent means `standard`.
  */
-export const MapKind = z.enum(['standard', 'composite']);
+/**
+ * `hub`: a map the server keeps for every account, read-only, from EVE-Scout's Thera or Turnur
+ * holes.
+ */
+export const MapKind = z.enum(['standard', 'composite', 'hub']);
 export type MapKind = z.infer<typeof MapKind>;
 
 /** Longest map description. */

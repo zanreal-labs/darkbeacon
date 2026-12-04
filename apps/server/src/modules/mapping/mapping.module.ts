@@ -29,6 +29,7 @@ import {
   ClipboardUseCases,
   PingUseCases,
   LinkedMapQueries,
+  HubMapUseCases,
   PassageUseCases,
   MapUseCases,
   SignatureUseCases,
@@ -53,7 +54,8 @@ import { KyselyCommentRepository, KyselyStructureRepository } from '../../adapte
 import { KyselyPilotDirectory } from '../../adapters/mapping/pilot-directory.js';
 import { KyselyPingRepository } from '../../adapters/mapping/kysely-pings.js';
 import { MappingMapOwnership } from '../../adapters/mapping/map-ownership.js';
-import { isEventOfType } from '@darkbeacon/shared';
+import { KyselyShareRepository } from '../../adapters/sharing/kysely-sharing.js';
+import { isEventOfType, LOCAL_INSTANCE } from '@darkbeacon/shared';
 import { AsyncAuditScope, AuditDirectoryRegistry } from '../../platform/audit.js';
 import { EventConsumers } from '../../platform/event-consumers.js';
 import { CLOCK, EVENT_LOG, MAP_ACCESS, UNIT_OF_WORK, UNIVERSE_CATALOG } from '../../platform/tokens.js';
@@ -174,7 +176,20 @@ const useCase = <T>(type: new (ports: MappingPorts) => T) => ({
     useCase(MapBatchUseCases),
     useCase(ClipboardUseCases),
     useCase(PingUseCases),
-    useCase(LinkedMapQueries),
+    {
+      provide: LinkedMapQueries,
+      useFactory: (ports: MappingPorts, database: Database) => {
+        // A merged map's own sources are on it already: not "elsewhere" from there.
+        const shares = new KyselyShareRepository(database);
+        return new LinkedMapQueries(ports, async (mapId) =>
+          (await shares.listActiveForTarget({ instance: LOCAL_INSTANCE, mapId }))
+            .filter((share) => !share.hidden && share.source.instance === LOCAL_INSTANCE)
+            .map((share) => share.source.mapId),
+        );
+      },
+      inject: [MAPPING_PORTS, Database],
+    },
+    useCase(HubMapUseCases),
     useCase(ChainPresenceUseCases),
     useCase(SystemUseCases),
     useCase(ConnectionUseCases),
@@ -226,6 +241,7 @@ const useCase = <T>(type: new (ports: MappingPorts) => T) => ({
     SweeperRuntime,
     ConnectionIntelQuery,
     MergedWriteRouter,
+    HubMapUseCases,
   ],
 })
 export class MappingModule implements OnModuleInit, OnApplicationBootstrap {

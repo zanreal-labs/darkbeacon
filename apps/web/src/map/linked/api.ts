@@ -1,11 +1,13 @@
 'use client';
 
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   buildPath,
   routes,
   type ConnectionDto,
   type LinkedMapDto,
+  type SharedSystemDto,
   type StreamSnapshotDto,
 } from '@darkbeacon/shared';
 import { api } from '../../lib/api';
@@ -22,6 +24,29 @@ export function useLinkedMaps(mapId: string, solarSystemId: number | null) {
     enabled: solarSystemId !== null,
     staleTime: 60_000,
   });
+}
+
+const NO_SHARED: ReadonlyMap<number, readonly LinkedMapDto[]> = new Map();
+
+/**
+ * The systems that are also on other maps the viewer may open (merged maps left out), with
+ * those maps: the shared-system mark on the nodes.
+ */
+export function useSharedSystems(
+  mapId: string,
+  enabled = true,
+): ReadonlyMap<number, readonly LinkedMapDto[]> {
+  const query = useQuery({
+    queryKey: ['shared-systems', mapId],
+    queryFn: () => api<SharedSystemDto[]>(buildPath(routes.linkedMaps.shared.path, { mapId })),
+    enabled,
+    staleTime: 60_000,
+    refetchInterval: 120_000,
+  });
+  return useMemo(
+    () => (query.data ? new Map(query.data.map((s) => [s.solarSystemId, s.maps])) : NO_SHARED),
+    [query.data],
+  );
 }
 
 /** Another map as its live snapshot has it, read once for a preview. */

@@ -62,6 +62,12 @@ export type Actor =
   | { kind: 'system'; id: string }
   | { kind: 'plugin'; id: string };
 
+/**
+ * The owner of the maps the server keeps for everyone (the Thera and Turnur hub maps): no account
+ * holds it, every signed-in account views those maps and only the server writes them.
+ */
+export const OPEN_MAP_OWNER = 'darkbeacon:open-maps';
+
 export type AccountActor = Extract<Actor, { kind: 'account' }>;
 export type ServiceActor = Extract<Actor, { kind: 'apiToken' }>;
 /** An actor with an instance role: an account, or a service key. */

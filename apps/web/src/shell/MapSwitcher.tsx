@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, ChevronDown, LayoutList, Plus, Settings, Star, StarOff } from 'lucide-react';
 import type { MapSummaryDto, MeDto } from '@darkbeacon/shared';
@@ -41,7 +41,12 @@ export function MapSwitcher({ slug }: { slug: string }) {
   const [creating, setCreating] = useState(false);
   const current = maps?.find((m) => m.slug === slug);
   const defaultId = me?.account.defaultMapId ?? null;
-  const listed = orderedMaps(maps ?? [], me?.account.recentMapIds).slice(0, LISTED);
+  // The hub maps (Thera, Turnur) are always there, after the maps opened recently.
+  const hubs = (maps ?? []).filter((m) => m.kind === 'hub');
+  const listed = orderedMaps(
+    (maps ?? []).filter((m) => m.kind !== 'hub'),
+    me?.account.recentMapIds,
+  ).slice(0, LISTED);
   const starred = current !== undefined && defaultId === current.id;
   const settings = useMapSettings();
   const sections = mapSettingsSections(mapPermissions(current?.role));
@@ -56,17 +61,19 @@ export function MapSwitcher({ slug }: { slug: string }) {
         </MenuTrigger>
         <MenuContent align="start" className={styles.switcherMenu}>
           <MenuLabel>Maps</MenuLabel>
-          {listed.map((m) => (
-            <MenuItem
-              key={m.id}
-              icon={m.id === current?.id ? <Check /> : <span className={styles.menuIconSpace} />}
-              onSelect={() => m.id !== current?.id && router.push(`/m/${m.slug}`)}
-            >
-              <span className={styles.switcherItem}>
-                <span>{m.name}</span>
-                {m.id === defaultId && <Star className={styles.switcherStar} aria-label="default" />}
-              </span>
-            </MenuItem>
+          {[...listed, ...hubs].map((m, i) => (
+            <Fragment key={m.id}>
+              {i === listed.length && <MenuLabel>EVE-Scout</MenuLabel>}
+              <MenuItem
+                icon={m.id === current?.id ? <Check /> : <span className={styles.menuIconSpace} />}
+                onSelect={() => m.id !== current?.id && router.push(`/m/${m.slug}`)}
+              >
+                <span className={styles.switcherItem}>
+                  <span>{m.name}</span>
+                  {m.id === defaultId && <Star className={styles.switcherStar} aria-label="default" />}
+                </span>
+              </MenuItem>
+            </Fragment>
           ))}
           {current && (
             <>

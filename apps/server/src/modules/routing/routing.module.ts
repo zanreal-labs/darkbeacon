@@ -14,7 +14,7 @@ import { Database } from '@darkbeacon/db';
 import { KyselyShareRepository } from '../../adapters/sharing/kysely-sharing.js';
 import { AccountService, CharacterService } from '@darkbeacon/identity';
 import { IntelNames } from '@darkbeacon/intel';
-import { PingUseCases, type MappingPorts } from '@darkbeacon/mapping';
+import { HubMapUseCases, PingUseCases, type MappingPorts } from '@darkbeacon/mapping';
 import {
   StructureScan,
   BridgeAdmin,
@@ -165,6 +165,7 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
     @Inject(BridgeAdmin) private readonly bridges: BridgeAdmin,
     @Inject(RoutingSettings) private readonly settings: RoutingSettings,
     @Inject(TheraFeed) private readonly thera: TheraFeed,
+    @Inject(HubMapUseCases) private readonly hubMaps: HubMapUseCases,
     @Inject(EsiSovereignty) private readonly sovereignty: EsiSovereignty,
     @Inject(PublicStructureCatalog) private readonly publicStructures: PublicStructureCatalog,
     @Inject(StructureScan) private readonly structureScan: StructureScan,
@@ -258,9 +259,26 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
       },
     );
     if (this.config.env === 'test') return;
+    // The Thera and Turnur maps follow the feed: on the leader, after each answer that changed
+    // the holes (and the first one), never from a copy too old to trust.
+    let hubMapsSynced = false;
+    const syncHubMaps = async () => {
+      if (!this.leadership.isLeader()) return;
+      try {
+        const results = await this.hubMaps.sync(this.thera.connections());
+        hubMapsSynced = true;
+        const changed = results.filter((r) => r.changed > 0);
+        if (changed.length > 0)
+          this.logger.log(`hub maps: ${changed.map((r) => `${r.hub} ${r.changed} changes`).join(', ')}`);
+      } catch (error) {
+        this.logger.warn(`hub maps: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    };
     const readEveScout = async () => {
       try {
-        if (!(await this.thera.refresh())) return;
+        const changed = await this.thera.refresh();
+        if (changed || !hubMapsSynced) await syncHubMaps();
+        if (!changed) return;
         // Every map with routing state routes over the new holes; way homes may change.
         const maps = this.router.activeMaps();
         this.router.invalidateAll();

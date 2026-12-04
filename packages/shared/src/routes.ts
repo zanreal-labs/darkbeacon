@@ -2851,6 +2851,15 @@ export const routes = {
       mapRole: 'viewer',
       response: z.array(dto.LinkedMapDto),
     }),
+    /** Every system on the other maps the viewer may open, with those maps (the shared-system mark). */
+    shared: route({
+      method: 'GET',
+      path: '/api/maps/:mapId/shared-systems',
+      auth: 'account',
+      scope: { resource: 'maps', action: 'read' },
+      mapRole: 'viewer',
+      response: z.array(dto.SharedSystemDto),
+    }),
   },
 
   /** When each system was last in the map's chain from home ("we had a hole to it 4 days ago"). */

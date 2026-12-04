@@ -74,7 +74,7 @@ export class SharingUseCases {
       : await this.ports.sources.describe(local(request.targetMapId!));
     if (!target) throw new NotFoundError('Target map');
     const existing = await this.ports.shares.listForMap(local(mapId));
-    checkOffer({ ...source.origin, kind: source.kind }, target.origin, existing);
+    checkOffer({ ...source.origin, kind: source.kind }, { ...target.origin, kind: target.kind }, existing);
     const sides: Sides = { sourceAdmin: true, targetAdmin: await this.isAdmin(account, target.origin) };
     const share = offerShare({
       id: newId(),

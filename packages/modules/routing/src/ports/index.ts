@@ -169,6 +169,8 @@ export interface EveScoutSignature {
   solarSystemId: number;
   signature: string | null;
   whType: string | null;
+  /** True when the `whType` side is the hub's (the far side is a K162); null when not told. */
+  whExitsOutward?: boolean | null;
   maxShipSize: string | null;
   remainingHours: number | null;
   expiresAt: number | null;

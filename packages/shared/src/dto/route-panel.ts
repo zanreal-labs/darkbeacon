@@ -178,6 +178,11 @@ export const TheraConnectionDto = z.object({
   security: z.number(),
   regionName: z.string(),
   whType: z.string().nullable(),
+  /**
+   * EVE-Scout's `wh_exits_outward`: true when the hole of `whType` opens on the hub side (the far
+   * side shows a K162), false when on the far side; absent when not told.
+   */
+  whExitsOutward: z.boolean().nullable().optional(),
   /** Largest ship size that fits (EVE-Scout's words: small, medium, large, xlarge, capital). */
   maxShipSize: z.string().nullable(),
   /** Signature ids on the hub side and on the far side. */

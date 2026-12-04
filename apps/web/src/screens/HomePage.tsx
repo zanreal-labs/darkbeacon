@@ -277,6 +277,11 @@ function MapRow({
             <span className="sr-only"> online</span>
           </span>
         )}
+        {map.kind === 'hub' && (
+          <Badge variant="outline" title="Darkbeacon keeps this map from EVE-Scout for everyone">
+            EVE-Scout
+          </Badge>
+        )}
         <Badge tone={ROLE_TONE[map.role]}>{ROLE_NAME[map.role]}</Badge>
         <ChevronRight className={styles.chevron} aria-hidden />
       </Link>

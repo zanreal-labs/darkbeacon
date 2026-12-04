@@ -139,6 +139,7 @@ export class TheraFeed implements RouteEdgeSource {
       security: system.security,
       regionName: system.regionName,
       whType: s.whType,
+      ...(s.whExitsOutward != null ? { whExitsOutward: s.whExitsOutward } : {}),
       maxShipSize: s.maxShipSize,
       hubSignature: s.hubSignature,
       signature: s.signature,

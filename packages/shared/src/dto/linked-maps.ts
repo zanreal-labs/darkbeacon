@@ -10,3 +10,13 @@ export const LinkedMapDto = z.object({
   home: EveId.nullable(),
 });
 export type LinkedMapDto = z.infer<typeof LinkedMapDto>;
+
+/**
+ * A system that is on other maps the viewer may open (not merged ones, nor the maps the one asked
+ * about merges): the map screen marks it, naming them.
+ */
+export const SharedSystemDto = z.object({
+  solarSystemId: EveId,
+  maps: z.array(LinkedMapDto),
+});
+export type SharedSystemDto = z.infer<typeof SharedSystemDto>;

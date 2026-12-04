@@ -37,6 +37,8 @@ export const SYSTEMS = {
 /** The fixture systems, with the real wormhole types, hull classes and ship masses. */
 export function fixtureUniverse(
   statics: Record<number, { statics?: string[]; effect?: string | null }> = {},
+  /** More systems, as the hub maps' tests need Thera and Turnur. */
+  more: ConstructorParameters<typeof StaticUniverseCatalog>[0]['systems'] = [],
 ): StaticUniverseCatalog {
   const wormholes = { ...loadWormholeData(), systems: statics };
   return new StaticUniverseCatalog(
@@ -105,6 +107,7 @@ export function fixtureUniverse(
           whClass: 5,
           gates: [],
         },
+        ...more,
       ],
     },
     wormholes,

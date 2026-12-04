@@ -324,6 +324,7 @@ export class MapUseCases extends MappingUseCases {
       if (who.kind !== 'account' || who.id !== map.ownerAccountId)
         throw new ForbiddenError('Only the owner or an instance admin hands a map over');
     }
+    await this.notKept(mapId);
     const names = (await this.ports.directory?.accountNames([accountId])) ?? new Map<string, string>();
     if (!names.has(accountId)) throw new ValidationError('No such account');
     return this.write(who, mapId, async (events) => {
@@ -403,6 +404,7 @@ export class MapUseCases extends MappingUseCases {
   }
 
   private async trashAs(who: Actor, mapId: string): Promise<void> {
+    await this.notKept(mapId);
     await this.write(who, mapId, async (events) => {
       const current = await this.load(mapId);
       if (current.deletedAt) return;
@@ -410,6 +412,12 @@ export class MapUseCases extends MappingUseCases {
       await this.ports.maps.update({ ...current, deletedAt, updatedAt: deletedAt });
       events.add('map.trashed', { id: mapId, deletedAt }, current);
     });
+  }
+
+  /** The hub maps belong to the instance: nobody hands them over or deletes them. */
+  private async notKept(mapId: string): Promise<void> {
+    if ((await this.ports.maps.findById(mapId))?.kind === 'hub')
+      throw new ForbiddenError('Darkbeacon keeps this map for everyone');
   }
 
   private async load(mapId: string): Promise<ChainMap> {

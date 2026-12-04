@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   ManualClock,
+  OPEN_MAP_OWNER,
   type Actor,
   type CredentialGrant,
   type DomainEvent,
@@ -213,6 +214,45 @@ describe('access', () => {
       expect(await service.roleOf(visitor, 'm2')).toBeNull();
       expect(await service.mapsFor(visitor)).toEqual([{ mapId: 'm1', role: 'viewer' }]);
       await expect(service.require(visitor, 'm1', 'member')).rejects.toMatchObject({ code: 'forbidden' });
+    });
+
+    it('lets every account view the maps kept for everyone, and only the system write them', async () => {
+      owners.owners.set('thera', OPEN_MAP_OWNER);
+      expect(await service.roleOf(account('pilot'), 'thera')).toBe('viewer');
+      expect(await service.mapsFor(account('pilot'))).toEqual([{ mapId: 'thera', role: 'viewer' }]);
+      expect(await service.mapsFor(account('owner'))).toEqual([
+        { mapId: 'm1', role: 'admin' },
+        { mapId: 'thera', role: 'viewer' },
+      ]);
+      // A rule cannot raise it: nobody but the system edits these.
+      rules.rows.push({
+        id: 'r',
+        mapId: 'thera',
+        subjectKind: 'account',
+        subjectId: 'pilot',
+        guildId: null,
+        role: 'admin',
+        createdAt: 0,
+        createdBy: 'x',
+      });
+      await expect(service.require(account('pilot'), 'thera', 'member')).rejects.toMatchObject({
+        code: 'forbidden',
+      });
+      expect(await service.roleOf({ kind: 'system', id: 'eve-scout' }, 'thera')).toBe('admin');
+      expect(await service.roleOf({ kind: 'plugin', id: 'p' }, 'thera')).toBe('viewer');
+      // A disabled account holds nothing.
+      subjects.byAccount.set('gone', {
+        characterIds: [],
+        corporationIds: [],
+        allianceIds: [],
+        discordRoles: [],
+      });
+      const disabled = new AccessService({
+        rules,
+        subjects: { subjectsOf: async (id) => ({ ...(await subjects.subjectsOf(id)), disabled: true }) },
+        ownership: owners,
+      });
+      expect(await disabled.roleOf(account('gone'), 'thera')).toBeNull();
     });
 
     it('hides maps the actor cannot view and forbids what it may not do', async () => {

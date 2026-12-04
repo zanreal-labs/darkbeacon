@@ -1,5 +1,12 @@
 import { ConflictError, ForbiddenError, ValidationError } from '@darkbeacon/core';
-import type { ChainOrigin, MapShareDto, ShareLevel, ShareScope, ShareStatus } from '@darkbeacon/shared';
+import type {
+  ChainOrigin,
+  MapKind,
+  MapShareDto,
+  ShareLevel,
+  ShareScope,
+  ShareStatus,
+} from '@darkbeacon/shared';
 import { sameOrigin } from './keys.js';
 import { effectiveScopes, normalizeScopes } from './scopes.js';
 
@@ -61,13 +68,17 @@ export interface Sides {
   targetAdmin: boolean;
 }
 
-/** An offer is valid between two different maps; a composite has nothing of its own to give. */
+/**
+ * An offer is valid between two different maps; a composite has nothing of its own to give, and
+ * the maps Darkbeacon keeps for everyone (hub maps) take nothing in.
+ */
 export function checkOffer(
-  source: ChainOrigin & { kind: 'standard' | 'composite' },
-  target: ChainOrigin,
+  source: ChainOrigin & { kind: MapKind },
+  target: ChainOrigin & { kind?: MapKind },
   existing: readonly Share[],
 ): void {
   if (sameOrigin(source, target)) throw new ValidationError('A map cannot be shared with itself');
+  if (target.kind === 'hub') throw new ValidationError('Darkbeacon keeps this map for everyone');
   if (source.kind === 'composite')
     throw new ValidationError(
       'A composite map has no systems of its own to share; share its sources instead',

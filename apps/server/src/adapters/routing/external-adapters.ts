@@ -269,6 +269,7 @@ export class HttpEveScoutClient implements EveScoutClient {
           solarSystemId: far,
           signature: text(row.in_signature),
           whType: text(row.wh_type),
+          whExitsOutward: typeof row.wh_exits_outward === 'boolean' ? row.wh_exits_outward : null,
           maxShipSize: text(row.max_ship_size),
           remainingHours: typeof row.remaining_hours === 'number' ? row.remaining_hours : null,
           expiresAt: expires ? Date.parse(expires) || null : null,

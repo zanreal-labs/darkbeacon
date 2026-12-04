@@ -146,6 +146,7 @@ export function AdminMapsTab() {
                     )}
                     <span className={`${styles.version} mono`}>{m.slug}</span>
                     {m.kind === 'composite' && <Badge variant="outline">Composite</Badge>}
+                    {m.kind === 'hub' && <Badge variant="outline">EVE-Scout</Badge>}
                     {m.deletedAt !== null && (
                       <Badge tone="danger" dot>
                         Deleted {relativeTime(m.deletedAt)}
