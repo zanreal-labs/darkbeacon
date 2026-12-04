@@ -152,6 +152,38 @@
   width: 32px;
 }
 
+/* What EVE says is there: the owner sits on the name's line, right-aligned, and its ticker
+   gives way before it leaves the window. */
+.knownTable th:nth-child(2) {
+  width: 104px;
+}
+
+.knownTable td {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.knownTable .ownerHead,
+.knownTable .ownerCell {
+  text-align: right;
+}
+
+.knownTable .ownerCell {
+  vertical-align: top;
+}
+
+.knownTable .ownerCell .owner {
+  justify-content: flex-end;
+  height: 20px;
+}
+
+.knownTable .ownerCell .owner > em {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .structureTable tbody tr[data-selected] td {
   background: var(--dbk-color-accent-subtle);
 }

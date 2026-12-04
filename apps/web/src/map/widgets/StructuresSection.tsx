@@ -453,11 +453,13 @@ function KnownStructures({
   const standings = useStandings();
   const now = useNow();
   return (
-    <table className={`${styles.table} ${own.structureTable}`}>
+    <table className={`${styles.table} ${own.structureTable} ${own.knownTable}`}>
       <thead>
         <tr>
           <th scope="col">In EVE</th>
-          <th scope="col">Owner</th>
+          <th scope="col" className={own.ownerHead}>
+            Owner
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -483,7 +485,7 @@ function KnownStructures({
               </span>
               {s.status && <StructureStatusLine status={s.status} now={now} />}
             </td>
-            <td>
+            <td className={own.ownerCell}>
               {s.owner ? (
                 <span className={own.owner} title={s.owner.name ?? undefined}>
                   <Avatar
