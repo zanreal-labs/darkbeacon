@@ -5,7 +5,7 @@ import { RefreshCw, Sparkles, X } from 'lucide-react';
 import { routes, type HealthDto } from '@darkbeacon/shared';
 import { api } from '../lib/api';
 import { useConnectionStatus } from '../lib/RealtimeProvider';
-import { reloadForUpdate } from '../pwa/update';
+import { onUpdateReady, reloadForUpdate } from '../pwa/update';
 import { Button, IconButton } from '../ui';
 import styles from './StatusBits.module.css';
 
@@ -24,7 +24,8 @@ export function isOutdated(
 }
 
 /**
- * Offers a reload once the server runs a newer build than this page: checked every few minutes,
+ * Offers a reload once the server runs a newer build than this page, or a new service worker
+ * waits (one notice for both): checked every few minutes,
  * whenever the realtime connection comes back (a restart) and when the tab gets focus. A page left
  * alone for half an hour reloads by itself.
  */
@@ -53,6 +54,9 @@ export function NewVersion() {
     };
     // A reconnect (the server restarted) is a good moment to look again.
   }, [status]);
+
+  // The installed app's service worker has the new version waiting: the same notice, not a second.
+  useEffect(() => onUpdateReady(() => setOutdated(true)), []);
 
   useEffect(() => {
     if (!outdated) return;

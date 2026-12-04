@@ -3,6 +3,23 @@
 /** Set in the tab that asked for the update, so only that tab reloads when the new worker takes over. */
 let reloading = false;
 
+/** A new worker waits to take over: the one "Darkbeacon was updated" notice shows it. */
+let ready = false;
+const readyListeners = new Set<() => void>();
+
+/** Says a new version waits (the service worker's side); the notice offers the reload. */
+export function announceUpdate(): void {
+  ready = true;
+  readyListeners.forEach((l) => l());
+}
+
+/** Calls `listener` once a new worker waits (at once when one already does); returns the stop. */
+export function onUpdateReady(listener: () => void): () => void {
+  if (ready) listener();
+  readyListeners.add(listener);
+  return () => readyListeners.delete(listener);
+}
+
 /** Lets a waiting worker take over, then reloads this tab with it. */
 export function activateWorker(worker: ServiceWorker): void {
   reloading = true;

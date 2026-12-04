@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useToast } from '../ui';
 import {
   holdInstallPrompt,
   isStandalone,
@@ -11,7 +10,7 @@ import {
 } from './install';
 import { opensInBrowser } from './links';
 import { CACHE_PREFIX } from './sw-script';
-import { activateWorker, watchForWaitingWorker } from './update';
+import { announceUpdate, watchForWaitingWorker } from './update';
 
 const UPDATE_CHECK_MS = 30 * 60_000;
 
@@ -57,12 +56,10 @@ async function removeWorkers(): Promise<void> {
 
 /**
  * The app install, once per page: the head tags, the service worker (production builds only), the
- * held install prompt for the help menu, the update toast and, in the installed app, links to
+ * held install prompt for the help menu, the new version's notice and, in the installed app, links to
  * other sites opening in the browser. Rendered from the root layout with the server's `PWA` switch.
  */
 export function PwaClient({ enabled }: { enabled: boolean }) {
-  const toast = useToast();
-
   useEffect(() => {
     setInstallEnabled(enabled);
     if (!enabled) {
@@ -102,14 +99,8 @@ export function PwaClient({ enabled }: { enabled: boolean }) {
       void navigator.serviceWorker
         .register('/sw.js', { scope: '/', updateViaCache: 'none' })
         .then((registration) => {
-          stopWatching = watchForWaitingWorker(registration, (worker) =>
-            toast({
-              title: 'Update available',
-              description: 'A new version of Darkbeacon is ready.',
-              duration: Infinity,
-              action: { label: 'Reload', onClick: () => activateWorker(worker) },
-            }),
-          );
+          // One notice for a new version: the worker's side feeds the "Darkbeacon was updated" one.
+          stopWatching = watchForWaitingWorker(registration, announceUpdate);
           checkForUpdate = () => void registration.update().catch(() => {});
           timer = window.setInterval(checkForUpdate, UPDATE_CHECK_MS);
           document.addEventListener('visibilitychange', visible);
@@ -127,7 +118,7 @@ export function PwaClient({ enabled }: { enabled: boolean }) {
       window.clearInterval(timer);
       stopWatching();
     };
-  }, [enabled, toast]);
+  }, [enabled]);
 
   return null;
 }
