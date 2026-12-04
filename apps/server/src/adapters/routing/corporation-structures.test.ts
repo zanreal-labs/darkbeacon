@@ -119,6 +119,8 @@ describeEachDialect('KyselyCorporationStructureRepository', (t) => {
     expect(await repo.ofCorporations([98000001])).toEqual([home, away]);
     expect(await repo.ofCorporations([98000001], [JITA])).toEqual([home]);
     expect(await repo.ofCorporations([98000001], [])).toEqual([]);
+    expect(await repo.inSystems([JITA])).toEqual([home, other]);
+    expect(await repo.inSystems([])).toEqual([]);
     expect(await repo.readTimes([98000001, 98000002, 98000003])).toEqual(
       new Map([
         [98000001, NOW],

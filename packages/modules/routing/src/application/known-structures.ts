@@ -1,5 +1,5 @@
 import { requireAccount, type Actor, type Clock } from '@darkbeacon/core';
-import type { KnownStructuresDto } from '@darkbeacon/shared';
+import type { KnownStructureDto, KnownStructuresDto } from '@darkbeacon/shared';
 import { EsiStructuresError } from '../domain/bridges.js';
 import { STRUCTURE_SCAN_EVERY_MS } from './structure-scan.js';
 import type { StructureStatusBook } from './structure-status.js';
@@ -117,9 +117,17 @@ export interface KnownStructuresDeps {
    */
   cache?: AccessStructureCache;
   /** Fuel, state and timers of the viewer's corporations' structures; without it none are shown. */
-  status?: Pick<StructureStatusBook, 'forAccount'>;
+  status?: Pick<StructureStatusBook, 'forAccount' | 'inSystems'>;
   clock?: Clock;
 }
+
+/** A structure noted on a map, as far as matching it with EVE's reading goes. */
+export interface NotedStructure {
+  name: string;
+  owner: { id: number | null } | null;
+}
+
+const plain = (name: string) => name.trim().toLowerCase();
 
 /** ESI's search wants at least 3 characters (`minLength: 3`, https://esi.evetech.net/meta/openapi.json). */
 const SEARCH_MIN = 3;
@@ -237,6 +245,37 @@ export class KnownStructures {
 
   private async kept(viewer: StructureViewer, systemId: number): Promise<UpwellStructure[]> {
     return (await this.deps.cache?.inSystems(viewer, [systemId]).catch(() => [])) ?? [];
+  }
+
+  /**
+   * The structures of a system read from EVE (any corporation's, with fuel and timers) that are
+   * noted on a map: the same owner and name, with or without EVE's "<System> - " prefix. For the
+   * members of that map, whether or not they have a character in the owning corporation; the
+   * caller checks that the viewer may read the map's notes.
+   */
+  async notedOnMap(solarSystemId: number, noted: readonly NotedStructure[]): Promise<KnownStructureDto[]> {
+    if (!this.deps.status || noted.length === 0) return [];
+    const prefix = `${plain(this.deps.universe.getSystem(solarSystemId)?.name ?? '')} - `;
+    const bare = (name: string) => {
+      const p = plain(name);
+      return p.startsWith(prefix) ? p.slice(prefix.length) : p;
+    };
+    const read = await this.deps.status.inSystems([solarSystemId]).catch(() => []);
+    const matched = read.filter((s) =>
+      noted.some(
+        (n) =>
+          n.owner?.id === s.ownerCorporationId &&
+          (plain(n.name) === plain(s.name) || plain(n.name) === bare(s.name)),
+      ),
+    );
+    if (matched.length === 0) return [];
+    return mergeKnownStructures({
+      stations: [],
+      public: [],
+      access: matched,
+      owners: await this.owners(matched),
+      statuses: new Map(matched.map((s) => [s.structureId, s.status])),
+    });
   }
 
   private async owners(rows: readonly UpwellStructure[]): Promise<CorporationBook> {

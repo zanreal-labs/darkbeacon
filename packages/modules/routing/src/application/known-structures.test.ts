@@ -213,6 +213,8 @@ describe('known structures of systems', () => {
             status: {
               forAccount: async (_: string, systems?: readonly number[]) =>
                 options.ours!.filter((s) => !systems || systems.includes(s.solarSystemId)),
+              inSystems: async (systems: readonly number[]) =>
+                options.ours!.filter((s) => systems.includes(s.solarSystemId)),
             },
           }
         : {}),
@@ -276,6 +278,36 @@ describe('known structures of systems', () => {
     expect(searched).toEqual([]);
     expect(result.access).toBeNull();
     expect(result.structures.map((s) => [s.id, s.status?.reinforceHour])).toEqual([[3001, 19]]);
+  });
+
+  it("gives a map's members EVE's reading of the structures noted there: same owner and name", async () => {
+    const status = {
+      fuelExpires: 2_000_000,
+      state: 'shield_vulnerable' as const,
+      stateTimerStart: null,
+      stateTimerEnd: null,
+      reinforceHour: 19,
+      services: [],
+      unanchorsAt: null,
+      readAt: 1_000,
+    };
+    const { known } = setup({
+      ours: [
+        { ...structure(3001, 'Perimeter - Home', 1, 35832, 98000004), ownerCorporationId: 98000004, status },
+        { ...structure(3002, 'Perimeter - Fab', 1, 35835, 98000004), ownerCorporationId: 98000004, status },
+      ],
+    });
+    const found = await known.notedOnMap(1, [
+      { name: 'Home', owner: { id: 98000004 } },
+      { name: 'Perimeter - Fab', owner: { id: 98000004 } },
+    ]);
+    expect(found.map((s) => [s.id, s.owner?.name, s.status?.reinforceHour])).toEqual([
+      [3002, 'Corp 98000004', 19],
+      [3001, 'Corp 98000004', 19],
+    ]);
+    // Another owner, or none noted, is not the same structure.
+    expect(await known.notedOnMap(1, [{ name: 'Home', owner: { id: 98000005 } }])).toEqual([]);
+    expect(await known.notedOnMap(1, [{ name: 'Home', owner: null }])).toEqual([]);
   });
 
   it('says when no character may search structures, and skips names too short to search', async () => {

@@ -85,7 +85,24 @@ export class KyselyCorporationStructureRepository implements CorporationStructur
       .selectAll()
       .where('corporation_id', 'in', [...corporationIds]);
     if (solarSystemIds) query = query.where('solar_system_id', 'in', [...solarSystemIds]);
-    const rows = await query.orderBy('name').execute();
+    return this.decode(await query.orderBy('name').execute());
+  }
+
+  async inSystems(solarSystemIds: readonly number[]): Promise<CorporationStructure[]> {
+    if (solarSystemIds.length === 0) return [];
+    const rows = await this.db
+      .selectFrom('routing_corporation_structures')
+      .selectAll()
+      .where('solar_system_id', 'in', [...solarSystemIds])
+      .orderBy('name')
+      .orderBy('structure_id')
+      .execute();
+    return this.decode(rows);
+  }
+
+  private decode(
+    rows: CorporationStructureTables['routing_corporation_structures'][],
+  ): CorporationStructure[] {
     return rows.flatMap((r) => {
       const status = json.decode<StructureStatusDto>(r.status);
       // A status that does not decode is left out until the next read replaces it.

@@ -2281,6 +2281,18 @@ export const routes = {
       mapRole: 'viewer',
       response: z.array(dto.StructureDto),
     }),
+    /**
+     * The structures noted in a system of the map as EVE reads them for their corporation (fuel,
+     * state, timers): for every member of the map, in or out of the owning corporation.
+     */
+    inEve: route({
+      method: 'GET',
+      path: '/api/maps/:mapId/systems/:solarSystemId/structures/eve',
+      auth: 'account',
+      scope: { resource: 'systems', action: 'read' },
+      mapRole: 'viewer',
+      response: z.array(dto.KnownStructureDto),
+    }),
     /** Every structure of the map, soonest timer first (timer boards and bots). */
     listMap: route({
       method: 'GET',

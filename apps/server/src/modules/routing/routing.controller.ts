@@ -12,6 +12,7 @@ import {
   Query,
 } from '@nestjs/common';
 import type { Actor } from '@darkbeacon/core';
+import { StructureUseCases } from '@darkbeacon/mapping';
 import {
   BridgeAdmin,
   HubAdmin,
@@ -61,6 +62,7 @@ export class RoutingController {
     @Inject(TheraFeed) private readonly thera: TheraFeed,
     @Inject(ROUTING_STATIONS) private readonly stations: StationCatalog,
     @Inject(KnownStructures) private readonly structures: KnownStructures,
+    @Inject(StructureUseCases) private readonly notes: StructureUseCases,
     @Inject(RouteWatches) private readonly watches: RouteWatches,
     @Inject(StructureSystems) private readonly structureSystems: StructureSystems,
   ) {}
@@ -209,6 +211,17 @@ export class RoutingController {
     @Query(new ZodPipe(KnownStructuresQuery)) query: KnownStructuresQuery,
   ) {
     return this.structures.list(actor, query.systems);
+  }
+
+  @Get(nestPath(routes.structures.inEve.path))
+  async structuresInEve(
+    @CurrentActor() actor: Actor | null,
+    @Param('mapId') mapId: string,
+    @Param('solarSystemId', new ZodPipe(z.coerce.number().pipe(EveId))) solarSystemId: number,
+  ) {
+    // Reading the map's notes checks that the viewer may see them.
+    const noted = await this.notes.list(actor, mapId, solarSystemId);
+    return this.structures.notedOnMap(solarSystemId, noted);
   }
 
   @Get(nestPath(routes.routing.structureSystems.path))

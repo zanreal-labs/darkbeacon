@@ -41,6 +41,8 @@ export interface CorporationStructureRepository {
     corporationIds: readonly number[],
     solarSystemIds?: readonly number[],
   ): Promise<CorporationStructure[]>;
+  /** The structures of every corporation read, in these systems. */
+  inSystems(solarSystemIds: readonly number[]): Promise<CorporationStructure[]>;
 }
 
 export interface StructureStatusDeps {
@@ -105,6 +107,14 @@ export class StructureStatusBook {
     const corporations = await this.corporationsOf(accountId);
     if (corporations.length === 0) return [];
     return this.deps.repo.ofCorporations(corporations, solarSystemIds);
+  }
+
+  /**
+   * The structures read in these systems, whatever corporation owns them: for the members of a map
+   * on which they are noted (see `KnownStructures.notedOnMap`).
+   */
+  inSystems(solarSystemIds: readonly number[]): Promise<CorporationStructure[]> {
+    return solarSystemIds.length === 0 ? Promise.resolve([]) : this.deps.repo.inSystems(solarSystemIds);
   }
 
   private async corporationsOf(accountId: string): Promise<number[]> {

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Building2, ClipboardPaste, Pencil, Plus, UsersRound } from 'lucide-react';
 import {
   buildPath,
@@ -94,7 +95,22 @@ export function StructuresSection({
   const noted = useMemo(() => structures.data ?? [], [structures.data]);
   // In a wormhole EVE lists only my corporations' structures (with their fuel and timers).
   const inEve = useKnownStructures([solarSystemId]);
-  const known = inEve.bySystem.get(solarSystemId) ?? EMPTY_KNOWN;
+  const ours = inEve.bySystem.get(solarSystemId) ?? EMPTY_KNOWN;
+  // Noted structures EVE reads for their corporation show their fuel and timers to every member
+  // of the map, in that corporation or not.
+  const notedKey = noted.map((s) => `${s.name}|${s.owner?.id ?? ''}`).join(',');
+  const onMap = useQuery({
+    queryKey: ['maps', mapId, 'structures', solarSystemId, 'eve', notedKey],
+    queryFn: ({ signal }) =>
+      api<KnownStructureDto[]>(buildPath(routes.structures.inEve.path, { mapId, solarSystemId }), { signal }),
+    enabled: noted.some((s) => s.owner?.id),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const known = useMemo(() => {
+    const extra = (onMap.data ?? []).filter((s) => !ours.some((o) => o.id === s.id));
+    return extra.length === 0 ? ours : [...ours, ...extra];
+  }, [ours, onMap.data]);
   // A noted structure that EVE reports as one of ours (same name and owner) is shown as EVE's
   // reading, with fuel and timers, instead of the note.
   const list = useMemo(() => {
@@ -424,7 +440,7 @@ const SOURCE_LABEL: Record<KnownStructureDto['source'], string> = {
 
 /** Where a row comes from, with "your corporation's" for one whose fuel and state are read. */
 const sourceLabel = (s: KnownStructureDto) =>
-  s.status ? "Your corporation's: fuel and state read from EVE" : SOURCE_LABEL[s.source];
+  s.status ? 'Fuel and state read from EVE for its corporation' : SOURCE_LABEL[s.source];
 
 /** What EVE says is in the system: read-only, owner by ticker, where the row comes from on hover. */
 function KnownStructures({
