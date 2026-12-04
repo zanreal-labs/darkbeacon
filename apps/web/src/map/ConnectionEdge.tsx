@@ -235,6 +235,7 @@ export const ConnectionEdge = memo(function ConnectionEdge({
               title="Mass saved: do not roll it"
             >
               <PiggyBank aria-hidden />
+              <span aria-hidden>Save mass</span>
             </span>
           )}
           <PluginSlot slot="edgeBadge" props={{ mapId: data.mapId, connectionId: c.id }} />

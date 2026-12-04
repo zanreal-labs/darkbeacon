@@ -122,7 +122,7 @@ describe('ConnectionEdge', () => {
     expect(
       [...container.querySelectorAll<SVGCircleElement>('[data-bubble]')].map((b) => b.dataset.bubble),
     ).toEqual(['target']);
-    expect(label(container).textContent).toBe('');
+    expect(label(container).textContent).toBe('Save mass');
     expect(screen.queryByRole('tooltip')).toBeNull();
     fireEvent.mouseEnter(container.querySelector('.react-flow__edge g')!);
     const tip = await screen.findByRole('tooltip');
@@ -163,11 +163,11 @@ describe('ConnectionEdge', () => {
     }
   });
 
-  it('shows a saved hole with an icon on the line, no text, and only on a wormhole', async () => {
+  it('shows a saved hole with a plate on the line, and only on a wormhole', async () => {
     const saved = await renderEdge(connectionFixture('saved', 1, 2, { massSaved: true }));
     const icon = within(label(saved.container)).getByRole('img', { name: 'Mass saved: do not roll it' });
     expect(icon.querySelector('svg')).toBeTruthy();
-    expect(label(saved.container).textContent).toBe('');
+    expect(icon.textContent).toBe('Save mass');
     saved.unmount();
     const gate = await renderEdge(
       connectionFixture('gate', 1, 2, { type: 'gate', shipSize: 'capital', massSaved: true }),
