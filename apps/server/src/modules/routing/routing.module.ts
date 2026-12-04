@@ -10,7 +10,8 @@ import {
   type MapAccess,
   type UnitOfWork,
 } from '@darkbeacon/core';
-import { Database } from '@darkbeacon/db';
+import { Database, json } from '@darkbeacon/db';
+import { Inbox } from '@darkbeacon/notifications';
 import { KyselyShareRepository } from '../../adapters/sharing/kysely-sharing.js';
 import { AccountService, CharacterService } from '@darkbeacon/identity';
 import { IntelNames } from '@darkbeacon/intel';
@@ -28,6 +29,8 @@ import {
   Router,
   RoutingSettings,
   RouteWatches,
+  sameStructure,
+  StructureAlerts,
   StructureStatusBook,
   StructureSystems,
   STRUCTURE_STATUS_CHECK_MS,
@@ -76,7 +79,10 @@ import {
   StaticStationCatalog,
 } from '../../adapters/routing/external-adapters.js';
 import { EsiCorporationStructureReader } from '../../adapters/routing/esi-corporation-structures.js';
-import { KyselyCorporationStructureRepository } from '../../adapters/routing/kysely-corporation-structures.js';
+import {
+  KyselyCorporationStructureRepository,
+  KyselyStructureAlertState,
+} from '../../adapters/routing/kysely-corporation-structures.js';
 import { KyselyHubRepository } from '../../adapters/routing/kysely-hub-repository.js';
 import { KyselyRouteWatchRepository } from '../../adapters/routing/kysely-route-watch-repository.js';
 import {
@@ -174,6 +180,7 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
     @Inject(PublicStructureCatalog) private readonly publicStructures: PublicStructureCatalog,
     @Inject(StructureScan) private readonly structureScan: StructureScan,
     @Inject(StructureStatusBook) private readonly structureStatus: StructureStatusBook,
+    @Inject(StructureAlerts) private readonly structureAlerts: StructureAlerts,
     @Inject(RealtimeRegistry) private readonly registry: RealtimeRegistry,
     @Inject(EventConsumers) private readonly consumers: EventConsumers,
     @Inject(EVENT_BUS) private readonly bus: EventBus,
@@ -365,6 +372,8 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
               (done.refused ? `, ${done.refused} without a Station_Manager` : '') +
               (done.failed ? `, EVE did not answer for ${done.failed}` : ''),
           );
+        const told = await this.structureAlerts.check();
+        if (told > 0) this.logger.log(`structure status: ${told} notifications sent`);
       } catch (error) {
         this.logger.warn(`structure status: ${error instanceof Error ? error.message : String(error)}`);
       } finally {
@@ -661,6 +670,49 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
           clock,
         }),
       inject: [APP_CONFIG, CharacterService, PILOT_DIRECTORY, Database, CLOCK, HTTP_FETCH],
+    },
+    {
+      provide: StructureAlerts,
+      useFactory: (database: Database, universe: RoutingUniverse, inbox: Inbox, clock: Clock) => {
+        const systemName = (id: number) => universe.getSystem(id)?.name ?? null;
+        const notes = database.db<{
+          map_structures: { map_id: string; solar_system_id: number; name: string; owner: string | null };
+        }>();
+        return new StructureAlerts({
+          structures: new KyselyCorporationStructureRepository(database),
+          state: new KyselyStructureAlertState(database),
+          systemName,
+          clock,
+          raise: (notice) => inbox.raise(notice),
+          notedOn: async (structures) => {
+            const systems = [...new Set(structures.map((s) => s.solarSystemId))];
+            if (systems.length === 0) return [];
+            const rows = await notes
+              .selectFrom('map_structures')
+              .select(['map_id', 'solar_system_id', 'name', 'owner'])
+              .where('solar_system_id', 'in', systems)
+              .execute();
+            const found: Array<{ structureId: number; mapId: string }> = [];
+            for (const s of structures)
+              for (const mapId of new Set(
+                rows
+                  .filter(
+                    (r) =>
+                      Number(r.solar_system_id) === s.solarSystemId &&
+                      sameStructure(
+                        { name: r.name, owner: json.decode<{ id: number | null }>(r.owner) },
+                        s,
+                        systemName(s.solarSystemId) ?? '',
+                      ),
+                  )
+                  .map((r) => r.map_id),
+              ))
+                found.push({ structureId: s.structureId, mapId });
+            return found;
+          },
+        });
+      },
+      inject: [Database, UNIVERSE_CATALOG, Inbox, CLOCK],
     },
     {
       provide: KnownStructures,

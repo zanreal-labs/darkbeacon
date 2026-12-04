@@ -129,6 +129,22 @@ export interface NotedStructure {
 
 const plain = (name: string) => name.trim().toLowerCase();
 
+/**
+ * Whether a structure noted on a map is this one read from EVE: the same owner, and the same name
+ * with or without EVE's "<System> - " prefix.
+ */
+export function sameStructure(
+  noted: NotedStructure,
+  eve: { name: string; ownerCorporationId: number },
+  systemName: string,
+): boolean {
+  if (noted.owner?.id !== eve.ownerCorporationId) return false;
+  const prefix = `${plain(systemName)} - `;
+  const name = plain(eve.name);
+  const bare = name.startsWith(prefix) ? name.slice(prefix.length) : name;
+  return plain(noted.name) === name || plain(noted.name) === bare;
+}
+
 /** ESI's search wants at least 3 characters (`minLength: 3`, https://esi.evetech.net/meta/openapi.json). */
 const SEARCH_MIN = 3;
 /** Character and system searches run at once (each reads up to eight structures at a time). */
@@ -255,19 +271,9 @@ export class KnownStructures {
    */
   async notedOnMap(solarSystemId: number, noted: readonly NotedStructure[]): Promise<KnownStructureDto[]> {
     if (!this.deps.status || noted.length === 0) return [];
-    const prefix = `${plain(this.deps.universe.getSystem(solarSystemId)?.name ?? '')} - `;
-    const bare = (name: string) => {
-      const p = plain(name);
-      return p.startsWith(prefix) ? p.slice(prefix.length) : p;
-    };
+    const systemName = this.deps.universe.getSystem(solarSystemId)?.name ?? '';
     const read = await this.deps.status.inSystems([solarSystemId]).catch(() => []);
-    const matched = read.filter((s) =>
-      noted.some(
-        (n) =>
-          n.owner?.id === s.ownerCorporationId &&
-          (plain(n.name) === plain(s.name) || plain(n.name) === bare(s.name)),
-      ),
-    );
+    const matched = read.filter((s) => noted.some((n) => sameStructure(n, s, systemName)));
     if (matched.length === 0) return [];
     return mergeKnownStructures({
       stations: [],

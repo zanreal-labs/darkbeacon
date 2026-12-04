@@ -1,0 +1,181 @@
+import type { Database } from '@darkbeacon/db';
+import type {
+  MapNotification,
+  NotificationRepository,
+  PushSubscription,
+  PushSubscriptionRepository,
+} from '@darkbeacon/notifications';
+import type { NotificationKind, NotificationSeverity } from '@darkbeacon/shared';
+import type { SecretBox } from './secret-box.js';
+
+interface InboxTables {
+  notification: {
+    id: string;
+    map_id: string;
+    kind: string;
+    severity: string;
+    title: string;
+    body: string;
+    url: string | null;
+    author: string | null;
+    created_at: number;
+  };
+  notification_seen: { account_id: string; seen_at: number };
+  notification_push_subscription: {
+    account_id: string;
+    endpoint: string;
+    p256dh: string;
+    auth: string;
+    created_at: number;
+  };
+  notification_push_key: { id: number; public_key: string; private_key: string; created_at: number };
+}
+
+/** Map notifications and when each account last opened the list. */
+export class KyselyNotificationRepository implements NotificationRepository {
+  constructor(private readonly database: Database) {}
+
+  private get db() {
+    return this.database.db<InboxTables>();
+  }
+
+  async insert(n: MapNotification): Promise<void> {
+    await this.db
+      .insertInto('notification')
+      .values({
+        id: n.id,
+        map_id: n.mapId,
+        kind: n.kind,
+        severity: n.severity,
+        title: n.title,
+        body: n.body,
+        url: n.url,
+        author: n.author,
+        created_at: n.createdAt,
+      })
+      .execute();
+  }
+
+  async listForMaps(mapIds: readonly string[], limit: number): Promise<MapNotification[]> {
+    if (mapIds.length === 0) return [];
+    const rows = await this.db
+      .selectFrom('notification')
+      .selectAll()
+      .where('map_id', 'in', [...mapIds])
+      .orderBy('created_at', 'desc')
+      .orderBy('id', 'desc')
+      .limit(limit)
+      .execute();
+    return rows.map((r) => ({
+      id: r.id,
+      mapId: r.map_id,
+      kind: r.kind as NotificationKind,
+      severity: r.severity as NotificationSeverity,
+      title: r.title,
+      body: r.body,
+      url: r.url,
+      author: r.author,
+      createdAt: Number(r.created_at),
+    }));
+  }
+
+  async seenAt(accountId: string): Promise<number | null> {
+    const row = await this.db
+      .selectFrom('notification_seen')
+      .select('seen_at')
+      .where('account_id', '=', accountId)
+      .executeTakeFirst();
+    return row ? Number(row.seen_at) : null;
+  }
+
+  async markSeen(accountId: string, at: number): Promise<void> {
+    await this.db
+      .insertInto('notification_seen')
+      .values({ account_id: accountId, seen_at: at })
+      .onConflict((oc) => oc.column('account_id').doUpdateSet({ seen_at: at }))
+      .execute();
+  }
+
+  async prune(before: number): Promise<void> {
+    await this.db.deleteFrom('notification').where('created_at', '<', before).execute();
+  }
+}
+
+/** The browsers subscribed to Web Push, per account. */
+export class KyselyPushSubscriptionRepository implements PushSubscriptionRepository {
+  constructor(private readonly database: Database) {}
+
+  private get db() {
+    return this.database.db<InboxTables>();
+  }
+
+  async save(s: PushSubscription, at: number): Promise<void> {
+    await this.db
+      .insertInto('notification_push_subscription')
+      .values({
+        account_id: s.accountId,
+        endpoint: s.endpoint,
+        p256dh: s.p256dh,
+        auth: s.auth,
+        created_at: at,
+      })
+      .onConflict((oc) =>
+        oc.columns(['account_id', 'endpoint']).doUpdateSet({ p256dh: s.p256dh, auth: s.auth }),
+      )
+      .execute();
+  }
+
+  async remove(accountId: string, endpoint: string): Promise<void> {
+    await this.db
+      .deleteFrom('notification_push_subscription')
+      .where('account_id', '=', accountId)
+      .where('endpoint', '=', endpoint)
+      .execute();
+  }
+
+  async forget(endpoint: string): Promise<void> {
+    await this.db.deleteFrom('notification_push_subscription').where('endpoint', '=', endpoint).execute();
+  }
+
+  async all(): Promise<PushSubscription[]> {
+    const rows = await this.db.selectFrom('notification_push_subscription').selectAll().execute();
+    return rows.map((r) => ({
+      accountId: r.account_id,
+      endpoint: r.endpoint,
+      p256dh: r.p256dh,
+      auth: r.auth,
+    }));
+  }
+}
+
+/**
+ * The server's VAPID key pair: made once (by the first process that needs it) and kept, sealed,
+ * so subscriptions stay valid across restarts and replicas.
+ */
+export async function vapidKeys(
+  database: Database,
+  secrets: SecretBox,
+  make: () => { publicKey: string; privateKey: string },
+  now: number,
+): Promise<{ publicKey: string; privateKey: string }> {
+  const db = database.db<InboxTables>();
+  const read = () =>
+    db.selectFrom('notification_push_key').selectAll().where('id', '=', 1).executeTakeFirst();
+  let row = await read();
+  if (!row) {
+    const made = make();
+    await db
+      .insertInto('notification_push_key')
+      .values({
+        id: 1,
+        public_key: made.publicKey,
+        private_key: secrets.seal(made.privateKey),
+        created_at: now,
+      })
+      .onConflict((oc) => oc.column('id').doNothing())
+      .execute();
+    row = await read();
+  }
+  if (!row) throw new Error('no VAPID key pair');
+  return { publicKey: row.public_key, privateKey: secrets.open(row.private_key) };
+}

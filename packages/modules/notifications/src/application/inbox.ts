@@ -1,0 +1,194 @@
+import {
+  hasMapRole,
+  newId,
+  requireAccount,
+  requireMapRole,
+  type Actor,
+  type Clock,
+  type MapAccess,
+} from '@darkbeacon/core';
+import type {
+  NotificationDto,
+  NotificationsDto,
+  PushSubscriptionRequest,
+  SendAlertRequest,
+} from '@darkbeacon/shared';
+import {
+  KEEP_NOTIFICATIONS_MS,
+  NOTIFICATIONS_SHOWN,
+  pushPayload,
+  type MapNotification,
+} from '../domain/inbox.js';
+import type { Notification } from '../domain/notification.js';
+import type {
+  MapNames,
+  NotificationRepository,
+  PushSender,
+  PushSubscriptionRepository,
+} from '../ports/inbox.js';
+import type { Notifier } from '../ports/notifier.js';
+
+export interface InboxDeps {
+  notifications: NotificationRepository;
+  subscriptions: PushSubscriptionRepository;
+  /** Web Push; without it notifications stay in the bell. */
+  push?: PushSender;
+  access: MapAccess;
+  maps: MapNames;
+  /** The name an alert is signed with (the account's main character). */
+  authorName(actor: Actor): Promise<string | null>;
+  clock: Clock;
+  onPushError?: (error: unknown) => void;
+}
+
+/** What a map notification is raised with; the inbox stamps the rest. */
+export type RaisedNotification = Omit<MapNotification, 'id' | 'createdAt'>;
+
+/**
+ * The bell: notifications of a map are kept for it, every account that may view the map sees
+ * them (no list of recipients: what an account sees follows its access), and each of its devices
+ * that subscribed gets them through Web Push. A notifier like the others, so plugins and the
+ * server raise them through the registry.
+ */
+export class Inbox implements Notifier {
+  readonly id = 'inbox';
+
+  constructor(private readonly deps: InboxDeps) {}
+
+  /** Raises a notification for everyone on its map (through the notifier registry). */
+  async send(notification: Notification): Promise<void> {
+    if (!notification.mapId) return;
+    await this.raise({
+      mapId: notification.mapId,
+      kind: 'alert',
+      severity: 'info',
+      title: notification.title,
+      body: notification.body,
+      url: notification.url ?? null,
+      author: null,
+    });
+  }
+
+  /** Keeps a map notification and pushes it to the devices of the accounts that may view the map. */
+  async raise(raised: RaisedNotification): Promise<MapNotification> {
+    const notification: MapNotification = { ...raised, id: newId(), createdAt: this.deps.clock.now() };
+    await this.deps.notifications.insert(notification);
+    await this.pushOut(notification).catch((error: unknown) => this.deps.onPushError?.(error));
+    return notification;
+  }
+
+  /** An alert from a member to everyone on the map. */
+  async alert(actor: Actor | null, mapId: string, request: SendAlertRequest): Promise<NotificationDto> {
+    await requireMapRole(this.deps.access, actor, mapId, 'member');
+    const author = await this.deps.authorName(actor!);
+    const notification = await this.raise({
+      mapId,
+      kind: 'alert',
+      severity: request.severity,
+      title: request.title,
+      body: request.body,
+      url: null,
+      author,
+    });
+    const names = await this.deps.maps.namesOf([mapId]);
+    return toDto(notification, names, null, true);
+  }
+
+  /** The notifications of the maps the viewer may see, newest first, with what is new to them. */
+  async list(actor: Actor | null): Promise<NotificationsDto> {
+    const account = requireAccount(actor);
+    const maps = (await this.deps.access.mapsFor(account)).map((m) => m.mapId);
+    if (maps.length === 0) return { notifications: [], unread: 0 };
+    const [rows, seenAt] = await Promise.all([
+      this.deps.notifications.listForMaps(maps, NOTIFICATIONS_SHOWN),
+      this.deps.notifications.seenAt(account.id),
+    ]);
+    const names = await this.deps.maps.namesOf([...new Set(rows.map((r) => r.mapId))]);
+    const notifications = rows.map((n) => toDto(n, names, seenAt, false));
+    return { notifications, unread: notifications.filter((n) => n.unread).length };
+  }
+
+  async markSeen(actor: Actor | null): Promise<void> {
+    const account = requireAccount(actor);
+    await this.deps.notifications.markSeen(account.id, this.deps.clock.now());
+  }
+
+  publicKey(): string | null {
+    return this.deps.push?.publicKey ?? null;
+  }
+
+  async subscribe(actor: Actor | null, request: PushSubscriptionRequest): Promise<void> {
+    const account = requireAccount(actor);
+    await this.deps.subscriptions.save(
+      {
+        accountId: account.id,
+        endpoint: request.endpoint,
+        p256dh: request.keys.p256dh,
+        auth: request.keys.auth,
+      },
+      this.deps.clock.now(),
+    );
+  }
+
+  async unsubscribe(actor: Actor | null, endpoint: string): Promise<void> {
+    const account = requireAccount(actor);
+    await this.deps.subscriptions.remove(account.id, endpoint);
+  }
+
+  prune(): Promise<void> {
+    return this.deps.notifications.prune(this.deps.clock.now() - KEEP_NOTIFICATIONS_MS);
+  }
+
+  private async pushOut(notification: MapNotification): Promise<void> {
+    const push = this.deps.push;
+    if (!push) return;
+    const subscriptions = await this.deps.subscriptions.all();
+    if (subscriptions.length === 0) return;
+    const map = (await this.deps.maps.namesOf([notification.mapId])).get(notification.mapId);
+    const payload = pushPayload(notification, map ?? { name: 'Darkbeacon', slug: '' });
+    const mayView = new Map<string, Promise<boolean>>();
+    const allowed = (accountId: string) => {
+      let answer = mayView.get(accountId);
+      if (!answer) {
+        answer = this.deps.access
+          .roleOf({ kind: 'account', id: accountId, instanceRole: 'user' }, notification.mapId)
+          .then((role) => hasMapRole(role, 'viewer'))
+          .catch(() => false);
+        mayView.set(accountId, answer);
+      }
+      return answer;
+    };
+    await Promise.all(
+      subscriptions.map(async (subscription) => {
+        if (!(await allowed(subscription.accountId))) return;
+        try {
+          if ((await push.send(subscription, payload)) === 'gone')
+            await this.deps.subscriptions.forget(subscription.endpoint);
+        } catch (error) {
+          this.deps.onPushError?.(error);
+        }
+      }),
+    );
+  }
+}
+
+function toDto(
+  n: MapNotification,
+  names: Map<string, { name: string; slug: string }>,
+  seenAt: number | null,
+  seen: boolean,
+): NotificationDto {
+  return {
+    id: n.id,
+    mapId: n.mapId,
+    mapName: names.get(n.mapId)?.name ?? 'Map',
+    kind: n.kind,
+    severity: n.severity,
+    title: n.title,
+    body: n.body,
+    url: n.url ?? (names.has(n.mapId) ? `/m/${names.get(n.mapId)!.slug}` : null),
+    author: n.author,
+    createdAt: n.createdAt,
+    unread: !seen && (seenAt === null || n.createdAt > seenAt),
+  };
+}

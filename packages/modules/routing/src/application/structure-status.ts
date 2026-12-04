@@ -43,6 +43,8 @@ export interface CorporationStructureRepository {
   ): Promise<CorporationStructure[]>;
   /** The structures of every corporation read, in these systems. */
   inSystems(solarSystemIds: readonly number[]): Promise<CorporationStructure[]>;
+  /** Every structure read. */
+  all(): Promise<CorporationStructure[]>;
 }
 
 export interface StructureStatusDeps {

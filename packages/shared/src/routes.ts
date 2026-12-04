@@ -1465,6 +1465,54 @@ export const routes = {
     }),
   },
 
+  /** The bell: notifications of the maps I may see, alerts to a map, Web Push to my devices. */
+  notifications: {
+    list: route({
+      method: 'GET',
+      path: '/api/notifications',
+      auth: 'account',
+      scope: { resource: 'account', action: 'read' },
+      response: dto.NotificationsDto,
+    }),
+    /** Marks everything up to now as seen. */
+    seen: route({
+      method: 'POST',
+      path: '/api/notifications/seen',
+      auth: 'account',
+      scope: { resource: 'account', action: 'write' },
+    }),
+    send: route({
+      method: 'POST',
+      path: '/api/maps/:mapId/notifications',
+      auth: 'account',
+      scope: { resource: 'systems', action: 'write' },
+      mapRole: 'member',
+      body: dto.SendAlertRequest,
+      response: dto.NotificationDto,
+    }),
+    pushKey: route({
+      method: 'GET',
+      path: '/api/notifications/push/key',
+      auth: 'account',
+      scope: { resource: 'account', action: 'read' },
+      response: dto.PushKeyDto,
+    }),
+    subscribe: route({
+      method: 'PUT',
+      path: '/api/notifications/push/subscription',
+      auth: 'account',
+      scope: { resource: 'account', action: 'write' },
+      body: dto.PushSubscriptionRequest,
+    }),
+    unsubscribe: route({
+      method: 'POST',
+      path: '/api/notifications/push/unsubscribe',
+      auth: 'account',
+      scope: { resource: 'account', action: 'write' },
+      body: dto.PushSubscriptionRequest.pick({ endpoint: true }),
+    }),
+  },
+
   webhooks: {
     list: route({
       method: 'GET',

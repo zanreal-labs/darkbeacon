@@ -10,11 +10,18 @@ import {
 import { InstanceSettingsService } from '@darkbeacon/access';
 import type { Clock, EventLog, Leadership, MapAccess, UnitOfWork } from '@darkbeacon/core';
 import { Database } from '@darkbeacon/db';
-import { NotifierRegistry, WebhookAdmin, WebhookDispatcher } from '@darkbeacon/notifications';
+import { Inbox, NotifierRegistry, WebhookAdmin, WebhookDispatcher } from '@darkbeacon/notifications';
 import type { DomainTelemetry } from '@darkbeacon/observability';
 import { isEventOfType, isMergedCopy } from '@darkbeacon/shared';
 import { countingDeliveries, HttpWebhookSender } from '../../adapters/notifications/http-webhook-sender.js';
+import {
+  KyselyNotificationRepository,
+  KyselyPushSubscriptionRepository,
+  vapidKeys,
+} from '../../adapters/notifications/kysely-inbox.js';
 import { KyselyWebhookRepository } from '../../adapters/notifications/kysely-webhook-repository.js';
+import { makeVapidKeys, WebPushSender } from '../../adapters/notifications/web-push-sender.js';
+import { AuditDirectoryRegistry } from '../../platform/audit.js';
 import { SecretBox } from '../../adapters/notifications/secret-box.js';
 import type { AppConfig } from '../../config/config.js';
 import { EventConsumers } from '../../platform/event-consumers.js';
@@ -28,6 +35,7 @@ import {
   OBSERVABILITY,
   UNIT_OF_WORK,
 } from '../../platform/tokens.js';
+import { NotificationsController } from './notifications.controller.js';
 import { WebhooksController } from './webhooks.controller.js';
 
 const RETRY_EVERY_MS = 5_000;
@@ -92,6 +100,37 @@ export class WebhookWorker implements OnModuleInit, OnApplicationShutdown {
   }
 }
 
+/** Old notifications are dropped daily (by the leader). */
+@Injectable()
+export class InboxWorker implements OnModuleInit, OnApplicationShutdown {
+  private readonly logger = new Logger('Notifications');
+  private stop: (() => void) | null = null;
+
+  constructor(
+    @Inject(Inbox) private readonly inbox: Inbox,
+    @Inject(NotifierRegistry) private readonly notifiers: NotifierRegistry,
+    @Inject(LEADERSHIP) private readonly leadership: Leadership,
+  ) {}
+
+  onModuleInit(): void {
+    // Plugins and the server's own notices reach the bell (and devices) of the map's members.
+    const remove = this.notifiers.add(this.inbox);
+    const prune = every(
+      PRUNE_EVERY_MS,
+      () => (this.leadership.isLeader() ? this.inbox.prune() : Promise.resolve()),
+      this.logger,
+    );
+    this.stop = () => {
+      remove();
+      prune();
+    };
+  }
+
+  onApplicationShutdown(): void {
+    this.stop?.();
+  }
+}
+
 function every(ms: number, work: () => Promise<unknown>, logger: Logger): () => void {
   let running = false;
   const timer = setInterval(() => {
@@ -111,7 +150,7 @@ function every(ms: number, work: () => Promise<unknown>, logger: Logger): () => 
  */
 @Global()
 @Module({
-  controllers: [WebhooksController],
+  controllers: [WebhooksController, NotificationsController],
   providers: [
     {
       provide: NotifierRegistry,
@@ -172,7 +211,56 @@ function every(ms: number, work: () => Promise<unknown>, logger: Logger): () => 
       inject: [KyselyWebhookRepository, WebhookDispatcher, CLOCK, MAP_ACCESS, EVENT_LOG, UNIT_OF_WORK],
     },
     WebhookWorker,
+    {
+      provide: Inbox,
+      useFactory: async (
+        database: Database,
+        config: AppConfig,
+        clock: Clock,
+        access: MapAccess,
+        directory: AuditDirectoryRegistry,
+      ) => {
+        const logger = new Logger('Notifications');
+        const keys = await vapidKeys(
+          database,
+          new SecretBox(config.secretKey, 'vapid-private-key'),
+          makeVapidKeys,
+          clock.now(),
+        ).catch((error: unknown) => {
+          logger.warn(`Web Push off: ${error instanceof Error ? error.message : String(error)}`);
+          return null;
+        });
+        const maps = database.db<{ maps: { id: string; name: string; slug: string } }>();
+        return new Inbox({
+          notifications: new KyselyNotificationRepository(database),
+          subscriptions: new KyselyPushSubscriptionRepository(database),
+          ...(keys ? { push: new WebPushSender(keys, config.publicUrl) } : {}),
+          access,
+          clock,
+          maps: {
+            namesOf: async (ids) => {
+              if (ids.length === 0) return new Map();
+              const rows = await maps
+                .selectFrom('maps')
+                .select(['id', 'name', 'slug'])
+                .where('id', 'in', [...ids])
+                .execute();
+              return new Map(rows.map((r) => [r.id, { name: r.name, slug: r.slug }]));
+            },
+          },
+          authorName: async (actor) => {
+            if (actor.kind !== 'account') return null;
+            const account = await directory.account(actor.id).catch(() => null);
+            return account?.mainCharacterName ?? account?.name ?? null;
+          },
+          onPushError: (error) =>
+            logger.warn(`push: ${error instanceof Error ? error.message : String(error)}`),
+        });
+      },
+      inject: [Database, APP_CONFIG, CLOCK, MAP_ACCESS, AuditDirectoryRegistry],
+    },
+    InboxWorker,
   ],
-  exports: [NotifierRegistry, WebhookAdmin],
+  exports: [NotifierRegistry, WebhookAdmin, Inbox],
 })
 export class NotificationsModule {}

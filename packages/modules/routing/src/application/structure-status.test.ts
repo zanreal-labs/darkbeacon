@@ -45,6 +45,9 @@ class MemoryRepo implements CorporationStructureRepository {
   async readTimes(ids: readonly number[]) {
     return new Map(ids.flatMap((id) => (this.reads.has(id) ? [[id, this.reads.get(id)!] as const] : [])));
   }
+  async all() {
+    return [...this.rows.values()].flat();
+  }
   async inSystems(systems: readonly number[]) {
     return [...this.rows.values()].flat().filter((s) => systems.includes(s.solarSystemId));
   }

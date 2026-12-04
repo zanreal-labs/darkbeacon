@@ -1,5 +1,9 @@
 import { json, type Database } from '@darkbeacon/db';
-import type { CorporationStructure, CorporationStructureRepository } from '@darkbeacon/routing';
+import type {
+  CorporationStructure,
+  CorporationStructureRepository,
+  StructureAlertState,
+} from '@darkbeacon/routing';
 import type { StructureStatusDto } from '@darkbeacon/shared';
 
 interface CorporationStructureTables {
@@ -14,6 +18,7 @@ interface CorporationStructureTables {
     read_at: number;
   };
   routing_corporation_structure_reads: { corporation_id: number; read_at: number };
+  routing_structure_alerts: { structure_id: number; trouble: string | null; at: number };
 }
 
 /** Rows per insert: well under SQLite's bound-parameter limit. */
@@ -100,6 +105,16 @@ export class KyselyCorporationStructureRepository implements CorporationStructur
     return this.decode(rows);
   }
 
+  async all(): Promise<CorporationStructure[]> {
+    return this.decode(
+      await this.db
+        .selectFrom('routing_corporation_structures')
+        .selectAll()
+        .orderBy('structure_id')
+        .execute(),
+    );
+  }
+
   private decode(
     rows: CorporationStructureTables['routing_corporation_structures'][],
   ): CorporationStructure[] {
@@ -118,5 +133,38 @@ export class KyselyCorporationStructureRepository implements CorporationStructur
         },
       ];
     });
+  }
+}
+
+/** What the bell last said about each structure (`routing_structure_alerts`). */
+export class KyselyStructureAlertState implements StructureAlertState {
+  constructor(private readonly database: Database) {}
+
+  private get db() {
+    return this.database.db<CorporationStructureTables>();
+  }
+
+  async all(): Promise<Map<number, string | null>> {
+    const rows = await this.db
+      .selectFrom('routing_structure_alerts')
+      .select(['structure_id', 'trouble'])
+      .execute();
+    return new Map(rows.map((r) => [Number(r.structure_id), r.trouble]));
+  }
+
+  async set(structureId: number, key: string | null, at: number): Promise<void> {
+    await this.db
+      .insertInto('routing_structure_alerts')
+      .values({ structure_id: structureId, trouble: key, at })
+      .onConflict((oc) => oc.column('structure_id').doUpdateSet({ trouble: key, at }))
+      .execute();
+  }
+
+  async forget(structureIds: readonly number[]): Promise<void> {
+    for (let i = 0; i < structureIds.length; i += CHUNK)
+      await this.db
+        .deleteFrom('routing_structure_alerts')
+        .where('structure_id', 'in', [...structureIds.slice(i, i + CHUNK)])
+        .execute();
   }
 }
