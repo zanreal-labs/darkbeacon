@@ -176,6 +176,29 @@ describe('SignaturesSection', () => {
     expect(onSelectSystem).toHaveBeenCalledWith(OTHER);
   });
 
+  it('names its state icons and row buttons in tooltips', async () => {
+    const user = userEvent.setup();
+    const signatures = [
+      signatureFixture('s1', SYSTEM, 'AAA-100', {
+        group: 'wormhole',
+        type: 'H296',
+        bubbled: true,
+        description: 'Bubbled on our side',
+      }),
+    ];
+    // One at a time: jsdom does not see the first tooltip close.
+    for (const [role, name, text] of [
+      ['img', 'Hole is inside a bubble', 'Hole is inside a bubble'],
+      ['img', 'Has notes', 'Bubbled on our side'],
+      ['button', 'Remove AAA-100', 'Remove AAA-100'],
+    ] as const) {
+      const view = render(<Section signatures={signatures} />);
+      await user.hover(screen.getByRole(role, { name }));
+      expect((await screen.findByRole('tooltip')).textContent).toBe(text);
+      view.unmount();
+    }
+  });
+
   it('summarises a paste as new and updated', () => {
     expect(pasteSummary({ added: 3, updated: 1, removed: 0, skipped: [] })).toEqual({
       title: '3 new / 1 updated',

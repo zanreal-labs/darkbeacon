@@ -257,6 +257,23 @@ td.group[data-group='unknown'] {
   font-weight: 650;
 }
 
+/* A state icon in a row; focusable so its tooltip opens from the keyboard too. */
+.statusIcon {
+  display: inline-flex;
+  flex: none;
+  border-radius: var(--dbk-radius-small);
+}
+
+.statusIcon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.statusIcon:focus-visible {
+  outline: 2px solid var(--dbk-color-focus);
+  outline-offset: 1px;
+}
+
 .iconEol {
   color: var(--dbk-edge-time-eol);
 }

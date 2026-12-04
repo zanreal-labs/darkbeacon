@@ -9,6 +9,7 @@ import {
   type ClipboardEvent,
   type KeyboardEvent,
   type MouseEvent,
+  type ReactElement,
 } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -37,7 +38,7 @@ import {
 } from '@darkbeacon/shared';
 import { api } from '../../lib/api';
 import type { MapPermissions } from '../../lib/roles';
-import { Button, Checkbox, CharacterAvatar, IconButton, Kbd, Skeleton, useToast } from '../../ui';
+import { Button, Checkbox, CharacterAvatar, IconButton, Kbd, Skeleton, Tooltip, useToast } from '../../ui';
 import { seedSignatures } from '../mapState';
 import { TypeLabel } from '../signatures/catalog';
 import { TypeReferenceButton } from '../../reference/WormholeReferenceHost';
@@ -473,14 +474,23 @@ export function SignaturesSection({
                   )}
                   {/* Once linked, the temporary name is on the system it leads to. */}
                   {s.tempName && target === null && <strong className={sig.tempName}>{s.tempName}</strong>}
-                  {wormhole && time === 'eol' && <Clock className={sig.iconEol} aria-label="End of life" />}
+                  {wormhole && time === 'eol' && (
+                    <StatusIcon className={sig.iconEol} label="End of life" icon={<Clock />} />
+                  )}
                   {wormhole && mass && mass !== 'fresh' && (
-                    <TriangleAlert
+                    <StatusIcon
                       className={mass === 'critical' ? sig.iconCritical : sig.iconReduced}
-                      aria-label={mass === 'critical' ? 'Mass critical' : 'Mass reduced'}
+                      label={mass === 'critical' ? 'Mass critical' : 'Mass reduced'}
+                      icon={<TriangleAlert />}
                     />
                   )}
-                  {s.bubbled && <CircleDot className={sig.iconBubble} aria-label="Hole is inside a bubble" />}
+                  {s.bubbled && (
+                    <StatusIcon
+                      className={sig.iconBubble}
+                      label="Hole is inside a bubble"
+                      icon={<CircleDot />}
+                    />
+                  )}
                   {wormhole ? (
                     code ? (
                       <TypeReferenceButton code={code}>
@@ -524,9 +534,12 @@ export function SignaturesSection({
                     </button>
                   )}
                   {s.description && !columns.description && (
-                    <span className={sig.iconNote} role="img" aria-label="Has notes" title={s.description}>
-                      <MessageSquareText aria-hidden />
-                    </span>
+                    <StatusIcon
+                      className={sig.iconNote}
+                      label="Has notes"
+                      hint={s.description}
+                      icon={<MessageSquareText />}
+                    />
                   )}
                 </span>
               </td>
@@ -577,7 +590,6 @@ export function SignaturesSection({
                     )}
                     <IconButton
                       size="sm"
-                      tooltip={false}
                       className={styles.rowRemove}
                       label={`Edit ${s.eveId}`}
                       icon={<Pencil />}
@@ -585,7 +597,6 @@ export function SignaturesSection({
                     />
                     <IconButton
                       size="sm"
-                      tooltip={false}
                       className={styles.rowRemove}
                       label={`Remove ${s.eveId}`}
                       icon={<X />}
@@ -740,5 +751,32 @@ export function SignaturesSection({
         />
       )}
     </div>
+  );
+}
+
+/** A state shown as an icon in a row (end of life, mass, bubble, notes), named on hover and focus. */
+function StatusIcon({
+  className,
+  label,
+  hint = label,
+  icon,
+}: {
+  className: string | undefined;
+  label: string;
+  /** What the tooltip says, when more than the name (the notes themselves). */
+  hint?: string;
+  icon: ReactElement;
+}) {
+  return (
+    <Tooltip content={hint}>
+      <span
+        className={[sig.statusIcon, className].filter(Boolean).join(' ')}
+        role="img"
+        aria-label={label}
+        tabIndex={0}
+      >
+        {icon}
+      </span>
+    </Tooltip>
   );
 }
