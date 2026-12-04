@@ -29,6 +29,7 @@ import {
   type UniverseSystemDto,
 } from '@darkbeacon/shared';
 import { holderStanding, useMapIntel, useRouteHubs, useStandings } from '../lib/intel';
+import { useSharedSystems } from './linked/api';
 import { isKnownSpaceSystem, prefetchKnownStructures } from '../lib/known-structures';
 import type { MapPermissions } from '../lib/roles';
 import { useMe, useProviders } from '../lib/session';
@@ -49,6 +50,7 @@ import { useViewerExits } from './routes/api';
 import { StructuresPeek } from './StructuresPeek';
 import { usePinnedWays } from './routes/pinnedWays';
 import { SystemNode, systemDisplayName, type PinnedWay, type SystemNodeType } from './SystemNode';
+import { exitSystems, withExit } from './exitTag';
 import { useBookmarkLabels } from './useBookmarkLabels';
 import { useMapPreferences } from './useMapPreferences';
 import type { MapStore } from './useMapStore';
@@ -252,6 +254,7 @@ export function MapCanvas({
   const intel = useMapIntel(mapId, publicToken, !readOnly || publicToken !== undefined);
   const standings = useStandings(!readOnly);
   const routeHubs = useRouteHubs(mapId, !readOnly);
+  const shared = useSharedSystems(mapId, !readOnly);
   // An exit's nearest-hub chip routes as the viewer's Routes widget does from that exit.
   const viewerExits = useViewerExits(mapId, !readOnly);
   // How far the systems I pinned (Turnur...) are from each exit to known space.
@@ -362,6 +365,8 @@ export function MapCanvas({
       list.sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name));
     const hubs = chips;
     const tagById = new Map(labels.map((l) => [l.id, l]));
+    // A known-space system a wormhole leads into is an exit while that connection is on the map.
+    const exits = exitSystems(state.connections.values());
     setNodes((prev) => {
       const previous = new Map(prev.map((n) => [n.id, n]));
       return [...state.systems.values()].map((system): SystemNodeType => {
@@ -382,7 +387,11 @@ export function MapCanvas({
             info,
             // Labels in the map's order; Tags in the order they were set.
             systemLabels: systemLabels.filter((l) => system.systemLabelIds.includes(l.id)),
-            tags: system.labelIds.flatMap((l) => tagById.get(l) ?? []),
+            tags: withExit(
+              system.labelIds.flatMap((l) => tagById.get(l) ?? []),
+              exits.has(system.solarSystemId),
+              labels,
+            ),
             characters: here.get(system.solarSystemId) ?? 0,
             bookmark: bookmarks.get(system.solarSystemId) ?? null,
             hub: hubs.get(system.solarSystemId) ?? null,
@@ -398,6 +407,7 @@ export function MapCanvas({
               : routeHubs.personal.has(system.solarSystemId)
                 ? 'personal'
                 : null,
+            elsewhere: shared.get(system.solarSystemId),
           },
         };
       });
@@ -407,8 +417,10 @@ export function MapCanvas({
     standings,
     readOnly,
     routeHubs,
+    shared,
     me.data,
     state.systems,
+    state.connections,
     state.characters,
     chips,
     pinnedWays,

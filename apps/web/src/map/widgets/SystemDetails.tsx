@@ -25,6 +25,7 @@ import { destinationToken } from '../WormholeFacts';
 import { SystemIntel } from './ActivitySection';
 import { EffectTable } from './EffectTable';
 import { WidgetWindow } from './WidgetWindow';
+import { withExit } from '../exitTag';
 import { lockedText } from '../sharing/chain';
 import styles from './widgets.module.css';
 
@@ -147,13 +148,20 @@ export function SystemChips({
   system,
   labels,
   systemLabels,
+  exit = false,
 }: {
   system: MapSystemDto;
   labels: readonly LabelDto[];
   systemLabels: readonly SystemLabelDto[];
+  /** A wormhole on the map leads into it from wormhole space: it shows the Exit tag. */
+  exit?: boolean;
 }) {
   const own = systemLabels.filter((l) => system.systemLabelIds.includes(l.id));
-  const tags = labels.filter((t) => system.labelIds.includes(t.id));
+  const tags = withExit(
+    labels.filter((t) => system.labelIds.includes(t.id)),
+    exit,
+    labels,
+  );
   if (own.length === 0 && !system.customLabel && tags.length === 0 && !system.temporaryName) return null;
   return (
     <div className={styles.chips}>
@@ -313,6 +321,7 @@ export function SystemInfoWidget({
   onEdit,
   note,
   chain,
+  exit,
 }: {
   mapId: string;
   system: MapSystemDto;
@@ -325,6 +334,8 @@ export function SystemInfoWidget({
   note?: ReactNode;
   /** Where the system stands in the chain from home; absent: not shown. */
   chain?: ChainPresence;
+  /** A wormhole on the map leads into it from wormhole space: it shows the Exit tag. */
+  exit?: boolean;
 }) {
   const realName = info?.name ?? 'Unknown system';
   const custom = system.customName;
@@ -368,7 +379,7 @@ export function SystemInfoWidget({
       {info && !isWormholeSpace(info) && (
         <CitadelsLine solarSystemId={system.solarSystemId} name={realName} />
       )}
-      <SystemChips system={system} labels={labels} systemLabels={systemLabels} />
+      <SystemChips system={system} labels={labels} systemLabels={systemLabels} exit={exit} />
       {system.description && <NotesExcerpt key={system.solarSystemId} text={system.description} />}
       <SystemIntel mapId={mapId} solarSystemId={system.solarSystemId} />
       {note}

@@ -40,6 +40,7 @@ import type { MapPermissions } from '../../lib/roles';
 import { SlotItem } from '../../plugins/PluginSlot';
 import type { SlotEntry } from '../../plugins/registry';
 import { IconButton } from '../../ui';
+import { exitSystems } from '../exitTag';
 import type { MapState } from '../mapState';
 import { RoutesWidget } from '../routes/RoutesSection';
 import { SignatureSettingsMenu } from '../signatures/SignatureSettingsMenu';
@@ -418,6 +419,7 @@ function SystemWidgets({
   const show = (widget: string) => visible.includes(widget);
   const paste = useSignaturePaste(mapId, id, store);
   const standings = useStandings();
+  const exits = useMemo(() => exitSystems(state.connections.values()), [state.connections]);
 
   // Ctrl+V on the map or in a widget pastes the scan, never into a field someone is typing in.
   useEffect(() => {
@@ -460,6 +462,7 @@ function SystemWidgets({
           onEdit={onEdit && (() => onEdit(id))}
           note={note}
           chain={chainPresence?.(id)}
+          exit={exits.has(id)}
         />
       )}
       {show('signatures') && (
