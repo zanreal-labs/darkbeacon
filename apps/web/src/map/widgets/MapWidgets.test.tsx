@@ -1214,14 +1214,12 @@ describe('Edit system', () => {
     system,
     info = universe[WH],
     role = 'member',
-    bookmark = null,
     onManageTags,
     onClose = () => {},
   }: {
     system?: Partial<MapSystemDto>;
     info?: UniverseSystemDto;
     role?: 'member' | 'manager';
-    bookmark?: string | null;
     onManageTags?(): void;
     onClose?(): void;
   }) {
@@ -1232,7 +1230,6 @@ describe('Edit system', () => {
         info={info}
         labels={mapDto.labels}
         systemLabels={mapDto.systemLabels ?? []}
-        bookmark={bookmark}
         can={mapPermissions(role)}
         store={store}
         onManageLabels={() => {}}
@@ -1275,18 +1272,23 @@ describe('Edit system', () => {
     expect(friendly.textContent).toContain('Friends live here.');
     await user.click(friendly);
 
-    const labels = within(dialog).getByRole('group', { name: 'Labels' });
+    // Labels: a combobox listing the map's Labels, a description as the second line; picking one
+    // keeps the list open.
+    await user.click(within(dialog).getByRole('combobox', { name: 'Labels' }));
+    const labelList = await screen.findByRole('listbox', { name: 'Labels' });
     expect(
-      within(labels)
-        .getAllByRole('button')
-        .map((b) => b.textContent),
-    ).toEqual(['WH1', 'WH2']);
-    await user.click(within(labels).getByRole('button', { name: 'WH2' }));
+      within(labelList)
+        .getAllByRole('option')
+        .map((o) => o.getAttribute('aria-selected')),
+    ).toEqual(['false', 'false']);
+    const wh2 = within(labelList).getByRole('option', { name: 'WH2' });
+    expect(wh2.textContent).toContain('Second hole');
+    await user.click(wh2);
+    expect(within(labelList).getByRole('option', { name: 'WH1' })).toBeTruthy();
     await user.type(within(dialog).getByRole('textbox', { name: 'Custom label' }), 'bait{Enter}');
     await user.type(within(dialog).getByRole('textbox', { name: 'Notes' }), 'Loki fleet in C3');
-    await user.click(
-      within(within(dialog).getByRole('group', { name: 'Tags' })).getByRole('button', { name: 'Staging' }),
-    );
+    // Tags: typing filters, Enter puts the one found on.
+    await user.type(within(dialog).getByRole('combobox', { name: 'Tags' }), 'stag{Enter}');
     await waitFor(() => expect(patches).toHaveLength(6));
     expect(patches.slice(0, 4)).toEqual([
       { temporaryName: 'C3a' },
@@ -1301,37 +1303,47 @@ describe('Edit system', () => {
     await waitFor(() => expect(within(dialog).getByRole('status').textContent).toBe('Saved'));
   });
 
-  it('marks what is on unmistakably and previews the chips above the node in map order', () => {
-    wrap(
-      <Dialog
-        system={{ systemLabelIds: ['wh2'], customLabel: 'bait', labelIds: ['l1'] }}
-        bookmark="ABC-123"
-      />,
-    );
+  it('shows what is on as chips in map order, × or Backspace takes one off', async () => {
+    const patches = recordPatches();
+    const user = userEvent.setup();
+    wrap(<Dialog system={{ systemLabelIds: ['wh2', 'wh1'], customLabel: 'bait', labelIds: ['l1'] }} />);
     const dialog = screen.getByRole('dialog', { name: /Edit system/ });
-    const labels = within(dialog).getByRole('group', { name: 'Labels' });
-    const wh1 = within(labels).getByRole('button', { name: 'WH1' });
-    const wh2 = within(labels).getByRole('button', { name: 'WH2' });
-    expect(wh1.getAttribute('aria-pressed')).toBe('false');
-    expect(wh2.getAttribute('aria-pressed')).toBe('true');
-    // On carries a check; off does not.
-    expect(wh2.querySelector('svg')).not.toBeNull();
-    expect(wh1.querySelector('svg')).toBeNull();
-    const staging = within(within(dialog).getByRole('group', { name: 'Tags' })).getByRole('button', {
-      name: 'Staging',
-    });
-    expect(staging.getAttribute('aria-pressed')).toBe('true');
-    expect(staging.querySelector('svg')).not.toBeNull();
-
-    const above = within(dialog).getByRole('list', { name: 'Above the system' });
+    const chosen = within(dialog).getByRole('list', { name: 'Labels: chosen' });
     expect(
-      within(above)
+      within(chosen)
         .getAllByRole('listitem')
         .map((li) => li.textContent),
-    ).toEqual(['WH2', 'bait', 'ABC-123', 'Staging']);
+    ).toEqual(['WH1', 'WH2']);
+    expect(
+      within(within(dialog).getByRole('list', { name: 'Tags: chosen' })).getByText('Staging'),
+    ).toBeTruthy();
+    // On is ticked in the list.
+    await user.click(within(dialog).getByRole('combobox', { name: 'Labels' }));
+    const list = await screen.findByRole('listbox', { name: 'Labels' });
+    expect(within(list).getByRole('option', { name: 'WH1' }).getAttribute('aria-selected')).toBe('true');
+    await user.click(within(chosen).getByRole('button', { name: 'Remove WH2' }));
+    await user.click(within(dialog).getByRole('combobox', { name: 'Tags' }));
+    await user.keyboard('{Backspace}');
+    await waitFor(() => expect(patches).toEqual([{ systemLabelIds: ['wh1'] }, { labelIds: [] }]));
+    // Nothing previews the node any more.
+    expect(within(dialog).queryByRole('figure', { name: 'On the map' })).toBeNull();
     expect(
       (within(dialog).getByRole('textbox', { name: 'Custom label' }) as HTMLInputElement).maxLength,
     ).toBe(16);
+  });
+
+  it('Escape closes an open list first, then the dialog', async () => {
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    wrap(<Dialog onClose={onClose} />);
+    const dialog = screen.getByRole('dialog', { name: /Edit system/ });
+    await user.click(within(dialog).getByRole('combobox', { name: 'Tags' }));
+    expect(await screen.findByRole('listbox', { name: 'Tags' })).toBeTruthy();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox', { name: 'Tags' })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalled();
   });
 
   it('heads a wormhole with its class, never its region code, and known space with region › constellation', () => {

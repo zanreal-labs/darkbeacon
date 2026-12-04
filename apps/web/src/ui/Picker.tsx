@@ -89,8 +89,11 @@ export function SearchPicker<T extends PickerOption>({
   // Inside a modal dialog the list must stay in the dialog (the dialog blocks pointer and focus
   // outside itself), so it is portalled there; anywhere else to the end of the page.
   const [dialog, setDialog] = useState<HTMLElement | null>(null);
+  // A new ref callback each render is called with null first: that is no move out of the dialog
+  // (it would mount the list anew, losing the press on an option).
   const placeIn = (el: HTMLDivElement | null) => {
-    const host = el?.closest<HTMLElement>('[role="dialog"]') ?? null;
+    if (!el) return;
+    const host = el.closest<HTMLElement>('[role="dialog"]');
     if (host !== dialog) setDialog(host);
   };
 

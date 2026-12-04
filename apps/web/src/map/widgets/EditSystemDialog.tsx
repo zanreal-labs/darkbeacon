@@ -22,9 +22,8 @@ import {
 } from '@darkbeacon/shared';
 import { atLeast, type MapPermissions } from '../../lib/roles';
 import { lockView, mapNames } from '../sharing/chain';
-import { Button, Dialog, DialogClose, DialogContent, Input, Select, Switch } from '../../ui';
-import { STATUS_LABEL, STATUS_MEANING, statusTint } from '../nodeFacts';
-import node from '../SystemNode.module.css';
+import { Button, Dialog, DialogClose, DialogContent, Input, MultiCombobox, Select, Switch } from '../../ui';
+import { STATUS_LABEL, STATUS_MEANING } from '../nodeFacts';
 import type { MapStore } from '../useMapStore';
 import { DesignationPill, isWormholeSpace, spaceText, statusColor } from './SystemDetails';
 import css from './EditSystemDialog.module.css';
@@ -43,7 +42,6 @@ export function EditSystemDialog({
   info,
   labels,
   systemLabels,
-  bookmark,
   can,
   store,
   managesSource,
@@ -58,8 +56,6 @@ export function EditSystemDialog({
   labels: readonly LabelDto[];
   /** The map's Labels (WH1...), in order. */
   systemLabels: readonly SystemLabelDto[];
-  /** The bookmark label the map draws above the system, for the preview. */
-  bookmark?: string | null;
   can: MapPermissions;
   store: Store;
   /** On a merged map: whether the viewer manages the map behind a source (lifts its locks). */
@@ -80,7 +76,6 @@ export function EditSystemDialog({
           info={info}
           labels={labels}
           systemLabels={systemLabels}
-          bookmark={bookmark ?? null}
           can={can}
           store={store}
           managesSource={managesSource}
@@ -118,7 +113,6 @@ function EditSystemContent({
   info,
   labels,
   systemLabels,
-  bookmark,
   can,
   store,
   managesSource,
@@ -129,7 +123,6 @@ function EditSystemContent({
   info: UniverseSystemDto | undefined;
   labels: readonly LabelDto[];
   systemLabels: readonly SystemLabelDto[];
-  bookmark: string | null;
   can: MapPermissions;
   store: Store;
   managesSource?(sourceId: string): boolean;
@@ -176,10 +169,8 @@ function EditSystemContent({
       <SystemForm
         system={system}
         realName={realName}
-        info={info}
         labels={labels}
         systemLabels={systemLabels}
-        bookmark={bookmark}
         can={can}
         managesSource={managesSource}
         save={save}
@@ -216,10 +207,8 @@ function SaveIndicator({ state }: { state: SaveState }) {
 function SystemForm({
   system,
   realName,
-  info,
   labels,
   systemLabels,
-  bookmark,
   can,
   managesSource,
   save,
@@ -228,10 +217,8 @@ function SystemForm({
 }: {
   system: MapSystemDto;
   realName: string;
-  info: UniverseSystemDto | undefined;
   labels: readonly LabelDto[];
   systemLabels: readonly SystemLabelDto[];
-  bookmark: string | null;
   can: MapPermissions;
   managesSource?(sourceId: string): boolean;
   save(patch: UpdateSystemRequest): void;
@@ -243,14 +230,7 @@ function SystemForm({
   const lockedOn = mapNames(lock.on);
   const heldHere = lock.here || !lock.locked;
   const onLabels = system.systemLabelIds.filter((l) => systemLabels.some((x) => x.id === l));
-  const toggleLabel = (labelId: string) => {
-    const on = onLabels.includes(labelId);
-    save({ systemLabelIds: on ? onLabels.filter((x) => x !== labelId) : [...onLabels, labelId] });
-  };
-  const toggleTag = (tagId: string) => {
-    const on = system.labelIds.includes(tagId);
-    save({ labelIds: on ? system.labelIds.filter((x) => x !== tagId) : [...system.labelIds, tagId] });
-  };
+  const tagIds = system.labelIds.filter((t) => labels.some((x) => x.id === t));
 
   return (
     <div className={css.form}>
@@ -304,24 +284,18 @@ function SystemForm({
         action={onManageLabels && <ManageLink onClick={onManageLabels}>Manage labels</ManageLink>}
       >
         {systemLabels.length > 0 ? (
-          <div className={css.chips} role="group" aria-label="Labels">
-            {systemLabels.map((l) => {
-              const on = onLabels.includes(l.id);
-              return (
-                <button
-                  key={l.id}
-                  type="button"
-                  className={css.labelChip}
-                  aria-pressed={on}
-                  title={l.description || undefined}
-                  onClick={() => toggleLabel(l.id)}
-                >
-                  {on && <Check aria-hidden />}
-                  {l.name}
-                </button>
-              );
-            })}
-          </div>
+          <MultiCombobox
+            aria-label="Labels"
+            placeholder="Add a label…"
+            options={systemLabels.map((l) => ({
+              key: l.id,
+              label: l.name,
+              description: l.description || null,
+              chipClassName: css.labelChip,
+            }))}
+            value={onLabels}
+            onChange={(systemLabelIds) => save({ systemLabelIds })}
+          />
         ) : (
           <p className={css.empty}>This map has no Labels.</p>
         )}
@@ -341,14 +315,6 @@ function SystemForm({
             />
           </SubField>
         </div>
-        <Preview
-          system={system}
-          realName={realName}
-          info={info}
-          labels={labels}
-          systemLabels={systemLabels}
-          bookmark={bookmark}
-        />
       </Section>
 
       {(labels.length > 0 || onManageTags) && (
@@ -357,25 +323,22 @@ function SystemForm({
           action={onManageTags && <ManageLink onClick={onManageTags}>Manage tags</ManageLink>}
         >
           {labels.length > 0 ? (
-            <div className={css.chips} role="group" aria-label="Tags">
-              {labels.map((t) => {
-                const on = system.labelIds.includes(t.id);
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    className={css.tagChip}
-                    aria-pressed={on}
-                    title={t.description || undefined}
-                    style={{ '--tag': t.color, '--tag-text': textOn(t.color) } as CSSProperties}
-                    onClick={() => toggleTag(t.id)}
-                  >
-                    {on ? <Check aria-hidden /> : <span className={css.swatch} aria-hidden />}
-                    {t.name}
-                  </button>
-                );
-              })}
-            </div>
+            <MultiCombobox
+              aria-label="Tags"
+              placeholder="Add a tag…"
+              options={labels.map((t) => ({
+                key: t.id,
+                label: t.name,
+                description: t.description || null,
+                leading: (
+                  <span className={css.swatch} style={{ '--tag': t.color } as CSSProperties} aria-hidden />
+                ),
+                chipClassName: css.tagChip,
+                chipStyle: { '--tag': t.color, '--tag-text': textOn(t.color) } as CSSProperties,
+              }))}
+              value={tagIds}
+              onChange={(labelIds) => save({ labelIds })}
+            />
           ) : (
             <p className={css.empty}>This map has no Tags yet.</p>
           )}
@@ -594,61 +557,6 @@ function NotesInput({ id, value, onCommit }: { id: string; value: string; onComm
         }}
       />
     </div>
-  );
-}
-
-/** The chips above the node as the map draws them, in its order, over the top of the node. */
-function Preview({
-  system,
-  realName,
-  info,
-  labels,
-  systemLabels,
-  bookmark,
-}: {
-  system: MapSystemDto;
-  realName: string;
-  info: UniverseSystemDto | undefined;
-  labels: readonly LabelDto[];
-  systemLabels: readonly SystemLabelDto[];
-  bookmark: string | null;
-}) {
-  const own = systemLabels.filter((l) => system.systemLabelIds.includes(l.id));
-  const tags = labels.filter((t) => system.labelIds.includes(t.id));
-  const empty = own.length === 0 && !system.customLabel && !bookmark && tags.length === 0;
-  return (
-    <figure className={css.preview} aria-label="On the map">
-      <figcaption className={css.subLabel}>On the map</figcaption>
-      <div className={css.canvas}>
-        <ul className={css.above} aria-label="Above the system">
-          {own.map((l) => (
-            <li key={l.id} className={node.systemLabel}>
-              {l.name}
-            </li>
-          ))}
-          {system.customLabel && (
-            <li className={node.systemLabel} data-custom>
-              {system.customLabel}
-            </li>
-          )}
-          {bookmark && <li className={node.bookmark}>{bookmark}</li>}
-          {tags.map((t) => (
-            <li key={t.id} className={node.label} style={{ '--label-color': t.color } as CSSProperties}>
-              {t.name}
-            </li>
-          ))}
-          {empty && <li className={css.nothing}>Nothing above the system</li>}
-        </ul>
-        <div
-          className={css.node}
-          style={{ '--node-tint-image': statusTint(system.status) } as CSSProperties}
-          aria-hidden
-        >
-          <DesignationPill info={info} />
-          <span className={css.nodeName}>{system.customName || realName}</span>
-        </div>
-      </div>
-    </figure>
   );
 }
 

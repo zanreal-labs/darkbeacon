@@ -12,6 +12,7 @@ export * from './EmptyState';
 export * from './Field';
 export * from './Input';
 export * from './Menu';
+export * from './MultiCombobox';
 export * from './Page';
 export * from './Picker';
 export * from './Popover';

@@ -188,153 +188,36 @@
   border-radius: 50%;
 }
 
-/* ---- Toggle chips: off is a faint outline, on is filled with a check. ---- */
+/* ---- Labels and Tags: chosen ones are chips as the map draws them. ---- */
 
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-/* The custom label is a field of its own, a step away from the chips. */
-.chips + .pair,
+/* The custom label is a field of its own, a step away from the Labels. */
 .empty + .pair {
   margin-top: 6px;
 }
 
-.labelChip,
-.tagChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid color-mix(in oklab, var(--dbk-color-border-strong) 55%, var(--dbk-color-border));
-  border-radius: 6px;
-  background: transparent;
-  color: var(--dbk-color-text-muted);
-  font: inherit;
-  font-size: var(--dbk-font-size-small);
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background var(--dbk-motion-fast) var(--dbk-motion-easing),
-    border-color var(--dbk-motion-fast) var(--dbk-motion-easing),
-    color var(--dbk-motion-fast) var(--dbk-motion-easing);
-}
-
-.labelChip:hover,
-.tagChip:hover {
-  border-color: var(--dbk-color-border-strong);
-  color: var(--dbk-color-text);
-}
-
-.labelChip:focus-visible,
-.tagChip:focus-visible {
-  outline: 2px solid var(--dbk-color-focus);
-  outline-offset: 2px;
-}
-
-.labelChip svg,
-.tagChip svg {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  margin-left: -3px;
-  stroke-width: 3;
-}
-
-/* A Label on: filled and inverted, exactly as the map draws it above the node. */
+/* A Label: filled and inverted, as the map draws it above the node. */
 .labelChip {
-  font-weight: 700;
-}
-
-.labelChip[aria-pressed='true'] {
   border-color: var(--dbk-node-text);
   background: var(--dbk-node-text);
   color: var(--dbk-node-bg);
   font-weight: 800;
 }
 
-/* A Tag on: filled with its colour. Off, only a small swatch of it. */
-.tagChip[aria-pressed='true'] {
+/* A Tag: filled with its colour. */
+.tagChip {
   border-color: var(--tag);
   background: var(--tag);
   color: var(--tag-text);
   font-weight: 650;
 }
 
+/* A Tag's colour in the list. */
 .swatch {
   flex: none;
-  width: 8px;
-  height: 8px;
-  margin-right: 2px;
-  border-radius: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
   background: var(--tag);
-  opacity: 0.7;
-}
-
-/* ---- Preview: the chips above a node, on the canvas colour. ---- */
-
-.preview {
-  display: grid;
-  gap: 5px;
-  margin: 6px 0 0;
-}
-
-.canvas {
-  display: grid;
-  justify-items: start;
-  gap: 6px;
-  padding: 12px 14px 0;
-  overflow: hidden;
-  border: 1px solid var(--dbk-color-border);
-  border-radius: var(--dbk-radius);
-  background: var(--dbk-color-canvas);
-}
-
-.above {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-height: 24px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.above > li {
-  cursor: default;
-}
-
-.nothing {
-  align-self: center;
-  color: var(--dbk-color-text-subtle);
-  font-size: var(--dbk-font-size-small);
-  font-style: italic;
-}
-
-/* The top of the node, cut off by the preview's edge: pill, name and the status tint. */
-.node {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 200px;
-  height: 34px;
-  margin-bottom: -6px;
-  padding: 0 10px 6px;
-  border: var(--dbk-node-border-width, 1px) solid var(--dbk-node-border);
-  border-radius: var(--dbk-node-radius, 8px) var(--dbk-node-radius, 8px) 0 0;
-  background: var(--node-tint-image, none), var(--dbk-node-bg);
-  color: var(--dbk-node-text);
-}
-
-.nodeName {
-  font-size: 15px;
-  font-weight: 600;
-  white-space: nowrap;
 }
 
 /* ---- Notes ---- */

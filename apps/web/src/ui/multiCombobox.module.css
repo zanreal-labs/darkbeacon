@@ -1,0 +1,87 @@
+/* The field grows with its chips: they wrap, the text field takes what is left of the line. */
+.control {
+  flex-wrap: wrap;
+  gap: 4px;
+  height: auto;
+  min-height: var(--dbk-control-height);
+  padding: 4px 8px 4px 4px;
+  cursor: text;
+}
+
+.chips {
+  display: contents;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Low specificity: the option's own chip class (a tag's colour) wins over it. */
+:where(.chip) {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 24px;
+  padding: 0 2px 0 8px;
+  border: 1px solid var(--dbk-color-border-strong);
+  border-radius: 6px;
+  background: var(--dbk-color-surface-raised);
+  color: var(--dbk-color-text);
+  font-size: var(--dbk-font-size-small);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.remove {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.remove:hover {
+  background: color-mix(in oklab, currentColor 18%, transparent);
+  opacity: 1;
+}
+
+.remove svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.5;
+}
+
+.input {
+  flex: 1 1 80px;
+  min-width: 80px;
+  height: 24px;
+  padding-left: 4px;
+}
+
+.chevron {
+  flex: none;
+  align-self: center;
+  margin-left: auto;
+}
+
+/* Room for the check, so names line up whether chosen or not. */
+.check {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+}
+
+.check svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 3;
+  color: var(--dbk-color-accent);
+}
