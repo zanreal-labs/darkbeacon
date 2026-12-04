@@ -8,6 +8,7 @@ import {
   type EdgeProps,
   type InternalNode,
 } from '@xyflow/react';
+import { PiggyBank } from 'lucide-react';
 import type { ConnectionDto } from '@darkbeacon/shared';
 import { PluginSlot } from '../plugins/PluginSlot';
 import { edgeCurve } from './edgePath';
@@ -158,6 +159,8 @@ function EdgeDetails({ data, visual, at }: { data: ConnectionEdgeData; visual: E
   );
 }
 
+const state = (visual: EdgeVisual, kind: string) => visual.states.some((s) => s.kind === kind);
+
 /** Width of the invisible path that takes the pointer, wider than the line so it is easy to hit. */
 const INTERACTION_WIDTH = 22;
 
@@ -222,6 +225,16 @@ export const ConnectionEdge = memo(function ConnectionEdge({
           {visual.size && (
             <span className={styles.size} data-size={c.shipSize} title={SHIP_SIZE_TEXT[c.shipSize]}>
               {visual.size}
+            </span>
+          )}
+          {state(visual, 'saved') && (
+            <span
+              className={styles.saved}
+              role="img"
+              aria-label="Mass saved: do not roll it"
+              title="Mass saved: do not roll it"
+            >
+              <PiggyBank aria-hidden />
             </span>
           )}
           <PluginSlot slot="edgeBadge" props={{ mapId: data.mapId, connectionId: c.id }} />

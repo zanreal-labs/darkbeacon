@@ -162,6 +162,18 @@ describe('ConnectionEdge', () => {
       unmount();
     }
   });
+
+  it('shows a saved hole with an icon on the line, no text, and only on a wormhole', async () => {
+    const saved = await renderEdge(connectionFixture('saved', 1, 2, { massSaved: true }));
+    const icon = within(label(saved.container)).getByRole('img', { name: 'Mass saved: do not roll it' });
+    expect(icon.querySelector('svg')).toBeTruthy();
+    expect(label(saved.container).textContent).toBe('');
+    saved.unmount();
+    const gate = await renderEdge(
+      connectionFixture('gate', 1, 2, { type: 'gate', shipSize: 'capital', massSaved: true }),
+    );
+    expect(within(label(gate.container)).queryByRole('img')).toBeNull();
+  });
 });
 
 describe('the hover card traffic line', () => {

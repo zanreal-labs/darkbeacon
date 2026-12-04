@@ -162,7 +162,7 @@ export function PinnedSystemsBar({
   );
 }
 
-/** + (or "Pin a system" while there is none): a search whose pick is pinned. */
+/** + (a pin while there is none): a search whose pick is pinned. */
 function PinAnother({ count, onPin }: { count: number; onPin(system: UniverseSystemDto): void }) {
   const [open, setOpen] = useState(false);
   return (
@@ -176,7 +176,6 @@ function PinAnother({ count, onPin }: { count: number; onPin(system: UniverseSys
           title="Pin a system: see how many jumps it is from here and from every exit"
         >
           {count === 0 ? <Pin aria-hidden /> : <Plus aria-hidden />}
-          {count === 0 && <span>Pin a system</span>}
         </button>
       </PopoverTrigger>
       <PopoverContent width={300} align="start" className={styles.pinCard}>

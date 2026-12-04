@@ -76,6 +76,24 @@
   white-space: nowrap;
 }
 
+/* Mass saved: the same chip as the size letter, with the piggy bank the sidebar shows. */
+.saved {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--dbk-color-canvas);
+  border-radius: 4px;
+  background: var(--dbk-color-warning);
+  color: var(--dbk-color-canvas);
+}
+
+.saved svg {
+  width: 12px;
+  height: 12px;
+}
+
 .details {
   position: absolute;
   z-index: 10;
