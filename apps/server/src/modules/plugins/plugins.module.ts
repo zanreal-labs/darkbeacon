@@ -77,6 +77,9 @@ export const BUNDLED_PLUGINS = ['discord-notify'];
 export class PluginsLifecycle implements OnModuleInit, OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger('Plugins');
   private unsubscribe: (() => void) | undefined;
+  private stopFollowingLeadership: (() => void) | undefined;
+  /** The bundled plugins being installed: one run at a time. */
+  private bundling: Promise<void> | null = null;
 
   constructor(
     @Inject(PluginHost) private readonly host: PluginHost,
@@ -165,11 +168,14 @@ export class PluginsLifecycle implements OnModuleInit, OnApplicationBootstrap, O
 
   async onApplicationBootstrap(): Promise<void> {
     // Plugins shipped on by default; tests install what they need themselves. With replicas the
-    // leader installs them (they share DATA_DIR) and the others load them on the event.
-    if (this.config.env !== 'test' && this.leadership.isLeader()) {
-      await this.admin
-        .ensureBundled(BUNDLED_PLUGINS, new KyselyBundledPluginMarks(this.database))
-        .catch((error: unknown) => this.logger.error(`bundled plugins: ${String(error)}`));
+    // leader installs them (they share DATA_DIR) and the others load them on the event. A new
+    // release starts beside the old one and leads only once that one stops, so the bundled
+    // plugins are also looked at whenever this process becomes the leader.
+    if (this.config.env !== 'test') {
+      this.stopFollowingLeadership = this.leadership.onChange((leader) => {
+        if (leader) void this.installBundled();
+      });
+      if (this.leadership.isLeader()) await this.installBundled();
     }
     await this.host.start();
     // Another replica installed, switched or removed a plugin: this one follows (once its own
@@ -186,7 +192,22 @@ export class PluginsLifecycle implements OnModuleInit, OnApplicationBootstrap, O
     );
   }
 
+  /** Installs or upgrades the bundled plugins; a run already going is waited for, not repeated. */
+  private installBundled(): Promise<void> {
+    this.bundling ??= this.admin
+      .ensureBundled(BUNDLED_PLUGINS, new KyselyBundledPluginMarks(this.database))
+      .then(
+        () => undefined,
+        (error: unknown) => this.logger.error(`bundled plugins: ${String(error)}`),
+      )
+      .finally(() => {
+        this.bundling = null;
+      });
+    return this.bundling;
+  }
+
   async onApplicationShutdown(): Promise<void> {
+    this.stopFollowingLeadership?.();
     this.unsubscribe?.();
     await this.host.stop();
   }
