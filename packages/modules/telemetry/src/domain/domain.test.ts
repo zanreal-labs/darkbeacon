@@ -189,6 +189,23 @@ describe('feature events', () => {
     ]);
     expect(validateTelemetryEvent('import_completed', events[0]!.props).ok).toBe(true);
     expect(JSON.stringify(events)).not.toMatch(/secret|example/i);
+    // An import read through a Wanderer session counts as its own source.
+    const fromSession = featureEvents(
+      {
+        type: 'import.finished',
+        actor: by,
+        data: {
+          jobId: 'j',
+          source: { ...source, kind: 'wanderer-session' },
+          status: 'done',
+          outcome,
+          error: null,
+        },
+      },
+      { channel },
+    );
+    expect(fromSession[0]!.props.source).toBe('session');
+    expect(validateTelemetryEvent('import_completed', fromSession[0]!.props).ok).toBe(true);
     // What the import wrote is not counted as people's edits.
     expect(featureEvents({ type: 'system.added', actor: by, data: {} }, { channel })).toEqual([]);
   });
