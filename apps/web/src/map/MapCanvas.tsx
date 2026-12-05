@@ -30,6 +30,7 @@ import {
 } from '@darkbeacon/shared';
 import { holderStanding, useMapIntel, useRouteHubs, useStandings } from '../lib/intel';
 import { useSharedSystems } from './linked/api';
+import { bubbleSpots } from './signatures/bubbleSpots';
 import { isKnownSpaceSystem, prefetchKnownStructures } from '../lib/known-structures';
 import type { MapPermissions } from '../lib/roles';
 import { useMe, useProviders } from '../lib/session';
@@ -443,6 +444,11 @@ export function MapCanvas({
     highlight,
   ]);
 
+  const holes = useMemo(
+    () => bubbleSpots(state.signatures.values(), state.connections).onEdges,
+    [state.signatures, state.connections],
+  );
+
   useEffect(() => {
     const name = (id: number) => {
       const system = state.systems.get(id);
@@ -464,10 +470,11 @@ export function MapCanvas({
             sourceName: name(c.source),
             targetName: name(c.target),
             traffic: traffic?.get(c.id),
+            holes: holes.get(c.id),
           },
         }));
     });
-  }, [state.connections, state.systems, universe, mapId, setEdges, traffic, highlight]);
+  }, [state.connections, state.systems, universe, mapId, setEdges, traffic, highlight, holes]);
 
   /** Rectangles of the given nodes (all when omitted), as React Flow measured them. */
   const rectsOf = useCallback(

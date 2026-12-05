@@ -1,14 +1,16 @@
 import type { CSSProperties } from 'react';
 import { edgeInnerStyle, edgeOuterStyle, edgeOuterWidth, type EdgeVisual } from './edgeStyle';
-import type { EdgeCurve } from './edgePath';
+import { pointAlong, type EdgeCurve } from './edgePath';
 import styles from './ConnectionEdge.module.css';
 
 /**
- * Bubble ring radius. The ring is centred on the end of the line at the bubbled system and drawn
- * in the edge layer, so the system card covers its inner half: what shows is a dashed arc hugging
- * that side of the card, like a warp disruption bubble around the gate you land on.
+ * Bubble ring radius, and how far along the line from the bubbled system its centre sits. A card's
+ * connections all leave from the middle of the same side, so a ring on the card would be the same
+ * ring for every one of them; out on the line it sits on the right connection, where the lines
+ * have begun to part, and can take the pointer.
  */
-export const BUBBLE_RADIUS = 24;
+export const BUBBLE_RADIUS = 10;
+export const BUBBLE_OFFSET = 64;
 
 /**
  * The drawn layers of one connection, bottom up: the danger halo, the hover and selection
@@ -29,6 +31,11 @@ export function EdgeShape({
 }) {
   const { path } = curve;
   const inner = edgeInnerStyle(visual);
+  // A short line (the legend's sample) keeps the ring in its first third.
+  const offset = Math.min(
+    BUBBLE_OFFSET,
+    Math.hypot(curve.to.x - curve.from.x, curve.to.y - curve.from.y) / 3,
+  );
   return (
     <g style={{ '--edge-outer': edgeOuterWidth(visual) } as CSSProperties}>
       {visual.halo && <path d={path} className={styles.halo} data-underlay="dangerous" />}
@@ -42,9 +49,16 @@ export function EdgeShape({
       />
       {inner && <path d={path} fill="none" className={styles.core} style={inner} data-layer="mass" />}
       {visual.bubbles.map((end) => {
-        const at = end === 'source' ? curve.from : curve.to;
+        const at = pointAlong(curve, offset, end === 'target');
         return (
-          <circle key={end} className={styles.bubble} data-bubble={end} cx={at.x} cy={at.y} r={BUBBLE_RADIUS}>
+          <circle
+            key={end}
+            className={styles.bubble}
+            data-bubble={end}
+            cx={Math.round(at.x * 10) / 10}
+            cy={Math.round(at.y * 10) / 10}
+            r={BUBBLE_RADIUS}
+          >
             {bubbleTitle && <title>{bubbleTitle(end)}</title>}
           </circle>
         );

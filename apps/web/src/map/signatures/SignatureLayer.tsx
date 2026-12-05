@@ -84,7 +84,7 @@ export function SignatureLayer({
   store: Pick<MapStore, 'updateSignature' | 'updateSystem'>;
   canEdit: boolean;
 }) {
-  useBubbledBadges(mapId, state.signatures);
+  useBubbledBadges(mapId, state.signatures, state.connections);
   useOnLink(mapId, state, universe, store, canEdit);
   const me = useMe();
   const [prompt, setPrompt] = useState<LinkPrompt | null>(null);

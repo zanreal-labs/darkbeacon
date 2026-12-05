@@ -15,6 +15,7 @@ import { edgeCurve } from './edgePath';
 import { EdgeShape } from './EdgeShape';
 import { edgeVisual, SHIP_SIZE_LABEL, SHIP_SIZE_TEXT, type EdgeVisual } from './edgeStyle';
 import type { Point, Rect } from './geometry';
+import type { BubbledEnds } from './signatures/bubbleSpots';
 import { lifetimeText } from './widgets/ConnectionsSection';
 import styles from './ConnectionEdge.module.css';
 
@@ -32,6 +33,8 @@ export interface ConnectionEdgeData extends Record<string, unknown> {
   sourceName?: string;
   targetName?: string;
   traffic?: ConnectionTraffic;
+  /** Bubbled signatures linked to this connection, by the end of the system they are in. */
+  holes?: BubbledEnds;
 }
 
 /** "3 jumps counted, 445 200 t". */
@@ -113,7 +116,12 @@ function EdgeDetails({ data, visual, at }: { data: ConnectionEdgeData; visual: E
   }
   const flags = [
     ...(state('dangerous') ? ['Dangerous'] : []),
-    ...visual.bubbles.map((end) => `Bubble at ${name(end)}`),
+    ...visual.bubbles.map((end) => {
+      const holes = data.holes?.[end] ?? [];
+      return holes.length > 0
+        ? `Bubble at ${name(end)}: ${holes.map((h) => h.eveId).join(', ')}`
+        : `Bubble at ${name(end)}`;
+    }),
     ...(state('saved') ? ['Mass saved'] : []),
     ...(c.locked ? ['Locked'] : []),
   ];
@@ -159,6 +167,15 @@ function EdgeDetails({ data, visual, at }: { data: ConnectionEdgeData; visual: E
   );
 }
 
+/** What the ring says on hover: which hole it is and where it leads, or the side the flag is on. */
+export function bubbleTitle(data: ConnectionEdgeData, end: 'source' | 'target'): string {
+  const here = (end === 'source' ? data.sourceName : data.targetName) ?? end;
+  const there = (end === 'source' ? data.targetName : data.sourceName) ?? 'the other end';
+  const holes = data.holes?.[end] ?? [];
+  if (holes.length === 0) return `Bubbled on the ${here} side`;
+  return holes.map((h) => `${h.eveId} leads to ${there}: hole is inside a bubble`).join('\n');
+}
+
 const state = (visual: EdgeVisual, kind: string) => visual.states.some((s) => s.kind === kind);
 
 /** Width of the invisible path that takes the pointer, wider than the line so it is easy to hit. */
@@ -167,7 +184,7 @@ const INTERACTION_WIDTH = 22;
 /**
  * The one connection edge: a smooth curve between the facing sides of two system cards, drawn as
  * Wanderer draws it (`EdgeShape`) in the language of `edgeStyle.ts`. Only a size letter sits at
- * the middle of the curve; bubbles sit at the bubbled end, under the system card; the whole line
+ * the middle of the curve; bubbles sit on the line just outside the bubbled system; the whole line
  * lights up while hovered or selected.
  */
 export const ConnectionEdge = memo(function ConnectionEdge({
@@ -185,7 +202,14 @@ export const ConnectionEdge = memo(function ConnectionEdge({
   if (!sourceNode || !targetNode || !data) return null;
 
   const c = data.connection;
-  const visual = edgeVisual(c, now);
+  const flagged = edgeVisual(c, now);
+  // A bubbled signature linked to this connection bubbles its end too, as the flag does.
+  const visual: EdgeVisual = {
+    ...flagged,
+    bubbles: (['source', 'target'] as const).filter(
+      (end) => flagged.bubbles.includes(end) || (data.holes?.[end].length ?? 0) > 0,
+    ),
+  };
   const curve = edgeCurve(rectOf(sourceNode), rectOf(targetNode));
   const { mid } = curve;
 
@@ -205,9 +229,7 @@ export const ConnectionEdge = memo(function ConnectionEdge({
         curve={curve}
         visual={visual}
         lineClassName="react-flow__edge-path"
-        bubbleTitle={(end) =>
-          `Bubbled on the ${(end === 'source' ? data.sourceName : data.targetName) ?? end} side`
-        }
+        bubbleTitle={(end) => bubbleTitle(data, end)}
       />
       <path
         d={curve.path}

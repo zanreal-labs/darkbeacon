@@ -41,13 +41,13 @@
   pointer-events: none;
 }
 
-/* A bubble: a dashed amber ring with a light fill around the bubbled end, under the system card. */
+/* A bubble: a dashed amber ring with a light fill, out on the line from the bubbled system. */
 .bubble {
   fill: color-mix(in oklab, var(--dbk-edge-bubble) 18%, transparent);
   stroke: var(--dbk-edge-bubble);
   stroke-width: 2px;
-  stroke-dasharray: 6 4;
-  pointer-events: none;
+  stroke-dasharray: 4 3;
+  pointer-events: all;
 }
 
 .label {

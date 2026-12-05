@@ -2,14 +2,16 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 import { CircleDot } from 'lucide-react';
-import type { SignatureDto } from '@darkbeacon/shared';
+import type { ConnectionDto, SignatureDto } from '@darkbeacon/shared';
 import { usePluginRegistry } from '../../plugins/PluginSlot';
 import type { PluginRegistry } from '../../plugins/registry';
+import { bubbleSpots } from './bubbleSpots';
 import styles from './signatures.module.css';
 
 /*
  * The node marker of a system with a bubbled signature (Wanderer: "A signature in this system is
- * bubbled"). Drawn through the node's badge slot, so the node itself does not need to know.
+ * bubbled") that is not linked to a connection; a linked one rings its connection instead (see
+ * `bubbleSpots`). Drawn through the node's badge slot, so the node itself does not need to know.
  */
 
 let bubbled = new Map<string, ReadonlySet<number>>();
@@ -49,7 +51,11 @@ function BubbledBadge({ mapId, solarSystemId }: { mapId: string; solarSystemId: 
 const registered = new WeakSet<PluginRegistry>();
 
 /** Keeps the marker up to date with the map's signatures and puts it in the node badge slot once. */
-export function useBubbledBadges(mapId: string, signatures: Map<string, SignatureDto>) {
+export function useBubbledBadges(
+  mapId: string,
+  signatures: Map<string, SignatureDto>,
+  connections: ReadonlyMap<string, ConnectionDto>,
+) {
   const registry = usePluginRegistry();
   useEffect(() => {
     if (registered.has(registry)) return;
@@ -57,8 +63,6 @@ export function useBubbledBadges(mapId: string, signatures: Map<string, Signatur
     registry.register('darkbeacon', 'nodeBadge', BubbledBadge, { title: 'Bubbled signature', order: 10 });
   }, [registry]);
   useEffect(() => {
-    const systems = new Set<number>();
-    for (const s of signatures.values()) if (s.bubbled) systems.add(s.solarSystemId);
-    publish(mapId, systems);
-  }, [mapId, signatures]);
+    publish(mapId, bubbleSpots(signatures.values(), connections).atNodes);
+  }, [mapId, signatures, connections]);
 }

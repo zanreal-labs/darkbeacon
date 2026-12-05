@@ -118,11 +118,6 @@
   overflow: hidden;
 }
 
-/* The bubble at the map's size would fill the row: a smaller ring, the same drawing otherwise. */
-.sample [data-bubble] {
-  r: 12px;
-}
-
 /* The ends of two system cards the sample runs between. */
 .sampleCard {
   fill: var(--dbk-node-bg);

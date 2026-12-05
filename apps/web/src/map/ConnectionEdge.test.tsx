@@ -12,6 +12,7 @@ import {
 import type { ConnectionDto } from '@darkbeacon/shared';
 import { connectionFixture, MAP_ID } from '../test/fixtures';
 import { installFlowMocks, renderWithProviders } from '../test/setup';
+import type { BubbledEnds } from './signatures/bubbleSpots';
 import { ConnectionEdge, trafficLine, type ConnectionEdgeType } from './ConnectionEdge';
 
 installFlowMocks();
@@ -34,14 +35,14 @@ const nodes: FlowNode[] = [
 /** The curve between the cards 1 and 2: from (160, 30) to (400, 30), leaving each side square on. */
 const CURVE = 'M160,30 C280,30 280,30 400,30';
 
-async function renderEdge(connection: ConnectionDto, selected = false) {
+async function renderEdge(connection: ConnectionDto, selected = false, holes?: BubbledEnds) {
   const edge: ConnectionEdgeType = {
     id: connection.id,
     type: 'connection',
     source: String(connection.source),
     target: String(connection.target),
     selected,
-    data: { mapId: MAP_ID, connection, sourceName: 'J100001', targetName: 'Amamake' },
+    data: { mapId: MAP_ID, connection, sourceName: 'J100001', targetName: 'Amamake', holes },
   };
   const result = renderWithProviders(
     <ReactFlowProvider>
@@ -101,11 +102,11 @@ describe('ConnectionEdge', () => {
     // The halo is drawn first, so it sits beneath the line.
     expect(halo.compareDocumentPosition(line(container))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 
-    // Centred on the line's ends at the node borders (160 and 400), under the cards.
+    // On the line, 64 from each node border (160 and 400), so the ring sits on its own connection.
     const bubbles = [...container.querySelectorAll<SVGCircleElement>('[data-bubble]')];
     expect(bubbles.map((b) => [b.dataset.bubble, b.getAttribute('cx'), b.getAttribute('cy')])).toEqual([
-      ['source', '160', '30'],
-      ['target', '400', '30'],
+      ['source', '224', '30'],
+      ['target', '336', '30'],
     ]);
 
     expect(line(container).style.stroke).toBe('var(--dbk-edge-time-eol)');
@@ -113,6 +114,21 @@ describe('ConnectionEdge', () => {
     expect(line(container).style.strokeWidth).toBe('calc(var(--dbk-edge-width) + 2px)');
     expect(core(container)?.style.stroke).toBe('var(--dbk-edge-mass-critical)');
     expect(label(container).textContent).toBe('S');
+  });
+
+  it('rings the end of a bubbled hole linked to the connection, says which hole on hover', async () => {
+    const { container } = await renderEdge(connectionFixture('c4', 1, 2), false, {
+      source: [{ signatureId: 's1', eveId: 'ABC-123', leadsTo: 2 }],
+      target: [],
+    });
+    const rings = [...container.querySelectorAll<SVGCircleElement>('[data-bubble]')];
+    expect(rings.map((b) => [b.dataset.bubble, b.getAttribute('cx')])).toEqual([['source', '224']]);
+    expect(rings[0]!.querySelector('title')!.textContent).toBe(
+      'ABC-123 leads to Amamake: hole is inside a bubble',
+    );
+    fireEvent.mouseEnter(container.querySelector('.react-flow__edge g')!);
+    const tip = await screen.findByRole('tooltip');
+    expect(tip.textContent).toContain('Bubble at J100001: ABC-123');
   });
 
   it('marks only the bubbled end and explains everything on hover', async () => {
