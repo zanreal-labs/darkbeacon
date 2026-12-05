@@ -825,6 +825,40 @@ describe('the widgets', () => {
     ]);
   });
 
+  it('routes Ctrl+V of d-scan structures and timers to the structures, not the signatures', async () => {
+    const structureBodies: unknown[] = [];
+    const signatureBodies: unknown[] = [];
+    server.use(
+      http.post(
+        buildPath(routes.structures.paste.path, { mapId: MAP_ID, solarSystemId: WH }),
+        async ({ request }) => {
+          structureBodies.push(await request.json());
+          return HttpResponse.json({ added: 2, updated: 0, skipped: [] });
+        },
+      ),
+      http.post(
+        buildPath(routes.signatures.paste.path, { mapId: MAP_ID, solarSystemId: WH }),
+        async ({ request }) => {
+          signatureBodies.push(await request.json());
+          return HttpResponse.json({ added: 1, updated: 0, removed: 0, skipped: [] });
+        },
+      ),
+    );
+    wrap(<Widgets state={{ signatures: new Map([['s1', signatureFixture('s1', WH, 'XYZ-999')]]) }} />);
+    // The Structures widget has no paste bar of its own any more.
+    expect(screen.queryByRole('textbox', { name: 'Paste structures or a timer' })).toBeNull();
+    const paste = (text: string) => {
+      const event = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
+      Object.defineProperty(event, 'clipboardData', { value: { getData: () => text } });
+      act(() => void document.body.dispatchEvent(event));
+    };
+    const dscan = '35832\tJ123456 - Home\tAstrahus\t1,234 km\n11993\tSome Ship\tCerberus\t12 km';
+    paste(dscan);
+    expect(await screen.findByText('2 added')).toBeTruthy();
+    expect(structureBodies).toEqual([{ text: dscan }]);
+    expect(signatureBodies).toEqual([]);
+  });
+
   it('Local lists who is in the system, mine first and highlighted, with their ships', () => {
     wrap(<Widgets state={{ characters: new Map(pilots.map((p) => [p.characterId, p])) }} />);
     const local = region('Local');

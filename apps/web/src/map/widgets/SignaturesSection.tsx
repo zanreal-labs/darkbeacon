@@ -87,9 +87,6 @@ export function pasteSummary(r: PasteSignaturesResult): { title: string; descrip
   };
 }
 
-/** Probe scanner rows start with the signature id the game shows, `ABC-123`. */
-export const looksLikeScanner = (text: string) => /^\s*[A-Z]{3}-\d{3}\b/m.test(text);
-
 export interface SignaturePaste {
   busy: boolean;
   replace: boolean;

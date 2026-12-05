@@ -54,15 +54,16 @@ import { CORE_WIDGETS, MAP_WIDGETS, pluginWidgetId, resolveBoxes, sideCover, typ
 import { LocalMenu, LocalSection, pilotStanding, usePresence } from './LocalSection';
 import {
   canReadClipboard,
-  looksLikeScanner,
   pasteFromClipboard,
   RemoveMissing,
+  type SignaturePaste,
   SignaturesSection,
   useSignaturePaste,
 } from './SignaturesSection';
 import { firstSightOfMotd, MotdWidget, type MotdState } from './MotdWidget';
 import { usePhone } from './storage';
-import { StructuresSection } from './StructuresSection';
+import { classifyPaste } from './pasteKind';
+import { StructuresSection, useStructurePaste } from './StructuresSection';
 import { SystemInfoWidget } from './SystemDetails';
 import type { WidgetsController } from './useWidgetsLayout';
 import { WidgetHostContext, WidgetWindow, type WidgetBadge, type WidgetHost } from './WidgetWindow';
@@ -418,7 +419,20 @@ function SystemWidgets({
 }) {
   const id = system.solarSystemId;
   const show = (widget: string) => visible.includes(widget);
-  const paste = useSignaturePaste(mapId, id, store);
+  const signaturePaste = useSignaturePaste(mapId, id, store);
+  const structurePaste = useStructurePaste(mapId, id);
+  // One paste for the whole map, routed by what was copied: d-scan rows of structures or a
+  // structure's timer go to the structures, anything else to the signatures (which says what it
+  // could not read). The phone's paste field and the Signatures header button use it too.
+  const paste = useMemo<SignaturePaste>(
+    () => ({
+      ...signaturePaste,
+      busy: signaturePaste.busy || structurePaste.busy,
+      submit: (text: string) =>
+        classifyPaste(text) === 'structures' ? structurePaste.submit(text) : signaturePaste.submit(text),
+    }),
+    [signaturePaste, structurePaste],
+  );
   const standings = useStandings();
   const exits = useMemo(() => exitSystems(state.connections.values()), [state.connections]);
 
@@ -428,7 +442,7 @@ function SystemWidgets({
     const onPaste = (e: ClipboardEvent) => {
       if (e.defaultPrevented || editable(e.target)) return;
       const text = e.clipboardData?.getData('text/plain') ?? '';
-      if (!looksLikeScanner(text)) return;
+      if (classifyPaste(text) === 'unknown') return;
       e.preventDefault();
       void paste.submit(text);
     };
@@ -475,7 +489,7 @@ function SystemWidgets({
           alert={sigs.unscanned > 0}
           actions={
             <>
-              {can.edit && <RemoveMissing paste={paste} />}
+              {can.edit && <RemoveMissing paste={signaturePaste} />}
               {can.edit && canReadClipboard() && (
                 <IconButton
                   size="sm"

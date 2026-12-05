@@ -1,9 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Building2, ClipboardPaste, Pencil, Plus, UsersRound } from 'lucide-react';
+import { Building2, Pencil, Plus, UsersRound } from 'lucide-react';
 import {
   buildPath,
   routes,
@@ -61,8 +61,52 @@ const WORMHOLE_IDS = 31_000_000;
 const EMPTY_KNOWN: readonly KnownStructureDto[] = [];
 
 /**
- * Structures in the system: paste d-scan rows (one structure each) or a structure's timer (its
- * three lines) into the section; type, name, owner, status and a live countdown in EVE time.
+ * Sends d-scan rows of Upwell structures, or a structure's timer, for the selected system and
+ * reports what changed in a toast. Called for whatever is pasted that `classifyPaste` reads as
+ * structures; there is no paste field of its own.
+ */
+export function useStructurePaste(mapId: string, solarSystemId: number | null) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const submit = useCallback(
+    async (text: string) => {
+      if (solarSystemId === null || !text.trim() || busy) return;
+      setBusy(true);
+      try {
+        const r = await api<PasteStructuresResult>(
+          buildPath(routes.structures.paste.path, { mapId, solarSystemId }),
+          { method: 'POST', json: { text } },
+        );
+        toast({
+          title:
+            r.added || r.updated
+              ? [r.added && `${r.added} added`, r.updated && `${r.updated} timer set`]
+                  .filter(Boolean)
+                  .join(' / ')
+              : 'Nothing new',
+          description: r.skipped.length
+            ? `${r.skipped.length} ${r.skipped.length === 1 ? 'line' : 'lines'} not understood (d-scan rows of Upwell structures, or a structure's timer)`
+            : undefined,
+          tone: r.added || r.updated ? 'success' : 'info',
+        });
+      } catch (error) {
+        toast({
+          title: 'Could not read the structures',
+          description: error instanceof ApiError ? error.message : 'Network error',
+          tone: 'danger',
+        });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [mapId, solarSystemId, busy, toast],
+  );
+  return { busy, submit };
+}
+
+/**
+ * Structures in the system: d-scan rows (one structure each) or a structure's timer (its
+ * three lines) pasted anywhere on the map (Ctrl+V, see MapWidgets); type, name, owner, status and a live countdown in EVE time.
  * Double click (or the pencil) edits; Delete removes the selected one; one owner can be set for
  * all of them. In known space, the stations and structures EVE knows there follow (NPC stations,
  * public structures, those my characters may use), read-only.
@@ -91,7 +135,6 @@ export function StructuresSection({
   const [editing, setEditing] = useState<StructureDto | 'new' | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [owners, setOwners] = useState(false);
-  const [busy, setBusy] = useState(false);
   const noted = useMemo(() => structures.data ?? [], [structures.data]);
   // In a wormhole EVE lists only my corporations' structures (with their fuel and timers).
   const inEve = useKnownStructures([solarSystemId]);
@@ -128,36 +171,6 @@ export function StructuresSection({
       description: error instanceof ApiError ? error.message : 'Network error',
       tone: 'danger',
     });
-
-  const paste = async (text: string) => {
-    if (!text.trim() || busy) return;
-    setBusy(true);
-    try {
-      const r = await api<PasteStructuresResult>(
-        buildPath(routes.structures.paste.path, { mapId, solarSystemId }),
-        {
-          method: 'POST',
-          json: { text },
-        },
-      );
-      toast({
-        title:
-          r.added || r.updated
-            ? [r.added && `${r.added} added`, r.updated && `${r.updated} timer set`]
-                .filter(Boolean)
-                .join(' / ')
-            : 'Nothing new',
-        description: r.skipped.length
-          ? `${r.skipped.length} ${r.skipped.length === 1 ? 'line' : 'lines'} not understood (d-scan rows of Upwell structures, or a structure's timer)`
-          : undefined,
-        tone: r.added || r.updated ? 'success' : 'info',
-      });
-    } catch (error) {
-      fail('Could not read the structures')(error);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const save = async (draft: StructureDraft) => {
     if (editing === 'new') {
@@ -219,24 +232,6 @@ export function StructuresSection({
       }
     >
       <div className={own.structures} tabIndex={-1} onKeyDown={onKeyDown}>
-        {can.edit && (
-          <label className={styles.pasteZone} data-busy={busy || undefined}>
-            <ClipboardPaste aria-hidden />
-            <span>Paste d-scan rows or a timer</span>
-            <textarea
-              className={styles.pasteArea}
-              aria-label="Paste structures or a timer"
-              rows={1}
-              value=""
-              onChange={() => {}}
-              onPaste={(e: ClipboardEvent) => {
-                e.preventDefault();
-                void paste(e.clipboardData.getData('text/plain'));
-              }}
-              disabled={busy}
-            />
-          </label>
-        )}
         {structures.isLoading ? (
           <Skeleton height={14} width="70%" />
         ) : list.length === 0 ? (
