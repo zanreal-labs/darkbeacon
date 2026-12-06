@@ -9,7 +9,7 @@ import styles from './ConnectionEdge.module.css';
  * ring for every one of them; out on the line it sits on the right connection, where the lines
  * have begun to part, and can take the pointer.
  */
-export const BUBBLE_RADIUS = 10;
+export const BUBBLE_RADIUS = 24;
 export const BUBBLE_OFFSET = 64;
 
 /**
