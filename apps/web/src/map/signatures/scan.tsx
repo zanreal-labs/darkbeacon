@@ -58,11 +58,15 @@ export const SCAN_COLORS: Readonly<Record<ScanColor, { game: string; light: stri
 /** An identified wormhole's colour (see Wormholes above): the W-space pill's, darker on light themes. */
 export const WORMHOLE_COLOR = { game: '#7b93ff', light: '#3550d0' } as const;
 
-/** The colours as custom properties (`--scan-red`, ..., `--scan-wormhole`), the game's on dark themes. */
+/**
+ * The colours as custom properties (`--scan-red`, ..., `--scan-wormhole`), the game's on dark
+ * themes, drawn towards the muted text by the theme's `signal-strength` (100 % keeps them as they
+ * are), so they read as calmly as the rest of the palette.
+ */
 export const SCAN_COLOR_VARS = Object.fromEntries(
   Object.entries({ ...SCAN_COLORS, wormhole: WORMHOLE_COLOR }).map(([name, c]) => [
     `--scan-${name}`,
-    `light-dark(${c.light}, ${c.game})`,
+    `color-mix(in oklab, light-dark(${c.light}, ${c.game}) var(--dbk-signal-strength, 100%), var(--dbk-color-text-muted))`,
   ]),
 ) as CSSProperties;
 

@@ -44,10 +44,10 @@ describe('scan colours', () => {
     expect(scanTitle(signatureFixture('s', SYSTEM, 'ABC-123', { kind: 'anomaly' }))).toMatch(/no probing/);
   });
 
-  it('gives fixed hex, the game hue on dark themes and a darker one on light', () => {
+  it('gives fixed hex, the game hue on dark themes and a darker one on light, calmed by the theme', () => {
     expect(SCAN_COLOR_VARS).toMatchObject({
-      '--scan-red': `light-dark(${SCAN_COLORS.red.light}, ${SCAN_COLORS.red.game})`,
-      '--scan-green': `light-dark(${SCAN_COLORS.green.light}, ${SCAN_COLORS.green.game})`,
+      '--scan-red': `color-mix(in oklab, light-dark(${SCAN_COLORS.red.light}, ${SCAN_COLORS.red.game}) var(--dbk-signal-strength, 100%), var(--dbk-color-text-muted))`,
+      '--scan-green': `color-mix(in oklab, light-dark(${SCAN_COLORS.green.light}, ${SCAN_COLORS.green.game}) var(--dbk-signal-strength, 100%), var(--dbk-color-text-muted))`,
     });
     for (const c of Object.values(SCAN_COLORS)) {
       expect(c.game).toMatch(/^#[0-9a-f]{6}$/);
@@ -69,7 +69,7 @@ describe('scan colours', () => {
     expect(isIdentifiedWormhole(sig({ group: 'data', name: 'Unsecured Frontier Database' }))).toBe(false);
     expect(isIdentifiedWormhole(sig({ kind: 'anomaly', group: 'combat' }))).toBe(false);
     expect(SCAN_COLOR_VARS).toMatchObject({
-      '--scan-wormhole': `light-dark(${WORMHOLE_COLOR.light}, ${WORMHOLE_COLOR.game})`,
+      '--scan-wormhole': `color-mix(in oklab, light-dark(${WORMHOLE_COLOR.light}, ${WORMHOLE_COLOR.game}) var(--dbk-signal-strength, 100%), var(--dbk-color-text-muted))`,
     });
     // Clear of every scan colour.
     for (const c of Object.values(SCAN_COLORS)) {

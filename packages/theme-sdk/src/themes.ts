@@ -116,47 +116,48 @@ const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
   'color-text': ['#14171f', '#e6e9ef'],
   'color-text-muted': ['#596170', '#9aa3b2'],
   'color-text-subtle': ['#646b79', '#7d8697'],
-  // One accent, cyan-teal.
-  'color-accent': ['#0b7f91', '#38c6d6'],
-  'color-accent-hover': ['#096c7c', '#5dd3e0'],
+  // One accent, a muted teal. Every signal colour below is a calmer reading of its hue (players
+  // found the saturated set loud on a second screen); they stay apart from each other by hue.
+  'color-accent': ['#2d7a86', '#4fb3bf'],
+  'color-accent-hover': ['#256a74', '#6cc3cd'],
   'color-accent-contrast': ['#ffffff', '#041619'],
-  'color-accent-text': ['#0a7384', '#5dd3e0'],
-  'color-danger': ['#c42f3e', '#f0616d'],
-  'color-warning': ['#9a5806', '#eba23b'],
-  'color-success': ['#177346', '#3fbf7f'],
-  'color-focus': ['#0b7f91', '#5dd3e0'],
+  'color-accent-text': ['#2a6f7a', '#74c2cc'],
+  'color-danger': ['#b4454f', '#e07079'],
+  'color-warning': ['#8f5f1f', '#d9a356'],
+  'color-success': ['#2f6f50', '#5bb488'],
+  'color-focus': ['#2d7a86', '#6cc3cd'],
   'color-overlay': ['rgba(15, 18, 25, 0.36)', 'rgba(3, 5, 8, 0.66)'],
   'color-canvas': ['#f3f5f8', '#0a0c10'],
-  'color-canvas-grid': ['#d3d8e0', '#1f2430'],
-  // Security status, close to the in-game palette but readable on both backgrounds.
-  // Text colours of high, low and null-sec (static codes, route squares). Dark mode takes the
-  // game client's own colours (0.8, 0.4 and 0.0); light mode darker shades of them, to stay legible.
-  'security-high': ['#00872a', '#00ef47'],
-  'security-low': ['#a85a00', '#d77700'],
-  'security-null': ['#c40000', '#f00000'],
-  'security-wormhole': ['#4760dd', '#7b93ff'],
-  'security-special': ['#8a4bd6', '#b98cf5'],
+  'color-canvas-grid': ['#a4adba', '#4d5462'],
+  // Security status, the in-game hues readable on both backgrounds. Text colours of high, low and
+  // null-sec (static codes, route squares): the game client's green, orange and red (0.8, 0.4 and
+  // 0.0) with less saturation; light mode darker shades of them, to stay legible.
+  'security-high': ['#2f7d45', '#5fc77c'],
+  'security-low': ['#9a6127', '#cf8a45'],
+  'security-null': ['#b03c3c', '#dc6461'],
+  'security-wormhole': ['#5567bf', '#8a9ce6'],
+  'security-special': ['#7e5cb8', '#ad94dc'],
   // A status tints a whole node background. Statuses that mean a standing take the game's standing
   // colour exactly (the same hex as `standing-*`, see there): Friendly +5, Empty neutral, Warning -5,
   // Hostile -10. Home, Occupied and Target have no standing; their hues stay clear of those.
-  'status-home': ['#1f8f86', '#33b3a6'],
+  'status-home': ['#3a8a82', '#4a9e95'],
   'status-friendly': ['#2c66c4', '#2c66c4'],
   'status-empty': ['#8c8a8c', '#8c8a8c'],
-  'status-occupied': ['#a8740e', '#c99a3a'],
+  'status-occupied': ['#9a7536', '#b8964f'],
   'status-warning': ['#c44604', '#c44604'],
   'status-hostile': ['#940604', '#940604'],
-  'status-target': ['#6f55b8', '#9583cc'],
+  'status-target': ['#6f62a6', '#8f84b8'],
   // Wormhole effects: a small dot on the node, one hue each, as mappers have always drawn them.
-  'effect-black-hole': ['#4b5563', '#a1a9b8'],
-  'effect-cataclysmic-variable': ['#0e7490', '#22d3ee'],
-  'effect-magnetar': ['#be185d', '#f472b6'],
-  'effect-pulsar': ['#1d4ed8', '#60a5fa'],
-  'effect-red-giant': ['#b91c1c', '#f87171'],
-  'effect-wolf-rayet': ['#b45309', '#fbbf24'],
+  'effect-black-hole': ['#5a626e', '#a1a9b8'],
+  'effect-cataclysmic-variable': ['#2f7385', '#5bb8c8'],
+  'effect-magnetar': ['#a8436f', '#d67fa8'],
+  'effect-pulsar': ['#3f63b0', '#7ea4d8'],
+  'effect-red-giant': ['#a84444', '#d87a7a'],
+  'effect-wolf-rayet': ['#9c6a2c', '#d4ad55'],
   'node-bg': ['#ffffff', '#151920'],
   'node-border': ['#b9c0cb', '#3a4252'],
   'node-text': ['#14171f', '#e6e9ef'],
-  'node-selected-border': ['#0b7f91', '#38c6d6'],
+  'node-selected-border': ['#2d7a86', '#4fb3bf'],
   // How much of the status colour tints a node (its strongest edge; the rest fades to half).
   'node-tint': ['16%', '22%'],
   // The same for the holder's standing on an unmarked system: stronger, because the game's
@@ -165,23 +166,26 @@ const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
   'node-tint-standing': ['23%', '40%'],
   // Designation pills: a solid EVE-ish fill with dark bold text, the same in light and dark.
   'node-pill-text': ['#0a0c10', '#0a0c10'],
-  'pill-wormhole': ['#7b93ff', '#7b93ff'],
-  'pill-special': ['#c39cf7', '#c39cf7'],
+  'pill-wormhole': ['#8d9de0', '#8d9de0'],
+  'pill-special': ['#b9a3e0', '#b9a3e0'],
+  // The game's own colours (security pills, scan states) keep this much of their saturation:
+  // the hues players know, a step calmer on the page.
+  'signal-strength': ['75%', '60%'],
   // Connections: Wanderer's thin two-layer line; the outer layer is time, the inner core is mass.
   // A fresh core is the canvas side of the outer colour (dark on dark, light on light), so a
   // normal line reads as two fine rails and a core in a state that matters stands out. Gates are
   // the same line in green, bridges dotted lime.
-  'edge-color': ['#56789a', '#80a5c5'],
-  'edge-gate': ['#1f8a5b', '#4cc38a'],
-  'edge-bridge': ['#5b8a00', '#a3e635'],
+  'edge-color': ['#607a92', '#7e98b0'],
+  'edge-gate': ['#3a7f60', '#5aab85'],
+  'edge-bridge': ['#6a8a3a', '#a3c46a'],
   'edge-mass-fresh': ['#e3e9f0', '#2c3844'],
-  'edge-time-eol': ['#8f3fc2', '#b25ee0'],
-  'edge-time-critical': ['#e0338a', '#ff5fae'],
-  'edge-mass-reduced': ['#f2b01e', '#f5b83a'],
-  'edge-mass-critical': ['#e02424', '#ff4040'],
-  'edge-dangerous': ['#d12f2f', '#f05252'],
-  'edge-bubble': ['#c27400', '#ffb03a'],
-  'edge-selected': ['#0b7f91', '#5dd3e0'],
+  'edge-time-eol': ['#8259a8', '#a275c4'],
+  'edge-time-critical': ['#c25587', '#d9709f'],
+  'edge-mass-reduced': ['#d4a443', '#d6a850'],
+  'edge-mass-critical': ['#c84848', '#e05a5a'],
+  'edge-dangerous': ['#bf4a4a', '#d86464'],
+  'edge-bubble': ['#b0782e', '#d9a252'],
+  'edge-selected': ['#2d7a86', '#6cc3cd'],
   // People on the map: eight hues that stay apart from each other and readable on the canvas.
   'presence-0': ['#2563eb', '#60a5fa'],
   'presence-1': ['#c026d3', '#e879f9'],
@@ -275,6 +279,7 @@ export const contrastTheme: Theme = {
     'edge-time-eol': '#c04dff',
     'edge-time-critical': '#ff3fa4',
     'node-pill-text': '#000000',
+    'signal-strength': '100%',
     'edge-mass-reduced': '#ffb000',
     'edge-mass-critical': '#ff3030',
     'edge-dangerous': 'rgba(255, 48, 48, 0.5)',

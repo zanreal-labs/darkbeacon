@@ -218,7 +218,9 @@ describe('SignaturesSection', () => {
       />,
     );
     const root = container.querySelector<HTMLElement>('[data-signatures]')!;
-    expect(root.style.getPropertyValue('--scan-red')).toMatch(/^light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\)$/);
+    expect(root.style.getPropertyValue('--scan-red')).toMatch(
+      /^color-mix\(in oklab, light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\) var\(--dbk-signal-strength, 100%\), var\(--dbk-color-text-muted\)\)$/,
+    );
     const row = (id: string) => screen.getByText(id).closest('tr')!;
     expect(row('AAA-100').dataset).toMatchObject({ kind: 'signature', scan: 'red' });
     expect(row('BBB-200').dataset).toMatchObject({ kind: 'signature', scan: 'orange' });
@@ -228,7 +230,7 @@ describe('SignaturesSection', () => {
     expect(row('AAA-100').dataset.wormhole).toBeUndefined();
     expect(row('BBB-200').dataset.wormhole).toBeUndefined();
     expect(root.style.getPropertyValue('--scan-wormhole')).toMatch(
-      /^light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\)$/,
+      /^color-mix\(in oklab, light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\) var\(--dbk-signal-strength, 100%\), var\(--dbk-color-text-muted\)\)$/,
     );
     expect(row('AAA-100').querySelector('td[data-group]')?.getAttribute('title')).toMatch(/not scanned yet/);
     await userEvent.click(screen.getByRole('button', { name: /Anomalies and other results/ }));

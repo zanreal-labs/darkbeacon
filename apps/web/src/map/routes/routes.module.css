@@ -197,6 +197,8 @@
   align-items: center;
   min-width: 0;
   padding: 2px 0;
+  /* The marks take the game's security colours, a step calmer (`signal-strength`). */
+  filter: saturate(var(--dbk-signal-strength, 100%));
 }
 
 .step {

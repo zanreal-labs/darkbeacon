@@ -18,17 +18,17 @@ import type {
  */
 export const COLORS = {
   /** color-accent */
-  connection: 0x38c6d6,
+  connection: 0x4fb3bf,
   /** security-high: a way out to known space */
   exit: 0x00ef47,
   /** edge-time-eol */
-  eol: 0xb25ee0,
+  eol: 0xa275c4,
   /** edge-mass-critical */
-  critical: 0xff4040,
+  critical: 0xe05a5a,
   /** status-hostile */
   danger: 0x940604,
   /** status-occupied */
-  kill: 0xc99a3a,
+  kill: 0xb8964f,
   /** status-warning */
   ping: 0xc44604,
   /** status-friendly */

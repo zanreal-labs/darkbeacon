@@ -57,10 +57,13 @@ export const DEFAULT_CANVAS_PREFS: CanvasPrefs = {
 };
 
 /**
- * The grid dragged systems snap to, in map pixels: the background's dot spacing, so a system's
- * corner always lands on a dot and rows and columns line up exactly.
+ * The grid dragged systems snap to, in map pixels: the background's line spacing and every second
+ * dot, so a system's corner always lands on the grid and rows and columns line up exactly.
  */
 export const SNAP_GRID: [number, number] = [24, 24];
+
+/** The background's dot spacing: half a snap step, about as dense as Wanderer's 15 px dots. */
+export const BACKGROUND_DOT_GAP = SNAP_GRID[0] / 2;
 
 const oneOf =
   <T extends string>(values: readonly T[]) =>

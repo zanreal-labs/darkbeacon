@@ -32,7 +32,7 @@ describe('themes', () => {
     const css = themeToCss(darkTheme);
     expect(css).toContain(':root {');
     expect(css).toContain('color-scheme: dark;');
-    expect(css).toContain('--dbk-edge-time-eol: #b25ee0;');
+    expect(css).toContain('--dbk-edge-time-eol: #a275c4;');
     expect(themesToCss(builtInThemes)).toContain('[data-theme="contrast"]');
   });
 

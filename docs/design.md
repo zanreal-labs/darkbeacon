@@ -107,6 +107,14 @@ accent for connections and selection, `security-high` green for ways out to know
 `edge-time-eol` purple for end of life, `edge-mass-critical` and `status-hostile` red for critical
 and danger, `status-warning` amber for pings and stars, `status-friendly` green for arrivals.
 
+The palette is calm: the map sits on a second screen for hours, so every signal colour is a muted
+reading of its hue (accent a muted teal, security, wormhole classes, effects and connection states
+desaturated), and the states stay apart by hue, not by loudness (a test checks the connection
+states differ). The game's own fixed colours (the security pills, the route squares, the scan
+states in Signatures) keep only `signal-strength` of their saturation (light 75 %, dark 60 %; high
+contrast keeps 100 %), so the hues players know from the client read as calmly as the rest. Calmer
+or louder is a token change, never a component's.
+
 ## The map
 
 ### Opening view
@@ -120,6 +128,9 @@ and danger, `status-warning` amber for pings and stars, `status-friendly` green 
   on open, because chains can be huge.
 - `F` fits the whole chain (never below zoom 0.5), `C` centres on me, `L` shows the legend. The
   same actions are buttons in the bottom-left toolbar.
+- Under the systems, Wanderer's grid: 1 px dots every 12 map pixels (half the 24 px snap step, about
+  as dense as Wanderer's 15 px) in `color-canvas-grid`, or lines every snap step; the canvas
+  settings switch dots, lines or nothing.
 
 ### System node
 

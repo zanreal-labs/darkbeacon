@@ -103,6 +103,11 @@ export const TOKENS = {
   'node-pill-text': { group: 'node', description: 'Text on a filled designation pill (class or security)' },
   'pill-wormhole': { group: 'node', description: 'Designation pill fill of wormhole classes C1-C6' },
   'pill-special': { group: 'node', description: 'Designation pill fill of Thera, C13, Drifter and Pochven' },
+  'signal-strength': {
+    group: 'color',
+    description:
+      'How much of their saturation the game colours keep (security pills, scan states); 100% is the game',
+  },
   'node-radius': { group: 'node', description: 'Node corner radius' },
   'node-border-width': { group: 'node', description: 'Node frame width (a neutral hairline)' },
   'node-min-width': { group: 'node', description: 'Node minimum width' },

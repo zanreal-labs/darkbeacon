@@ -41,7 +41,7 @@ import { ConnectionEdge, type ConnectionEdgeType, type ConnectionTraffic } from 
 import type { PresencePublisher } from '../lib/presence';
 import { CanvasMinimap } from './canvas/CanvasMinimap';
 import { PresenceCursors } from './presence/PresenceCursors';
-import { SNAP_GRID, useCanvasPrefs } from './canvas/prefs';
+import { BACKGROUND_DOT_GAP, SNAP_GRID, useCanvasPrefs } from './canvas/prefs';
 import { boundsOf, fitViewport, type Point, type Rect } from './geometry';
 import { MapControls } from './MapControls';
 import { DEFAULT_ZOOM, FIT_MIN_ZOOM, mapTypeVars } from './mapType';
@@ -1043,8 +1043,12 @@ export function MapCanvas({
         proOptions={{ hideAttribution: true }}
       >
         {prefs.background !== 'none' && (
+          // Wanderer's canvas: a fine grid of 1 px dots (or lines) under the systems, in the
+          // theme's `color-canvas-grid`. Dots every half snap step, lines every snap step, so a
+          // dragged system always lands on the grid.
           <Background
-            gap={24}
+            gap={prefs.background === 'lines' ? SNAP_GRID : BACKGROUND_DOT_GAP}
+            size={1}
             variant={prefs.background === 'lines' ? BackgroundVariant.Lines : BackgroundVariant.Dots}
           />
         )}
