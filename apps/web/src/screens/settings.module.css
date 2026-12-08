@@ -471,3 +471,10 @@ ul.chips {
   background: var(--dbk-color-surface-sunken, var(--dbk-color-bg-subtle));
   font-size: var(--dbk-font-size-small);
 }
+
+/* What a card's choice is (saved, or only today's default), on the left of its footer. */
+.footerStatus {
+  margin-right: auto;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}

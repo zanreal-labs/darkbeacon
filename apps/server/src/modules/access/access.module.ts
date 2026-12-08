@@ -119,6 +119,20 @@ const RULES = 'access.AccessRuleRepository';
           events,
           clock,
           discordConfigured: config.discord !== null,
+          // An account without a Discord login that has an EVE character came in with EVE (accounts
+          // made by hand or by the dev sign-in have neither and say nothing).
+          eveAccountsExist: async () =>
+            (await db
+              .db<{
+                account: { id: string; discord_id: string | null };
+                eve_character: { id: number; account_id: string };
+              }>()
+              .selectFrom('account')
+              .innerJoin('eve_character', 'eve_character.account_id', 'account.id')
+              .select('account.id')
+              .where('account.discord_id', 'is', null)
+              .limit(1)
+              .executeTakeFirst()) !== undefined,
         }),
       inject: [Database, RULES, UNIT_OF_WORK, EVENT_LOG, CLOCK, APP_CONFIG],
     },

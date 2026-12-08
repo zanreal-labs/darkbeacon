@@ -36,9 +36,15 @@ export function adminByDiscord(
 
 /**
  * How people sign in: EVE whenever Discord is not configured (there is no other way in), else
- * what the admin chose, Discord by default.
+ * what the admin chose. With nothing chosen, Discord, unless people already came in with EVE:
+ * an instance run without Discord keeps signing its people in with EVE when Discord is configured
+ * later, instead of switching everyone at the next restart.
  */
-export function effectiveLoginMethod(settings: InstanceSettings, discordConfigured: boolean): LoginMethod {
+export function effectiveLoginMethod(
+  settings: InstanceSettings,
+  discordConfigured: boolean,
+  eveAccountsExist = false,
+): LoginMethod {
   if (!discordConfigured) return 'eve';
-  return settings.loginMethod ?? 'discord';
+  return settings.loginMethod ?? (eveAccountsExist ? 'eve' : 'discord');
 }

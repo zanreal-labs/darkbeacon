@@ -528,4 +528,29 @@ describe('InstanceSettingsService', () => {
       code: 'validation',
     });
   });
+
+  it('keeps an instance whose people came in with EVE on EVE when Discord gets configured', async () => {
+    const admin: Actor = { kind: 'account', id: 'a', instanceRole: 'admin' };
+    const settings = new MemorySettings();
+    const service = (discordConfigured: boolean, eveAccounts: boolean) =>
+      new InstanceSettingsService({
+        settings,
+        rules: new MemoryRules(),
+        uow,
+        events: new Events(),
+        clock: new ManualClock(),
+        discordConfigured,
+        eveAccountsExist: async () => eveAccounts,
+      });
+    // Run without Discord: EVE, nothing stored.
+    expect(await service(false, true).loginMethod()).toBe('eve');
+    expect((await service(false, true).current()).loginMethod).toBeNull();
+    // DISCORD_CLIENT_ID and SECRET set later: still EVE, its people keep their way in.
+    expect(await service(true, true).loginMethod()).toBe('eve');
+    // A fresh instance with Discord and nobody in yet starts on Discord.
+    expect(await service(true, false).loginMethod()).toBe('discord');
+    // What the admin saves wins either way.
+    await service(true, true).update(admin, { loginMethod: 'discord' });
+    expect(await service(true, true).loginMethod()).toBe('discord');
+  });
 });

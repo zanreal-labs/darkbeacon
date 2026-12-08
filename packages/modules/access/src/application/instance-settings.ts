@@ -28,6 +28,8 @@ export interface InstanceSettingsDeps {
   clock: Clock;
   /** Whether Discord sign-in is configured (DISCORD_CLIENT_ID/SECRET). Default true. */
   discordConfigured?: boolean;
+  /** Whether any account came in with EVE (it has no Discord login); none when absent. */
+  eveAccountsExist?: () => Promise<boolean>;
 }
 
 /**
@@ -84,7 +86,13 @@ export class InstanceSettingsService {
 
   /** The effective login method (identity's `LoginPolicy`). */
   async loginMethod(): Promise<LoginMethod> {
-    return effectiveLoginMethod(await this.current(), this.discordConfigured);
+    const settings = await this.current();
+    // Only asked while it can matter: Discord configured and nothing chosen.
+    const eve =
+      this.discordConfigured && settings.loginMethod == null
+        ? ((await this.deps.eveAccountsExist?.()) ?? false)
+        : false;
+    return effectiveLoginMethod(settings, this.discordConfigured, eve);
   }
 
   /** Who may sign up (identity's `SignUpRules`). */

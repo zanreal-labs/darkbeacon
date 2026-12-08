@@ -386,8 +386,13 @@ function ObservabilityCard() {
 
 function SignInSettings() {
   const providers = useProviders();
+  const settings = useInstanceSettings();
   const save = useSaveSettings('Sign-in saved');
   const discord = providers.data?.discord ?? false;
+  const current = providers.data?.loginMethod;
+  // Nothing saved yet: the choice shown is only today's default, which can change with the server's
+  // configuration (Discord set up later). Saving it keeps it.
+  const saved = settings.data ? settings.data.loginMethod != null : true;
   return (
     <Card>
       <CardHeader
@@ -420,6 +425,20 @@ function SignInSettings() {
           ]}
         />
       </CardBody>
+      <CardFooter>
+        <span className={styles.footerStatus}>
+          {saved ? 'Saved' : 'Not saved: the default for now, which can change with the server’s setup'}
+        </span>
+        {!saved && current && (
+          <Button
+            variant="primary"
+            loading={save.isPending}
+            onClick={() => save.mutate({ loginMethod: current })}
+          >
+            Save {current === 'eve' ? 'EVE Online' : 'Discord'}
+          </Button>
+        )}
+      </CardFooter>
     </Card>
   );
 }
