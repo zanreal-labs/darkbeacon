@@ -5,6 +5,7 @@ import type {
   DiscordNotifyKind,
   MapDto,
   MapSystemDto,
+  NotificationRaisedDto,
   PingDto,
   RouteWatchClosedEvent,
   RouteWatchOpenedEvent,
@@ -51,6 +52,13 @@ export interface Note {
   embed: Embed;
   /** Mention this account's Discord user (a way-home watch opening for the one who set it). */
   ping?: { accountId: string };
+  /**
+   * False for a note of an urgent kind that is not urgent itself (a peacetime alert, fuel for
+   * under a week): it neither mentions nor goes out in quiet hours.
+   */
+  urgent?: boolean;
+  /** Told apart from a copy of itself (the same kill, the same notification) in the outbox. */
+  key?: string;
 }
 
 /** What describing a map's events needs to know about the map. */
@@ -221,6 +229,47 @@ export function rallyPing(view: MapView, ping: PingDto, at: number): Note {
   };
 }
 
+const NOTIFICATION_KIND: Record<NotificationRaisedDto['kind'], DiscordNotifyKind> = {
+  alert: 'alerts',
+  structure: 'structures',
+  route: 'routes',
+};
+
+const SEVERITY_COLOR: Record<NotificationRaisedDto['severity'], number> = {
+  danger: COLORS.critical,
+  warning: COLORS.ping,
+  info: COLORS.connection,
+};
+
+/**
+ * What the bell kept for the map: an alert (a ping from a preset), a structure in trouble, a
+ * route alert. A strategic alert is urgent and a peacetime one is not; an alert from before
+ * levels, a structure and a route alert are urgent when they are dangers.
+ */
+export function notificationNote(view: MapView, n: NotificationRaisedDto): Note {
+  const urgent = n.level ? n.level === 'strategic' : n.severity === 'danger';
+  const system = n.solarSystemId ?? undefined;
+  const fields = [
+    ...(system !== undefined ? [{ name: 'System', value: systemLabel(view, system), inline: true }] : []),
+    ...(n.author ? [{ name: 'From', value: n.author.slice(0, 100), inline: true }] : []),
+  ];
+  const label = n.kind === 'alert' && n.level === 'strategic' ? 'Strategic: ' : '';
+  return {
+    kind: NOTIFICATION_KIND[n.kind],
+    urgent,
+    key: `notification:${n.id}`,
+    embed: {
+      title: `${label}${n.title}`.slice(0, 256),
+      ...(n.body ? { description: n.body.slice(0, 2000) } : {}),
+      url: mapLink(view, system),
+      color: SEVERITY_COLOR[n.severity],
+      ...(fields.length > 0 ? { fields } : {}),
+      footer: footer(view),
+      timestamp: when(n.createdAt),
+    },
+  };
+}
+
 export function arrival(view: MapView, character: string, systemId: number, at: number): Note {
   return {
     kind: 'arrivals',
@@ -255,6 +304,7 @@ export function killInChain(view: MapView, kill: KillSummary): Note {
   const what = [kill.ship, kill.victim ? `of ${kill.victim}` : null].filter(Boolean).join(' ');
   return {
     kind: 'kills',
+    key: `kill:${kill.killId}`,
     embed: {
       title: `Kill in ${systemLabel(view, kill.systemId)}`,
       description:

@@ -290,6 +290,18 @@ export const routes = {
       scope: 'session',
       response: z.array(dto.DiscordChannelDto),
     }),
+    /**
+     * Where Discord sends someone back after adding the bot to a server (registered as a redirect
+     * of the Discord application): on to the map's Discord settings (`state`, the map's slug) with
+     * that server picked (`guild_id`).
+     */
+    installed: route({
+      method: 'GET',
+      path: '/api/discord/installed',
+      auth: 'public',
+      scope: 'session',
+      redirect: true,
+    }),
   },
 
   /** Served by the bundled `discord-notify` plugin (map admins). */
@@ -327,6 +339,28 @@ export const routes = {
       scope: 'session',
       mapRole: 'admin',
       response: dto.DiscordNotifyTestDto,
+    }),
+    /**
+     * Servers the caller's own Discord user may point this map at (Manage Server, or Manage
+     * Channels on a channel), with the bot on them. `guild` names one to look at however many
+     * servers the bot is in (the one just added).
+     */
+    guilds: route({
+      method: 'GET',
+      path: '/api/plugins/discord-notify/maps/:mapId/guilds',
+      auth: 'account',
+      scope: 'session',
+      mapRole: 'admin',
+      response: dto.DiscordNotifyGuildsDto,
+    }),
+    /** Channels of a server the caller's Discord user may bind. */
+    channels: route({
+      method: 'GET',
+      path: '/api/plugins/discord-notify/maps/:mapId/guilds/:guildId/channels',
+      auth: 'account',
+      scope: 'session',
+      mapRole: 'admin',
+      response: z.array(dto.DiscordChannelDto),
     }),
     /** Whether way-home watches of the map are posted to Discord (members, who set them). */
     routeWatches: route({

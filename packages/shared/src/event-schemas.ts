@@ -14,7 +14,7 @@ import {
 } from './dto/mapping.js';
 import { MassMode, PassageSource } from './dto/passages.js';
 import { MapPingDto } from './dto/pings.js';
-import { NotificationDto } from './dto/notifications.js';
+import { NotificationDto, NotificationRaisedDto } from './dto/notifications.js';
 import { MapViewDto } from './dto/views.js';
 import { PluginDto } from './dto/plugins.js';
 import { HubDto, MapExitDto } from './dto/routing.js';
@@ -95,6 +95,7 @@ export const EVENT_DATA_SCHEMAS: Record<EventType, z.ZodType> = {
   'routes.exits_changed': z.object({ exits: z.array(MapExitDto) }),
   'routes.hubs_changed': z.object({ hubs: z.array(HubDto) }),
   'alert.sent': NotificationDto,
+  'notification.raised': NotificationRaisedDto,
   'ping.created': MapPingDto,
   'ping.removed': z.object({ id: Id }),
   'kill.reported': KillmailDto,

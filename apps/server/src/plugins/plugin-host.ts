@@ -428,6 +428,22 @@ export class PluginHost {
           return providers.discord.send(channelId, message);
         },
         userOf: async (accountId) => (await providers.discord?.userOf?.(accountId)) ?? null,
+        sendTo: (guildId, channelId, message) => {
+          if (!providers.discord) throw new Error('No Discord bot on this server');
+          return providers.discord.sendTo
+            ? providers.discord.sendTo(guildId, channelId, message)
+            : providers.discord.send(channelId, message);
+        },
+        bindableGuilds: async (accountId, include) =>
+          (await providers.discord?.bindableGuilds?.(accountId, include)) ?? null,
+        bindableChannels: async (accountId, guildId) =>
+          (await providers.discord?.bindableChannels?.(accountId, guildId)) ?? null,
+        checkBind: async (accountId, guildId, channelId, options) =>
+          providers.discord?.checkBind
+            ? providers.discord.checkBind(accountId, guildId, channelId, options)
+            : { ok: false, reason: 'no-bot', message: 'No Discord bot on this server' },
+        guildPresent: async (guildId) => (await providers.discord?.guildPresent?.(guildId)) ?? false,
+        installUrl: async (input) => (await providers.discord?.installUrl?.(input)) ?? null,
       }),
       presence: () => this.presenceReader(loaded),
     };

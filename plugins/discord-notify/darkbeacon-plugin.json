@@ -1,8 +1,8 @@
 {
   "id": "discord-notify",
   "name": "Discord notifications",
-  "description": "Posts what matters on a map to a Discord channel: new connections and exits, end of life, danger, kills in the chain, pings, the way home from each hub, arrivals and way-home watches (pinging the member who set one). Set it up in each map's Notifications tab.",
-  "version": "2.2.1",
+  "description": "Posts what matters on a map to a Discord channel: new connections and exits, end of life, danger, kills in the chain, pings, the way home from each hub, arrivals and way-home watches (pinging the member who set one), alerts sent to the map, structures in trouble and route alerts. Each kind can go to its own channel. Set it up in each map's Notifications tab.",
+  "version": "2.3.0",
   "sdk": "^1.0",
   "server": "dist/server.js",
   "ports": ["maps", "universe", "db", "discord", "clock"],
@@ -14,7 +14,8 @@
     "character.*",
     "map.*",
     "kill.*",
-    "routes.*"
+    "routes.*",
+    "notification.*"
   ],
   "settings": "settings.schema.json",
   "migrations": "dist/migrations"

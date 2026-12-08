@@ -156,8 +156,8 @@ function Identity({ me }: { me: MeDto }) {
         <CardFooter>
           <span className={styles.footerNote}>
             {account.discordId
-              ? 'Discord is connected: its roles can count on maps.'
-              : 'Connect Discord to sign in with it too and bring your server roles along.'}
+              ? 'Discord is connected: maps can post to servers you manage and mention you.'
+              : 'Connect Discord to sign in with it too, post map notifications to servers you manage and be mentioned in them.'}
           </span>
           {account.discordId ? (
             <Button onClick={() => setDisconnecting(true)}>Disconnect Discord</Button>

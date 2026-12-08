@@ -1,3 +1,9 @@
+import type {
+  PermissionGuild,
+  PermissionMember,
+  PermissionOverwrite,
+} from '../domain/discord-permissions.js';
+
 /** The bot user behind a token. */
 export interface DiscordBotUser {
   id: string;
@@ -25,6 +31,14 @@ export interface DiscordChannel {
   kind: 'text' | 'announcement';
   category: string | null;
   position: number;
+  /** The channel's permission overwrites (who may see and manage it). */
+  overwrites?: PermissionOverwrite[];
+}
+
+/** A server as the bot reads it (`GET /guilds/{id}`): its owner and roles, for permissions. */
+export interface DiscordGuildDetails extends PermissionGuild {
+  name: string;
+  iconUrl: string | null;
 }
 
 /** A message as Discord's Create Message takes it (content, embeds, allowed_mentions). */
@@ -36,11 +50,19 @@ export type DiscordMessage = Record<string, unknown>;
  */
 export interface DiscordBotApi {
   me(token: string): Promise<DiscordBotUser>;
+  /** Every server the bot is in (paged through). */
   guilds(token: string): Promise<DiscordGuild[]>;
   roles(token: string, guildId: string): Promise<DiscordRole[]>;
   channels(token: string, guildId: string): Promise<DiscordChannel[]>;
-  /** POST /channels/{id}/messages; resolves with the HTTP status (errors carry Discord's message). */
-  send(token: string, channelId: string, message: DiscordMessage): Promise<void>;
+  /** `GET /guilds/{id}`; null when the bot is not (or no longer) on that server. */
+  guild(token: string, guildId: string): Promise<DiscordGuildDetails | null>;
+  /** `GET /guilds/{id}/members/{user}`; null when that user is not a member. */
+  member(token: string, guildId: string, userId: string): Promise<PermissionMember | null>;
+  /**
+   * POST /channels/{id}/messages (errors carry Discord's message). With the guild, messages are
+   * paced per server as well as per channel.
+   */
+  send(token: string, channelId: string, message: DiscordMessage, guildId?: string): Promise<void>;
 }
 
 /** The instance's bot. The adapter keeps the token encrypted at rest. */

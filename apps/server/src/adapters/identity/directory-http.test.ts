@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EsiUnavailableError } from '@darkbeacon/identity';
 import { DiscordBotHttp } from './discord-bot-http.js';
+import { DiscordPacer } from './discord-pacer.js';
 import { EsiDirectoryHttp } from './esi-directory-http.js';
 import type { FetchLike } from './oauth-http.js';
 
@@ -89,6 +90,92 @@ describe('DiscordBotHttp', () => {
       { id: '3', name: 'news', kind: 'announcement', category: null, position: 2 },
     ]);
     expect(waits).toEqual([250]);
+  });
+
+  it('pages through servers and reads owners, roles, members and overwrites', async () => {
+    const asked: string[] = [];
+    const page = (from: number, n: number) =>
+      Array.from({ length: n }, (_, i) => ({ id: String(from + i), name: `S${from + i}`, icon: null }));
+    const fetchFn: FetchLike = (url) => {
+      const u = new URL(String(url));
+      asked.push(`${u.pathname}${u.search}`);
+      if (u.pathname.endsWith('/users/@me/guilds'))
+        return Promise.resolve(answer(u.searchParams.get('after') ? page(1200, 3) : page(1000, 200)));
+      if (u.pathname.endsWith('/guilds/500'))
+        return Promise.resolve(
+          answer({
+            id: '500',
+            name: 'Hard Knocks',
+            icon: 'abc',
+            owner_id: '1',
+            roles: [{ id: '500', permissions: '1024' }],
+          }),
+        );
+      if (u.pathname.endsWith('/guilds/500/members/3001')) return Promise.resolve(answer({ roles: ['520'] }));
+      if (u.pathname.endsWith('/guilds/500/channels'))
+        return Promise.resolve(
+          answer([
+            {
+              id: '601',
+              name: 'alerts',
+              type: 0,
+              position: 0,
+              permission_overwrites: [{ id: '520', type: 0, allow: '16', deny: '0' }],
+            },
+          ]),
+        );
+      return Promise.resolve(answer({ message: 'Unknown Member', code: 10007 }, 404));
+    };
+    const bot = new DiscordBotHttp(fetchFn);
+    expect(await bot.guilds('token')).toHaveLength(203);
+    expect(asked.filter((a) => a.includes('/users/@me/guilds'))).toEqual([
+      '/api/v10/users/@me/guilds?limit=200',
+      '/api/v10/users/@me/guilds?limit=200&after=1199',
+    ]);
+    expect(await bot.guild('token', '500')).toEqual({
+      id: '500',
+      name: 'Hard Knocks',
+      iconUrl: 'https://cdn.discordapp.com/icons/500/abc.png',
+      ownerId: '1',
+      roles: [{ id: '500', permissions: '1024' }],
+    });
+    expect(await bot.member('token', '500', '3001')).toEqual({ userId: '3001', roleIds: ['520'] });
+    expect(await bot.member('token', '500', '3002')).toBeNull();
+    expect((await bot.channels('token', '500'))[0]!.overwrites).toEqual([
+      { id: '520', type: 0, allow: '16', deny: '0' },
+    ]);
+  });
+
+  it('treats a server that removed the bot as gone', async () => {
+    const bot = new DiscordBotHttp(() =>
+      Promise.resolve(answer({ message: 'Missing Access', code: 50001 }, 403)),
+    );
+    expect(await bot.guild('token', '500')).toBeNull();
+  });
+
+  it('paces messages and says when to try again instead of waiting long', async () => {
+    const waits: number[] = [];
+    let now = 0;
+    const fetchFn: FetchLike = () =>
+      Promise.resolve(
+        answer({ id: 'm' }, 200, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset-after': '3' }),
+      );
+    const bot = new DiscordBotHttp(
+      fetchFn,
+      (ms) => {
+        waits.push(ms);
+        now += ms;
+        return Promise.resolve();
+      },
+      new DiscordPacer(() => now),
+      () => now,
+    );
+    await bot.send('token', '601', { content: 'a' }, '500');
+    // Discord said the channel's bucket is spent for 3 s: the next one is told to come back.
+    await expect(bot.send('token', '601', { content: 'b' }, '500')).rejects.toThrow(/try again in 3 s/);
+    // Another channel of the server goes on.
+    await bot.send('token', '602', { content: 'c' }, '500');
+    expect(waits).toEqual([]);
   });
 
   it('reports Discord refusals in words', async () => {

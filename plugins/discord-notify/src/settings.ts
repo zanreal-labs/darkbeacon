@@ -18,8 +18,23 @@ export const KINDS: readonly DiscordNotifyKind[] = [
   'wayHome',
   'arrivals',
   'routeWatches',
+  'alerts',
+  'structures',
+  'routes',
 ];
-export const URGENT_KINDS: readonly DiscordNotifyKind[] = ['eol', 'danger', 'kills', 'pings'];
+/**
+ * Kinds that may mention and are posted in quiet hours. For alerts and structures it depends on
+ * the note: a strategic alert or a structure under attack is urgent, a peacetime alert or fuel
+ * for under a week is not (`Note.urgent`).
+ */
+export const URGENT_KINDS: readonly DiscordNotifyKind[] = [
+  'eol',
+  'danger',
+  'kills',
+  'pings',
+  'alerts',
+  'structures',
+];
 /**
  * Kinds posted in quiet hours too (without mentions): the urgent ones, and way-home watches,
  * which someone set for themselves and is waiting on.
@@ -40,9 +55,14 @@ export const DEFAULT_SETTINGS: DiscordNotifySettings = {
     arrivals: false,
     // A member asked for it; the one who set the watch alone is mentioned.
     routeWatches: true,
+    // What the bell says: someone alerted the map, a structure is in trouble, a route alert.
+    alerts: true,
+    structures: true,
+    routes: true,
   },
-  mention: { kind: 'none', roleId: null, kinds: ['pings'] },
+  mention: { kind: 'none', roleId: null, kinds: ['pings', 'alerts'] },
   quietHours: { enabled: false, start: '23:00', end: '07:00', timeZone: 'UTC' },
+  channels: {},
 };
 
 export class RequestError extends Error {
@@ -70,13 +90,26 @@ export function parseUpdate(body: unknown): UpdateDiscordNotifyRequest {
   }
   if (body.kinds !== undefined) {
     if (!isObject(body.kinds)) throw new RequestError('kinds must be an object');
+    // Kinds left out keep what they were (a page from before a kind was added).
     const kinds = {} as Record<DiscordNotifyKind, boolean>;
-    for (const kind of KINDS) {
-      const on = body.kinds[kind];
+    for (const [kind, on] of Object.entries(body.kinds)) {
+      if (!KINDS.includes(kind as DiscordNotifyKind)) throw new RequestError(`kinds.${kind} is not a kind`);
       if (typeof on !== 'boolean') throw new RequestError(`kinds.${kind} must be true or false`);
-      kinds[kind] = on;
+      kinds[kind as DiscordNotifyKind] = on;
     }
     update.kinds = kinds;
+  }
+  if (body.channels !== undefined) {
+    if (!isObject(body.channels)) throw new RequestError('channels must be an object');
+    const channels: Partial<Record<DiscordNotifyKind, string | null>> = {};
+    for (const [kind, channelId] of Object.entries(body.channels)) {
+      if (!KINDS.includes(kind as DiscordNotifyKind))
+        throw new RequestError(`channels.${kind} is not a kind`);
+      if (channelId !== null && (typeof channelId !== 'string' || !SNOWFLAKE.test(channelId)))
+        throw new RequestError(`channels.${kind} must be a Discord channel`);
+      channels[kind as DiscordNotifyKind] = channelId;
+    }
+    update.channels = channels;
   }
   if (body.mention !== undefined) update.mention = parseMention(body.mention);
   if (body.quietHours !== undefined) update.quietHours = parseQuietHours(body.quietHours);
@@ -176,5 +209,11 @@ export function withDefaults(stored: Partial<DiscordNotifySettings> | null): Dis
     kinds: { ...DEFAULT_SETTINGS.kinds, ...stored?.kinds },
     mention: { ...DEFAULT_SETTINGS.mention, ...stored?.mention },
     quietHours: { ...DEFAULT_SETTINGS.quietHours, ...stored?.quietHours },
+    channels: { ...stored?.channels },
   };
+}
+
+/** Whether a note may mention and go out in quiet hours: an urgent kind, and urgent itself. */
+export function isUrgent(note: { kind: DiscordNotifyKind; urgent?: boolean }): boolean {
+  return URGENT_KINDS.includes(note.kind) && note.urgent !== false;
 }

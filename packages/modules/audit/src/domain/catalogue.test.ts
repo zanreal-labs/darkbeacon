@@ -347,6 +347,20 @@ const SAMPLES: Record<AuditedEventType, { data: unknown; before?: unknown }> = {
       solarSystemId: 31000005,
     },
   },
+  'notification.raised': {
+    data: {
+      id: 'n1',
+      mapId: 'm',
+      kind: 'structure',
+      severity: 'danger',
+      title: 'Fortizar: Reinforced',
+      body: 'J100001: Armor timer',
+      url: null,
+      author: null,
+      solarSystemId: 31000005,
+      createdAt: 1,
+    },
+  },
   'ping.created': {
     data: { id: 'p1', solarSystemId: 31000005, message: 'Help', createdBy: 'a', createdAt: 1 },
   },

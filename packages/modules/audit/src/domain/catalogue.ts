@@ -268,6 +268,13 @@ export const AUDIT_CATALOGUE: Record<AuditedEventType, AuditDescriptor> = {
     refs: (d) => ref('system', d.solarSystemId),
     ignore: ['mapId', 'mapName', 'unread', 'url', 'createdAt'],
   },
+  // What the bell kept (an alert, a structure or route alert): who raised it, on the map's history.
+  'notification.raised': {
+    op: 'activity',
+    entity: byId('notification'),
+    refs: (d) => ref('system', d.solarSystemId),
+    activity: (d) => ({ notification: change(null, str(d.title)) }),
+  },
   'ping.created': { op: 'create', entity: byId('ping'), refs: (d) => ref('system', d.solarSystemId) },
   // Kills in the chain come from zKillboard, not from anyone on the map: activity in the system's history.
   'kill.reported': {

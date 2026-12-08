@@ -66,8 +66,25 @@ export class FakeNetwork {
   >();
   readonly botChannels = new Map<
     string,
-    Array<{ id: string; name: string; type: number; position: number; parent_id?: string | null }>
+    Array<{
+      id: string;
+      name: string;
+      type: number;
+      position: number;
+      parent_id?: string | null;
+      permission_overwrites?: Array<{ id: string; type: number; allow: string; deny: string }>;
+    }>
   >();
+  /**
+   * Owner and role permissions of the bot's servers (`GET /guilds/{id}`); a server in `botGuilds`
+   * without an entry here has owner `0` and an @everyone role without permissions.
+   */
+  readonly botGuildDetails = new Map<
+    string,
+    { ownerId: string; roles: Array<{ id: string; permissions: string }> }
+  >();
+  /** Members of the bot's servers: `<guild>:<user>` -> role ids. */
+  readonly botMembers = new Map<string, string[]>();
   /** Messages posted by the bot (channel id) or through webhooks (`webhook:<id>`). */
   readonly discordMessages: Array<{ to: string; body: Record<string, unknown> }> = [];
   /** Channel webhooks Discord knows: `<id>/<token>` -> channel and guild. */
@@ -241,6 +258,25 @@ export class FakeNetwork {
     if (path === '/users/@me')
       return json({ id: '7001', username: 'darkbeacon', global_name: 'Beacon', avatar: null });
     if (path === '/users/@me/guilds') return json(this.botGuilds);
+    const member = /^\/guilds\/(\d+)\/members\/(\d+)$/.exec(path);
+    if (member) {
+      if (!this.botGuilds.some((g) => g.id === member[1]))
+        return json({ message: 'Missing Access', code: 50001 }, 403);
+      const roles = this.botMembers.get(`${member[1]}:${member[2]}`);
+      return roles
+        ? json({ user: { id: member[2] }, roles })
+        : json({ message: 'Unknown Member', code: 10007 }, 404);
+    }
+    const guild = /^\/guilds\/(\d+)$/.exec(path);
+    if (guild) {
+      const known = this.botGuilds.find((g) => g.id === guild[1]);
+      if (!known) return json({ message: 'Missing Access', code: 50001 }, 403);
+      const details = this.botGuildDetails.get(known.id) ?? {
+        ownerId: '0',
+        roles: [{ id: known.id, permissions: '0' }],
+      };
+      return json({ ...known, owner_id: details.ownerId, roles: details.roles });
+    }
     const roles = /^\/guilds\/(\d+)\/roles$/.exec(path);
     if (roles) return json(this.botRoles.get(roles[1]!) ?? []);
     const channels = /^\/guilds\/(\d+)\/channels$/.exec(path);

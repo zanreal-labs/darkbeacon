@@ -93,7 +93,60 @@ export interface DiscordBotPort {
    * has no Discord linked. Hosts before SDK 1.2 do not have it.
    */
   userOf?(accountId: string): Promise<string | null>;
+  /**
+   * SDK 1.3: posts as the bot, paced per server as well as per channel. Hosts before 1.3 only
+   * have `send`.
+   */
+  sendTo?(guildId: string, channelId: string, message: Record<string, unknown>): Promise<void>;
+  /**
+   * SDK 1.3. The bot is public: it sits in servers of unrelated people. These say what an
+   * account's own Discord user may point the bot at; null when the account has no Discord linked.
+   * `include` names servers to look at however many the bot is in (the one just added).
+   */
+  bindableGuilds?(accountId: string, include?: readonly string[]): Promise<DiscordBindableGuild[] | null>;
+  /** SDK 1.3: channels of a server the account's Discord user may bind; null without Discord. */
+  bindableChannels?(accountId: string, guildId: string): Promise<DiscordBindableChannel[] | null>;
+  /**
+   * SDK 1.3: whether the account's Discord user may bind the channel now (asked of Discord, or
+   * from the last minute's answers with `fresh: false`).
+   */
+  checkBind?(
+    accountId: string,
+    guildId: string,
+    channelId: string,
+    options?: { fresh?: boolean },
+  ): Promise<DiscordBindCheck>;
+  /** SDK 1.3: whether the bot is still on the server (it can be removed there at any time). */
+  guildPresent?(guildId: string): Promise<boolean>;
+  /**
+   * SDK 1.3: Discord's page that adds the bot to a server, coming back to the map's Discord
+   * settings with that server picked; `mentions` asks for Mention Everyone too. Null without a bot.
+   */
+  installUrl?(input: { mapSlug: string; mentions: boolean }): Promise<string | null>;
 }
+
+/** A Discord server someone may bind: all of it (Manage Server) or some of its channels. */
+export interface DiscordBindableGuild {
+  id: string;
+  name: string;
+  iconUrl: string | null;
+  manage: 'server' | 'channels';
+}
+
+export interface DiscordBindableChannel {
+  id: string;
+  name: string;
+  kind: 'text' | 'announcement';
+  category: string | null;
+}
+
+export type DiscordBindCheck =
+  | { ok: true; guildName: string; channelLabel: string }
+  | {
+      ok: false;
+      reason: 'no-bot' | 'not-linked' | 'bot-not-in-guild' | 'not-member' | 'unknown-channel' | 'forbidden';
+      message: string;
+    };
 
 export interface PluginPorts {
   maps: MapReader;

@@ -2,7 +2,15 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { describeEachDialect } from '@darkbeacon/db/testing';
-import type { DiscordNotifyStateDto, MapDto, MapSystemDto, PluginDto } from '@darkbeacon/shared';
+import type {
+  DiscordChannelDto,
+  DiscordNotifyGuildsDto,
+  DiscordNotifyStateDto,
+  MapDto,
+  MapSystemDto,
+  PluginDto,
+} from '@darkbeacon/shared';
+import { DISCORD_CLIENT, FakeNetwork } from '../../adapters/identity/fake-network.js';
 import { createApp } from '../../app.js';
 import { parseEnv } from '../../config/config.js';
 import { EventConsumers } from '../../platform/event-consumers.js';
@@ -94,5 +102,142 @@ describeEachDialect('Discord notifications of a map', (t) => {
     const other = new Browser(`127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`);
     await other.json('/api/auth/dev', { method: 'POST', json: { name: 'other' } });
     expect((await other.request(path)).status).toBe(404);
+  });
+  it('lets a map admin bind only Discord servers and channels their own Discord user manages', async () => {
+    const network = new FakeNetwork();
+    const config = {
+      ...parseEnv({
+        NODE_ENV: 'test',
+        DATA_DIR: tempDir('dbk-notify-'),
+        DEMO_MODE: 'true',
+        PUBLIC_URL: 'https://beacon.example',
+        DISCORD_CLIENT_ID: DISCORD_CLIENT.clientId,
+        DISCORD_CLIENT_SECRET: DISCORD_CLIENT.clientSecret,
+      }),
+      secretKey: 'x'.repeat(32),
+    };
+    app = await createApp(config, { database: t.db, logger: false, fetch: network.fetch });
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    const base = `127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
+    const owner = new Browser(base);
+    await owner.json('/api/auth/dev', { method: 'POST', json: { name: 'owner' } });
+    await owner.json('/api/admin/settings', { method: 'PATCH', json: { loginMethod: 'eve' } });
+    await owner.json('/api/admin/plugins', { method: 'POST', json: { source: 'catalog:discord-notify' } });
+    await owner.json(`/api/admin/plugins/discord-notify/enabled`, { method: 'PUT', json: { enabled: true } });
+
+    // A public bot on two unrelated servers. On Hard Knocks the owner's Discord user keeps
+    // channels (Manage Channels), except #kills; the other alliance's server they are not on.
+    network.botTokens.add('b'.repeat(40));
+    network.botGuilds.push(
+      { id: '500', name: 'Hard Knocks', icon: null },
+      { id: '700', name: 'Other', icon: null },
+    );
+    network.botGuildDetails.set('500', {
+      ownerId: '1',
+      roles: [
+        { id: '500', permissions: '1024' },
+        { id: '510', permissions: '32' }, // Manage Server
+        { id: '520', permissions: '16' }, // Manage Channels
+      ],
+    });
+    network.botChannels.set('500', [
+      { id: '601', name: 'alerts', type: 0, position: 0 },
+      {
+        id: '602',
+        name: 'kills',
+        type: 0,
+        position: 1,
+        permission_overwrites: [{ id: '520', type: 0, allow: '0', deny: '16' }],
+      },
+    ]);
+    network.botChannels.set('700', [{ id: '701', name: 'general', type: 0, position: 0 }]);
+    await owner.json('/api/admin/discord-bot', { method: 'PUT', json: { token: 'b'.repeat(40) } });
+
+    const map = await owner.json<MapDto>('/api/maps', { method: 'POST', json: { name: 'Home chain' } });
+    const path = `/api/plugins/discord-notify/maps/${map.id}`;
+    const bind = (guildId: string, channelId: string) =>
+      owner.request(path, { method: 'PUT', json: { target: { kind: 'channel', guildId, channelId } } });
+
+    // Without a Discord account connected, nothing is offered and nothing binds.
+    expect(await owner.json<DiscordNotifyGuildsDto>(`${path}/guilds`)).toEqual({ linked: false, guilds: [] });
+    expect((await bind('500', '601')).status).toBe(400);
+    const state = await owner.json<DiscordNotifyStateDto>(path);
+    expect(new URL(state.installUrl!).searchParams.get('redirect_uri')).toBe(
+      'https://beacon.example/api/discord/installed',
+    );
+
+    // Connecting Discord on an EVE instance asks who you are, nothing more, and keeps no tokens.
+    const start = await owner.request('/api/auth/discord/connect?returnTo=/account');
+    expect(new URL(start.headers.get('location')!).searchParams.get('scope')).toBe('identify');
+    const user = { id: '3001', username: 'owner#1', global_name: 'Owner', avatar: null };
+    expect(
+      await owner.oauth('/api/auth/discord/connect?returnTo=/account', (c) =>
+        network.approveDiscord(user, c),
+      ),
+    ).toBe('/account');
+    expect(
+      await t.db
+        .db<{ discord_link: { account_id: string } }>()
+        .selectFrom('discord_link')
+        .selectAll()
+        .execute(),
+    ).toEqual([]);
+    network.botMembers.set('500:3001', ['520']);
+
+    // Only Hard Knocks is offered (the bot is on the other server too), and there only #alerts.
+    expect(await owner.json<DiscordNotifyGuildsDto>(`${path}/guilds`)).toEqual({
+      linked: true,
+      guilds: [{ id: '500', name: 'Hard Knocks', iconUrl: null, manage: 'channels' }],
+    });
+    expect(await owner.json<DiscordChannelDto[]>(`${path}/guilds/500/channels`)).toEqual([
+      { id: '601', name: 'alerts', kind: 'text', category: null },
+    ]);
+    // The core pickers show a map admin only servers they are on, too.
+    expect((await owner.json<Array<{ id: string }>>('/api/discord/guilds')).map((g) => g.id)).toEqual([
+      '500',
+      '700',
+    ]);
+
+    expect((await bind('700', '701')).status).toBe(400);
+    expect((await bind('500', '602')).status).toBe(400);
+    const bound = await owner.json<DiscordNotifyStateDto>(path, {
+      method: 'PUT',
+      json: { target: { kind: 'channel', guildId: '500', channelId: '601' } },
+    });
+    expect(bound.target).toMatchObject({ label: '#alerts on Hard Knocks', guildId: '500' });
+    expect(await owner.json(`${path}/test`, { method: 'POST' })).toEqual({ ok: true, error: null });
+    expect(network.discordMessages.map((m) => m.to)).toEqual(['601']);
+
+    // Someone else on the instance, not on the map, gets nothing.
+    const other = new Browser(base);
+    await other.json('/api/auth/dev', { method: 'POST', json: { name: 'other' } });
+    expect((await other.request(`${path}/guilds`)).status).toBe(404);
+
+    // The owner's role on the server is taken away: the next test send asks Discord again.
+    network.botMembers.set('500:3001', []);
+    expect(await owner.json(`${path}/test`, { method: 'POST' })).toMatchObject({ ok: false });
+    expect((await owner.json<DiscordNotifyStateDto>(path)).status.blocked).toMatch(/may no longer configure/);
+    expect(network.discordMessages).toHaveLength(1);
+
+    // The bot leaves the server: the map says so.
+    network.botMembers.set('500:3001', ['510']);
+    network.botGuilds.splice(0, 1);
+    const gone = await owner.json<{ ok: boolean; error: string }>(`${path}/test`, { method: 'POST' });
+    expect(gone.error).toMatch(/removed from Hard Knocks/);
+  });
+
+  it("comes back from adding the bot to the map's Discord settings with the server picked", async () => {
+    const config = {
+      ...parseEnv({ NODE_ENV: 'test', DATA_DIR: tempDir('dbk-notify-'), DEMO_MODE: 'true' }),
+      secretKey: 'x'.repeat(32),
+    };
+    app = await createApp(config, { database: t.db, logger: false });
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    const browser = new Browser(`127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`);
+    const back = await browser.request('/api/discord/installed?state=home-chain&guild_id=500&code=x');
+    expect(back.status).toBe(302);
+    expect(back.headers.get('location')).toBe('/m/home-chain?settings=discord&guild=500');
+    const odd = await browser.request('/api/discord/installed?state=../admin&guild_id=x');
+    expect(odd.headers.get('location')).toBe('/');
   });
 });

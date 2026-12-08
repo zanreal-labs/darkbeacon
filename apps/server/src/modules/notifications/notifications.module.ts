@@ -69,6 +69,9 @@ function pingRolesOf(database: Database) {
     return parsed.success ? parsed.data : null;
   };
 }
+
+/** Who `notification.raised` is from: the bell, on behalf of whoever raised the notification. */
+const NOTIFICATIONS_ACTOR = { kind: 'system', id: 'notifications' } as const;
 const PRUNE_EVERY_MS = 60 * 60_000;
 const KEEP_DELIVERIES_MS = 30 * 24 * 60 * 60_000;
 
@@ -297,6 +300,32 @@ function every(ms: number, work: () => Promise<unknown>, logger: Logger): () => 
                   actor: actorRef(actor),
                   data: alert,
                   occurredAt: alert.createdAt,
+                }),
+              ]),
+            );
+          },
+          // Channels outside the app (the Discord notifier) read what the bell kept from the log.
+          publish: async (n) => {
+            await uow.transaction(() =>
+              events.append([
+                newEvent({
+                  stream: mapStream(n.mapId),
+                  type: 'notification.raised',
+                  actor: NOTIFICATIONS_ACTOR,
+                  data: {
+                    id: n.id,
+                    mapId: n.mapId,
+                    kind: n.kind,
+                    severity: n.severity,
+                    title: n.title,
+                    body: n.body,
+                    url: n.url,
+                    author: n.author,
+                    level: n.level ?? null,
+                    solarSystemId: n.solarSystemId ?? null,
+                    createdAt: n.createdAt,
+                  },
+                  occurredAt: n.createdAt,
                 }),
               ]),
             );

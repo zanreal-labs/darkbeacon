@@ -53,7 +53,10 @@ export async function deliver(
 ): Promise<SendResult> {
   if (target.kind === 'channel') {
     try {
-      await options.bot.send(target.channelId, messageBody(message, null));
+      const body = messageBody(message, null);
+      // Paced per server as well as per channel where the host can (SDK 1.3).
+      if (options.bot.sendTo) await options.bot.sendTo(target.guildId, target.channelId, body);
+      else await options.bot.send(target.channelId, body);
       return { ok: true };
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error);

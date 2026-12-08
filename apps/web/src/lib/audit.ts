@@ -627,6 +627,8 @@ export function readEntry(entry: AuditEntryDto, names: AuditNames = {}): AuditRe
       return read('changed a signature', 'intel');
     case 'signature.removed':
       return read(`removed signature ${String(data.eveId ?? '')}`.trim(), 'intel');
+    case 'notification.raised':
+      return read(`notified the map: ${String(data.notification ?? 'a notification')}`, 'map');
     case 'ping.created':
       return read(`called a rally in ${systemOf(data.solarSystemId)}`, 'map');
     case 'ping.removed':

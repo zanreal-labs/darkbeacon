@@ -166,6 +166,26 @@ export function eveTime(at: number, now: number = at): string {
   return day === new Date(now).toISOString().slice(0, 10) ? time : `${day} ${time}`;
 }
 
+/**
+ * `notification.raised`: a notification was kept for a map (the bell), so delivery channels
+ * outside the app (the Discord notifier) hear it from the event log, durably. `level` is an
+ * alert's level (`strategic` is urgent, `peacetime` not) when the sender gave one.
+ */
+export const NotificationRaisedDto = z.object({
+  id: Id,
+  mapId: Id,
+  kind: NotificationKind,
+  severity: NotificationSeverity,
+  title: z.string(),
+  body: z.string(),
+  url: z.string().nullable(),
+  author: z.string().nullable(),
+  level: AlertLevel.nullable().optional(),
+  solarSystemId: EveId.nullable().optional(),
+  createdAt: Timestamp,
+});
+export type NotificationRaisedDto = z.infer<typeof NotificationRaisedDto>;
+
 /** One notification of a map, as its members see it in the bell and on their devices. */
 export const NotificationDto = z.object({
   id: Id,

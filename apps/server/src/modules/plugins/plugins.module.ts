@@ -162,7 +162,25 @@ export class PluginsLifecycle implements OnModuleInit, OnApplicationBootstrap, O
         return channel ? `#${channel.name}${guild ? ` on ${guild.name}` : ''}` : null;
       },
       send: (channelId, message) => this.bot.send(channelId, message),
+      sendTo: (guildId, channelId, message) => this.bot.send(channelId, message, guildId),
       userOf: async (accountId) => (await this.accounts.find(accountId))?.discordId ?? null,
+      // The bot is public: what an account may bind follows its own Discord user's permissions.
+      bindableGuilds: async (accountId, include = []) => {
+        const discordId = (await this.accounts.find(accountId))?.discordId;
+        return discordId ? this.bot.bindableGuilds(discordId, include) : null;
+      },
+      bindableChannels: async (accountId, guildId) => {
+        const discordId = (await this.accounts.find(accountId))?.discordId;
+        return discordId ? this.bot.bindableChannels(guildId, discordId) : null;
+      },
+      checkBind: async (accountId, guildId, channelId, options) => {
+        const discordId = (await this.accounts.find(accountId))?.discordId;
+        if (!discordId)
+          return { ok: false, reason: 'not-linked', message: 'Connect your Discord account first' };
+        return this.bot.checkBind(guildId, channelId, discordId, options?.fresh ?? true);
+      },
+      guildPresent: (guildId) => this.bot.guildPresent(guildId),
+      installUrl: ({ mapSlug, mentions }) => this.bot.installUrl({ state: mapSlug, mentions }),
     };
   }
 

@@ -2,22 +2,25 @@
 
 import { useState, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BellOff, Bot, Link2, Route, Send } from 'lucide-react';
+import { BellOff, Bot, Hash, Link2, Megaphone, Plus, Route, Send } from 'lucide-react';
 import {
   buildPath,
   DISCORD_URGENT_KINDS,
   DiscordNotifyKind,
   routes,
+  type DiscordChannelDto,
+  type DiscordNotifyGuildsDto,
   type DiscordNotifySettings,
   type DiscordNotifyStateDto,
   type DiscordNotifyTestDto,
   type MapDto,
   type UpdateDiscordNotifyRequest,
 } from '@darkbeacon/shared';
-import { ChannelSelect, GuildSelect, RoleSelect } from '../components/pickers';
+import { RoleSelect } from '../components/pickers';
 import { api, ApiError } from '../lib/api';
-import { isInstanceAdmin, useMe } from '../lib/session';
+import { isInstanceAdmin, useMe, useProviders } from '../lib/session';
 import { relativeTime } from '../lib/time';
 import {
   Badge,
@@ -59,7 +62,19 @@ const KINDS: Record<DiscordNotifyKind, { label: string; hint: string }> = {
     label: 'Way-home watches',
     hint: 'A way home a member asked to be told about opened; only that member is mentioned',
   },
+  alerts: {
+    label: 'Alerts',
+    hint: 'Pings sent to the map; strategic ones mention and come through quiet hours',
+  },
+  structures: {
+    label: 'Structures',
+    hint: 'Fuel running low, reinforcement timers, unanchoring; attacks mention',
+  },
+  routes: { label: 'Route alerts', hint: 'Alerts about the routes of the map' },
 };
+
+/** A kind without a channel of its own posts to the connected one. */
+const DEFAULT_CHANNEL = 'default';
 
 const URGENT: readonly DiscordNotifyKind[] = DISCORD_URGENT_KINDS;
 
@@ -83,6 +98,50 @@ function timeZones(current: string): string[] {
 }
 
 const notifyKey = (mapId: string) => ['discord-notify', mapId] as const;
+const guildsKey = (mapId: string, hint: string | null) =>
+  ['discord-notify-guilds', mapId, hint ?? ''] as const;
+const channelsKey = (mapId: string, guildId: string) => ['discord-notify-channels', mapId, guildId] as const;
+
+/**
+ * Servers the signed-in person's own Discord user may connect this map to (the bot is public:
+ * it is on servers of people who have nothing to do with this map).
+ */
+function useBindableGuilds(mapId: string, hint: string | null, enabled = true) {
+  return useQuery({
+    queryKey: guildsKey(mapId, hint),
+    queryFn: () =>
+      api<DiscordNotifyGuildsDto>(
+        `${buildPath(routes.discordNotify.guilds.path, { mapId })}${hint ? `?${new URLSearchParams({ guild: hint })}` : ''}`,
+      ),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+function useBindableChannels(mapId: string, guildId: string | null) {
+  return useQuery({
+    queryKey: channelsKey(mapId, guildId ?? ''),
+    queryFn: () =>
+      api<DiscordChannelDto[]>(buildPath(routes.discordNotify.channels.path, { mapId, guildId: guildId! })),
+    enabled: guildId !== null,
+    staleTime: 30_000,
+  });
+}
+
+const channelOption = (c: DiscordChannelDto) => ({
+  value: c.id,
+  label: c.category ? `${c.name} · ${c.category}` : c.name,
+  icon: c.kind === 'announcement' ? <Megaphone /> : <Hash />,
+});
+
+/** Discord's page that adds the bot to a server; it comes back here with the server picked. */
+function InstallLink({ url, children }: { url: string; children: ReactNode }) {
+  return (
+    <Button asChild icon={<Plus />}>
+      <a href={url}>{children}</a>
+    </Button>
+  );
+}
 
 /** The Discord part of a map's Notifications tab (the bundled discord-notify plugin). */
 export function DiscordNotifications({ map }: { map: MapDto }) {
@@ -205,7 +264,7 @@ function DiscordSettings({ map, state }: { map: MapDto; state: DiscordNotifyStat
     </Badge>
   );
 
-  if (!state.target) return <ConnectTarget map={map} bot={state.bot} badge={badge} />;
+  if (!state.target) return <ConnectTarget map={map} state={state} badge={badge} />;
 
   return (
     <Card>
@@ -252,10 +311,22 @@ function DiscordSettings({ map, state }: { map: MapDto; state: DiscordNotifyStat
               Disconnect
             </Button>
           </div>
-          {failing && status.lastError && (
-            <Callout tone="danger" title={`Posting failed ${relativeTime(status.lastErrorAt!)}`}>
-              {status.lastError}
+          {status.blocked ? (
+            <Callout tone="danger" title="Nothing is posted for now">
+              {status.blocked}
             </Callout>
+          ) : (
+            failing &&
+            status.lastError && (
+              <Callout tone="danger" title={`Posting failed ${relativeTime(status.lastErrorAt!)}`}>
+                {status.lastError}
+              </Callout>
+            )
+          )}
+          {state.guild && !state.guild.present && state.installUrl && (
+            <div className={styles.actionsRow}>
+              <InstallLink url={state.installUrl}>Add Darkbeacon to {state.guild.name}</InstallLink>
+            </div>
           )}
 
           {state.target && (
@@ -274,6 +345,17 @@ function DiscordSettings({ map, state }: { map: MapDto; state: DiscordNotifyStat
                   ))}
                 </div>
               </fieldset>
+
+              {state.target.kind === 'channel' && state.target.guildId && (
+                <KindChannels
+                  map={map}
+                  guildId={state.target.guildId}
+                  connected={state.target.label}
+                  settings={settings}
+                  labels={state.channelLabels ?? {}}
+                  onChange={(channels) => change({ channels })}
+                />
+              )}
 
               <fieldset className={styles.fieldset}>
                 <legend className={styles.legend}>Mentions</legend>
@@ -406,8 +488,14 @@ function DiscordSettings({ map, state }: { map: MapDto; state: DiscordNotifyStat
             disabled={!draft}
             onClick={() => {
               const { kinds, mention, quietHours } = settings;
+              const channels =
+                state.target?.kind === 'channel'
+                  ? Object.fromEntries(
+                      DiscordNotifyKind.options.map((k) => [k, settings.channels?.[k] ?? null] as const),
+                    )
+                  : undefined;
               save.mutate(
-                { kinds, mention, quietHours },
+                { kinds, mention, quietHours, ...(channels ? { channels } : {}) },
                 { onSuccess: () => toast({ title: 'Discord notifications saved', tone: 'success' }) },
               );
             }}
@@ -429,14 +517,92 @@ function DiscordSettings({ map, state }: { map: MapDto; state: DiscordNotifyStat
   );
 }
 
-/** Where the posts go: a server and channel the instance bot is in, or a channel webhook. */
-function ConnectTarget({ map, bot, badge }: { map: MapDto; bot: boolean; badge: ReactNode }) {
+/**
+ * Each kind posts to the connected channel unless it has its own, on the same server. Only
+ * channels the person's own Discord user may configure are offered.
+ */
+function KindChannels({
+  map,
+  guildId,
+  connected,
+  settings,
+  labels,
+  onChange,
+}: {
+  map: MapDto;
+  guildId: string;
+  connected: string;
+  settings: DiscordNotifySettings;
+  labels: Partial<Record<DiscordNotifyKind, string>>;
+  onChange(channels: NonNullable<DiscordNotifySettings['channels']>): void;
+}) {
+  const channels = useBindableChannels(map.id, guildId);
+  const kinds = DiscordNotifyKind.options.filter((kind) => settings.kinds[kind]);
+  const current = settings.channels ?? {};
+  return (
+    <fieldset className={styles.fieldset}>
+      <legend className={styles.legend}>Channels</legend>
+      <p className={styles.legendHint}>
+        Everything goes to {connected} unless a kind has its own channel on the same server.
+      </p>
+      <div className={styles.kindChannels}>
+        {kinds.map((kind) => {
+          const value = current[kind] ?? DEFAULT_CHANNEL;
+          const known = (channels.data ?? []).some((c) => c.id === value);
+          return (
+            <div key={kind} className={styles.kindChannel}>
+              <span className={styles.kindChannelLabel}>{KINDS[kind].label}</span>
+              {channels.isPending ? (
+                <Skeleton height={32} radius={6} />
+              ) : (
+                <Select
+                  aria-label={`Channel for ${KINDS[kind].label.toLowerCase()}`}
+                  value={value}
+                  onValueChange={(channelId) => {
+                    const next = { ...current };
+                    if (channelId === DEFAULT_CHANNEL) delete next[kind];
+                    else next[kind] = channelId;
+                    onChange(next);
+                  }}
+                  options={[
+                    { value: DEFAULT_CHANNEL, label: 'The connected channel' },
+                    ...(value !== DEFAULT_CHANNEL && !known
+                      ? [{ value, label: labels[kind] ?? 'A channel', icon: <Hash /> }]
+                      : []),
+                    ...(channels.data ?? []).map(channelOption),
+                  ]}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+/** Where the posts go: a channel the bot may post to on a server the person manages, or a webhook. */
+function ConnectTarget({
+  map,
+  state,
+  badge,
+}: {
+  map: MapDto;
+  state: DiscordNotifyStateDto;
+  badge: ReactNode;
+}) {
   const queryClient = useQueryClient();
   const toast = useToast();
+  const { bot } = state;
   const [kind, setKind] = useState<'webhook' | 'channel'>(bot ? 'channel' : 'webhook');
   const [url, setUrl] = useState('');
-  const [guildId, setGuildId] = useState<string | null>(null);
-  const [channelId, setChannelId] = useState<string | null>(null);
+  const [picked, setPicked] = useState<{ guildId: string | null; channelId: string | null } | null>(null);
+  // Back from adding the bot to a server, that server comes picked.
+  const hint = useSearchParams().get('guild');
+  const guilds = useBindableGuilds(map.id, hint, bot && kind === 'channel');
+  const hinted = guilds.data?.guilds.some((g) => g.id === hint) ? hint : null;
+  const guildId = picked ? picked.guildId : hinted;
+  const channelId = picked?.channelId ?? null;
   const connect = useMutation({
     mutationFn: (body: UpdateDiscordNotifyRequest) =>
       api<DiscordNotifyStateDto>(buildPath(routes.discordNotify.update.path, { mapId: map.id }), {
@@ -481,11 +647,11 @@ function ConnectTarget({ map, bot, badge }: { map: MapDto; bot: boolean; badge: 
               options={[
                 {
                   value: 'channel',
-                  label: 'A channel, through the bot',
+                  label: 'A channel, through the Darkbeacon bot',
                   icon: <Bot />,
                   disabled: !bot,
                   description: bot
-                    ? 'Pick the server and channel. The bot can also mention a role.'
+                    ? 'On a server where you may manage the channel. The bot can also mention a role.'
                     : 'Needs the instance bot (Admin, Instance, Discord bot).',
                 },
                 {
@@ -508,20 +674,16 @@ function ConnectTarget({ map, bot, badge }: { map: MapDto; bot: boolean; badge: 
                 />
               </Field>
             ) : (
-              <div className={styles.grid}>
-                <Field label="Server">
-                  <GuildSelect
-                    value={guildId}
-                    onChange={(id) => {
-                      setGuildId(id);
-                      setChannelId(null);
-                    }}
-                  />
-                </Field>
-                <Field label="Channel" error={error}>
-                  <ChannelSelect guildId={guildId} value={channelId} onChange={setChannelId} />
-                </Field>
-              </div>
+              <BotTarget
+                map={map}
+                state={state}
+                guilds={guilds}
+                guildId={guildId}
+                channelId={channelId}
+                error={error}
+                onGuild={(id) => setPicked({ guildId: id, channelId: null })}
+                onChannel={(id) => setPicked({ guildId, channelId: id })}
+              />
             )}
           </div>
         </CardBody>
@@ -532,5 +694,104 @@ function ConnectTarget({ map, bot, badge }: { map: MapDto; bot: boolean; badge: 
         </CardFooter>
       </form>
     </Card>
+  );
+}
+
+/**
+ * The bot's server and channel. The bot is public, so only servers where the person's own
+ * Discord account may manage channels are offered, and the server checks it again on Connect.
+ */
+function BotTarget({
+  map,
+  state,
+  guilds,
+  guildId,
+  channelId,
+  error,
+  onGuild,
+  onChannel,
+}: {
+  map: MapDto;
+  state: DiscordNotifyStateDto;
+  guilds: ReturnType<typeof useBindableGuilds>;
+  guildId: string | null;
+  channelId: string | null;
+  error: string | undefined;
+  onGuild(guildId: string): void;
+  onChannel(channelId: string): void;
+}) {
+  const providers = useProviders();
+  const channels = useBindableChannels(map.id, guildId);
+  if (guilds.isPending) return <Skeleton height={64} radius={8} />;
+  if (guilds.isError)
+    return <ErrorState compact error={guilds.error} onRetry={() => void guilds.refetch()} />;
+  const install = state.installUrl && (
+    <InstallLink url={state.installUrl}>Add Darkbeacon to your server</InstallLink>
+  );
+  if (!guilds.data.linked) {
+    const returnTo = `/m/${map.slug}?settings=discord`;
+    return (
+      <Callout tone="accent" title="Connect your Discord account first">
+        <p className={styles.calloutText}>
+          Darkbeacon posts only to servers where your own Discord account may manage the channel.
+        </p>
+        {providers.data?.discord ? (
+          <Button asChild variant="primary">
+            <a href={`${routes.auth.discordConnect.path}?${new URLSearchParams({ returnTo })}`}>
+              Connect Discord
+            </a>
+          </Button>
+        ) : (
+          <p className={styles.calloutText}>Discord sign-in is not set up on this server yet.</p>
+        )}
+      </Callout>
+    );
+  }
+  const list = guilds.data.guilds;
+  return (
+    <>
+      <div className={styles.grid}>
+        <Field label="Server">
+          <Select
+            value={guildId ?? undefined}
+            onValueChange={onGuild}
+            disabled={list.length === 0}
+            placeholder={list.length ? 'Pick a server' : 'None of your servers has Darkbeacon yet'}
+            options={list.map((g) => ({
+              value: g.id,
+              label: g.name,
+              icon: g.iconUrl ? <img src={g.iconUrl} alt="" className={styles.guildIcon} /> : undefined,
+            }))}
+          />
+        </Field>
+        <Field label="Channel" error={error}>
+          {guildId && channels.isPending ? (
+            <Skeleton height={32} radius={6} />
+          ) : (
+            <Select
+              value={channelId ?? undefined}
+              onValueChange={onChannel}
+              disabled={!guildId || !channels.data?.length}
+              placeholder={
+                guildId
+                  ? channels.data?.length
+                    ? 'Pick a channel'
+                    : 'No channel you may manage there'
+                  : 'Pick a server first'
+              }
+              options={(channels.data ?? []).map(channelOption)}
+            />
+          )}
+        </Field>
+      </div>
+      {install && (
+        <div className={styles.installRow}>
+          {install}
+          <span className={styles.rowMeta}>
+            Needs Manage Server there. You come back here with the server picked.
+          </span>
+        </div>
+      )}
+    </>
   );
 }

@@ -52,6 +52,11 @@ export interface InboxDeps {
   announce?: (actor: Actor, alert: NotificationDto) => Promise<void>;
   /** Who may ping the map (its `settings.pings`); absent or null: every member. */
   pingRoles?: (mapId: string) => Promise<PingRoles | null | undefined>;
+  /**
+   * Puts the kept notification on the map's stream (`notification.raised`), so channels outside
+   * the app (the Discord notifier) read it durably from the event log.
+   */
+  publish?: (notification: MapNotification) => Promise<void>;
 }
 
 /** What a map notification is raised with; the inbox stamps the rest. */
@@ -89,6 +94,7 @@ export class Inbox implements Notifier {
   async raise(raised: RaisedNotification): Promise<MapNotification> {
     const notification: MapNotification = { ...raised, id: newId(), createdAt: this.deps.clock.now() };
     await this.deps.notifications.insert(notification);
+    await this.deps.publish?.(notification);
     await this.pushOut(notification).catch((error: unknown) => this.deps.onPushError?.(error));
     return notification;
   }

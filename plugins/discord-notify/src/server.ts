@@ -1,6 +1,8 @@
 // Runs from DATA_DIR/plugins, where no packages are installed: SDK imports are types only.
 import type {
   ConnectionDto,
+  DiscordChannelDto,
+  DiscordNotifyGuildsDto,
   DiscordNotifyKind,
   DiscordNotifySettings,
   DiscordNotifyStateDto,
@@ -8,6 +10,7 @@ import type {
   DomainEvent,
   KillmailDto,
   MapSystemDto,
+  NotificationRaisedDto,
   PingDto,
   PluginContext,
   PluginHttpRequest,
@@ -24,6 +27,7 @@ import {
   connectionAdded,
   connectionChanged,
   killInChain,
+  notificationNote,
   rallyPing,
   systemMarkedHostile,
   testNote,
@@ -37,6 +41,7 @@ import {
 import {
   DEFAULT_SETTINGS,
   inQuietHours,
+  isUrgent,
   parseUpdate,
   QUIET_HOURS_KINDS,
   RequestError,
@@ -68,6 +73,12 @@ const STALE_MS = 10 * 60_000;
 export const WAY_HOME_QUIET_MS = 10 * 60_000;
 /** Map data (systems, connections) is read again after this long. */
 const VIEW_TTL_MS = 5_000;
+/**
+ * A bot channel's binding is checked again this often (the bot still on the server, whoever
+ * connected it still allowed to configure it); while it is held up, every minute.
+ */
+export const VERIFY_EVERY_MS = 10 * 60_000;
+const VERIFY_BLOCKED_EVERY_MS = 60_000;
 
 const EVENTS = [
   'connection.added',
@@ -86,6 +97,7 @@ const EVENTS = [
   'routes.way_home_changed',
   'routes.watch_opened',
   'routes.watch_closed',
+  'notification.raised',
 ];
 
 interface MapData {
@@ -158,6 +170,17 @@ export class DiscordNotify {
       method: 'POST',
       path: '/maps/:mapId/test',
       handler: (r) => this.guard(r, () => this.test(r.params.mapId!)),
+    });
+    // The servers and channels the caller's own Discord user may point this map at.
+    ctx.http.route({
+      method: 'GET',
+      path: '/maps/:mapId/guilds',
+      handler: (r) => this.guard(r, () => this.guilds(r.params.mapId!, r.accountId!, r.query.guild)),
+    });
+    ctx.http.route({
+      method: 'GET',
+      path: '/maps/:mapId/guilds/:guildId/channels',
+      handler: (r) => this.guard(r, () => this.channels(r.accountId!, r.params.guildId!)),
     });
     // Members setting a way-home watch see whether it will reach Discord.
     ctx.http.route({
@@ -242,66 +265,148 @@ export class DiscordNotify {
   }
 
   async state(mapId: string): Promise<DiscordNotifyStateDto> {
-    const [config, status, pending, bot] = await Promise.all([
+    const { discord, maps } = this.ctx.ports;
+    const [config, status, pending, bot, map] = await Promise.all([
       this.store.config(mapId),
       this.store.status(mapId),
       this.store.pendingCount(mapId),
-      this.ctx.ports.discord.available(),
+      discord.available(),
+      maps.getMap(mapId),
     ]);
     const settings = config?.settings ?? DEFAULT_SETTINGS;
+    const target = config?.target ?? null;
+    const guild =
+      target?.kind === 'channel'
+        ? {
+            id: target.guildId,
+            name:
+              (await this.store.remember<string>(mapId, `guild-name:${target.guildId}`)) ?? 'Discord server',
+            present: (await discord.guildPresent?.(target.guildId).catch(() => true)) ?? true,
+          }
+        : null;
+    const channelLabels: Partial<Record<DiscordNotifyKind, string>> = {};
+    for (const [kind, channelId] of Object.entries(settings.channels ?? {})) {
+      if (!channelId) continue;
+      channelLabels[kind as DiscordNotifyKind] =
+        (await this.store.remember<string>(mapId, `channel-label:${channelId}`)) ?? 'A channel';
+    }
+    const installUrl =
+      bot && map
+        ? await discord
+            .installUrl?.({ mapSlug: map.slug, mentions: settings.mention.kind !== 'none' })
+            .catch(() => null)
+        : null;
     return {
       ...settings,
-      target: config?.target
+      target: target
         ? {
-            kind: config.target.kind,
-            label: config.targetLabel ?? (config.target.kind === 'webhook' ? 'Webhook' : 'Discord channel'),
-            guildId: config.target.kind === 'channel' ? config.target.guildId : null,
-            channelId: config.target.kind === 'channel' ? config.target.channelId : null,
+            kind: target.kind,
+            label: config?.targetLabel ?? (target.kind === 'webhook' ? 'Webhook' : 'Discord channel'),
+            guildId: target.kind === 'channel' ? target.guildId : null,
+            channelId: target.kind === 'channel' ? target.channelId : null,
           }
         : null,
       bot,
+      channelLabels,
+      guild,
+      installUrl: installUrl ?? null,
       status: {
         lastSentAt: num(status?.last_sent_at),
         lastError: status?.last_error ?? null,
         lastErrorAt: num(status?.last_error_at),
         pending,
+        blocked: status?.blocked ?? null,
       },
     };
+  }
+
+  /**
+   * The servers the caller's own Discord user may bind (the bot is public: it is in servers of
+   * people who have nothing to do with this map). `hint` is a server just added to Discord.
+   */
+  async guilds(mapId: string, accountId: string, hint?: string): Promise<DiscordNotifyGuildsDto> {
+    const { discord } = this.ctx.ports;
+    if (!discord.bindableGuilds) return { linked: true, guilds: [] };
+    const config = await this.store.config(mapId);
+    const include = [
+      ...(hint && /^\d{1,20}$/.test(hint) ? [hint] : []),
+      ...(config?.target?.kind === 'channel' ? [config.target.guildId] : []),
+    ];
+    const guilds = await discord.bindableGuilds(accountId, include);
+    return guilds === null ? { linked: false, guilds: [] } : { linked: true, guilds };
+  }
+
+  async channels(accountId: string, guildId: string): Promise<DiscordChannelDto[]> {
+    if (!/^\d{1,20}$/.test(guildId)) throw new RequestError('Pick a server');
+    return (await this.ctx.ports.discord.bindableChannels?.(accountId, guildId)) ?? [];
   }
 
   async update(mapId: string, body: unknown, request?: PluginHttpRequest): Promise<DiscordNotifyStateDto> {
     const patch: UpdateDiscordNotifyRequest = parseUpdate(body);
     const saved = await this.store.config(mapId);
-    const current = saved ?? {
+    const current: MapConfig = saved ?? {
       mapId,
       settings: DEFAULT_SETTINGS,
       target: null,
       targetLabel: null,
+      boundBy: null,
     };
     let target = current.target;
     let targetLabel = current.targetLabel;
+    let boundBy = current.boundBy ?? null;
+    let channels: Partial<Record<DiscordNotifyKind, string>> = { ...current.settings.channels };
+    let bound = false;
     if (patch.target === null) {
       target = null;
       targetLabel = null;
+      boundBy = null;
+      channels = {};
     } else if (patch.target) {
       if (patch.target.kind === 'webhook') {
+        // Whoever has a channel's webhook URL already controls that channel.
         const info = await webhookInfo(patch.target.url, this.fetch);
         if (!info) throw new RequestError('Discord does not know this webhook. Copy its URL again.');
         target = { kind: 'webhook', url: patch.target.url };
         targetLabel = `Webhook “${info.name}”`;
+        boundBy = null;
+        channels = {};
       } else {
         if (!(await this.ctx.ports.discord.available()))
           throw new RequestError('No Discord bot is connected');
-        const label = await this.ctx.ports.discord.channelLabel(patch.target.guildId, patch.target.channelId);
-        if (!label) throw new RequestError('The bot cannot see that channel');
-        target = patch.target;
-        targetLabel = label;
+        const { guildId, channelId } = patch.target;
+        targetLabel = await this.allowed(mapId, request?.accountId ?? null, guildId, channelId);
+        if (current.target?.kind !== 'channel' || current.target.guildId !== guildId) channels = {};
+        target = { kind: 'channel', guildId, channelId };
+        boundBy = request?.accountId ?? null;
+        bound = true;
       }
     }
-    const { target: _, ...settingsPatch } = patch;
-    const settings: DiscordNotifySettings = withDefaults({ ...current.settings, ...settingsPatch });
-    await this.store.saveConfig({ mapId, settings, target, targetLabel }, this.now());
+    if (patch.channels) {
+      for (const [kind, channelId] of Object.entries(patch.channels) as Array<
+        [DiscordNotifyKind, string | null]
+      >) {
+        if (channelId === null || (target?.kind === 'channel' && channelId === target.channelId)) {
+          delete channels[kind];
+          continue;
+        }
+        if (target?.kind !== 'channel')
+          throw new RequestError('A channel per kind needs the bot: connect a channel through it first');
+        if (channels[kind] === channelId) continue;
+        await this.allowed(mapId, request?.accountId ?? null, target.guildId, channelId);
+        channels[kind] = channelId;
+      }
+    }
+    const { target: _, channels: __, ...settingsPatch } = patch;
+    const settings: DiscordNotifySettings = withDefaults({
+      ...current.settings,
+      ...settingsPatch,
+      kinds: { ...current.settings.kinds, ...settingsPatch.kinds },
+      channels,
+    });
+    await this.store.saveConfig({ mapId, settings, target, targetLabel, boundBy }, this.now());
     if (!target) await this.store.drop(mapId);
+    // A channel connected by someone allowed to: whatever held posting up is over.
+    if (bound) await this.store.saveStatus(mapId, { blocked: null, verified_at: this.now() });
     if (request) {
       // The target is recorded by its label; a webhook URL only as a fingerprint.
       const audited = (c: Pick<MapConfig, 'settings' | 'target' | 'targetLabel'>) => ({
@@ -318,6 +423,71 @@ export class DiscordNotify {
     return this.state(mapId);
   }
 
+  /**
+   * Whether the caller may point the map at a channel: their own Discord user must be allowed to
+   * configure it (Manage Server, or Manage Channels there), asked of Discord now. Returns the
+   * channel's label; remembers the names for the settings.
+   */
+  private async allowed(
+    mapId: string,
+    accountId: string | null,
+    guildId: string,
+    channelId: string,
+  ): Promise<string> {
+    const { discord } = this.ctx.ports;
+    if (!discord.checkBind) {
+      // A host before SDK 1.3 (a private bot): the bot seeing the channel is enough.
+      const label = await discord.channelLabel(guildId, channelId);
+      if (!label) throw new RequestError('The bot cannot see that channel');
+      return label;
+    }
+    if (!accountId) throw new RequestError('Sign in first');
+    const check = await discord.checkBind(accountId, guildId, channelId, { fresh: true });
+    if (!check.ok) throw new RequestError(check.message);
+    await this.store.memorize(mapId, `guild-name:${guildId}`, check.guildName);
+    await this.store.memorize(mapId, `channel-label:${channelId}`, check.channelLabel);
+    return check.channelLabel;
+  }
+
+  /**
+   * Checks a bot binding again: the bot still on the server, and whoever connected the channel
+   * still allowed to configure it (asked of Discord when `fresh`, else from the last minute's
+   * answers). Holds posting up (`blocked`) while either is not so, and lets it go again once it
+   * is. True when the map may post.
+   */
+  async verify(config: MapConfig, fresh = false): Promise<boolean> {
+    const target = config.target;
+    if (target?.kind !== 'channel') return true;
+    const { discord } = this.ctx.ports;
+    if (!discord.checkBind || !discord.guildPresent) return true;
+    const status = await this.store.status(config.mapId);
+    const now = this.now();
+    const every = status?.blocked ? VERIFY_BLOCKED_EVERY_MS : VERIFY_EVERY_MS;
+    const checkedAt = num(status?.verified_at);
+    if (!fresh && checkedAt !== null && now - checkedAt < every) return !status?.blocked;
+    let blocked: string | null = null;
+    try {
+      const guildName =
+        (await this.store.remember<string>(config.mapId, `guild-name:${target.guildId}`)) ?? 'the server';
+      if (!(await discord.guildPresent(target.guildId))) {
+        blocked = `Darkbeacon was removed from ${guildName}. Add it to the server again, or connect another channel.`;
+      } else if (config.boundBy) {
+        const check = await discord.checkBind(config.boundBy, target.guildId, target.channelId, { fresh });
+        if (!check.ok)
+          blocked =
+            check.reason === 'bot-not-in-guild'
+              ? `Darkbeacon was removed from ${guildName}. Add it to the server again, or connect another channel.`
+              : `Whoever connected this channel may no longer configure it (${check.message}). Connect it again.`;
+      }
+    } catch (error) {
+      // Discord not answering is no reason to stop: keep what was known.
+      this.ctx.logger.warn(`checking ${config.mapId}: ${message(error)}`);
+      return !status?.blocked;
+    }
+    await this.store.saveStatus(config.mapId, { blocked, verified_at: now });
+    if (blocked) await this.store.drop(config.mapId);
+    return blocked === null;
+  }
   /** Whether way-home watches of the map reach Discord: a channel, switched on, the kind on. */
   async routeWatches(mapId: string): Promise<DiscordRouteWatchesDto> {
     const config = await this.store.config(mapId);
@@ -332,6 +502,11 @@ export class DiscordNotify {
     if (!config?.target) throw new RequestError('Connect a channel first');
     const data = await this.mapData(mapId);
     if (!data) throw new RequestError('Map not found');
+    // The binding is asked of Discord again before anything is posted.
+    if (!(await this.verify(config, true))) {
+      const status = await this.store.status(mapId);
+      return { ok: false, error: status?.blocked ?? 'Posting is held up' };
+    }
     const result = await this.send(config.target, [testNote(data.view, this.now()).embed], null, []);
     if (result.ok) await this.store.saveStatus(mapId, { last_sent_at: this.now() });
     else await this.store.saveStatus(mapId, { last_error: result.error, last_error_at: this.now() });
@@ -346,6 +521,10 @@ export class DiscordNotify {
     if (!data) throw new RequestError('Map not found');
     const latest = await this.store.remember<WayHomeDto>(mapId, 'wayhome:latest');
     if (!latest?.home) throw new RequestError('Mark a system of the map as Home first');
+    if (!(await this.verify(config, true))) {
+      const status = await this.store.status(mapId);
+      return { ok: false, error: status?.blocked ?? 'Posting is held up' };
+    }
     const note = wayHomeNote(data.view, latest, this.now())!;
     const result = await this.send(config.target, [note.embed], null, []);
     if (result.ok) await this.store.saveStatus(mapId, { last_sent_at: this.now() });
@@ -423,6 +602,9 @@ export class DiscordNotify {
         return [watchOpenedNote(view, event.data as RouteWatchOpenedEvent, at)];
       case 'routes.watch_closed':
         return [watchClosedNote(view, event.data as RouteWatchClosedEvent, at)];
+      case 'notification.raised':
+        // What the bell kept: alerts (pings), structures in trouble, route alerts.
+        return [notificationNote(view, event.data as NotificationRaisedDto)];
       case 'kill.reported': {
         // The core reports a kill on every map showing the system; the kind is opt-in per map.
         const kill = event.data as KillmailDto;
@@ -458,8 +640,9 @@ export class DiscordNotify {
   private async enqueue(config: MapConfig, notes: readonly Note[], at: number): Promise<void> {
     const { settings } = config;
     const quiet = inQuietHours(settings.quietHours, at);
+    // A note of an urgent kind that is not urgent itself (a peacetime alert) waits out quiet hours.
     const wanted = notes.filter(
-      (n) => settings.kinds[n.kind] && (!quiet || QUIET_HOURS_KINDS.includes(n.kind)),
+      (n) => settings.kinds[n.kind] && (!quiet || (QUIET_HOURS_KINDS.includes(n.kind) && n.urgent !== false)),
     );
     const rows = [];
     for (const n of wanted) {
@@ -469,10 +652,12 @@ export class DiscordNotify {
         kind: n.kind,
         mention:
           !quiet &&
+          isUrgent(n) &&
           settings.mention.kind !== 'none' &&
           (settings.mention.kinds as readonly DiscordNotifyKind[]).includes(n.kind),
         mentionUser: n.ping && !quiet ? await this.discordUserOf(n.ping.accountId) : null,
         embed: n.embed,
+        dedupKey: n.key ?? null,
         createdAt: this.now(),
       });
     }
@@ -516,18 +701,31 @@ export class DiscordNotify {
         await this.store.drop(mapId);
         continue;
       }
-      for (let i = 0; i < list.length; i += EMBEDS_PER_MESSAGE) {
-        await this.post(config, list.slice(i, i + EMBEDS_PER_MESSAGE));
+      // The bot is public: a map posts only while its binding still holds.
+      if (!(await this.verify(config))) continue;
+      // Each kind goes to its own channel when it has one, the rest to the connected channel.
+      const byTarget = new Map<string, { target: Target; rows: OutboxRow[] }>();
+      for (const row of list) {
+        const target = targetOf(config, row.kind);
+        const key = target.kind === 'channel' ? target.channelId : 'webhook';
+        const group = byTarget.get(key) ?? { target, rows: [] };
+        group.rows.push(row);
+        byTarget.set(key, group);
+      }
+      for (const { target, rows } of byTarget.values()) {
+        for (let i = 0; i < rows.length; i += EMBEDS_PER_MESSAGE) {
+          await this.post(config, target, rows.slice(i, i + EMBEDS_PER_MESSAGE));
+        }
       }
     }
   }
 
-  private async post(config: MapConfig, rows: OutboxRow[]): Promise<void> {
+  private async post(config: MapConfig, target: Target, rows: OutboxRow[]): Promise<void> {
     const quiet = inQuietHours(config.settings.quietHours, this.now());
     const mention = rows.some((r) => r.mention) && !quiet;
     const users = quiet ? [] : rows.flatMap((r) => (r.mentionUser ? [r.mentionUser] : []));
     const result = await this.send(
-      config.target!,
+      target,
       rows.map((r) => r.embed),
       mention ? config.settings.mention : null,
       users,
@@ -539,6 +737,9 @@ export class DiscordNotify {
     } else if (result.retryAfterMs !== undefined) {
       await this.store.postpone(ids, this.now() + result.retryAfterMs);
     } else {
+      // The bot removed from the server, or the channel gone: look at the binding on the next pass.
+      if (target.kind === 'channel' && /Missing Access|Unknown (Channel|Guild)/i.test(result.error))
+        await this.store.saveStatus(config.mapId, { verified_at: null });
       await this.store.markFailed(rows, config.mapId, result.error, this.now(), (row) =>
         result.permanent ? null : row.attempts < RETRIES.length ? this.now() + RETRIES[row.attempts]! : null,
       );
@@ -639,6 +840,13 @@ export class DiscordNotify {
     }
     return new Map(ids.flatMap((id) => (this.names.has(id) ? [[id, this.names.get(id)!] as const] : [])));
   }
+}
+
+/** Where a kind's messages go: its own channel on the connected server, or the connected target. */
+function targetOf(config: MapConfig, kind: DiscordNotifyKind): Target {
+  const target = config.target!;
+  const channelId = config.settings.channels?.[kind];
+  return target.kind === 'channel' && channelId ? { ...target, channelId } : target;
 }
 
 function flags(c: ConnectionDto): Flags {

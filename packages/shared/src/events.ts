@@ -4,7 +4,7 @@ import type { AccessRuleDto } from './dto/access.js';
 import type { ImportJobDto, ImportSourceDto, ImportOutcomeDto } from './dto/importing.js';
 import type { InstanceRole } from './dto/identity.js';
 import type { PluginDto } from './dto/plugins.js';
-import type { NotificationDto } from './dto/notifications.js';
+import type { NotificationDto, NotificationRaisedDto } from './dto/notifications.js';
 import type {
   ConnectionDto,
   LabelDto,
@@ -137,6 +137,11 @@ export interface EventPayloads {
    * map. The notification as the bell lists it.
    */
   'alert.sent': NotificationDto;
+  /**
+   * A notification was kept for the map (the bell: alerts, structure alerts, route alerts), on
+   * the map's stream so delivery channels outside the app read it durably.
+   */
+  'notification.raised': NotificationRaisedDto;
   'ping.created': PingDto;
   'ping.removed': { id: string };
   /**
@@ -263,6 +268,7 @@ export const EVENT_TYPES = [
   'routes.exits_changed',
   'routes.hubs_changed',
   'alert.sent',
+  'notification.raised',
   'ping.created',
   'ping.removed',
   'kill.reported',

@@ -158,6 +158,8 @@ const AFFILIATION_INTERVAL_MS = 10 * 60 * 1000;
           api: new DiscordBotHttp(fetchFn),
           store: new KyselyDiscordBotStore(db, new SecretBox(config.secretKey, 'discord-bot')),
           clock,
+          applicationId: config.discord?.clientId ?? null,
+          installRedirectUri: `${config.publicUrl}/api/discord/installed`,
         }),
       inject: [Database, APP_CONFIG, CLOCK, HTTP_FETCH],
     },

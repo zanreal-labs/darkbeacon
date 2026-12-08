@@ -9,6 +9,10 @@ interface Tables {
     target: string | null;
     target_label: string | null;
     updated_at: number;
+    /** The server a bot target posts to (migration 0003). */
+    guild_id: string | null;
+    /** The account that connected the channel; its Discord user is checked again now and then. */
+    bound_by: string | null;
   };
   discord_notify_outbox: {
     id: string;
@@ -22,12 +26,18 @@ interface Tables {
     attempts: number;
     created_at: number;
     next_attempt_at: number;
+    /** The same news is queued once per map (a kill, a notification); null: no key. */
+    dedup_key: string | null;
   };
   discord_notify_status: {
     map_id: string;
     last_sent_at: number | null;
     last_error: string | null;
     last_error_at: number | null;
+    /** Why posting is held up (the bot left the server, the binding is no longer allowed). */
+    blocked: string | null;
+    /** When the binding was last checked with Discord. */
+    verified_at: number | null;
   };
   discord_notify_memory: { map_id: string; key: string; value: string };
 }
@@ -41,6 +51,8 @@ export interface MapConfig {
   settings: DiscordNotifySettings;
   target: Target | null;
   targetLabel: string | null;
+  /** The account that connected the bot's channel (null for webhooks and older bindings). */
+  boundBy?: string | null;
 }
 
 export interface OutboxRow {
@@ -51,6 +63,8 @@ export interface OutboxRow {
   /** The one Discord user this message mentions (way-home watches), or null. */
   mentionUser: string | null;
   embed: Embed;
+  /** The same news is queued once per map (`kill:<id>`, `notification:<id>`). */
+  dedupKey?: string | null;
   attempts: number;
   createdAt: number;
   nextAttemptAt: number;
@@ -106,6 +120,8 @@ export class Store {
       target: config.target ? this.secrets.seal(JSON.stringify(config.target)) : null,
       target_label: config.targetLabel,
       updated_at: now,
+      guild_id: config.target?.kind === 'channel' ? config.target.guildId : null,
+      bound_by: config.target?.kind === 'channel' ? (config.boundBy ?? null) : null,
     };
     const { map_id: _, ...update } = row;
     await this.db
@@ -123,12 +139,14 @@ export class Store {
     await this.db.deleteFrom('discord_notify_memory').where('map_id', '=', mapId).execute();
   }
 
+  /** Queues messages; one whose key is already queued for the map is left out. */
   async enqueue(rows: ReadonlyArray<Omit<OutboxRow, 'attempts' | 'nextAttemptAt'>>): Promise<void> {
     if (rows.length === 0) return;
     await this.db
       .insertInto('discord_notify_outbox')
       .values(
         rows.map((r) => ({
+          dedup_key: r.dedupKey ?? null,
           id: r.id,
           map_id: r.mapId,
           kind: r.kind,
@@ -141,6 +159,7 @@ export class Store {
           next_attempt_at: r.createdAt,
         })),
       )
+      .onConflict((oc) => oc.columns(['map_id', 'dedup_key']).doNothing())
       .execute();
   }
 
@@ -258,6 +277,8 @@ export class Store {
       last_sent_at: null,
       last_error: null,
       last_error_at: null,
+      blocked: null,
+      verified_at: null,
     };
     const row = { ...current, ...patch };
     const { map_id: _, ...update } = row;
@@ -301,6 +322,7 @@ export class Store {
       settings: withDefaults(JSON.parse(row.settings) as Partial<DiscordNotifySettings>),
       target: opened ? (JSON.parse(opened) as Target) : null,
       targetLabel: row.target_label,
+      boundBy: row.bound_by ?? null,
     };
   }
 }

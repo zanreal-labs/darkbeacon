@@ -1,0 +1,81 @@
+# Discord
+
+One Discord application does two jobs. Its OAuth2 client lets people sign in with Discord, or, on an
+instance where people sign in with EVE Online, connect their Discord account on the Account page. Its bot
+posts map notifications to channels. The bot is public: anyone who uses the instance can add it to their own
+server. Darkbeacon keeps servers apart. A map can be connected only to a server and channel that the person
+connecting it may configure in Discord.
+
+## Setting it up in the Discord Developer Portal
+
+1. Go to <https://discord.com/developers/applications> and create a **New Application** (for example
+   "Darkbeacon").
+2. **OAuth2**: copy the **Client ID** and the **Client Secret**. Add both **Redirects**, with your
+   `PUBLIC_URL`:
+   - `<PUBLIC_URL>/api/auth/discord/callback`, for signing in and for connecting a Discord account;
+   - `<PUBLIC_URL>/api/discord/installed`, the page Discord sends people back to after they add the bot to a
+     server (it opens the map's Discord settings with that server picked).
+
+   On app.darkbeacon.space these are `https://app.darkbeacon.space/api/auth/discord/callback` and
+   `https://app.darkbeacon.space/api/discord/installed`.
+
+3. **Bot**: turn **Public Bot** on, so anyone can add it to their server. Leave **Requires OAuth2 Code
+   Grant** off. No privileged gateway intents are needed: the bot only uses REST, and reading a member's
+   roles over REST needs no Server Members intent. Press **Reset Token** and copy the token.
+4. **Installation**: leave **Guild Install** on. **User Install** is not used.
+5. In Darkbeacon, **Admin, Instance, Discord bot**: paste the bot token. It is checked with Discord, then
+   stored encrypted in the database with a key derived from `SECRET_KEY`. It is never shown again, and it is
+   not an environment variable.
+
+## Environment
+
+| Variable                | What it is                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------- |
+| `DISCORD_CLIENT_ID`     | The application's Client ID (OAuth2). Also the `client_id` of the "add the bot" link. |
+| `DISCORD_CLIENT_SECRET` | The application's Client Secret. Set both or neither.                                 |
+| `SECRET_KEY`            | Root secret. The bot token, webhook URLs and EVE tokens are sealed with keys from it. |
+| `PUBLIC_URL`            | The address people use. Both redirects above are built from it.                       |
+
+Without `SECRET_KEY` the server generates one and keeps it in `<DATA_DIR>/secret.key`. To manage it
+yourself, set `SECRET_KEY` to that same value. A different value makes every sealed secret unreadable.
+
+**Before you set the two Discord variables on an instance where people sign in with EVE Online**, open
+Admin, Instance and save **Sign-in method: EVE Online** explicitly. An instance that never saved a choice
+switches to Discord sign-in as soon as Discord is configured, and EVE accounts without a connected Discord
+user could then no longer get in.
+
+With EVE sign-in, connecting a Discord account asks Discord for `identify` only, and no Discord tokens are
+kept. With Discord sign-in, the scopes stay `identify guilds guilds.members.read`, and the grant is kept to
+read server roles for access rules.
+
+## How a map is connected to a channel
+
+In a map's settings, under **Discord**, a map admin picks **A channel, through the Darkbeacon bot**:
+
+- They need a connected Discord account. Without one, the tab offers **Connect Discord**.
+- **Add Darkbeacon to your server** opens Discord's page for adding the bot. It asks for View Channel, Send
+  Messages and Embed Links, plus Mention Everyone when the map mentions @here or a role. Discord then comes
+  back to the map with that server picked.
+- Only servers where the bot is and where their own Discord user has **Manage Server**, or **Manage
+  Channels** on a channel, are offered. On those servers, only channels they may manage are offered. The
+  server checks this again with Discord when the channel is connected (`GET /guilds/{id}`,
+  `GET /guilds/{id}/members/{user}`, and the channel's permission overwrites), whatever the browser sends.
+- Each kind of notification can go to its own channel on the same server, checked the same way.
+- A channel webhook needs no bot and no Discord account: whoever can copy a channel's webhook URL already
+  controls that channel.
+
+After that the binding is checked again every 10 minutes, every minute while it is failing, and on every
+**Send test**. Two things are checked: the bot is still on the server, and whoever connected the channel may
+still configure it. While either is not so, nothing is posted, the waiting messages are dropped, and the tab
+says why. Posting resumes once both hold again.
+
+Picker lists look through every server the bot is in while there are at most 100. Above that, they look only
+at the server just added and the one already connected.
+
+## Limits
+
+Messages go out at most 5 per channel and 10 per server every 5 seconds, and 40 requests a second overall
+(Discord allows a bot 50). A spent bucket that Discord reports (`X-RateLimit-Remaining: 0`, a 429) stays
+closed until it resets. A message that would wait longer than a second is put back in the outbox and sent on
+a later pass, so one busy server never holds up the others. Only the leader replica posts, so these counts
+are per instance.

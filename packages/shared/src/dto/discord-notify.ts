@@ -27,6 +27,15 @@ export const DiscordNotifyKind = z.enum([
    * mentioned), or closed again. Posted in quiet hours too, without the mention.
    */
   'routeWatches',
+  /**
+   * Alerts sent to the map (pings from presets). A strategic one is urgent (mentions, posted in
+   * quiet hours); a peacetime one is not.
+   */
+  'alerts',
+  /** The map's structures as EVE reads them: fuel running low, timers, unanchoring. */
+  'structures',
+  /** Route alerts raised for the map. */
+  'routes',
 ]);
 export type DiscordNotifyKind = z.infer<typeof DiscordNotifyKind>;
 
@@ -36,6 +45,8 @@ export const DISCORD_URGENT_KINDS = [
   'danger',
   'kills',
   'pings',
+  'alerts',
+  'structures',
 ] as const satisfies readonly DiscordNotifyKind[];
 
 const Snowflake = z.string().regex(/^\d{1,20}$/, 'must be a Discord id');
@@ -91,6 +102,11 @@ export const DiscordNotifySettings = z.object({
   kinds: z.record(DiscordNotifyKind, z.boolean()),
   mention: DiscordMention,
   quietHours: QuietHours,
+  /**
+   * A channel per kind, on the connected server (bot only); a kind left out posts to the
+   * connected channel.
+   */
+  channels: z.partialRecord(DiscordNotifyKind, Snowflake).optional(),
 });
 export type DiscordNotifySettings = z.infer<typeof DiscordNotifySettings>;
 
@@ -98,21 +114,60 @@ export const DiscordNotifyStateDto = DiscordNotifySettings.extend({
   target: DiscordNotifyTargetDto.nullable(),
   /** A bot is connected on this instance, so a server and channel can be picked. */
   bot: z.boolean(),
+  /** The channel of each kind that has its own, as shown ("#kills on Hard Knocks"). */
+  channelLabels: z.partialRecord(DiscordNotifyKind, z.string()).optional(),
+  /**
+   * The server the map posts to through the bot, and whether the bot is still on it (it can be
+   * removed there at any time; nothing is posted until it is back).
+   */
+  guild: z.object({ id: Snowflake, name: z.string(), present: z.boolean() }).nullable().optional(),
+  /**
+   * Discord's page that adds the bot to a server and comes back here with that server picked.
+   * Null without a bot.
+   */
+  installUrl: z.string().nullable().optional(),
   status: z.object({
     lastSentAt: Timestamp.nullable(),
     lastError: z.string().nullable(),
     lastErrorAt: Timestamp.nullable(),
     /** Messages waiting for their batch or a retry. */
     pending: z.number().int().nonnegative(),
+    /**
+     * Why nothing is posted for now: the bot was removed from the server, or whoever connected
+     * the channel may no longer configure it. Checked again every few minutes.
+     */
+    blocked: z.string().nullable().optional(),
   }),
 });
 export type DiscordNotifyStateDto = z.infer<typeof DiscordNotifyStateDto>;
 
-/** PUT: a partial update; `target: null` disconnects, leaving it out keeps the current one. */
+/**
+ * PUT: a partial update; `target: null` disconnects, leaving it out keeps the current one. A
+ * channel target, and each channel in `channels`, must be one the caller's own Discord user may
+ * configure (checked with Discord). In `channels` null sends that kind back to the connected
+ * channel.
+ */
 export const UpdateDiscordNotifyRequest = DiscordNotifySettings.partial().extend({
   target: DiscordNotifyTargetInput.nullable().optional(),
+  channels: z.partialRecord(DiscordNotifyKind, Snowflake.nullable()).optional(),
 });
 export type UpdateDiscordNotifyRequest = z.infer<typeof UpdateDiscordNotifyRequest>;
+
+/** A server the caller may connect this map to: all of it (Manage Server) or some channels. */
+export const DiscordBindableGuildDto = z.object({
+  id: Snowflake,
+  name: z.string(),
+  iconUrl: z.string().nullable(),
+  manage: z.enum(['server', 'channels']),
+});
+export type DiscordBindableGuildDto = z.infer<typeof DiscordBindableGuildDto>;
+
+/** GET .../maps/:mapId/guilds: `linked` false means the caller has no Discord account connected. */
+export const DiscordNotifyGuildsDto = z.object({
+  linked: z.boolean(),
+  guilds: z.array(DiscordBindableGuildDto),
+});
+export type DiscordNotifyGuildsDto = z.infer<typeof DiscordNotifyGuildsDto>;
 
 export const DiscordNotifyTestDto = z.object({
   ok: z.boolean(),

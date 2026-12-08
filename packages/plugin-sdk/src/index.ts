@@ -6,7 +6,10 @@ export * from './web.js';
 export type { DomainEvent } from '@darkbeacon/core';
 export type {
   ConnectionDto,
+  DiscordBindableGuildDto,
+  DiscordChannelDto,
   DiscordMention,
+  DiscordNotifyGuildsDto,
   DiscordNotifyKind,
   DiscordNotifySettings,
   DiscordNotifyStateDto,
@@ -26,6 +29,7 @@ export type {
   KillmailDto,
   MapDto,
   MapSystemDto,
+  NotificationRaisedDto,
   SignatureDto,
   TypedEvent,
   UniverseSystemDto,
