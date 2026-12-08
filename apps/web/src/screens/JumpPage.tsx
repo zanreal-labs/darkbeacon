@@ -1,7 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { keepPreviousData, useQueries, useQuery, type UseQueryResult } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  type UseQueryResult,
+} from '@tanstack/react-query';
 import {
   fatigueMinutesLeft,
   jumpRouteKey,
@@ -10,6 +16,7 @@ import {
   type JumpMetaDto,
   type JumpFuelPricesDto,
   type JumpPlanDto,
+  type JumpPlannerRouteDto,
   type JumpRouteDto,
   type JumpPlanRequest,
   type JumpShareCreatedDto,
@@ -24,7 +31,7 @@ import { useKnownStructures, useRangeLookups } from '../lib/known-structures';
 import { useMe } from '../lib/session';
 import { usePageView } from '../lib/useTelemetry';
 import { useBreadcrumbs } from '../shell/breadcrumbs';
-import { ErrorState } from '../ui';
+import { ErrorState, useToast } from '../ui';
 import type { Overlay, RouteLeg } from '../jump/draw';
 import { endpointsReducer } from '../jump/endpoints';
 import {
@@ -52,6 +59,7 @@ import {
 } from '../jump/model';
 import { useFatigueClock, useJumpPilot } from '../jump/pilot';
 import { loadSettings, saveSettings, type PlannerSettings } from '../jump/settings';
+import { readLocalRoute, rememberPlan, restoreRoute, routeOf, useRouteSync } from '../jump/savedRoute';
 import { useMapBridges } from '../jump/bridges';
 import { useDockSystems } from '../jump/docks';
 import { StarMap, type StarMapHandle } from '../jump/StarMap';
@@ -139,12 +147,45 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
     [model],
   );
   const find = (name: string | null) => (name ? (indexByName.get(name.toLowerCase()) ?? null) : null);
+  const viaOf = (query: URLSearchParams) =>
+    (query.get('via') ?? '')
+      .split(',')
+      .map((name) => find(name.trim()))
+      .filter((i): i is number => i !== null);
+
+  // The route I left (kept for my account, and in this browser so it draws before any request),
+  // unless the address names another one: a link wins. The plan last shown for it is drawn again
+  // at once, and asked again only once it is old.
+  const client = useQueryClient();
+  const [opening] = useState(() => {
+    const local = readLocalRoute();
+    const query = readQuery();
+    const kept = local?.route ? restoreRoute(local.route, model) : null;
+    const named = query.has('from') || query.has('to') || query.has('via');
+    const address = {
+      origin: find(query.get('from')),
+      destination: find(query.get('to')),
+      stops: viaOf(query),
+    };
+    const same =
+      kept !== null &&
+      kept.origin === address.origin &&
+      kept.destination === address.destination &&
+      kept.stops.join(',') === address.stops.join(',');
+    const fromAddress = named && !same;
+    if (!fromAddress && local?.plan)
+      client.setQueryData(planKey(JSON.parse(local.plan.request) as JumpPlanRequest), local.plan.answer, {
+        updatedAt: local.plan.at,
+      });
+    return { local, kept: fromAddress ? null : kept, fromAddress };
+  });
 
   // The planner renders in the browser only, so remembered settings and the address
   // (?from=&to=&ship=) are read straight away.
   // An address with `mode=travel` opens the travel mode; one with a ship, that ship's jump mode.
   const [settings, setSettings] = useState<PlannerSettings>(() => {
     const stored = loadSettings();
+    if (opening.kept) return { ...stored, ...opening.kept.settings };
     const query = readQuery();
     if (query.get('mode') === 'travel') return { ...stored, mode: 'travel' };
     const ship = query.get('ship');
@@ -152,18 +193,18 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
   });
   const travel = settings.mode === 'travel';
   // Start and destination change in one step (a reorder is never seen half done).
-  const [ends, dispatch] = useReducer(endpointsReducer, null, () => ({
-    origin: find(readQuery().get('from')),
-    destination: find(readQuery().get('to')),
-  }));
+  const [ends, dispatch] = useReducer(endpointsReducer, null, () =>
+    opening.kept
+      ? { origin: opening.kept.origin, destination: opening.kept.destination }
+      : { origin: find(readQuery().get('from')), destination: find(readQuery().get('to')) },
+  );
   const { origin, destination } = ends;
   // Stops on the way, in order; an empty picker (null) until a system is chosen for it.
   const [stops, setStops] = useState<Array<number | null>>(() =>
-    (readQuery().get('via') ?? '')
-      .split(',')
-      .map((name) => find(name.trim()))
-      .filter((i): i is number => i !== null),
+    opening.kept ? [...opening.kept.stops] : viaOf(readQuery()),
   );
+  // The alternative picked on the kept route, chosen again once the plan answers.
+  const [wantedRoute, setWantedRoute] = useState<string | null>(() => opening.kept?.route ?? null);
   const via = useMemo(() => stops.filter((i): i is number => i !== null), [stops]);
   // A trip through stops may end where it started (C-J6MT > Amamake > C-J6MT): then the ends may
   // be one system; without a stop, picking the other end's system swaps them as before.
@@ -439,15 +480,84 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
     () => (answer?.route ? [answer.route, ...(answer.alternatives ?? [])] : []),
     [answer],
   );
-  const chosen = choice.of === answer && choice.index < routeOptions.length ? choice.index : 0;
+  const routeKeys = useMemo(() => routeOptions.map((r) => jumpRouteKey(r)), [routeOptions]);
+  // The alternative picked on a kept route counts until the pilot picks another.
+  const wantedIndex = wantedRoute === null ? -1 : routeKeys.indexOf(wantedRoute);
+  const chosen =
+    choice.of === answer && choice.index < routeOptions.length
+      ? choice.index
+      : wantedIndex > 0
+        ? wantedIndex
+        : 0;
   const result: JumpPlanDto | null = useMemo(
     () => (answer && routeOptions.length > 0 ? { ...answer, route: routeOptions[chosen]! } : answer),
     [answer, routeOptions, chosen],
   );
   const chooseRoute = (index: number) => {
     setChoice({ of: answer, index });
+    setWantedRoute(null);
     setActiveLeg(null);
   };
+  // The plan shown is kept with the route in this browser, to draw it again on a reload.
+  useEffect(() => {
+    if (request && plan.isSuccess && !plan.isPlaceholderData)
+      rememberPlan(request, plan.data, plan.dataUpdatedAt);
+    // Keyed by the answer: the request it answered comes with it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan.data, plan.isPlaceholderData]);
+
+  // The route kept for me: saved a moment after each change, opened again from another tab or
+  // device's copy when nothing changed here.
+  // Until a plan answers, the alternative kept is kept as it was.
+  const chosenKey = answer ? (chosen > 0 ? (routeKeys[chosen] ?? null) : null) : wantedRoute;
+  const keptRoute = useMemo(
+    () => routeOf({ origin, destination, stops: via }, settings, chosenKey, model),
+    [origin, destination, via, settings, chosenKey, model],
+  );
+  const openRoute = useCallback(
+    (route: JumpPlannerRouteDto | null) => {
+      setActiveLeg(null);
+      if (!route) {
+        dispatch({ type: 'clear' });
+        setStops([]);
+        setWantedRoute(null);
+        return;
+      }
+      const opened = restoreRoute(route, model);
+      dispatch({ type: 'set', origin: opened.origin, destination: opened.destination });
+      setStops([...opened.stops]);
+      setSettings((s) => ({ ...s, ...opened.settings }));
+      setWantedRoute(opened.route);
+    },
+    [model],
+  );
+  useRouteSync(keptRoute, openRoute, { initial: opening.local, fromAddress: opening.fromAddress });
+
+  // "Clear route" (and Escape): every point goes, and the kept route with them; Undo brings back.
+  const toast = useToast();
+  const clearRoute = () => {
+    if (origin === null && destination === null && stops.length === 0) return;
+    const before = { origin, destination, stops, route: chosenKey };
+    dispatch({ type: 'clear' });
+    setStops([]);
+    setWantedRoute(null);
+    setActiveLeg(null);
+    toast({
+      title: 'Route cleared',
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          dispatch({ type: 'set', origin: before.origin, destination: before.destination });
+          setStops(before.stops);
+          setWantedRoute(before.route);
+        },
+      },
+    });
+  };
+  const clearRef = useRef(clearRoute);
+  useEffect(() => {
+    clearRef.current = clearRoute;
+  });
   // Who holds the systems the route reaches; those neither mine nor blue are marked on their cards.
   const reached = useMemo(
     () => [...new Set((result?.route?.legs ?? []).map((l) => l.to.id))].sort((a, b) => a - b),
@@ -644,11 +754,7 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
         if (document.querySelector('[role="menu"], [role="listbox"]')) return;
         if (pinned) setPinned(null);
         else if (rangeAt !== null) setRangeOn(null);
-        else {
-          dispatch({ type: 'clear' });
-          setStops([]);
-          setActiveLeg(null);
-        }
+        else clearRef.current();
       }
     };
     window.addEventListener('keydown', key);
@@ -794,6 +900,7 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
           setActiveLeg(null);
         }}
         removeStop={removeStop}
+        onClearRoute={clearRoute}
         fuelPrices={fuelPrices.data ?? null}
         onShare={async (freight) => {
           if (!request) throw new Error('No route to share');

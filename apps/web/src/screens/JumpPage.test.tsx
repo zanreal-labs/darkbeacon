@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw/http';
+import { delay, http, HttpResponse } from 'msw';
 import {
   DEFAULT_ROUTE_PREFERENCES,
   routes,
@@ -12,6 +12,8 @@ import {
   type KnownStructuresDto,
   type JumpPilotDto,
   type JumpPlanDto,
+  type JumpPlannerRouteDto,
+  type JumpPlannerSavedDto,
   type JumpPlanRequest,
   type MapIntelDto,
   type MyTrackingDto,
@@ -41,6 +43,12 @@ Element.prototype.hasPointerCapture ??= () => false;
 Element.prototype.releasePointerCapture ??= () => {};
 
 const requests: JumpPlanRequest[] = [];
+/** The route the server keeps for me (`/api/accounts/me/jump-route`), and whether it answers. */
+const kept: { saved: JumpPlannerSavedDto; slow: boolean; calls: string[] } = {
+  saved: { route: null, updatedAt: null },
+  slow: false,
+  calls: [],
+};
 const ref = (i: number) => ({
   id: UNIVERSE.systems.id[i]!,
   name: UNIVERSE.systems.name[i]!,
@@ -109,6 +117,21 @@ const withoutExtra: JumpPilotDto = {
 };
 
 const server = setupMockServer(
+  http.get(routes.jumps.savedRoute.path, async () => {
+    kept.calls.push('GET');
+    if (kept.slow) await delay('infinite');
+    return HttpResponse.json(kept.saved);
+  }),
+  http.put(routes.jumps.saveRoute.path, async ({ request }) => {
+    kept.calls.push('PUT');
+    kept.saved = { route: (await request.json()) as JumpPlannerRouteDto, updatedAt: Date.now() };
+    return HttpResponse.json(kept.saved);
+  }),
+  http.delete(routes.jumps.clearRoute.path, () => {
+    kept.calls.push('DELETE');
+    kept.saved = { route: null, updatedAt: null };
+    return new HttpResponse(null, { status: 204 });
+  }),
   http.get(routes.jumps.universe.path, () => HttpResponse.json(UNIVERSE)),
   http.get(routes.jumps.pilot.path, () => HttpResponse.json(withoutExtra)),
   http.post(routes.jumps.plan.path, async ({ request }) => {
@@ -186,8 +209,13 @@ function renderPage(chain: PlannerMap | null = null) {
 const optionNames = () => screen.getAllByRole('option').map((o) => o.textContent);
 
 describe('JumpPage', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    // A page closed at the end of a test sends what waited to be saved: let it land first.
+    await new Promise((resolve) => setTimeout(resolve, 30));
     requests.length = 0;
+    kept.saved = { route: null, updatedAt: null };
+    kept.slow = false;
+    kept.calls.length = 0;
     window.localStorage.clear();
     window.history.replaceState(null, '', '/jump');
   });
@@ -784,6 +812,117 @@ describe('JumpPage', () => {
     expect(await screen.findByText('Freight quote link copied')).toBeTruthy();
   });
 
+  describe('the route kept for me', () => {
+    const KEPT: JumpPlannerRouteDto = {
+      mode: 'jump',
+      origin: 30002647,
+      destination: 30005035,
+      stops: [],
+      ship: 'Ark',
+      pilot: null,
+      skills: { jdc: 5, jfc: 4, jf: 4 },
+      skillsByHand: false,
+      avoidSystems: [],
+      avoidRegions: [],
+      filter: [],
+      ansiblex: false,
+      outlaw: false,
+      maxFatigue: null,
+      bridgeTonnes: null,
+      route: null,
+    };
+    const picked = (panel: HTMLElement, which: string) =>
+      panel.querySelector(`[data-picker="${which}"]`)?.textContent ?? '';
+
+    it('saves the route after a change and draws it again at once on a reload', async () => {
+      window.history.replaceState(null, '', '/jump?from=Ignoitton&to=Ami&ship=Ark');
+      const first = renderPage();
+      await screen.findByRole('region', { name: 'Route' });
+      await waitFor(() => expect(kept.saved.route).toEqual(KEPT), { timeout: 3000 });
+      first.unmount();
+
+      // The planner opened again from the menu (no address), the server slow to answer: the route
+      // and its plan come from this browser at once, without asking for a plan again.
+      window.history.replaceState(null, '', '/jump');
+      kept.slow = true;
+      const planned = requests.length;
+      renderPage();
+      const panel = await screen.findByRole('complementary', { name: 'Planner' });
+      expect(picked(panel, 'origin')).toMatch(/Ignoitton/);
+      expect(picked(panel, 'destination')).toMatch(/Ami/);
+      await screen.findByRole('region', { name: 'Route' });
+      expect(panel.querySelectorAll('[data-leg]')).toHaveLength(2);
+      expect(requests).toHaveLength(planned);
+      await waitFor(() => expect(window.location.search).toBe('?from=Ignoitton&to=Ami&ship=Ark'));
+    });
+
+    it('opens the route kept on another device, and plans it', async () => {
+      kept.saved = {
+        route: { ...KEPT, origin: 30000142, stops: [30005196], ship: 'Avatar' },
+        updatedAt: 1,
+      };
+      renderPage();
+      const panel = await screen.findByRole('complementary', { name: 'Planner' });
+      await waitFor(() => expect(picked(panel, 'origin')).toMatch(/Jita/));
+      expect(picked(panel, 'stop')).toMatch(/Ahbazon/);
+      expect(picked(panel, 'destination')).toMatch(/Ami/);
+      await waitFor(() =>
+        expect(requests.at(-1)).toMatchObject({
+          shipTypeId: 11567,
+          origin: 30000142,
+          via: [30005196],
+          destination: 30005035,
+        }),
+      );
+      // Opened as it was kept: nothing to save back.
+      expect(kept.calls).toEqual(['GET']);
+    });
+
+    it('opens a kept route whose system is gone, without it, and plans the rest', async () => {
+      kept.saved = { route: { ...KEPT, stops: [30999999] }, updatedAt: 1 };
+      renderPage();
+      const panel = await screen.findByRole('complementary', { name: 'Planner' });
+      await waitFor(() => expect(picked(panel, 'origin')).toMatch(/Ignoitton/));
+      expect(panel.querySelector('[data-picker="stop"]')).toBeNull();
+      await waitFor(() => expect(requests.at(-1)).toMatchObject({ origin: 30002647, via: [] }));
+      // What is left is kept.
+      await waitFor(() => expect(kept.saved.route?.stops).toEqual([]), { timeout: 3000 });
+    });
+
+    it("lets a link win over the kept route, and keeps the link's route instead", async () => {
+      kept.saved = { route: { ...KEPT, origin: 30000142 }, updatedAt: 1 };
+      window.history.replaceState(null, '', '/jump?from=Ignoitton&to=Ami&ship=Ark');
+      renderPage();
+      const panel = await screen.findByRole('complementary', { name: 'Planner' });
+      expect(picked(panel, 'origin')).toMatch(/Ignoitton/);
+      await waitFor(() => expect(kept.saved.route).toEqual(KEPT), { timeout: 3000 });
+      expect(picked(panel, 'origin')).toMatch(/Ignoitton/);
+    });
+
+    it('clears the route in one tap, and the kept one with it; Undo brings it back', async () => {
+      window.history.replaceState(null, '', '/jump?from=Ignoitton&to=Ami&ship=Ark');
+      const user = userEvent.setup();
+      renderPage();
+      const panel = await screen.findByRole('complementary', { name: 'Planner' });
+      await waitFor(() => expect(kept.saved.route).toEqual(KEPT), { timeout: 3000 });
+      await user.click(within(panel).getByRole('button', { name: 'Clear route' }));
+      expect(picked(panel, 'origin')).not.toMatch(/Ignoitton/);
+      expect(picked(panel, 'destination')).not.toMatch(/Ami/);
+      expect(within(panel).queryByRole('button', { name: 'Clear route' })).toBeNull();
+      await waitFor(() => expect(kept.calls).toContain('DELETE'), { timeout: 3000 });
+      expect(kept.saved.route).toBeNull();
+
+      await user.click(await screen.findByRole('button', { name: 'Undo' }));
+      expect(picked(panel, 'origin')).toMatch(/Ignoitton/);
+      await waitFor(() => expect(kept.saved.route).toEqual(KEPT), { timeout: 3000 });
+
+      // Escape clears it too.
+      await user.click(document.body);
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(kept.saved.route).toBeNull(), { timeout: 3000 });
+    });
+  });
+
   it('starts from the address and clears with Escape', async () => {
     window.history.replaceState(null, '', '/jump?from=Jita&to=Ami&ship=Avatar');
     const user = userEvent.setup();
@@ -1134,9 +1273,10 @@ describe('JumpPage', () => {
       renderPage(CHAIN);
       const panel = await screen.findByRole('complementary', { name: 'Planner' });
       expect(await within(panel).findByText('No route')).toBeTruthy();
-      expect(asked.map((u) => [u.searchParams.get('from'), u.searchParams.get('to')])).toEqual([
-        ['30002647', '30000142'],
+      // One request per stretch, asked at once (in any order).
+      expect(asked.map((u) => [u.searchParams.get('from'), u.searchParams.get('to')]).sort()).toEqual([
         ['30000142', '30005035'],
+        ['30002647', '30000142'],
       ]);
       // Jita arrives as the stop; nothing is offered for a trip without its whole way.
       expect(panel.querySelector('[data-picker="stop"]')!.textContent).toMatch(/Jita/);

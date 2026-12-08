@@ -387,3 +387,47 @@ export const JumpShareViewDto = z.object({
   sharedAt: Timestamp,
 });
 export type JumpShareViewDto = z.infer<typeof JumpShareViewDto>;
+
+/** What a jump planner's pilot lands at: an NPC station or a kind of Upwell structure. */
+export const JumpLandingKind = z.enum(['station', ...DOCK_STRUCTURES]);
+export type JumpLandingKind = z.infer<typeof JumpLandingKind>;
+
+/**
+ * The route someone is planning (or flying) in the jump planner, kept per account so a reload,
+ * another tab or another device opens it again (`/api/accounts/me/jump-route`). The points are EVE
+ * system ids; the settings are the planner's own (systems and regions to avoid by name, as it
+ * keeps them). The route itself is planned again from this: only the alternative picked is kept.
+ */
+export const JumpPlannerRouteDto = z.object({
+  /** `jump`: a ship with a jump drive; `travel`: any ship over gates, the chain and holes. */
+  mode: z.enum(['jump', 'travel']),
+  origin: EveId.nullable(),
+  destination: EveId.nullable(),
+  /** Stops on the way, in order. */
+  stops: z.array(EveId).max(10),
+  /** The jump-drive ship by name, as the planner lists it; null: its default. */
+  ship: z.string().max(100).nullable(),
+  /** The character whose skills and fatigue ESI fills in; null: the main. */
+  pilot: EveId.nullable(),
+  skills: JumpSkills,
+  skillsByHand: z.boolean(),
+  avoidSystems: z.array(z.string().max(100)).max(500),
+  avoidRegions: z.array(z.string().max(100)).max(100),
+  /** Where jumps land (a filter of the route); empty: anywhere. */
+  filter: z.array(JumpLandingKind).max(5),
+  ansiblex: z.boolean(),
+  outlaw: z.boolean(),
+  maxFatigue: z.number().int().min(10).max(300).nullable(),
+  bridgeTonnes: z.number().min(0).max(100_000_000).nullable(),
+  /** The alternative picked (`jumpRouteKey`); null: the recommended route. */
+  route: z.string().max(4000).nullable(),
+});
+export type JumpPlannerRouteDto = z.infer<typeof JumpPlannerRouteDto>;
+
+/** GET and PUT `/api/accounts/me/jump-route`: my saved route, or none. */
+export const JumpPlannerSavedDto = z.object({
+  route: JumpPlannerRouteDto.nullable(),
+  /** When it was saved last; null without one. */
+  updatedAt: Timestamp.nullable(),
+});
+export type JumpPlannerSavedDto = z.infer<typeof JumpPlannerSavedDto>;

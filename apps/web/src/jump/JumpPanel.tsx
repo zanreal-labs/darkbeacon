@@ -162,6 +162,8 @@ export interface JumpPanelProps {
   setStop(n: number, system: number | null): void;
   addStop(): void;
   removeStop(n: number): void;
+  /** Takes every point off (and the route kept for me), with an Undo. */
+  onClearRoute(): void;
   /** Moves a point of the trip (0 the start, then the stops, last the destination) to `to`. */
   movePoint(from: number, to: number): void;
   /** Isotope prices at the pilot's hub; null until they come (or when they cannot). */
@@ -442,13 +444,25 @@ export function JumpPanel({ ref, ...props }: JumpPanelProps) {
                   {pointRow(k + 1, segments?.[k]?.at(-1))}
                 </Fragment>
               ))}
-              {/* A stop goes before the destination, as a maps app adds it. */}
-              {props.stops.length < 10 && (
-                <button type="button" className={styles.addStop} onClick={props.addStop}>
-                  <Plus aria-hidden />
-                  Add stop
-                </button>
-              )}
+              <div className={styles.routeActions}>
+                {/* A stop goes before the destination, as a maps app adds it. */}
+                {props.stops.length < 10 && (
+                  <button type="button" className={styles.addStop} onClick={props.addStop}>
+                    <Plus aria-hidden />
+                    Add stop
+                  </button>
+                )}
+                {points_.some((p) => p !== null) && (
+                  <button
+                    type="button"
+                    className={`${styles.addStop} ${styles.clearRoute}`}
+                    onClick={props.onClearRoute}
+                  >
+                    <X aria-hidden />
+                    Clear route
+                  </button>
+                )}
+              </div>
             </div>
           </FieldGroup>
           {travel ? <TripResult {...props} targets={tripTargets} /> : <Result {...props} />}

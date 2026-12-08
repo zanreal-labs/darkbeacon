@@ -1,4 +1,4 @@
-import type { JumpFuelHub, JumpPlanInput, JumpShareFreight } from '@darkbeacon/shared';
+import type { JumpFuelHub, JumpPlanInput, JumpPlannerRouteDto, JumpShareFreight } from '@darkbeacon/shared';
 import type { JumpSpaceData } from '../domain/index.js';
 
 /** The k-space dataset (packages/sde `data/kspace.json`, or an operator's copy in DATA_DIR). */
@@ -56,4 +56,11 @@ export interface JumpShare {
 export interface JumpShareStore {
   save(share: JumpShare): Promise<void>;
   find(token: string): Promise<JumpShare | null>;
+}
+
+/** The route each account keeps in the jump planner. */
+export interface JumpRouteStore {
+  find(accountId: string): Promise<{ route: JumpPlannerRouteDto; updatedAt: number } | null>;
+  save(accountId: string, route: JumpPlannerRouteDto, now: number): Promise<void>;
+  remove(accountId: string): Promise<void>;
 }

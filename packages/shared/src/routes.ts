@@ -1157,6 +1157,31 @@ export const routes = {
       query: dto.JumpFuelPricesQuery,
       response: dto.JumpFuelPricesDto,
     }),
+    /** The route I am planning or flying in the jump planner, kept for me on every device. */
+    savedRoute: route({
+      method: 'GET',
+      path: '/api/accounts/me/jump-route',
+      auth: 'account',
+      scope: { resource: 'account', action: 'read' },
+      summary: 'My route in the jump planner, as I left it',
+      response: dto.JumpPlannerSavedDto,
+    }),
+    saveRoute: route({
+      method: 'PUT',
+      path: '/api/accounts/me/jump-route',
+      auth: 'account',
+      scope: { resource: 'account', action: 'write' },
+      summary: 'Keep my route in the jump planner',
+      body: dto.JumpPlannerRouteDto,
+      response: dto.JumpPlannerSavedDto,
+    }),
+    clearRoute: route({
+      method: 'DELETE',
+      path: '/api/accounts/me/jump-route',
+      auth: 'account',
+      scope: { resource: 'account', action: 'write' },
+      summary: 'Forget my route in the jump planner',
+    }),
     /** One of my characters' jump skills and fatigue from ESI (opt-in scopes), to fill the planner. */
     pilot: route({
       method: 'GET',

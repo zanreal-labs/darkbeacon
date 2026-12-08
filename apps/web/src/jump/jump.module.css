@@ -751,6 +751,26 @@
   height: 16px;
 }
 
+/* Add stop, and Clear route once the trip has a point. */
+.routeActions {
+  display: flex;
+  gap: var(--dbk-space-2);
+}
+
+.routeActions > .addStop:not(.clearRoute) {
+  flex: 1;
+}
+
+.clearRoute {
+  color: var(--dbk-color-text-muted);
+}
+
+.clearRoute:hover {
+  border-color: var(--dbk-color-border-strong);
+  background: var(--dbk-color-surface-hover);
+  color: var(--dbk-color-text);
+}
+
 /* A point of the trip: grip, picker, and × for a stop (a spacer keeps the fields aligned). */
 /* A point of the trip: its card as wide as the panel, the grip in the panel's margin. */
 .point {

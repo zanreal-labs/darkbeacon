@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpException,
@@ -12,6 +13,7 @@ import {
   Module,
   Param,
   Post,
+  Put,
   Query,
   Req,
   Res,
@@ -19,10 +21,11 @@ import {
 import { NotFoundError, type Actor, type Clock } from '@darkbeacon/core';
 import { Database } from '@darkbeacon/db';
 import { CharacterService } from '@darkbeacon/identity';
-import { FuelPrices, JumpPilots, JumpPlanner, JumpShares } from '@darkbeacon/jumps';
+import { FuelPrices, JumpPilots, JumpPlanner, JumpRoutes, JumpShares } from '@darkbeacon/jumps';
 import {
   EveId,
   JumpFuelPricesQuery,
+  JumpPlannerRouteDto,
   JumpPlanRequest,
   JumpShareRequest,
   JumpUniverseQuery,
@@ -32,6 +35,7 @@ import {
   type JumpMetaDto,
   type JumpPilotDto,
   type JumpPlanDto,
+  type JumpPlannerSavedDto,
   type JumpShareCreatedDto,
   type JumpShareViewDto,
   type JumpUniverseDto,
@@ -40,6 +44,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { EsiFuelMarket } from '../../adapters/jumps/esi-fuel-market.js';
 import { EsiJumpPilot } from '../../adapters/jumps/esi-jump-pilot.js';
+import { KyselyJumpRouteStore } from '../../adapters/jumps/kysely-jump-routes.js';
 import { KyselyJumpShareStore } from '../../adapters/jumps/kysely-jump-shares.js';
 import { loadKspaceSource } from '../../adapters/jumps/kspace-source.js';
 import type { AppConfig } from '../../config/config.js';
@@ -59,7 +64,27 @@ export class JumpsController {
     @Inject(JumpPilots) private readonly pilots: JumpPilots,
     @Inject(FuelPrices) private readonly fuel: FuelPrices,
     @Inject(JumpShares) private readonly shares: JumpShares,
+    @Inject(JumpRoutes) private readonly saved: JumpRoutes,
   ) {}
+
+  @Get(nestPath(routes.jumps.savedRoute.path))
+  savedRoute(@CurrentActor() actor: Actor | null): Promise<JumpPlannerSavedDto> {
+    return this.saved.get(actor);
+  }
+
+  @Put(nestPath(routes.jumps.saveRoute.path))
+  saveRoute(
+    @CurrentActor() actor: Actor | null,
+    @Body(new ZodPipe(JumpPlannerRouteDto)) body: JumpPlannerRouteDto,
+  ): Promise<JumpPlannerSavedDto> {
+    return this.saved.save(actor, body);
+  }
+
+  @Delete(nestPath(routes.jumps.clearRoute.path))
+  @HttpCode(204)
+  async clearRoute(@CurrentActor() actor: Actor | null): Promise<void> {
+    await this.saved.clear(actor);
+  }
 
   @Get(nestPath(routes.jumps.meta.path))
   meta(@CurrentActor() actor: Actor | null): JumpMetaDto {
@@ -257,6 +282,12 @@ export class PublicJumpsController {
           token: () => randomBytes(16).toString('base64url'),
         }),
       inject: [Database, JumpPlanner, FuelPrices, CLOCK],
+    },
+    {
+      provide: JumpRoutes,
+      useFactory: (db: Database, clock: Clock) =>
+        new JumpRoutes({ store: new KyselyJumpRouteStore(db), clock }),
+      inject: [Database, CLOCK],
     },
   ],
 })
