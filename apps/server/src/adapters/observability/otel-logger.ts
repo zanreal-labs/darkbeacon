@@ -1,6 +1,9 @@
 import { inspect } from 'node:util';
 import { ConsoleLogger, type LogLevel } from '@nestjs/common';
-import { logs, SeverityNumber, type Logger } from '@opentelemetry/api-logs';
+// From @opentelemetry/api, not @opentelemetry/api-logs: since SDK 3 the NodeSDK registers its
+// LoggerProvider as the @opentelemetry/api logs global, and the api-logs global stays a no-op,
+// so records emitted through api-logs were silently dropped and no log ever left the server.
+import { logs, SeverityNumber, type Logger } from '@opentelemetry/api';
 
 const SEVERITY: Record<LogLevel, [SeverityNumber, string]> = {
   verbose: [SeverityNumber.TRACE, 'TRACE'],
