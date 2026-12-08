@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useReactFlow } from '@xyflow/react';
 import {
+  mayPing,
   SYSTEM_NODE_CENTRE,
   SYSTEM_PLACEMENT,
   type ConnectionDto,
@@ -56,7 +57,7 @@ import { LinkedMapPreview } from '../map/linked/LinkedMapPreview';
 import { usePingCommands, usePings } from '../map/pings/api';
 import { AlertButton, type AlertSystem } from '../map/alerts/AlertComposer';
 import { PingBanners } from '../map/alerts/PingBanners';
-import { openAlertComposer } from '../map/alerts/api';
+import { CENTRE_SYSTEM_EVENT, openAlertComposer } from '../map/alerts/api';
 import { EditSystemDialog } from '../map/widgets/EditSystemDialog';
 import { PresenceActivityContext } from '../map/presence/activity';
 import { MapWidgets, type WidgetCover } from '../map/widgets/MapWidgets';
@@ -65,7 +66,7 @@ import { useWidgetsLayout } from '../map/widgets/useWidgetsLayout';
 import { useMotd } from '../map/widgets/MotdWidget';
 import { WidgetsMenu } from '../map/widgets/WidgetsMenu';
 import { useViews } from '../map/views/useViews';
-import { useViewMenu } from '../map/views/ViewSwitcher';
+import { QuickViewButtons, useViewMenu } from '../map/views/ViewSwitcher';
 import { SignatureLayer } from '../map/signatures/SignatureLayer';
 import {
   filterableSources,
@@ -299,6 +300,9 @@ export function MapView({
   // Tags (`labels` in the data) and Labels (WH1...) of the map.
   const labels = (state.map ?? map).labels;
   const shownMap = state.map ?? map;
+  // Who may ping: every member unless the map's admins keep it (or strategic pings) for more.
+  const canPing = can.edit && mayPing(role, shownMap.settings.pings);
+  const canStrategic = can.edit && mayPing(role, shownMap.settings.pings, 'strategic');
   const systemLabels = useMemo(() => shownMap.systemLabels ?? [], [shownMap]);
   const ids = useMemo(() => [...state.systems.keys()], [state.systems]);
   const universe = useUniverseSystems(ids);
@@ -449,6 +453,16 @@ export function MapView({
     [state.systems, universe],
   );
 
+  // The bell's Formup of a ping on this map centres it on that system.
+  const onCentre = useEffectEvent((e: Event) => {
+    const { mapId, solarSystemId } = (e as CustomEvent<{ mapId: string; solarSystemId: number }>).detail;
+    if (mapId === map.id && state.systems.has(solarSystemId)) select(solarSystemId, true);
+  });
+  useEffect(() => {
+    window.addEventListener(CENTRE_SYSTEM_EVENT, onCentre);
+    return () => window.removeEventListener(CENTRE_SYSTEM_EVENT, onCentre);
+  }, []);
+
   // "Select the system you jump into": a jump of one of the viewer's characters selects where it lands.
   const lastSeen = useRef(new Map<number, number | null>());
   useEffect(() => {
@@ -579,6 +593,7 @@ export function MapView({
             open: (other) => setPreview({ linked: other, solarSystemId: sys.solarSystemId }),
           },
           ping: {
+            canPing,
             onPing: () => openAlertComposer({ solarSystemId: sys.solarSystemId }),
             ...(map.kind === 'composite'
               ? {}
@@ -789,6 +804,7 @@ export function MapView({
             fromId={widgetSystem?.solarSystemId ?? null}
             onMap={onMap}
             onSelectSystem={(id) => select(id, true)}
+            buttonClassName={styles.toolButton}
           />
           {store.pendingCount > 0 && (
             <span className={styles.saving} role="status">
@@ -803,15 +819,18 @@ export function MapView({
             onToggle={sourceFilter.toggle}
             className={styles.toolButton}
           />
-          {can.edit && (
+          {canPing && (
             <AlertButton
               mapId={map.id}
               mapName={shownMap.name}
               systems={alertSystems}
               selected={selected}
+              canStrategic={canStrategic}
               className={styles.toolButton}
             />
           )}
+          {/* Desktop: the quick views next to the layout menu; on a phone they are in it. */}
+          {!phone && <QuickViewButtons views={views} className={styles.toolButton} />}
           <WidgetsMenu
             controller={widgets}
             plugins={widgetPlugins}

@@ -125,6 +125,15 @@ export class MapUseCases extends MappingUseCases {
           ...(request.settings?.autoMap ? { autoMap: request.settings.autoMap } : {}),
         },
       };
+      // Who may ping: every member is the default, kept as no setting at all.
+      if (request.settings?.pings) {
+        const { send, strategic } = request.settings.pings;
+        const { pings: _old, ...settings } = next.settings;
+        next.settings =
+          send === 'member' && (strategic === undefined || strategic === 'member')
+            ? settings
+            : { ...settings, pings: strategic && strategic !== send ? { send, strategic } : { send } };
+      }
       if (!changes(current, next) && (current.description ?? '') === description) return current;
       if (next.slug !== current.slug) await this.ensureSlugFree(next.slug);
       next.updatedAt = this.ports.clock.now();

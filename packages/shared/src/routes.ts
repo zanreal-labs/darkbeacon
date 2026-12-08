@@ -1481,6 +1481,11 @@ export const routes = {
       auth: 'account',
       scope: { resource: 'account', action: 'write' },
     }),
+    /**
+     * A ping to everyone on the map: member+, or the stricter role the map's admins set in
+     * `settings.pings` (403 says who may). 429 past `PINGS_PER_MINUTE` a minute per account and
+     * map, `STRATEGIC_PINGS_PER_MINUTE` of them strategic.
+     */
     send: route({
       method: 'POST',
       path: '/api/maps/:mapId/notifications',
@@ -1490,7 +1495,10 @@ export const routes = {
       body: dto.SendAlertRequest,
       response: dto.NotificationDto,
     }),
-    /** The map's ping presets (member+: whoever may send an alert). */
+    /**
+     * The map's ping presets, for whoever may ping it (see `send`). A map starts with
+     * `DEFAULT_ALERT_PRESETS`, added on the first read.
+     */
     presets: route({
       method: 'GET',
       path: '/api/maps/:mapId/alert-presets',
@@ -2886,7 +2894,10 @@ export const routes = {
       mapRole: 'viewer',
       response: z.array(dto.MapPingDto),
     }),
-    /** Calls a rally on a system; it replaces the map's ping before it (`ping.created`). */
+    /**
+     * Calls a rally on a system; it replaces the map's ping before it (`ping.created`). Whoever may
+     * ping the map (member+, or the role its admins set in `settings.pings`).
+     */
     create: route({
       method: 'POST',
       path: '/api/maps/:mapId/pings',

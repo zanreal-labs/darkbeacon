@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { MapRole } from './access.js';
 import { EveId, Id, Timestamp } from './common.js';
 
 export const WebhookDto = z.object({
@@ -68,6 +69,102 @@ export const ALERT_LEVEL_SEVERITY: Record<AlertLevel, NotificationSeverity> = {
   peacetime: 'info',
 };
 
+/** Longest FC name on a ping (EVE character names are at most 37 characters). */
+export const PING_FC_MAX = 40;
+/** Longest Comms on a ping: a channel name, an https link, or both ("Op 1 https://..."). */
+export const PING_COMMS_MAX = 200;
+/** Longest Doctrine on a ping. */
+export const PING_DOCTRINE_MAX = 120;
+
+/** Every `scheme://` in a text is `https://`, and every https link in it is a URL. */
+export function linksAreHttps(text: string): boolean {
+  for (const match of text.matchAll(/[a-z][a-z0-9+.-]*:\/\/\S*/gi)) {
+    const link = match[0];
+    if (!link.startsWith('https://') || !URL.canParse(link)) return false;
+  }
+  return true;
+}
+
+const pingText = (max: number) => z.string().trim().max(max).optional();
+
+/**
+ * The optional details of a ping, as an FC's broadcast has them: who leads (FC), where the fleet
+ * forms up (a system of the map, by its EVE id), the voice channel (Comms: text, an https link,
+ * or both) and the doctrine. The ping's level is its Type. A ping with none of them is a plain
+ * message; empty ones are dropped.
+ *
+ * Shown in this order, label and value, only those set, after the title and the message (the
+ * bell, a strategic ping open on the map). When the Discord bridge posts pings it uses the same
+ * shape: one embed with the title as its title, the message as its description, `pingFieldRows`
+ * as inline fields (FC, Formup with the system's EVE name, Type, Comms, Doctrine) and
+ * "Sent by <character> · <eveTime> EVE" as its footer.
+ */
+export const PingFields = z
+  .object({
+    /** Who leads the fleet; the sender's main character unless they name another. */
+    fc: pingText(PING_FC_MAX),
+    /** Where to form up: a system of the map. */
+    formup: EveId.optional(),
+    comms: pingText(PING_COMMS_MAX).refine((v) => v === undefined || linksAreHttps(v), {
+      message: 'Links in Comms must be https:// links',
+    }),
+    doctrine: pingText(PING_DOCTRINE_MAX),
+  })
+  .transform((f) => {
+    const out: { fc?: string; formup?: number; comms?: string; doctrine?: string } = {};
+    if (f.fc) out.fc = f.fc;
+    if (f.formup) out.formup = f.formup;
+    if (f.comms) out.comms = f.comms;
+    if (f.doctrine) out.doctrine = f.doctrine;
+    return out;
+  });
+export type PingFields = z.infer<typeof PingFields>;
+export type PingFieldsInput = z.input<typeof PingFields>;
+
+/** True when a ping has at least one detail set. */
+export function hasPingFields(fields: PingFields | null | undefined): fields is PingFields {
+  return !!fields && Object.values(fields).some((v) => v !== undefined && v !== '');
+}
+
+/** A ping's details as label and value, in the order they are shown (and posted). */
+export type PingFieldRow =
+  | { key: 'fc' | 'type' | 'comms' | 'doctrine'; label: string; value: string }
+  | { key: 'formup'; label: string; value: string; solarSystemId: number };
+
+/**
+ * The rows of a ping's details: FC, Formup, Type, Comms, Doctrine, only those set. Type (the
+ * level) comes with the others and never alone, so a plain ping stays a message. `systemName`
+ * gives the Formup system's EVE name.
+ */
+export function pingFieldRows(
+  fields: PingFields | null | undefined,
+  level: AlertLevel | null | undefined,
+  systemName: (solarSystemId: number) => string | null,
+): PingFieldRow[] {
+  if (!hasPingFields(fields)) return [];
+  const rows: PingFieldRow[] = [];
+  if (fields.fc) rows.push({ key: 'fc', label: 'FC', value: fields.fc });
+  if (fields.formup)
+    rows.push({
+      key: 'formup',
+      label: 'Formup',
+      value: systemName(fields.formup) ?? String(fields.formup),
+      solarSystemId: fields.formup,
+    });
+  rows.push({ key: 'type', label: 'Type', value: level === 'strategic' ? 'Strategic' : 'Peacetime' });
+  if (fields.comms) rows.push({ key: 'comms', label: 'Comms', value: fields.comms });
+  if (fields.doctrine) rows.push({ key: 'doctrine', label: 'Doctrine', value: fields.doctrine });
+  return rows;
+}
+
+/** A time in EVE time (UTC): `13:01`, with the date (`2026-12-08 13:01`) when it is not today's. */
+export function eveTime(at: number, now: number = at): string {
+  const iso = new Date(at).toISOString();
+  const day = iso.slice(0, 10);
+  const time = iso.slice(11, 16);
+  return day === new Date(now).toISOString().slice(0, 10) ? time : `${day} ${time}`;
+}
+
 /** One notification of a map, as its members see it in the bell and on their devices. */
 export const NotificationDto = z.object({
   id: Id,
@@ -86,6 +183,8 @@ export const NotificationDto = z.object({
   level: AlertLevel.nullable().optional(),
   /** The system an alert is about, when it names one. */
   solarSystemId: EveId.nullable().optional(),
+  /** A ping's details (FC, Formup, Comms, Doctrine); absent for a plain message. */
+  fields: PingFields.optional(),
   createdAt: Timestamp,
   /** Not yet seen by this viewer (newer than the last time they opened the list). */
   unread: z.boolean(),
@@ -107,6 +206,8 @@ export const SendAlertRequest = z.object({
   level: AlertLevel.default('peacetime'),
   /** The system it is about (a preset that needs one). */
   solarSystemId: EveId.nullable().optional(),
+  /** Its details, all optional (see `PingFields`). */
+  fields: PingFields.optional(),
 });
 export type SendAlertRequest = z.infer<typeof SendAlertRequest>;
 export type SendAlertInput = z.input<typeof SendAlertRequest>;
@@ -117,6 +218,31 @@ export const ALERT_PRESET_TITLE_MAX = 60;
 export const ALERT_PRESETS_MAX = 20;
 /** Where a preset's system name goes, in its title or message. */
 export const ALERT_PRESET_SYSTEM = '{system}';
+
+/**
+ * The presets every map starts with (added the first time its presets are read; once removed,
+ * they stay removed). Also offered as examples while a map has none.
+ */
+export const DEFAULT_ALERT_PRESETS: readonly SaveAlertPresetRequest[] = [
+  {
+    title: `Hostiles in ${ALERT_PRESET_SYSTEM}`,
+    message: 'Dock up or stay aligned until the all clear.',
+    level: 'strategic',
+    requiresSystem: true,
+  },
+  {
+    title: `Form up in ${ALERT_PRESET_SYSTEM}`,
+    message: 'Fleet is forming, x up in fleet chat.',
+    level: 'peacetime',
+    requiresSystem: true,
+  },
+  {
+    title: 'Rolling the static',
+    message: 'Stay out of the hole until it is gone.',
+    level: 'peacetime',
+    requiresSystem: false,
+  },
+];
 
 /**
  * A ping preset of a map: an alert its members send in a tap ("Hostiles in {system}"). Shared by
@@ -132,6 +258,8 @@ export const AlertPresetDto = z.object({
   level: AlertLevel,
   /** The sender picks a system (the map's selection first) before it goes. */
   requiresSystem: z.boolean(),
+  /** Details it fills in (a Formup, Comms, a Doctrine), editable before it goes. */
+  fields: PingFields.optional(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 });
@@ -143,6 +271,7 @@ export const SaveAlertPresetRequest = z.object({
   message: z.string().trim().max(400).default(''),
   level: AlertLevel.default('peacetime'),
   requiresSystem: z.boolean().default(false),
+  fields: PingFields.optional(),
 });
 export type SaveAlertPresetRequest = z.infer<typeof SaveAlertPresetRequest>;
 export type SaveAlertPresetInput = z.input<typeof SaveAlertPresetRequest>;
@@ -154,7 +283,9 @@ export type SaveAlertPresetInput = z.input<typeof SaveAlertPresetRequest>;
  * limits (title 80, details 500). `level` overrides the preset's own.
  */
 export function renderAlertPreset(
-  preset: Pick<AlertPresetDto, 'title' | 'message' | 'level' | 'requiresSystem'>,
+  preset: Pick<AlertPresetDto, 'title' | 'message' | 'level' | 'requiresSystem'> & {
+    fields?: PingFields | undefined;
+  },
   system: { solarSystemId: number; name: string } | null,
   level: AlertLevel = preset.level,
 ): SendAlertRequest {
@@ -175,8 +306,62 @@ export function renderAlertPreset(
     severity: ALERT_LEVEL_SEVERITY[level],
     level,
     solarSystemId: preset.requiresSystem && system ? system.solarSystemId : null,
+    ...(hasPingFields(preset.fields) ? { fields: preset.fields } : {}),
   };
 }
+
+/** The lowest role that may ping a map: members (the default), managers or admins. */
+export const PingRole = z.enum(['member', 'manager', 'admin']);
+export type PingRole = z.infer<typeof PingRole>;
+
+/**
+ * Who may ping a map (`MapSettings.pings`, set by its admins): the lowest role that may send a
+ * ping and, when stricter, the lowest that may send a strategic one. Presets are kept by the same
+ * people who may ping. Absent: every member, at either level.
+ */
+export const PingRoles = z.object({
+  send: PingRole,
+  /** Absent: the same as `send`. */
+  strategic: PingRole.optional(),
+});
+export type PingRoles = z.infer<typeof PingRoles>;
+
+const PING_RANK: Record<MapRole, number> = { blocked: -1, viewer: 0, member: 1, manager: 2, admin: 3 };
+
+/** The lowest role that may send a ping of `level` on a map with these rules. */
+export function pingRoleFor(roles: PingRoles | null | undefined, level: AlertLevel = 'peacetime'): PingRole {
+  const send = roles?.send ?? 'member';
+  const strategic = roles?.strategic;
+  if (level !== 'strategic' || !strategic) return send;
+  return PING_RANK[strategic] > PING_RANK[send] ? strategic : send;
+}
+
+/** True when someone with `role` may send a ping of `level` on a map with these rules. */
+export function mayPing(
+  role: MapRole | null | undefined,
+  roles: PingRoles | null | undefined,
+  level: AlertLevel = 'peacetime',
+): boolean {
+  return role != null && PING_RANK[role] >= PING_RANK[pingRoleFor(roles, level)];
+}
+
+const PING_ROLE_WHO: Record<PingRole, string> = {
+  member: 'members',
+  manager: 'managers and admins',
+  admin: 'admins',
+};
+
+/** Why a ping was refused: who may send it on this map. */
+export function pingRefusal(roles: PingRoles | null | undefined, level: AlertLevel = 'peacetime'): string {
+  const who = PING_ROLE_WHO[pingRoleFor(roles, level)];
+  return level === 'strategic'
+    ? `Only ${who} may send strategic pings on this map`
+    : `Only ${who} may ping this map`;
+}
+
+/** Pings one account may send to one map a minute, and strategic ones among them. */
+export const PINGS_PER_MINUTE = 5;
+export const STRATEGIC_PINGS_PER_MINUTE = 2;
 
 /** A strategic ping still pinned at `now`: young enough, and sent as strategic. */
 export function isPinnedPing(n: Pick<NotificationDto, 'kind' | 'level' | 'createdAt'>, now: number): boolean {

@@ -18,7 +18,7 @@ import {
   type MapAccess,
   type UnitOfWork,
 } from '@darkbeacon/core';
-import { Database } from '@darkbeacon/db';
+import { Database, json } from '@darkbeacon/db';
 import {
   AlertPresets,
   Inbox,
@@ -27,7 +27,7 @@ import {
   WebhookDispatcher,
 } from '@darkbeacon/notifications';
 import type { DomainTelemetry } from '@darkbeacon/observability';
-import { isEventOfType, isMergedCopy } from '@darkbeacon/shared';
+import { isEventOfType, isMergedCopy, PingRoles } from '@darkbeacon/shared';
 import { countingDeliveries, HttpWebhookSender } from '../../adapters/notifications/http-webhook-sender.js';
 import { KyselyAlertPresetRepository } from '../../adapters/notifications/kysely-alert-presets.js';
 import {
@@ -55,6 +55,20 @@ import { NotificationsController } from './notifications.controller.js';
 import { WebhooksController } from './webhooks.controller.js';
 
 const RETRY_EVERY_MS = 5_000;
+
+/** Who may ping a map: its `settings.pings`, null when it has none (every member). */
+function pingRolesOf(database: Database) {
+  return async (mapId: string): Promise<PingRoles | null> => {
+    const row = await database
+      .db<{ maps: { id: string; settings: string } }>()
+      .selectFrom('maps')
+      .select('settings')
+      .where('id', '=', mapId)
+      .executeTakeFirst();
+    const parsed = PingRoles.safeParse(json.decode<{ pings?: unknown }>(row?.settings)?.pings);
+    return parsed.success ? parsed.data : null;
+  };
+}
 const PRUNE_EVERY_MS = 60 * 60_000;
 const KEEP_DELIVERIES_MS = 30 * 24 * 60 * 60_000;
 
@@ -271,6 +285,7 @@ function every(ms: number, work: () => Promise<unknown>, logger: Logger): () => 
             const account = await directory.account(actor.id).catch(() => null);
             return account?.mainCharacterName ?? account?.name ?? null;
           },
+          pingRoles: pingRolesOf(database),
           onPushError: (error) =>
             logger.warn(`push: ${error instanceof Error ? error.message : String(error)}`),
           announce: async (actor, alert) => {
@@ -293,9 +308,15 @@ function every(ms: number, work: () => Promise<unknown>, logger: Logger): () => 
     InboxWorker,
     {
       provide: AlertPresets,
-      useFactory: (database: Database, clock: Clock, access: MapAccess) =>
-        new AlertPresets({ presets: new KyselyAlertPresetRepository(database), access, clock }),
-      inject: [Database, CLOCK, MAP_ACCESS],
+      useFactory: (database: Database, clock: Clock, access: MapAccess, uow: UnitOfWork) =>
+        new AlertPresets({
+          presets: new KyselyAlertPresetRepository(database),
+          access,
+          clock,
+          uow,
+          pingRoles: pingRolesOf(database),
+        }),
+      inject: [Database, CLOCK, MAP_ACCESS, UNIT_OF_WORK],
     },
   ],
   exports: [NotifierRegistry, WebhookAdmin, Inbox],

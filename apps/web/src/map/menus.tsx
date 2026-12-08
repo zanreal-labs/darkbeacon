@@ -136,7 +136,10 @@ export interface SystemMenuContext {
   /** Opens Edit system: everything about the system set by hand, in one dialog. */
   onEdit?(): void;
   /** Pinging about the system (and cancelling a rally kept on it from before). */
-  ping?: Omit<PingMenuContext, 'solarSystemId' | 'canEdit'>;
+  ping?: Omit<PingMenuContext, 'solarSystemId' | 'canEdit' | 'canPing'> & {
+    /** False when the map's admins keep pings for a higher role than the viewer's. */
+    canPing?: boolean;
+  };
   /** Other maps the system is on, each opened read only. */
   linked?: { maps: readonly LinkedMapDto[] | undefined; open(map: LinkedMapDto): void };
   /** On a merged map: whether the viewer manages the map behind a source (lifts its locks). */
@@ -346,7 +349,14 @@ export function systemMenu(ctx: SystemMenuContext): MenuItem[] {
         ]
       : [];
 
-  const ping = ctx.ping ? pingMenuItems({ ...ctx.ping, solarSystemId: id, canEdit: can.edit }) : [];
+  const ping = ctx.ping
+    ? pingMenuItems({
+        ...ctx.ping,
+        solarSystemId: id,
+        canEdit: can.edit,
+        canPing: can.edit && (ctx.ping.canPing ?? true),
+      })
+    : [];
   // Everything about getting there, in one submenu: waypoints, hubs and whether routes use it.
   const routeItems: MenuItem[] = [
     ...waypointMenu(

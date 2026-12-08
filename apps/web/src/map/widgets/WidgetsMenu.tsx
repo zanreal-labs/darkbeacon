@@ -17,7 +17,6 @@ import { pluginWidgetId, SYSTEM_WIDGETS } from './layout';
 import type { SiteChecksState } from '../checks/useSiteChecks';
 import type { MotdState } from './MotdWidget';
 import type { WidgetsController } from './useWidgetsLayout';
-import styles from './widgets.module.css';
 
 /**
  * The top bar's widgets menu (Wanderer's Widgets settings): a switch per widget, plugin widgets
@@ -80,16 +79,7 @@ export function WidgetsMenu({
           }
           data-off={shown ? undefined : true}
           data-changed={save?.changed || undefined}
-          icon={
-            viewMenu?.active ? (
-              <span className={styles.layoutIcon}>
-                <LayoutGrid aria-hidden />
-                <span className={styles.layoutSlot}>{viewMenu.active.slot}</span>
-              </span>
-            ) : (
-              <LayoutGrid />
-            )
-          }
+          icon={<LayoutGrid />}
         />
       </MenuTrigger>
       <MenuContent

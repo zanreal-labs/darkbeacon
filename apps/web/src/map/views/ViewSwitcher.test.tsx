@@ -13,7 +13,7 @@ import { useWidgetsLayout } from '../widgets/useWidgetsLayout';
 import { toMapView, VIEWS_AREA } from './format';
 import { useViews } from './useViews';
 import { WidgetsMenu } from '../widgets/WidgetsMenu';
-import { slotKey, useViewMenu } from './ViewSwitcher';
+import { QuickViewButtons, slotKey, useViewMenu } from './ViewSwitcher';
 
 // Radix measures, scrolls and captures the pointer in menus and selects, which jsdom cannot.
 installFlowMocks();
@@ -49,12 +49,21 @@ beforeEach(() => {
   puts.views = [];
 });
 
-function Harness({ views, canPublish = false }: { views?: MapViewDto[]; canPublish?: boolean }) {
+function Harness({
+  views,
+  canPublish = false,
+  quick = false,
+}: {
+  views?: MapViewDto[];
+  canPublish?: boolean;
+  quick?: boolean;
+}) {
   const widgets = useWidgetsLayout();
   const controller = useViews({ mapId: MAP_ID, views, canPublish, widgets });
   const viewMenu = useViewMenu(controller);
   return (
     <>
+      {quick && <QuickViewButtons views={controller} />}
       <WidgetsMenu controller={widgets} plugins={[]} shown onShownChange={() => {}} viewMenu={viewMenu} />
       {viewMenu.dialogs}
       <output data-testid="visible">{widgets.visible.join(',')}</output>
@@ -101,6 +110,23 @@ const alt = (code: string, extra: Partial<KeyboardEventInit> = {}) =>
       new KeyboardEvent('keydown', { code, key: '¡', altKey: true, bubbles: true, ...extra }),
     );
   });
+
+describe('quick views in the top bar on a desktop', () => {
+  it("are buttons like the bar's others, the view on screen pressed, and the layout button has no badge", async () => {
+    render(<Harness quick />);
+    const quick = (n: number) => screen.getByRole('button', { name: new RegExp(`^View ${n}:`) });
+    expect(quick(1).getAttribute('aria-label')).toBe('View 1: Scan (Alt+1)');
+    await userEvent.click(quick(3));
+    expect(visible()).toBe('info,connections,local');
+    expect([1, 2, 3].map((n) => quick(n).getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
+    // Every one the same button.
+    expect(new Set([1, 2, 3].map((n) => quick(n).className)).size).toBe(1);
+    expect(quick(1).className).toBe(layout().className);
+    // The layout button only names the view on screen; it shows no number.
+    expect(layout().getAttribute('aria-label')).toBe('Widgets and views: Roll');
+    expect(layout().textContent).toBe('');
+  });
+});
 
 describe('views in the layout menu', () => {
   it('show the built-in views on 1, 2, 3 in the layout menu and put one on the screen, marked', async () => {

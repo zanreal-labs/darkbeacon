@@ -24,6 +24,7 @@ import {
   DialogClose,
   DialogContent,
   Field,
+  IconButton,
   Input,
   MenuItem,
   MenuLabel,
@@ -76,6 +77,29 @@ type Naming =
   | { kind: 'save' }
   | { kind: 'rename'; ref: ViewRef; name: string }
   | { kind: 'publish'; name: string; view: ViewPreset };
+
+/**
+ * The quick views 1, 2 and 3 in the top bar on a desktop (on a phone they are in the layout
+ * menu): buttons like the bar's others, the view on screen pressed, a dot while it was changed.
+ */
+export function QuickViewButtons({ views, className }: { views: ViewsController; className?: string }) {
+  return views.slots.map((s) => {
+    const active = s.slot === views.active;
+    return (
+      <IconButton
+        key={s.slot}
+        variant="secondary"
+        className={className}
+        tooltipSide="bottom"
+        label={`View ${s.slot}: ${s.view.name} (Alt+${s.slot})${active && views.modified ? ', changed since' : ''}`}
+        aria-pressed={active}
+        data-changed={(active && views.modified) || undefined}
+        icon={<span className={styles.slotDigit}>{s.slot}</span>}
+        onClick={() => views.applySlot(s.slot)}
+      />
+    );
+  });
+}
 
 /**
  * The map's saved views, as a section of the top bar's one layout menu (with the widgets): quick

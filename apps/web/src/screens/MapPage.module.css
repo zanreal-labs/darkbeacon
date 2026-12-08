@@ -27,6 +27,11 @@
   pointer-events: auto;
 }
 
+/* Pushes the map's own controls (filter, ping, layout) to the right end of the bar. */
+.spacer {
+  flex: 1;
+}
+
 /*
  * While a modal overlay is open (Radix: `pointer-events: none` on the body), the bar's buttons are
  * inert like the rest of the page, or a press on one (the Widgets menu, the map switcher) opened a
@@ -181,9 +186,25 @@
   }
 }
 
-/* The top bar's tool buttons; the widgets button marks unsaved changes to the view in use. */
+/*
+ * The top bar's tool buttons (pin, filter, ping, quick views, layout, panel): one button, the
+ * same states. Open (its menu or popover showing) as hovered; pressed (the view on screen, the
+ * panel shown) in the accent colour. The widgets button and the view on screen mark unsaved
+ * changes to the view with a dot.
+ */
 .toolButton {
   position: relative;
+}
+
+.toolButton[aria-expanded='true'] {
+  border-color: var(--button-border-hover);
+  background: var(--button-bg-hover);
+}
+
+.toolButton[aria-pressed='true'] {
+  border-color: var(--dbk-color-accent);
+  background: var(--dbk-color-accent-subtle);
+  color: var(--dbk-color-accent-text);
 }
 
 .toolButton[data-changed]::after {

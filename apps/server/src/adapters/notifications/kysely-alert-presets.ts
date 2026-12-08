@@ -1,6 +1,6 @@
-import { bool, type Database } from '@darkbeacon/db';
+import { bool, json, type Database } from '@darkbeacon/db';
 import type { AlertPresetRepository } from '@darkbeacon/notifications';
-import type { AlertLevel, AlertPresetDto } from '@darkbeacon/shared';
+import { hasPingFields, type AlertLevel, type AlertPresetDto, type PingFields } from '@darkbeacon/shared';
 
 interface PresetTables {
   notification_alert_preset: {
@@ -10,9 +10,12 @@ interface PresetTables {
     message: string;
     level: string;
     requires_system: number;
+    /** JSON (`PingFields`); null without details. */
+    fields: string | null;
     created_at: number | string;
     updated_at: number | string;
   };
+  notification_alert_preset_seed: { map_id: string; seeded_at: number };
 }
 
 type Row = PresetTables['notification_alert_preset'];
@@ -24,9 +27,17 @@ const toDto = (r: Row): AlertPresetDto => ({
   message: r.message,
   level: r.level as AlertLevel,
   requiresSystem: bool.decode(r.requires_system),
+  ...fieldsOf(r.fields),
   createdAt: Number(r.created_at),
   updatedAt: Number(r.updated_at),
 });
+
+function fieldsOf(text: string | null): { fields?: PingFields } {
+  const fields = json.decode<PingFields>(text);
+  return hasPingFields(fields) ? { fields } : {};
+}
+
+const encodeFields = (fields: PingFields | undefined) => (hasPingFields(fields) ? json.encode(fields) : null);
 
 /** Rows of `notification_alert_preset`: a map's ping presets. */
 export class KyselyAlertPresetRepository implements AlertPresetRepository {
@@ -67,6 +78,7 @@ export class KyselyAlertPresetRepository implements AlertPresetRepository {
         message: p.message,
         level: p.level,
         requires_system: bool.encode(p.requiresSystem),
+        fields: encodeFields(p.fields),
         created_at: p.createdAt,
         updated_at: p.updatedAt,
       })
@@ -81,6 +93,7 @@ export class KyselyAlertPresetRepository implements AlertPresetRepository {
         message: p.message,
         level: p.level,
         requires_system: bool.encode(p.requiresSystem),
+        fields: encodeFields(p.fields),
         updated_at: p.updatedAt,
       })
       .where('map_id', '=', p.mapId)
@@ -94,5 +107,24 @@ export class KyselyAlertPresetRepository implements AlertPresetRepository {
       .where('map_id', '=', mapId)
       .where('id', '=', presetId)
       .execute();
+  }
+
+  async isSeeded(mapId: string): Promise<boolean> {
+    const row = await this.db
+      .selectFrom('notification_alert_preset_seed')
+      .select('map_id')
+      .where('map_id', '=', mapId)
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
+  async markSeeded(mapId: string, at: number): Promise<boolean> {
+    const row = await this.db
+      .insertInto('notification_alert_preset_seed')
+      .values({ map_id: mapId, seeded_at: at })
+      .onConflict((oc) => oc.column('map_id').doNothing())
+      .returning('map_id')
+      .executeTakeFirst();
+    return row !== undefined;
   }
 }

@@ -5,6 +5,7 @@ import { StarterAccessRule } from './access-rules.js';
 import { AutoMapRulesDto } from './auto-map.js';
 import { BookmarkNumbering, BookmarkTemplate } from './bookmarks.js';
 import { EveId, Id, Timestamp } from './common.js';
+import { PingRoles } from './notifications.js';
 import { MapViewDto } from './views.js';
 
 export const MapScope = z.enum(['wormhole', 'high', 'low', 'null', 'pochven']);
@@ -43,6 +44,8 @@ export const MapSettings = z.object({
   clipboard: z.object({ copy: MapRole, paste: MapRole }).optional(),
   /** Excluded systems, the gate rule and bridge typing of auto-mapping; absent: the defaults. */
   autoMap: AutoMapRulesDto.optional(),
+  /** Who may ping the map, and send strategic pings (admins set it). Absent: every member. */
+  pings: PingRoles.optional(),
 });
 export type MapSettings = z.infer<typeof MapSettings>;
 

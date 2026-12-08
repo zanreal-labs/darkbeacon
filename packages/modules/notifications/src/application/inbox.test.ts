@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ManualClock, type Actor, type MapAccess, type MapRole } from '@darkbeacon/core';
+import type { PingRoles } from '@darkbeacon/shared';
 import type { MapNotification, PushSubscription } from '../domain/inbox.js';
 import type { NotificationRepository, PushSender, PushSubscriptionRepository } from '../ports/inbox.js';
 import { Inbox } from './inbox.js';
@@ -46,11 +47,13 @@ class MemorySubscriptions implements PushSubscriptionRepository {
 const account = (id: string): Actor => ({ kind: 'account', id, instanceRole: 'user' });
 
 /** Alice is a member of map A; Bob views A and B; Carol is blocked on A. */
-function setup() {
+function setup(pings: Record<string, PingRoles> = {}) {
   const roles: Record<string, Record<string, MapRole>> = {
     alice: { A: 'member' },
     bob: { A: 'viewer', B: 'viewer' },
     carol: { A: 'blocked' },
+    mia: { A: 'manager' },
+    ada: { A: 'admin' },
   };
   const access: MapAccess = {
     roleOf: async (actor, mapId) => roles[actor.id]?.[mapId] ?? null,
@@ -83,6 +86,7 @@ function setup() {
         new Map(ids.map((id) => [id, { name: `Map ${id}`, slug: `map-${id.toLowerCase()}` }])),
     },
     authorName: async (actor) => (actor.kind === 'account' ? `Pilot ${actor.id}` : null),
+    pingRoles: async (mapId) => pings[mapId] ?? null,
   });
   return { inbox, notifications, subscriptions, pushed, gone, clock };
 }
@@ -167,5 +171,86 @@ describe('the bell', () => {
     expect(notifications.rows.map((r) => [r.mapId, r.title, r.kind])).toEqual([
       ['A', 'From a plugin', 'alert'],
     ]);
+  });
+
+  it('lets only those the map allows ping it, at each level, and says who may', async () => {
+    const ping = (who: string, level: 'strategic' | 'peacetime' = 'peacetime') =>
+      inbox.alert(account(who), 'A', { title: 'x', level });
+    // Every member by default, at either level; viewers never.
+    let { inbox } = setup();
+    await expect(ping('bob')).rejects.toMatchObject({
+      code: 'forbidden',
+      message: 'Only members may ping this map',
+    });
+    await expect(ping('alice', 'strategic')).resolves.toMatchObject({ level: 'strategic' });
+    // Someone without access learns nothing of the map.
+    await expect(ping('zed')).rejects.toMatchObject({ code: 'not_found' });
+
+    ({ inbox } = setup({ A: { send: 'manager' } }));
+    await expect(ping('alice')).rejects.toMatchObject({
+      code: 'forbidden',
+      message: 'Only managers and admins may ping this map',
+    });
+    await expect(ping('mia', 'strategic')).resolves.toBeTruthy();
+    await expect(ping('ada')).resolves.toBeTruthy();
+
+    ({ inbox } = setup({ A: { send: 'member', strategic: 'admin' } }));
+    await expect(ping('alice')).resolves.toBeTruthy();
+    await expect(ping('mia', 'strategic')).rejects.toMatchObject({
+      code: 'forbidden',
+      message: 'Only admins may send strategic pings on this map',
+    });
+    await expect(ping('ada', 'strategic')).resolves.toBeTruthy();
+
+    ({ inbox } = setup({ A: { send: 'admin' } }));
+    await expect(ping('mia')).rejects.toMatchObject({ message: 'Only admins may ping this map' });
+    await expect(ping('ada', 'strategic')).resolves.toBeTruthy();
+  });
+
+  it('takes five pings a minute from one account on one map, two of them strategic', async () => {
+    const { inbox, clock } = setup();
+    const ping = (who: string, level: 'strategic' | 'peacetime' = 'peacetime') =>
+      inbox.alert(account(who), 'A', { title: 'x', level });
+    await ping('alice', 'strategic');
+    clock.advance(1_000);
+    await ping('alice', 'strategic');
+    await expect(ping('alice', 'strategic')).rejects.toMatchObject({
+      code: 'rate_limited',
+      message: 'Too many strategic pings: wait 59 s before the next one',
+    });
+    for (let i = 0; i < 3; i++) await ping('alice');
+    await expect(ping('alice')).rejects.toMatchObject({
+      code: 'rate_limited',
+      message: 'Too many pings: wait 59 s before the next one',
+    });
+    // Others are counted on their own.
+    await expect(ping('mia', 'strategic')).resolves.toBeTruthy();
+    // A minute after the first, one more fits.
+    clock.advance(59_000);
+    await expect(ping('alice', 'strategic')).resolves.toBeTruthy();
+    await expect(ping('alice')).rejects.toMatchObject({ code: 'rate_limited' });
+  });
+
+  it("keeps a ping's details, led by its sender unless it names an FC, and none for a plain one", async () => {
+    const { inbox, clock } = setup();
+    const formUp = await inbox.alert(account('alice'), 'A', {
+      title: 'Form up',
+      level: 'strategic',
+      fields: { formup: 31000399, comms: 'Op 1 https://gnf.lt/x', doctrine: 'Harpy fleet' },
+    });
+    expect(formUp.fields).toEqual({
+      fc: 'Pilot alice',
+      formup: 31000399,
+      comms: 'Op 1 https://gnf.lt/x',
+      doctrine: 'Harpy fleet',
+    });
+    clock.advance(1_000);
+    const led = await inbox.alert(account('alice'), 'A', { title: 'Form up', fields: { fc: 'Sonreir' } });
+    clock.advance(1_000);
+    expect(led.fields).toEqual({ fc: 'Sonreir' });
+    const plain = await inbox.alert(account('alice'), 'A', { title: 'Hostiles', fields: {} });
+    expect(plain.fields).toBeUndefined();
+    const listed = (await inbox.list(account('bob'))).notifications;
+    expect(listed.map((n) => n.fields?.fc ?? null)).toEqual([null, 'Sonreir', 'Pilot alice']);
   });
 });

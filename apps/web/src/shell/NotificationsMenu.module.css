@@ -92,7 +92,8 @@
   text-decoration: none;
 }
 
-a.link:hover {
+a.link:hover,
+.link[data-card]:hover {
   background: var(--dbk-color-surface-hover);
 }
 
@@ -174,4 +175,29 @@ a.link:hover {
 .item[data-pinned] .link {
   background: var(--dbk-color-danger-subtle);
   box-shadow: inset 3px 0 0 var(--dbk-color-danger);
+}
+
+/*
+ * A ping with details: its title is the link to the map, stretched over the whole item; the
+ * details' own buttons and links sit above it.
+ */
+.link[data-card] {
+  position: relative;
+}
+
+.title[data-stretched] {
+  color: inherit;
+  text-decoration: none;
+}
+
+.title[data-stretched]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.link[data-card] :is(dd button, dd a) {
+  position: relative;
+  z-index: 1;
 }

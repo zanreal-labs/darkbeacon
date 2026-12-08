@@ -1,14 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, BellOff, BellRing, Megaphone, Smartphone } from 'lucide-react';
 import {
+  hasPingFields,
   isPinnedPing,
+  mayPing,
   orderNotifications,
   routes,
+  type MapDto,
   type MapSummaryDto,
   type NotificationDto,
   type NotificationsDto,
@@ -29,7 +32,8 @@ import {
 } from '../ui';
 import shell from './AppShell.module.css';
 import { pushState, turnPushOff, turnPushOn, type PushState } from '../lib/push';
-import { openAlertComposer } from '../map/alerts/api';
+import { centreSystem, openAlertComposer } from '../map/alerts/api';
+import { PingDetails, SentBy } from '../map/alerts/PingDetails';
 import styles from './NotificationsMenu.module.css';
 
 export const notificationsKey = ['notifications'] as const;
@@ -44,13 +48,19 @@ function ago(at: number, now: number): string {
   return hours < 24 ? `${hours}h` : `${Math.round(hours / 24)}d`;
 }
 
-/** The map open at this path (`/m/<slug>`), when I may send it an alert. */
+/**
+ * The map open at this path (`/m/<slug>`), when I may ping it: a member or more, and as high as
+ * its admins asked (`settings.pings`, read from the map the page loaded).
+ */
 function useAlertableMap(): MapSummaryDto | null {
   const pathname = usePathname();
   const maps = useCachedData<MapSummaryDto[]>(mapsKey);
   const slug = /^\/m\/([^/]+)\/?$/.exec(pathname)?.[1];
-  const map = slug ? maps?.find((m) => m.slug === decodeURIComponent(slug)) : undefined;
-  return map && mapPermissions(map.role).edit ? map : null;
+  const decoded = slug ? decodeURIComponent(slug) : null;
+  const map = decoded ? maps?.find((m) => m.slug === decoded) : undefined;
+  const full = useCachedData<MapDto>(['map', decoded]);
+  if (!map || !mapPermissions(map.role).edit) return null;
+  return mayPing(map.role, full?.settings.pings) ? map : null;
 }
 
 /**
@@ -61,6 +71,10 @@ function useAlertableMap(): MapSummaryDto | null {
 export function NotificationsMenu({ placement = 'rail' }: { placement?: 'rail' | 'topbar' }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
+  // Set while the bell hands over to the ping composer: the focus must not go back to the bell's
+  // button as the bell closes, or the composer, opened that moment, takes it as a focus outside
+  // itself and closes again (the bell's "Ping everyone…" did nothing).
+  const handingOver = useRef(false);
   const list = useQuery({
     queryKey: notificationsKey,
     queryFn: () => api<NotificationsDto>(routes.notifications.list.path),
@@ -129,13 +143,23 @@ export function NotificationsMenu({ placement = 'rail' }: { placement?: 'rail' |
         align="end"
         className={styles.panel}
         aria-label="Notifications"
+        onCloseAutoFocus={(e) => {
+          if (!handingOver.current) return;
+          handingOver.current = false;
+          e.preventDefault();
+        }}
       >
         <header className={styles.head}>
           <h2>Notifications</h2>
           <PushSwitch />
         </header>
         <NotificationList data={list.data} loading={list.isLoading} onNavigate={() => onOpenChange(false)} />
-        <SendAlertButton onClick={() => onOpenChange(false)} />
+        <SendAlertButton
+          onClick={() => {
+            handingOver.current = true;
+            onOpenChange(false);
+          }}
+        />
       </PopoverContent>
     </Popover>
   );
@@ -168,25 +192,61 @@ function NotificationList({
 }
 
 function NotificationItem({ n, now, onNavigate }: { n: NotificationDto; now: number; onNavigate(): void }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const alert = n.kind === 'alert';
+  // A ping with details: the whole item still leads to its map (a link stretched over it), and
+  // its Formup and Comms links work on their own above it.
+  const card = alert && hasPingFields(n.fields) && !!n.url;
+  const meta = (
+    <span className={styles.meta}>
+      {n.mapName}
+      {' · '}
+      {alert && n.author ? (
+        <SentBy ping={n} now={now} />
+      ) : (
+        <>
+          {n.author && `${n.author} · `}
+          <time dateTime={new Date(n.createdAt).toISOString()} title={new Date(n.createdAt).toLocaleString()}>
+            {ago(n.createdAt, now)}
+          </time>
+        </>
+      )}
+    </span>
+  );
+  const heading = (
+    <>
+      {alert && (
+        <span className={styles.ping} data-level={n.level ?? 'peacetime'}>
+          {n.level === 'strategic' ? 'Strategic ping' : 'Ping'}
+        </span>
+      )}
+      {card ? (
+        <Link href={n.url!} className={styles.title} data-stretched onClick={onNavigate}>
+          {n.title}
+        </Link>
+      ) : (
+        <span className={styles.title}>{n.title}</span>
+      )}
+      {n.body && <span className={styles.body}>{n.body}</span>}
+    </>
+  );
   const content = (
     <>
       <span className={styles.dot} data-severity={n.severity} aria-hidden />
       <span className={styles.text}>
-        {n.kind === 'alert' && (
-          <span className={styles.ping} data-level={n.level ?? 'peacetime'}>
-            {n.level === 'strategic' ? 'Strategic ping' : 'Ping'}
-          </span>
+        {heading}
+        {card && (
+          <PingDetails
+            ping={n}
+            onFormup={(id) => {
+              onNavigate();
+              if (n.url === pathname) centreSystem({ mapId: n.mapId, solarSystemId: id });
+              else router.push(n.url!);
+            }}
+          />
         )}
-        <span className={styles.title}>{n.title}</span>
-        {n.body && <span className={styles.body}>{n.body}</span>}
-        <span className={styles.meta}>
-          {n.mapName}
-          {n.author && ` · ${n.author}`}
-          {' · '}
-          <time dateTime={new Date(n.createdAt).toISOString()} title={new Date(n.createdAt).toLocaleString()}>
-            {ago(n.createdAt, now)}
-          </time>
-        </span>
+        {meta}
       </span>
     </>
   );
@@ -196,7 +256,11 @@ function NotificationItem({ n, now, onNavigate }: { n: NotificationDto; now: num
       data-unread={n.unread || undefined}
       data-pinned={isPinnedPing(n, now) || undefined}
     >
-      {n.url ? (
+      {card ? (
+        <div className={styles.link} data-card>
+          {content}
+        </div>
+      ) : n.url ? (
         <Link href={n.url} className={styles.link} onClick={onNavigate}>
           {content}
         </Link>
@@ -218,14 +282,14 @@ function SendAlertButton({ onClick }: { onClick(): void }) {
     <footer className={styles.foot}>
       <Button
         variant="primary"
-        size="sm"
+        size="lg"
         icon={<Megaphone />}
         onClick={() => {
           onClick();
           openAlertComposer();
         }}
       >
-        Alert everyone on {map.name}…
+        Ping everyone…
       </Button>
     </footer>
   );

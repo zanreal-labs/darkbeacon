@@ -440,14 +440,6 @@
   color: var(--dbk-security-special, #b98cf5);
 }
 
-.pinChip[data-add] svg {
-  color: var(--dbk-color-text-muted);
-}
-
-.pinChip[data-add] {
-  color: var(--dbk-color-text-muted);
-}
-
 .pinChip b {
   font-variant-numeric: tabular-nums;
 }

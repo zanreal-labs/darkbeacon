@@ -86,3 +86,10 @@ export const OPEN_ALERT_EVENT = 'dbk:alert-map';
 export function openAlertComposer(detail: { solarSystemId?: number } = {}): void {
   window.dispatchEvent(new CustomEvent(OPEN_ALERT_EVENT, { detail }));
 }
+
+/** Centres a map on one of its systems from outside it (the bell's Formup of a ping). */
+export const CENTRE_SYSTEM_EVENT = 'dbk:centre-system';
+
+export function centreSystem(detail: { mapId: string; solarSystemId: number }): void {
+  window.dispatchEvent(new CustomEvent(CENTRE_SYSTEM_EVENT, { detail }));
+}

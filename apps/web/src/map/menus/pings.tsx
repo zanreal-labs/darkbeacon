@@ -6,7 +6,10 @@ import type { MenuItem } from '../../components/ContextMenu';
 
 export interface PingMenuContext {
   solarSystemId: number;
+  /** May change the map (a rally kept from before is cancelled by whoever may). */
   canEdit: boolean;
+  /** May ping the map (every member unless its admins chose managers or admins). */
+  canPing: boolean;
   /** Opens the map's alert composer with this system chosen. */
   onPing(): void;
   /** A rally the API or a Wanderer import still keeps on this system (rallies left the screen). */
@@ -20,12 +23,11 @@ export interface PingMenuContext {
  * replaced rallies can still be cancelled on its system, which it otherwise keeps on the map.
  */
 export function pingMenuItems(ctx: PingMenuContext): MenuItem[] {
-  if (!ctx.canEdit) return [];
-  const items: MenuItem[] = [
-    { kind: 'action', label: 'Ping about this system…', icon: <Megaphone />, onSelect: ctx.onPing },
-  ];
+  const items: MenuItem[] = ctx.canPing
+    ? [{ kind: 'action', label: 'Ping about this system…', icon: <Megaphone />, onSelect: ctx.onPing }]
+    : [];
   const rally = ctx.rally;
-  if (rally && rally.solarSystemId === ctx.solarSystemId && ctx.onCancelRally)
+  if (ctx.canEdit && rally && rally.solarSystemId === ctx.solarSystemId && ctx.onCancelRally)
     items.push({
       kind: 'action',
       label: 'Cancel the old rally',

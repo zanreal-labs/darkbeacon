@@ -55,12 +55,15 @@ export function PinnedSystemsBar({
   fromId,
   onMap,
   onSelectSystem,
+  buttonClassName,
 }: {
   mapId: string;
   /** Where the ways start: the selected system, else home; null on an empty map. */
   fromId: number | null;
   onMap: ReadonlySet<number>;
   onSelectSystem(id: number): void;
+  /** The top bar's own button class, so the pin button is one of its buttons. */
+  buttonClassName?: string;
 }) {
   const marks = useSystemMarks();
   const pins = marks.routes;
@@ -154,6 +157,7 @@ export function PinnedSystemsBar({
       })}
       <PinAnother
         count={pins.length}
+        className={buttonClassName}
         onPin={(system) => {
           if (!marks.isRoutePinned(system.id)) marks.togglePinnedRoute(system.id);
         }}
@@ -163,20 +167,26 @@ export function PinnedSystemsBar({
 }
 
 /** + (a pin while there is none): a search whose pick is pinned. */
-function PinAnother({ count, onPin }: { count: number; onPin(system: UniverseSystemDto): void }) {
+function PinAnother({
+  count,
+  onPin,
+  className,
+}: {
+  count: number;
+  onPin(system: UniverseSystemDto): void;
+  className?: string | undefined;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          className={styles.pinChip}
-          data-add
-          aria-label="Pin a system: see how many jumps it is"
-          title="Pin a system: see how many jumps it is from here and from every exit"
-        >
-          {count === 0 ? <Pin aria-hidden /> : <Plus aria-hidden />}
-        </button>
+        <IconButton
+          variant="secondary"
+          className={className}
+          tooltipSide="bottom"
+          label="Pin a system: see how many jumps it is"
+          icon={count === 0 ? <Pin /> : <Plus />}
+        />
       </PopoverTrigger>
       <PopoverContent width={300} align="start" className={styles.pinCard}>
         <SearchPicker<SystemOption>

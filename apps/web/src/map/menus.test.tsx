@@ -564,6 +564,10 @@ describe('system menu links and pings', () => {
     expect(onPing).toHaveBeenCalledOnce();
     // Viewers cannot alert the map.
     expect(rows(system('viewer', {}, { ping: { onPing } }).items)).not.toContain('Ping about this system…');
+    // Nor members, on a map whose admins keep pings for managers.
+    expect(rows(system('member', {}, { ping: { onPing, canPing: false } }).items)).not.toContain(
+      'Ping about this system…',
+    );
 
     const rally = {
       id: 'p1',
@@ -582,6 +586,10 @@ describe('system menu links and pings', () => {
     expect(rows(here)).not.toContain('Remove from map');
     pick(here, 'Cancel the old rally');
     expect(onCancelRally).toHaveBeenCalledWith('p1');
+    // Cancelling a rally kept from before stays with whoever may change the map.
+    expect(
+      rows(system('member', {}, { ping: { onPing, rally, onCancelRally, canPing: false } }).items),
+    ).toEqual(expect.arrayContaining(['Cancel the old rally']));
     const elsewhere = system(
       'member',
       {},

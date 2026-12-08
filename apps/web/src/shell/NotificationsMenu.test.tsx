@@ -3,10 +3,17 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
-import { routes, type MapSummaryDto, type NotificationDto, type NotificationsDto } from '@darkbeacon/shared';
+import {
+  routes,
+  type MapDto,
+  type MapSummaryDto,
+  type NotificationDto,
+  type NotificationsDto,
+} from '@darkbeacon/shared';
 import { mapsKey } from '../lib/session-keys';
-import { renderWithProviders, setupMockServer } from '../test/setup';
+import { installFlowMocks, renderWithProviders, setupMockServer } from '../test/setup';
 import { ToastProvider, TooltipProvider } from '../ui';
+import { AlertButton } from '../map/alerts/AlertComposer';
 import { OPEN_ALERT_EVENT } from '../map/alerts/api';
 import { NotificationsMenu } from './NotificationsMenu';
 
@@ -27,6 +34,9 @@ const notice = (over: Partial<NotificationDto> = {}): NotificationDto => ({
   ...over,
 });
 
+// Radix measures controls with ResizeObserver, which jsdom lacks.
+installFlowMocks();
+
 let inbox: NotificationsDto = { notifications: [], unread: 0 };
 let seen = 0;
 
@@ -36,18 +46,31 @@ setupMockServer(
     seen += 1;
     return new HttpResponse(null, { status: 204 });
   }),
+  http.get(routes.notifications.presets.path, () => HttpResponse.json([])),
 );
 
-function open(path: string, role: MapSummaryDto['role'] = 'member') {
+function open(
+  path: string,
+  role: MapSummaryDto['role'] = 'member',
+  { pings, composer = false }: { pings?: MapDto['settings']['pings']; composer?: boolean } = {},
+) {
   window.history.replaceState(null, '', path);
   const view = renderWithProviders(
     <TooltipProvider>
       <ToastProvider>
         <NotificationsMenu />
+        {/* The map's top bar, with the composer the bell opens. */}
+        {composer && <AlertButton mapId={MAP.id} mapName={MAP.name} systems={[]} selected={null} />}
       </ToastProvider>
     </TooltipProvider>,
   );
-  act(() => void view.queryClient.setQueryData(mapsKey, [{ ...MAP, role }]));
+  act(() => {
+    view.queryClient.setQueryData(mapsKey, [{ ...MAP, role }]);
+    view.queryClient.setQueryData(['map', MAP.slug], {
+      ...MAP,
+      settings: { scopes: ['wormhole'], ...(pings ? { pings } : {}) },
+    });
+  });
   return view;
 }
 
@@ -88,7 +111,7 @@ describe('the notifications bell', () => {
     window.addEventListener(OPEN_ALERT_EVENT, listen);
     open('/m/home-chain');
     await user.click(await screen.findByRole('button', { name: 'Notifications' }));
-    await user.click(await screen.findByRole('button', { name: 'Alert everyone on Home chain…' }));
+    await user.click(await screen.findByRole('button', { name: 'Ping everyone…' }));
     expect(opened).toEqual([{}]);
     await waitFor(() => expect(screen.queryByText(/Nothing yet/)).toBeNull());
     window.removeEventListener(OPEN_ALERT_EVENT, listen);
@@ -100,5 +123,61 @@ describe('the notifications bell', () => {
     await user.click(await screen.findByRole('button', { name: 'Notifications' }));
     await screen.findByText(/Nothing yet/);
     expect(screen.queryByRole('button', { name: /Alert everyone/ })).toBeNull();
+  });
+
+  it('opens the composer from "Ping everyone…" and leaves it open as the bell closes', async () => {
+    const user = userEvent.setup();
+    open('/m/home-chain', 'member', { composer: true });
+    await user.click(await screen.findByRole('button', { name: 'Notifications' }));
+    await user.click(await screen.findByRole('button', { name: 'Ping everyone…' }));
+    const composer = await screen.findByRole('dialog', { name: 'Alert the map' });
+    // The bell gave the focus back to nobody: the composer keeps it, and stays.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(composer.isConnected).toBe(true);
+    expect(screen.getByRole('dialog', { name: 'Alert the map' })).toBe(composer);
+    expect(composer.contains(document.activeElement)).toBe(true);
+    expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull();
+  });
+
+  it('offers no ping to a member when the map keeps pings for managers', async () => {
+    const user = userEvent.setup();
+    open('/m/home-chain', 'member', { pings: { send: 'manager' } });
+    await user.click(await screen.findByRole('button', { name: 'Notifications' }));
+    await screen.findByText(/Nothing yet/);
+    expect(screen.queryByRole('button', { name: 'Ping everyone…' })).toBeNull();
+  });
+
+  it('shows a ping with details: the set ones in order, then who sent it and when, in EVE time', async () => {
+    const user = userEvent.setup();
+    const at = Date.UTC(2026, 11, 8, 13, 1);
+    inbox = {
+      notifications: [
+        notice({
+          kind: 'alert',
+          severity: 'danger',
+          level: 'strategic',
+          title: 'Hostiles in C-J6MT',
+          body: 'Cleanup crew needed.',
+          author: 'conrad jacobi',
+          fields: { fc: 'Sonreir', comms: 'Op 1 https://gnf.lt/dYehZh9.html', doctrine: 'Harpy fleet' },
+          createdAt: at,
+        }),
+      ],
+      unread: 1,
+    };
+    open('/');
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 1 new' }));
+    const terms = await screen.findAllByRole('term');
+    expect(terms.map((t) => t.textContent)).toEqual(['FC', 'Type', 'Comms', 'Doctrine']);
+    expect(screen.getByRole('link', { name: 'https://gnf.lt/dYehZh9.html' }).getAttribute('href')).toBe(
+      'https://gnf.lt/dYehZh9.html',
+    );
+    expect(screen.getByText(/Sent by conrad jacobi/).textContent).toMatch(
+      /Sent by conrad jacobi · .*13:01 EVE/,
+    );
+    // The item still leads to its map.
+    expect(screen.getByRole('link', { name: 'Hostiles in C-J6MT' }).getAttribute('href')).toBe(
+      '/m/home-chain',
+    );
   });
 });

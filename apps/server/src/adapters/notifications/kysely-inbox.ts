@@ -1,11 +1,17 @@
-import type { Database } from '@darkbeacon/db';
+import { json, type Database } from '@darkbeacon/db';
 import type {
   MapNotification,
   NotificationRepository,
   PushSubscription,
   PushSubscriptionRepository,
 } from '@darkbeacon/notifications';
-import type { AlertLevel, NotificationKind, NotificationSeverity } from '@darkbeacon/shared';
+import {
+  hasPingFields,
+  type AlertLevel,
+  type NotificationKind,
+  type NotificationSeverity,
+  type PingFields,
+} from '@darkbeacon/shared';
 import type { SecretBox } from './secret-box.js';
 
 interface InboxTables {
@@ -20,6 +26,8 @@ interface InboxTables {
     author: string | null;
     level: string | null;
     solar_system_id: number | string | null;
+    /** JSON (`PingFields`); null for a plain message. */
+    fields: string | null;
     created_at: number;
   };
   notification_seen: { account_id: string; seen_at: number };
@@ -55,6 +63,7 @@ export class KyselyNotificationRepository implements NotificationRepository {
         author: n.author,
         level: n.level ?? null,
         solar_system_id: n.solarSystemId ?? null,
+        fields: hasPingFields(n.fields) ? json.encode(n.fields) : null,
         created_at: n.createdAt,
       })
       .execute();
@@ -81,6 +90,7 @@ export class KyselyNotificationRepository implements NotificationRepository {
       author: r.author,
       level: (r.level as AlertLevel | null) ?? null,
       solarSystemId: r.solar_system_id == null ? null : Number(r.solar_system_id),
+      fields: json.decode<PingFields>(r.fields),
       createdAt: Number(r.created_at),
     }));
   }

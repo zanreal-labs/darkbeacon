@@ -220,3 +220,15 @@
 .slotItem[data-modified] .slotNumber::after {
   content: ' •';
 }
+
+/* A quick view's number in its top bar button, the size of the bar's icons. */
+.slotDigit {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  font-size: var(--dbk-font-size);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}

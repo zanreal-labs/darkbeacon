@@ -42,27 +42,53 @@
   overflow-y: auto;
 }
 
-.lead {
+/*
+ * The composer's lists (presets, examples, Custom message, New preset): one kind of row, a
+ * bordered button with its marker or icon, a title and a line under it; actions at its end.
+ */
+.rows {
+  display: grid;
+  gap: var(--dbk-space-1);
+  min-height: 0;
   margin: 0;
-  color: var(--dbk-color-text-muted);
-  font-size: var(--dbk-font-size-small);
-}
-
-.list {
-  margin: 0;
-  padding: var(--dbk-space-1);
+  padding: var(--dbk-space-2);
   overflow-y: auto;
   list-style: none;
 }
 
-.body .list {
-  padding: 0;
+.rowsLabel {
+  margin: 0;
+  padding: var(--dbk-space-2) var(--dbk-space-3) 0;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+  font-weight: 600;
 }
 
-/* A preset: one tap opens its review. */
-.preset {
+.rowsLabel + .rows {
+  padding-top: var(--dbk-space-1);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border: 1px solid var(--dbk-color-border);
+  border-radius: var(--dbk-radius);
+  background: var(--dbk-color-surface);
+  transition:
+    background var(--dbk-motion-fast) var(--dbk-motion-easing),
+    border-color var(--dbk-motion-fast) var(--dbk-motion-easing);
+}
+
+.row:has(> button.rowMain:hover) {
+  border-color: var(--dbk-color-border-strong);
+  background: var(--dbk-color-surface-hover);
+}
+
+.rowMain {
   display: block;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: var(--dbk-space-2);
   border: 0;
   border-radius: var(--dbk-radius);
@@ -73,20 +99,42 @@
   cursor: pointer;
 }
 
-.preset:hover {
-  background: var(--dbk-color-surface-hover);
+.rowMain[data-static] {
+  cursor: default;
 }
 
-.preset:focus-visible {
+.rowMain:focus-visible {
   outline: 2px solid var(--dbk-color-focus);
   outline-offset: -2px;
 }
 
-.presetText {
+.rowActions {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding-right: var(--dbk-space-1);
+}
+
+.rowText {
   display: flex;
   align-items: flex-start;
   gap: var(--dbk-space-2);
   min-width: 0;
+}
+
+/* The row's marker (a preset's level) or icon, in a column of the same width on every row. */
+.rowIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 20px;
+  color: var(--dbk-color-text-muted);
+}
+
+.rowIcon svg {
+  width: 16px;
+  height: 16px;
 }
 
 .presetMain {
@@ -120,10 +168,8 @@
 }
 
 .dot {
-  flex: none;
   width: 8px;
   height: 8px;
-  margin-top: 6px;
   border-radius: 50%;
   background: var(--dbk-color-text-subtle);
 }
@@ -144,25 +190,17 @@
   line-height: 18px;
 }
 
-.manageRow,
-.example {
-  display: flex;
-  align-items: center;
-  gap: var(--dbk-space-1);
-  padding: var(--dbk-space-1) var(--dbk-space-1) var(--dbk-space-1) var(--dbk-space-2);
+/* A ping's details as they are typed: FC, Formup, Comms, Doctrine in two columns. */
+.details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--dbk-space-2);
 }
 
-.manageRow > :first-child,
-.example > :first-child {
-  flex: 1;
-}
-
-/* An example is a start, not a preset: drawn with a dashed outline until someone adds it. */
-.example {
-  margin-bottom: var(--dbk-space-1);
-  padding: var(--dbk-space-2);
-  border: 1px dashed var(--dbk-color-border-strong);
-  border-radius: var(--dbk-radius);
+.sendError {
+  margin: 0;
+  color: var(--dbk-color-danger);
+  font-size: var(--dbk-font-size-small);
 }
 
 /* What the alert will say: its urgency as a bar at the start. */
@@ -231,8 +269,7 @@
 
 .footerStart {
   justify-content: flex-start;
-  padding: 0;
-  border-top: 0;
+  padding: var(--dbk-space-1) var(--dbk-space-2);
 }
 
 .body .footer {
@@ -288,11 +325,6 @@
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-}
-
-.bannerTime {
-  color: var(--dbk-color-text-muted);
-  font-size: var(--dbk-font-size-small);
 }
 
 .bannerClose {
@@ -353,6 +385,77 @@
   color: var(--dbk-color-text-muted);
   font-size: var(--dbk-font-size-small);
   pointer-events: auto;
+}
+
+/*
+ * A ping's details (the map's card, the bell): label and value in two columns, labels quiet and
+ * aligned, values as they were typed; Formup a system chip, Comms links in the accent colour.
+ */
+.fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px var(--dbk-space-3);
+  margin: var(--dbk-space-1) 0 0;
+  font-size: var(--dbk-font-size-small);
+}
+
+.fields dt,
+.fields dd {
+  line-height: 20px;
+}
+
+.fields dt {
+  color: var(--dbk-color-text-muted);
+}
+
+.fields dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.fields dd[data-level='strategic'] {
+  color: var(--dbk-color-danger);
+  font-weight: 600;
+}
+
+.fieldLink {
+  color: var(--dbk-color-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.fieldSystem {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 20px;
+  vertical-align: top;
+}
+
+/* The system and its copy button keep to the row's height. */
+.fieldSystem button {
+  height: 20px;
+  line-height: 18px;
+}
+
+.fieldSystem > span button {
+  width: 20px;
+}
+
+.fieldSystem > button {
+  padding: 0 4px;
+  border: 1px solid var(--dbk-color-border-strong);
+  border-radius: var(--dbk-radius-small);
+  background: var(--dbk-color-surface);
+  color: var(--dbk-color-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fieldSystem > button:hover {
+  border-color: var(--dbk-color-accent);
 }
 
 @media (max-width: 760px) {

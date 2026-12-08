@@ -6,10 +6,10 @@ import { Megaphone, X } from 'lucide-react';
 import { routes, type NotificationDto, type NotificationsDto, type TypedEvent } from '@darkbeacon/shared';
 import { api } from '../../lib/api';
 import { useStream } from '../../lib/RealtimeProvider';
-import { relativeTime } from '../../lib/time';
 import { IconButton } from '../../ui';
 import { CopySystemName } from '../copy/CopySystemName';
 import { notificationsKey } from './api';
+import { PingDetails, SentBy } from './PingDetails';
 import { dismissPing, nextCollapse, openPings, readDismissed } from './pings';
 import styles from './alerts.module.css';
 
@@ -35,8 +35,9 @@ export function useLiveAlerts(mapId: string) {
 /**
  * Strategic pings, open on the map for their first five minutes: under the top bar, in the middle
  * where the widgets do not stand, newest on top, three at most and "+N" for the rest. Each says
- * who sent it, what, the system (a click centres the map on it; its real name copies) and when;
- * its X closes it for good in this browser. Peacetime pings stay in the bell.
+ * what (title, message), its details (FC, Formup, Type, Comms, Doctrine: only those set; a system
+ * centres the map on a click, its real name copies), and who sent it when, in EVE time; its X
+ * closes it for good in this browser. Peacetime pings stay in the bell.
  */
 export function PingBanners({
   mapId,
@@ -80,9 +81,6 @@ export function PingBanners({
             <header className={styles.bannerHead}>
               <Megaphone aria-hidden />
               <span className={styles.bannerLevel}>Strategic ping</span>
-              <time dateTime={new Date(ping.createdAt).toISOString()} className={styles.bannerTime}>
-                {relativeTime(ping.createdAt, now)}
-              </time>
               <IconButton
                 size="sm"
                 label="Close this ping"
@@ -94,9 +92,10 @@ export function PingBanners({
             </header>
             <p className={styles.bannerTitle}>{ping.title}</p>
             {ping.body && <p className={styles.bannerBody}>{ping.body}</p>}
+            <PingDetails ping={ping} systemName={systemName} onFormup={onSelectSystem} />
             <footer className={styles.bannerMeta}>
-              <span>{ping.author ?? 'Someone'}</span>
-              {ping.solarSystemId && system && (
+              <SentBy ping={ping} now={now} />
+              {ping.solarSystemId && system && ping.solarSystemId !== ping.fields?.formup && (
                 <span className={styles.bannerSystem}>
                   <button type="button" onClick={() => onSelectSystem(ping.solarSystemId!)}>
                     {system.shown}

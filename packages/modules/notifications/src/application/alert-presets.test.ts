@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { ManualClock, type Actor, type MapAccess, type MapRole } from '@darkbeacon/core';
-import { ALERT_PRESETS_MAX, type AlertPresetDto } from '@darkbeacon/shared';
+import {
+  ALERT_PRESETS_MAX,
+  DEFAULT_ALERT_PRESETS,
+  type AlertPresetDto,
+  type PingRoles,
+} from '@darkbeacon/shared';
 import type { AlertPresetRepository } from '../ports/alert-presets.js';
 import { AlertPresets } from './alert-presets.js';
 
@@ -21,15 +26,27 @@ class MemoryPresets implements AlertPresetRepository {
   async remove(mapId: string, id: string) {
     this.rows = this.rows.filter((r) => !(r.mapId === mapId && r.id === id));
   }
+  seeded = new Set<string>();
+  async isSeeded(mapId: string) {
+    return this.seeded.has(mapId);
+  }
+  async markSeeded(mapId: string) {
+    // As the database does it: a yield, then an insert that only one caller wins.
+    await Promise.resolve();
+    if (this.seeded.has(mapId)) return false;
+    this.seeded.add(mapId);
+    return true;
+  }
 }
 
 const account = (id: string): Actor => ({ kind: 'account', id, instanceRole: 'user' });
 
-function setup() {
+function setup(pings: Record<string, PingRoles> = {}) {
   const roles: Record<string, Record<string, MapRole>> = {
     alice: { m1: 'member' },
     vera: { m1: 'viewer' },
     mo: { m1: 'manager', m2: 'member' },
+    ada: { m1: 'admin' },
   };
   const access: MapAccess = {
     roleOf: async (actor, mapId) => roles[actor.id]?.[mapId] ?? null,
@@ -37,7 +54,11 @@ function setup() {
   };
   const presets = new MemoryPresets();
   const clock = new ManualClock(1000);
-  return { presets, clock, use: new AlertPresets({ presets, access, clock }) };
+  return {
+    presets,
+    clock,
+    use: new AlertPresets({ presets, access, clock, pingRoles: async (mapId) => pings[mapId] ?? null }),
+  };
 }
 
 const hostiles = {
@@ -72,7 +93,9 @@ describe('ping presets', () => {
   it('are kept per map and refused to those who may not alert it', async () => {
     const { use } = setup();
     await use.create(account('alice'), 'm1', hostiles);
-    expect(await use.list(account('mo'), 'm2')).toEqual([]);
+    expect((await use.list(account('mo'), 'm2')).map((p) => p.title)).toEqual(
+      DEFAULT_ALERT_PRESETS.map((p) => p.title),
+    );
     // A viewer cannot send alerts, so presets are not theirs to read or change.
     await expect(use.list(account('vera'), 'm1')).rejects.toMatchObject({ code: 'forbidden' });
     await expect(use.create(account('vera'), 'm1', hostiles)).rejects.toMatchObject({ code: 'forbidden' });
@@ -82,6 +105,49 @@ describe('ping presets', () => {
     // A preset of another map is not found through this one.
     const other = await use.create(account('mo'), 'm2', hostiles);
     await expect(use.remove(account('alice'), 'm1', other.id)).rejects.toMatchObject({ code: 'not_found' });
+  });
+
+  it('starts every map with the three default presets, once: removed ones stay removed', async () => {
+    const { use, presets } = setup();
+    const first = await use.list(account('alice'), 'm1');
+    expect(first.map((p) => [p.title, p.level, p.requiresSystem])).toEqual([
+      ['Hostiles in {system}', 'strategic', true],
+      ['Form up in {system}', 'peacetime', true],
+      ['Rolling the static', 'peacetime', false],
+    ]);
+    expect(await use.list(account('mo'), 'm1')).toEqual(first);
+
+    await use.remove(account('alice'), 'm1', first[1]!.id);
+    for (const p of [first[0]!, first[2]!]) await use.remove(account('alice'), 'm1', p.id);
+    expect(await use.list(account('alice'), 'm1')).toEqual([]);
+    expect(presets.rows).toEqual([]);
+  });
+
+  it('adds the defaults once when two first reads race', async () => {
+    const { use, presets } = setup();
+    const [a, b] = await Promise.all([use.list(account('alice'), 'm1'), use.list(account('mo'), 'm1')]);
+    expect(presets.rows).toHaveLength(DEFAULT_ALERT_PRESETS.length);
+    expect(Math.max(a.length, b.length)).toBe(DEFAULT_ALERT_PRESETS.length);
+  });
+
+  it('marks a map that has presets of its own without adding the defaults', async () => {
+    const { use, presets } = setup();
+    const own = await use.create(account('alice'), 'm1', hostiles);
+    expect(await use.list(account('alice'), 'm1')).toEqual([own]);
+    expect(presets.seeded.has('m1')).toBe(true);
+    await use.remove(account('alice'), 'm1', own.id);
+    expect(await use.list(account('alice'), 'm1')).toEqual([]);
+  });
+
+  it('are kept by whoever may ping the map, as its admins chose', async () => {
+    const { use } = setup({ m1: { send: 'manager' } });
+    await expect(use.list(account('alice'), 'm1')).rejects.toMatchObject({
+      code: 'forbidden',
+      message: 'Only managers and admins may ping this map',
+    });
+    await expect(use.create(account('alice'), 'm1', hostiles)).rejects.toMatchObject({ code: 'forbidden' });
+    expect(await use.list(account('mo'), 'm1')).toHaveLength(DEFAULT_ALERT_PRESETS.length);
+    await use.create(account('ada'), 'm1', hostiles);
   });
 
   it(`keeps at most ${ALERT_PRESETS_MAX} on a map`, async () => {

@@ -1,5 +1,5 @@
-import { ConflictError, newId, NotFoundError, type Actor } from '@darkbeacon/core';
-import type { CreatePingRequest, MapPingDto } from '@darkbeacon/shared';
+import { ConflictError, ForbiddenError, newId, NotFoundError, type Actor } from '@darkbeacon/core';
+import { mayPing, pingRefusal, type CreatePingRequest, type MapPingDto } from '@darkbeacon/shared';
 import type { PingRepository } from '../ports/index.js';
 import { MappingUseCases } from './base.js';
 
@@ -15,8 +15,12 @@ export class PingUseCases extends MappingUseCases {
     return this.repository().list(mapId);
   }
 
+  /** Calls a rally: whoever may ping the map (`settings.pings`, every member by default). */
   async create(actor: Actor | null, mapId: string, request: CreatePingRequest): Promise<MapPingDto> {
     const who = await this.authorizeEdit(actor, mapId);
+    const roles = (await this.ports.maps.findById(mapId))?.settings.pings;
+    if (!mayPing(await this.ports.access.roleOf(who, mapId), roles))
+      throw new ForbiddenError(pingRefusal(roles));
     const author =
       who.kind === 'account' ? await this.ports.pingAuthors?.account(who.id).catch(() => null) : null;
     return this.write(who, mapId, async (events) => {

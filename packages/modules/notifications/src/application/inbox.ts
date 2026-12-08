@@ -1,17 +1,25 @@
 import {
+  ForbiddenError,
   hasMapRole,
   newId,
+  RateLimitedError,
   requireAccount,
   requireMapRole,
   type Actor,
   type Clock,
   type MapAccess,
 } from '@darkbeacon/core';
-import type {
-  NotificationDto,
-  NotificationsDto,
-  PushSubscriptionRequest,
-  SendAlertInput,
+import {
+  hasPingFields,
+  mayPing,
+  pingRefusal,
+  PINGS_PER_MINUTE,
+  STRATEGIC_PINGS_PER_MINUTE,
+  type NotificationDto,
+  type NotificationsDto,
+  type PingRoles,
+  type PushSubscriptionRequest,
+  type SendAlertInput,
 } from '@darkbeacon/shared';
 import {
   KEEP_NOTIFICATIONS_MS,
@@ -19,6 +27,7 @@ import {
   pushPayload,
   type MapNotification,
 } from '../domain/inbox.js';
+import { PingLimit } from '../domain/ping-limit.js';
 import type { Notification } from '../domain/notification.js';
 import type {
   MapNames,
@@ -41,6 +50,8 @@ export interface InboxDeps {
   onPushError?: (error: unknown) => void;
   /** Tells everyone on the map an alert went out (the map's stream); without it only the bell knows. */
   announce?: (actor: Actor, alert: NotificationDto) => Promise<void>;
+  /** Who may ping the map (its `settings.pings`); absent or null: every member. */
+  pingRoles?: (mapId: string) => Promise<PingRoles | null | undefined>;
 }
 
 /** What a map notification is raised with; the inbox stamps the rest. */
@@ -54,6 +65,8 @@ export type RaisedNotification = Omit<MapNotification, 'id' | 'createdAt'>;
  */
 export class Inbox implements Notifier {
   readonly id = 'inbox';
+  private readonly pings = new PingLimit(PINGS_PER_MINUTE);
+  private readonly strategicPings = new PingLimit(STRATEGIC_PINGS_PER_MINUTE);
 
   constructor(private readonly deps: InboxDeps) {}
 
@@ -80,14 +93,24 @@ export class Inbox implements Notifier {
   }
 
   /**
-   * An alert from a member to everyone on the map (a ping), at either level: there is no role
-   * between member and manager to keep strategic pings for. Everyone on the map hears it at once
-   * on the map's stream (`alert.sent`), the bell and their devices too.
+   * An alert to everyone on the map (a ping), from whoever may ping it: every member unless its
+   * admins chose managers or admins (`settings.pings`, with a stricter role for strategic pings
+   * if they like). One account pings one map at most `PINGS_PER_MINUTE` times a minute, strategic
+   * ones `STRATEGIC_PINGS_PER_MINUTE`. Everyone on the map hears it at once on the map's stream
+   * (`alert.sent`), the bell and their devices too. A ping with details and no FC is led by its
+   * sender.
    */
   async alert(actor: Actor | null, mapId: string, request: SendAlertInput): Promise<NotificationDto> {
-    await requireMapRole(this.deps.access, actor, mapId, 'member');
-    const author = await this.deps.authorName(actor!);
+    const role = await requireMapRole(this.deps.access, actor, mapId, 'viewer');
     const level = request.level ?? 'peacetime';
+    const roles = await this.deps.pingRoles?.(mapId);
+    if (!mayPing(role, roles, 'peacetime')) throw new ForbiddenError(pingRefusal(roles, 'peacetime'));
+    if (!mayPing(role, roles, level)) throw new ForbiddenError(pingRefusal(roles, level));
+    this.limit(actor!, mapId, level);
+    const author = await this.deps.authorName(actor!);
+    const fields = hasPingFields(request.fields)
+      ? { ...request.fields, ...(!request.fields.fc && author ? { fc: author } : {}) }
+      : null;
     const notification = await this.raise({
       mapId,
       kind: 'alert',
@@ -98,11 +121,28 @@ export class Inbox implements Notifier {
       author,
       level,
       solarSystemId: request.solarSystemId ?? null,
+      fields,
     });
     const names = await this.deps.maps.namesOf([mapId]);
     const dto = toDto(notification, names, null, false);
     await this.deps.announce?.(actor!, dto);
     return { ...dto, unread: false };
+  }
+
+  /** Counts a ping of the actor to the map, or refuses it while they sent too many in a minute. */
+  private limit(actor: Actor, mapId: string, level: 'strategic' | 'peacetime'): void {
+    const key = `${actor.kind}:${actor.id}:${mapId}`;
+    const now = this.deps.clock.now();
+    const strategic = level === 'strategic' ? this.strategicPings.wait(key, now) : 0;
+    if (strategic > 0)
+      throw new RateLimitedError(
+        `Too many strategic pings: wait ${strategic} s before the next one`,
+        strategic,
+      );
+    const any = this.pings.wait(key, now);
+    if (any > 0) throw new RateLimitedError(`Too many pings: wait ${any} s before the next one`, any);
+    this.pings.record(key, now);
+    if (level === 'strategic') this.strategicPings.record(key, now);
   }
 
   /** The notifications of the maps the viewer may see, newest first, with what is new to them. */
@@ -201,6 +241,7 @@ function toDto(
     author: n.author,
     ...(n.level ? { level: n.level } : {}),
     ...(n.solarSystemId ? { solarSystemId: n.solarSystemId } : {}),
+    ...(hasPingFields(n.fields) ? { fields: n.fields } : {}),
     createdAt: n.createdAt,
     unread: !seen && (seenAt === null || n.createdAt > seenAt),
   };
