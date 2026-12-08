@@ -254,9 +254,10 @@ describeEachDialect('routing over a map', (t) => {
     expect(exits[2]!.statics).toEqual([{ code: 'B274', destination: 'hs' }]);
   });
 
-  it("gives an exit's hubs the jumps the Routes widget shows from that exit, EVE-Scout holes included", async () => {
-    // The report: the Routes widget said Dodixie 19 (through a Turnur hole), the chip under the
-    // exit said 44. The chip showed the map-wide exits, which leave EVE-Scout's holes out.
+  it("routes the widget through EVE-Scout's holes, an exit's hubs over stargates only", async () => {
+    // The widget takes the holes the viewer's options allow (Dodixie 19 through a Turnur hole
+    // where the gates take 44). An exit's hubs are the autopilot's: the owner wants "only the
+    // router" under an exit, so no hole, whatever the options.
     await hubs.setMapHubs(alice, map.id, [S.jita, S.amarr, S.dodixie, S.rens, S.hek]);
     const thera = 31000005;
     const nextToDodixie = universe.gateNeighbours(S.dodixie)[0]!;
@@ -311,31 +312,32 @@ describeEachDialect('routing over a map', (t) => {
       null,
     ]);
 
-    // The map-wide exits (what every viewer's snapshot carries) route without the holes...
+    // The map-wide exits (what every viewer's snapshot carries) and the viewer's own, in any mode
+    // and with any options: stargates only, the shortest way.
     const shared = (await queries.sharedExits(map.id)).find((e) => e.solarSystemId === S.tama)!;
     expect(shared.hubs.find((h) => h.solarSystemId === S.dodixie)!.jumps).toBe(8);
-
-    // ...the viewer's own exits route as the widget does, hub for hub, in every mode.
-    for (const mode of ['shortest', 'safer', 'highsec'] as const) {
-      const routed = await queries.hubRoutes(bob, map.id, { from: S.tama, hubs: 'map', mode });
-      const { exits } = await queries.exits(bob, map.id, { mode });
+    const gates = new RouteGraph(router.base);
+    for (const query of [
+      { mode: 'shortest' },
+      { mode: 'safer' },
+      { mode: 'outlaw' },
+      { mode: 'shortest', thera: true, bridges: true },
+    ] as const) {
+      const { mode, exits } = await queries.exits(bob, map.id, query);
+      expect(mode).toBe('shortest');
       const tama = exits.find((e) => e.solarSystemId === S.tama)!;
-      for (const hub of tama.hubs) {
-        const route = routed.routes.find((r) => r.solarSystemId === hub.solarSystemId)!;
-        expect(hub.jumps, `${mode} ${hub.name}`).toBe(route.jumps);
-      }
-      expect(tama.nearest!.jumps).toBe(Math.min(...routed.routes.flatMap((r) => r.jumps ?? [])));
+      expect(tama.nearest).toEqual(shared.nearest);
+      for (const hub of tama.hubs)
+        expect(hub.jumps, `${query.mode} ${hub.name}`).toBe(
+          findRoute(gates, S.tama, hub.solarSystemId, policyFor('shortest'))!.length - 1,
+        );
     }
-    const { exits } = await queries.exits(bob, map.id, { mode: 'shortest' });
-    expect(exits[0]!.nearest).toMatchObject({ name: 'Dodixie', jumps: 3 });
-    // Without EVE-Scout's holes in the viewer's options, both agree on the long way again.
-    const without = await queries.exits(bob, map.id, { mode: 'shortest', thera: false });
-    expect(without.exits[0]!.nearest).toEqual(shared.nearest);
   });
 
   it('suggests low-sec staging systems to outlaws', async () => {
-    const { exits } = await queries.exits(bob, map.id, { mode: 'outlaw' });
-    const hubsOfTama = exits[0]!.hubs;
+    const hubsOfTama = (await queries.hubDistances(bob, map.id, { from: S.tama, mode: 'outlaw' })).filter(
+      (h) => h.kind !== 'map',
+    );
     expect(hubsOfTama.every((h) => h.kind === 'staging')).toBe(true);
     expect(hubsOfTama.map((h) => h.near?.name).sort()).toEqual(['Amarr', 'Dodixie', 'Hek', 'Jita', 'Rens']);
     for (const hub of hubsOfTama) {
@@ -469,7 +471,7 @@ describeEachDialect('routing over a map', (t) => {
     expect(alone.unreachable).toBe('isolated');
   });
 
-  it('gives each exit its own way to the hubs, never back through the chain to another exit', async () => {
+  it('gives each exit the autopilot way to the hubs: stargates only, never the chain, a hole or a bridge', async () => {
     // The report, on the map "Dziewicze Dziury" (2026-12-08): under the exit Z19-B8 (The Spire,
     // null-sec) the chip said "Rens 6j". That way went back into the chain: Z19-B8, the home C3
     // J164751, J154642, J132048 and out of Gyng, two gates from Rens. By stargates Rens is 27
@@ -497,7 +499,50 @@ describeEachDialect('routing over a map', (t) => {
       [C.c2, C.seshala],
     ] as const)
       await connections.add(alice, dd.id, { source: a, target: b });
-    await hubs.setMapHubs(alice, dd.id, [S.jita, S.amarr, S.dodixie, S.rens, S.hek]);
+    // The map's hubs as on the map then: the trade hubs, C-J6MT, UALX-3 and Van.
+    const cj6mt = 30000772;
+    await hubs.setMapHubs(alice, dd.id, [
+      S.jita,
+      S.amarr,
+      S.dodixie,
+      S.rens,
+      S.hek,
+      cj6mt,
+      30004807,
+      30004230,
+    ]);
+    // A Thera hole next to Z19-B8 and one next to Hek, and an Ansiblex out of Z19-B8: none of them
+    // may shorten an exit's hint (the owner: "only the router").
+    const thera = 31000005;
+    const state = {
+      timeStatus: 'normal' as const,
+      massStatus: 'fresh' as const,
+      shipSize: 'large' as const,
+      dangerous: false,
+      bubbled: 'none' as const,
+    };
+    const hole = (b: number) => ({
+      a: thera,
+      b,
+      via: 'wormhole' as const,
+      connectionId: null,
+      origin: 'eve-scout' as const,
+      state,
+    });
+    router.addEdgeSource({
+      edges: async () => [
+        hole(universe.gateNeighbours(C.z19)[0]!),
+        hole(universe.gateNeighbours(S.hek)[0]!),
+        {
+          a: C.z19,
+          b: universe.gateNeighbours(S.rens)[0]!,
+          via: 'bridge',
+          connectionId: null,
+          origin: 'ansiblex',
+          state,
+        },
+      ],
+    });
     router.invalidate(dd.id);
 
     // Stargates only, on the same universe data, with nothing of the map.
@@ -509,14 +554,16 @@ describeEachDialect('routing over a map', (t) => {
     expect(gateJumps(C.z19, S.rens)).toBe(27);
     expect(gateJumps(C.z19, S.hek)).toBe(24);
     expect(gateJumps(C.gyng, S.rens)).toBe(2);
+    expect(gateJumps(C.z19, cj6mt)).toBe(18);
 
     const exits = new Map(
       (await queries.exits(bob, dd.id, { mode: 'shortest' })).exits.map((e) => [e.name, e]),
     );
     const z19 = exits.get('Z19-B8')!;
     const gyng = exits.get('Gyng')!;
+    expect(z19.nearest).toMatchObject({ name: 'C-J6MT', jumps: 18 });
     expect(z19.hubs.find((h) => h.name === 'Rens')!.jumps).toBe(27);
-    expect(z19.nearest).toMatchObject({ name: 'Hek', jumps: 24 });
+    expect(z19.hubs.find((h) => h.name === 'Hek')!.jumps).toBe(24);
     expect(gyng.nearest).toMatchObject({ name: 'Rens', jumps: 2 });
     // Every exit, every hub: the jumps of the stargates alone from that exit.
     for (const exit of exits.values()) {
@@ -528,20 +575,39 @@ describeEachDialect('routing over a map', (t) => {
     }
     // The map-wide exits (snapshots, public views, the MCP) too.
     const shared = (await queries.sharedExits(dd.id)).find((e) => e.solarSystemId === C.z19)!;
-    expect(shared.nearest).toMatchObject({ name: 'Hek', jumps: 24 });
+    expect(shared.nearest).toMatchObject({ name: 'C-J6MT', jumps: 18 });
     expect(shared.hubs.find((h) => h.name === 'Rens')!.jumps).toBe(27);
+    expect(shared.hubs.find((h) => h.name === 'Hek')!.jumps).toBe(24);
 
     // The Routes widget from a selected system still goes through the chain: that is its job.
-    const widget = await queries.hubRoutes(bob, dd.id, { from: C.z19, hubs: 'map', mode: 'shortest' });
+    const widget = await queries.hubRoutes(bob, dd.id, {
+      from: C.z19,
+      hubs: 'map',
+      mode: 'shortest',
+      thera: false,
+      bridges: false,
+    });
     expect(widget.routes.find((r) => r.solarSystemId === S.rens)!.jumps).toBe(6);
     // From Gyng the widget counts what the stargates count: the chain is no shorter there.
-    const fromGyng = await queries.hubRoutes(bob, dd.id, { from: C.gyng, hubs: 'map', mode: 'shortest' });
+    const fromGyng = await queries.hubRoutes(bob, dd.id, {
+      from: C.gyng,
+      hubs: 'map',
+      mode: 'shortest',
+      thera: false,
+      bridges: false,
+    });
     const at = (id: number) => fromGyng.routes.find((r) => r.solarSystemId === id)!;
     expect([at(S.rens).jumps, at(S.hek).jumps]).toEqual([2, 4]);
     expect(at(S.rens).steps.every((s) => s.via !== 'wormhole')).toBe(true);
-    // One route asks for the exit's own way with `chain: false` (the pinned systems under exits,
-    // the Exits tab), and keeps the chain without it.
-    const through = await queries.route(bob, dd.id, { from: C.z19, to: S.rens, mode: 'shortest' });
+    // The pinned systems under exits and the Exits tab ask a route stargates only (`chain`,
+    // `thera` and `bridges` off); without that a route keeps the chain.
+    const through = await queries.route(bob, dd.id, {
+      from: C.z19,
+      to: S.rens,
+      mode: 'shortest',
+      thera: false,
+      bridges: false,
+    });
     expect(through.steps.map((s) => s.name)).toEqual([
       'Z19-B8',
       'J164751',
@@ -551,9 +617,16 @@ describeEachDialect('routing over a map', (t) => {
       expect.any(String) as string,
       'Rens',
     ]);
-    const own = await queries.route(bob, dd.id, { from: C.z19, to: S.rens, mode: 'shortest', chain: false });
+    const own = await queries.route(bob, dd.id, {
+      from: C.z19,
+      to: S.rens,
+      mode: 'shortest',
+      chain: false,
+      thera: false,
+      bridges: false,
+    });
     expect(own.jumps).toBe(27);
-    expect(own.steps.every((s) => s.via !== 'wormhole')).toBe(true);
+    expect(own.steps.every((s) => s.via === 'gate' || s.via === 'start')).toBe(true);
   });
 
   it("routes a pilot over their own alliance's bridges and ownerless ones, never another alliance's", async () => {
@@ -635,7 +708,7 @@ describeEachDialect('routing over a map', (t) => {
       ).toBeGreaterThan(1);
     }
 
-    // Hub routes and exits judge the bridges alike.
+    // Hub routes judge the bridges by the pilot; an exit's hubs never take one.
     await hubs.setMapHubs(alice, map.id, [own[1], foreign[1]]);
     const toHubs = async (from: number) =>
       new Map(
@@ -652,11 +725,14 @@ describeEachDialect('routing over a map', (t) => {
     const exit = (await routes.exits(alice, map.id, { mode: 'shortest' })).exits.find(
       (e) => e.solarSystemId === own[0],
     )!;
-    expect(exit.hubs.find((h) => h.solarSystemId === own[1])!.jumps).toBe(1);
+    const byGates = (
+      await routes.route(bob, map.id, { from: own[0], to: own[1], mode: 'shortest', bridges: false })
+    ).jumps;
+    expect(exit.hubs.find((h) => h.solarSystemId === own[1])!.jumps).toBe(byGates);
     const altExit = (
       await routes.exits(alice, map.id, { mode: 'pilot', characterId: 9002, securityStatus: 0 })
     ).exits.find((e) => e.solarSystemId === own[0])!;
-    expect(altExit.hubs.find((h) => h.solarSystemId === own[1])!.jumps).toBeGreaterThan(1);
+    expect(altExit.hubs.find((h) => h.solarSystemId === own[1])!.jumps).toBe(byGates);
   });
 
   it('hides routes from people who cannot see the map', async () => {

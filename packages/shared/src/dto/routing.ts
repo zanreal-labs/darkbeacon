@@ -250,8 +250,8 @@ export const MapExitDto = z.object({
   /** `static`: the static types that lead to known space and where to. */
   statics: z.array(z.object({ code: z.string(), destination: WormholeDestination })),
   /**
-   * Nearest hub by jumps (trade, staging, map and the viewer's own hubs), routed from the exit on
-   * its own: never back through the map's wormholes.
+   * Nearest hub by jumps (trade, map and the viewer's own hubs), routed as the game's autopilot
+   * flies: the shortest way over stargates only (no map wormhole, EVE-Scout hole or bridge).
    */
   nearest: HubDistanceDto.nullable(),
   /** Jumps to every hub, nearest first. */

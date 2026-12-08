@@ -77,10 +77,11 @@ const THERA = 31000005;
 const TURNUR = 30002086;
 
 /**
- * Options of the exits every viewer sees (`routes.exits_changed`, node badges): the map's bridges
- * and the stargates. EVE-Scout's holes come and go by the minute, so they stay out.
+ * How an exit's hubs are routed: as the game's autopilot flies, the shortest way over stargates
+ * only. No wormhole of the map (an exit would borrow another exit's way out), no EVE-Scout hole
+ * and no jump bridge, whoever looks and whatever their route options.
  */
-const SHARED_OPTIONS: RouteOptions = { ...DEFAULT_ROUTE_OPTIONS, thera: false };
+const GATES_ONLY: RouteOptions = { ...DEFAULT_ROUTE_OPTIONS, thera: false, bridges: false, chain: false };
 
 /** Static types that lead to known space count as exits. */
 const KNOWN_SPACE: ReadonlySet<WormholeDestination> = new Set(['hs', 'ls', 'ns']);
@@ -266,25 +267,29 @@ export class RouteQueries {
     return this.distances(mapId, query.from, hubs, policy, options, pilot);
   }
 
-  async exits(actor: Actor | null, mapId: string, query: ExitsQuery): Promise<MapExitsDto> {
+  /**
+   * The exits with the viewer's hubs (their own ones too). Every exit is routed stargates only,
+   * the shortest way (`GATES_ONLY`): the route options of the query do not change it.
+   */
+  async exits(actor: Actor | null, mapId: string, _query?: ExitsQuery): Promise<MapExitsDto> {
     await requireMapRole(this.deps.access, actor, mapId, 'viewer');
-    const { policy, options, pilot } = await this.request(actor, mapId, query);
+    const policy = policyFor('shortest');
     return {
-      mode: query.mode,
-      exits: await this.exitsOf(mapId, policy, await this.hubsFor(mapId, policy, actor), options, pilot),
+      mode: 'shortest',
+      exits: await this.exitsOf(mapId, policy, await this.hubsFor(mapId, policy, actor), GATES_ONLY, null),
     };
   }
 
   /**
-   * Exits for everyone on the map (shortest mode, trade and map hubs): what `routes.exits_changed`
-   * and map snapshots carry. No authorization; callers decide who sees it.
+   * Exits for everyone on the map (trade and map hubs, stargates only, the shortest way): what
+   * `routes.exits_changed` and map snapshots carry. No authorization; callers decide who sees it.
    */
   sharedExits(mapId: string): Promise<MapExitDto[]> {
     // Every map snapshot carries them, and each exit's route space is a search over the universe:
     // computed once per state of the chain and its hubs, not once per snapshot.
     return this.deps.router.derived(mapId, 'sharedExits', async () => {
       const policy = policyFor('shortest');
-      return this.exitsOf(mapId, policy, await this.hubsFor(mapId, policy, null), SHARED_OPTIONS, null);
+      return this.exitsOf(mapId, policy, await this.hubsFor(mapId, policy, null), GATES_ONLY, null);
     });
   }
 
@@ -340,10 +345,10 @@ export class RouteQueries {
   }
 
   /**
-   * The chain's exits. A connected exit's hubs are the ways from that system on its own: the
-   * route options' policy, bridges and EVE-Scout holes, but none of the map's wormholes. Through
-   * the chain an exit would only borrow another exit's way out (Z19-B8 showed Rens 6j, back
-   * through the chain and out of Gyng, while Rens is 27 gates from it).
+   * The chain's exits. A connected exit's hubs are the ways from that system on its own, as the
+   * options allow (`GATES_ONLY` for the exits shown): through the chain an exit would only borrow
+   * another exit's way out (Z19-B8 showed Rens 6j, back through the chain and out of Gyng, while
+   * Rens is 27 gates from it), and the owner wants the autopilot's way, not Thera's.
    */
   private async exitsOf(
     mapId: string,
@@ -353,7 +358,7 @@ export class RouteQueries {
     pilot: BridgePilot,
   ): Promise<MapExitDto[]> {
     const chain = await this.deps.router.chain(mapId);
-    const graph = await this.deps.router.graphFor(mapId, { ...options, chain: false }, pilot);
+    const graph = await this.deps.router.graphFor(mapId, options, pilot);
     if (!chain || !graph) throw new NotFoundError('Map');
     const { universe } = this.deps;
     const connected: MapExitDto[] = [];

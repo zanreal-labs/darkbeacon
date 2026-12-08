@@ -69,7 +69,8 @@ setupMockServer(
   ),
   http.get(routes.routing.route.path, ({ request }) => {
     const url = new URL(request.url);
-    asked.push(`${url.searchParams.get('from')}>${url.searchParams.get('to')}`);
+    const gates = ['chain', 'thera', 'bridges'].every((k) => url.searchParams.get(k) === 'false');
+    asked.push(`${url.searchParams.get('from')}>${url.searchParams.get('to')}${gates ? ' gates' : ''}`);
     return HttpResponse.json({
       from: 31000001,
       to: TURNUR,
@@ -108,15 +109,16 @@ describe('pinned systems bar', () => {
     await waitFor(() => expect(chip.textContent).toBe('Turnur2 j5'));
     expect(asked).toContain(`31000001>${TURNUR}`);
     await userEvent.click(chip);
-    // Jumps from each exit, as Routes counts them, and without Ansiblex bridges when longer.
+    // Jumps from each exit as the autopilot flies: stargates only (no bridges, holes or chain).
     const exits = await screen.findByRole('region', { name: 'Jumps to Turnur from each exit' });
     await waitFor(() =>
       expect(
         within(exits)
           .getAllByRole('listitem')
           .map((r) => r.textContent),
-      ).toEqual(['0.5 Hek2 j5 j']),
+      ).toEqual(['0.5 Hek5 j']),
     );
+    expect(asked).toContain(`30002053>${TURNUR} gates`);
     expect(screen.getByRole('button', { name: 'Unpin Turnur' })).toBeTruthy();
     expect(within(bar).getByRole('button', { name: /^Pin a system/ })).toBeTruthy();
   });

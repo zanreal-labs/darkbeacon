@@ -195,10 +195,10 @@ export function destinationPill(destination: WormholeDestination): Exclude<Class
 
 /**
  * Nearest hub under an exit, as the routing API answers it: "Jita 4j" and the route's space. The
- * way is the exit's own: never back through the chain's wormholes (to another exit nearer the
- * hub). `rules` says how it was routed: `viewer` with the viewer's own route options; `shared` the
- * map-wide fallback (shortest, stargates and bridges, no EVE-Scout holes), shown only when the
- * viewer's own could not be loaded.
+ * way is the game's autopilot's: the shortest over stargates only, never through the chain's
+ * wormholes, an EVE-Scout hole or a bridge. `rules` says whose hubs: `viewer` the viewer's own
+ * exits (their own hubs too); `shared` the map-wide fallback (trade and map hubs), shown only when
+ * the viewer's own could not be loaded.
  */
 export interface NearestHub {
   name: string;
@@ -247,10 +247,9 @@ export function exitHubs(
 }
 
 /**
- * The nearest-hub chips of the exits: the viewer's own exits (each exit's own way, routed with
- * their route options) once loaded. The map-wide ones stand in only when the viewer's cannot be
- * had (`fallback`: a public view, a failed request); while the viewer's load, no chip, rather
- * than a number their route options would contradict.
+ * The nearest-hub chips of the exits: the viewer's own exits (their own hubs too) once loaded. The
+ * map-wide ones stand in only when the viewer's cannot be had (`fallback`: a public view, a failed
+ * request); while the viewer's load, no chip, rather than one their own hubs would contradict.
  */
 export function exitChips(
   viewer: readonly MapExitDto[] | undefined,
@@ -265,9 +264,5 @@ export function exitChips(
 export function nearestHubTitle(hub: NearestHub, from: string): string {
   const jumps = `${hub.jumps} jump${hub.jumps === 1 ? '' : 's'} from ${from}`;
   const space = hub.space ? `, ${ROUTE_SPACE_TEXT[hub.space]}` : '';
-  const how =
-    hub.rules === 'viewer'
-      ? 'with your route options'
-      : 'shortest way, without Thera and Turnur holes (your route options did not load)';
-  return `Nearest hub: ${hub.name}, ${jumps}${space}; its own way, not back through the chain, ${how}`;
+  return `Nearest hub: ${hub.name}, ${jumps}${space}; by stargates only, the shortest way, as the autopilot flies`;
 }

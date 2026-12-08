@@ -180,7 +180,7 @@ describe('route strip', () => {
 });
 
 describe('routes section', () => {
-  it('ranks the exits by jumps to Turnur, through its holes, after the best way from here', async () => {
+  it('ranks the exits by jumps to Turnur by stargates, after the best way from here', async () => {
     const exit = (solarSystemId: number, name: string): MapExitDto => ({
       kind: 'connected',
       solarSystemId,
@@ -239,7 +239,7 @@ describe('routes section', () => {
           .map((r) => r.textContent),
       ).toEqual(['Hek1', 'Tama3']),
     );
-    // The best way from here goes through the chain; each exit's way is its own, without it.
+    // The best way from here goes through the chain; each exit's way is the autopilot's.
     expect(asked).toContain('31000001>30002086');
     expect(asked).toContain('30002813>30002086 chain=false');
     expect(asked).toContain('30002053>30002086 chain=false');

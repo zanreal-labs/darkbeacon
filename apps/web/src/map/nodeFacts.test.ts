@@ -102,9 +102,7 @@ describe('exit hubs', () => {
     expect(exitHubs(null).size).toBe(0);
   });
 
-  it("shows the jumps the viewer's Routes widget shows from the exit, not the map-wide ones", () => {
-    // The report: Routes said Dodixie 19 (through a Turnur hole EVE-Scout lists), the chip under
-    // the same exit said 44 - it showed the map-wide exits, routed without EVE-Scout holes.
+  it("shows the viewer's own exits (their own hubs too), the map-wide ones only as a fallback", () => {
     const dodixie = {
       solarSystemId: 30002659,
       name: 'Dodixie',
@@ -117,14 +115,15 @@ describe('exit hubs', () => {
     const chip = exitChips(viewer, shared, false).get(30002537)!;
     expect(chip).toMatchObject({ name: 'Dodixie', jumps: 19, rules: 'viewer' });
     expect(nearestHubTitle(chip, 'Amamake')).toBe(
-      'Nearest hub: Dodixie, 19 jumps from Amamake, through mixed space; its own way, not back through the chain, with your route options',
+      'Nearest hub: Dodixie, 19 jumps from Amamake, through mixed space; by stargates only, the shortest way, as the autopilot flies',
     );
-    // Until the viewer's own exits load, no chip rather than one the widget would contradict.
+    // Until the viewer's own exits load, no chip rather than one their own hubs would contradict.
     expect(exitChips(undefined, shared, false).size).toBe(0);
-    // Where they cannot be had (a public view, a failed request) the map-wide ones say what they are.
+    // Where they cannot be had (a public view, a failed request) the map-wide ones stand in,
+    // routed the same way (stargates only).
     const fallback = exitChips(undefined, shared, true).get(30002537)!;
     expect(fallback).toMatchObject({ jumps: 44, rules: 'shared' });
-    expect(nearestHubTitle(fallback, 'Amamake')).toMatch(/shortest way, without Thera and Turnur holes/);
+    expect(nearestHubTitle(fallback, 'Amamake')).toMatch(/; by stargates only, the shortest way/);
   });
 
   it('colours the route space square in the game palette, not a theme colour', () => {

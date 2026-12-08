@@ -525,9 +525,9 @@ async function searchTargets(text: string) {
 
 /**
  * The Exits tab: the ways to one system (Turnur until another is picked, kept between visits).
- * First the best way from the selected system, then every exit of the chain by how many jumps it
- * is from there on its own, as the viewer's route options allow (Thera and Turnur holes, bridges,
- * skips) but without the map's wormholes. Asked again every two minutes.
+ * First the best way from the selected system with the viewer's route options, then every exit of
+ * the chain by how many jumps it is from there as the game's autopilot flies: the shortest way
+ * over stargates only. Asked again every two minutes.
  */
 function BestExits({ mapId, solarSystemId, preferences, onMap, onSelect, onMenu, onStepMenu }: WaysProps) {
   const [target, setTargetState] = useState<WayTarget>(() =>
@@ -598,8 +598,8 @@ interface WaysProps {
 
 /**
  * The ways to one system: the best from the selected system, then the chain's exits by how many
- * jumps it is from each on its own (never back through the chain). Asked again every two minutes.
- * The Exits tab and a pinned system's card show it.
+ * jumps it is from each by stargates only. Asked again every two minutes. The Exits tab and a
+ * pinned system's card show it.
  */
 export function WaysTo({
   mapId,
@@ -644,7 +644,7 @@ export function WaysTo({
           : connected.length === 0
             ? 'The chain has no exit to known space.'
             : ways.length === 0
-              ? `No exit leads to ${target.name} with your route options.`
+              ? `No exit leads to ${target.name} by stargates.`
               : `Exits by jumps to ${target.name}:`}
       </p>
       {ways.length > 0 && (
@@ -669,9 +669,9 @@ export function WaysTo({
 }
 
 /**
- * The ways to one system: the best from `from` (through the chain), and the chain's exits by
- * jumps to it, each exit's way its own: without the map's wormholes, so an exit never borrows
- * another exit's way out back through the chain. Asked again every two minutes.
+ * The ways to one system: the best from `from` (with the viewer's options, through the chain), and
+ * the chain's exits by jumps to it, each exit's way the autopilot's: the shortest over stargates
+ * only, never back through the chain, an EVE-Scout hole or a bridge. Asked again every two minutes.
  */
 export function useWaysTo(
   mapId: string,

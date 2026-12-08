@@ -81,15 +81,13 @@ export function useRouteRefresh(mapId: string) {
 }
 
 /**
- * The chain's exits with each one's hubs routed from that system on its own, with this viewer's
- * route options (`routeParams`: mode, EVE-Scout holes, bridges, skips, avoid lists) but none of
- * the map's wormholes, as `ownWay` routes from an exit. Reloaded (debounced) after the same map
- * events as the routes.
+ * The chain's exits with each one's hubs (the viewer's own ones too) routed from that system as
+ * the game's autopilot flies: the shortest way over stargates only, never through the chain, an
+ * EVE-Scout hole or a bridge, whatever the viewer's route options (as `gatesOnly` routes). Reloaded
+ * (debounced) after the same map events as the routes.
  */
 export function useViewerExits(mapId: string, enabled = true) {
   const client = useQueryClient();
-  const { preferences, loaded } = useRoutePreferences(enabled);
-  const params = new URLSearchParams(routeParams(preferences)).toString();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useStream(enabled ? `map:${mapId}` : null, (message) => {
     if (message.op !== 'event') return;
@@ -100,12 +98,11 @@ export function useViewerExits(mapId: string, enabled = true) {
     }, 400);
   });
   return useQuery({
-    queryKey: [...routeKeys.exits(mapId), params] as const,
-    queryFn: () => api<MapExitsDto>(`${buildPath(routes.routing.exits.path, { mapId })}?${params}`),
+    queryKey: routeKeys.exits(mapId),
+    queryFn: () => api<MapExitsDto>(buildPath(routes.routing.exits.path, { mapId })),
     placeholderData: keepPreviousData,
     staleTime: 30_000,
-    // Not before the viewer's options are known: the defaults would answer other numbers.
-    enabled: enabled && loaded,
+    enabled,
     retry: false,
   });
 }
@@ -202,24 +199,26 @@ export function useRoute(
   });
 }
 
+/** An exit's way: as the game's autopilot flies, the shortest way over stargates only. */
+const GATES_ONLY_PARAMS = { mode: 'shortest', thera: 'false', bridges: 'false', chain: 'false' };
+
 /**
  * The query of one route between two systems with the viewer's options: key, fetch and freshness,
  * shared by the rally card and the planner's trips over gates and wormholes (one cache).
- * `ownWay`: the way from `from` on its own, without the map's wormholes (an exit's way out, which
- * must not go back through the chain to another exit).
+ * `gatesOnly`: an exit's way out instead, whatever the options: the shortest over stargates only,
+ * never back through the chain, an EVE-Scout hole or a bridge.
  */
 export function routeQuery(
   mapId: string,
   from: number,
   to: number,
   preferences: RoutePreferencesDto,
-  ownWay = false,
+  gatesOnly = false,
 ) {
   const params = new URLSearchParams({
     from: String(from),
     to: String(to),
-    ...routeParams(preferences),
-    ...(ownWay ? { chain: 'false' } : {}),
+    ...(gatesOnly ? GATES_ONLY_PARAMS : routeParams(preferences)),
   }).toString();
   return {
     queryKey: [...routeKeys.all(mapId), 'route', params] as const,

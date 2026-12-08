@@ -50,9 +50,8 @@ export interface SystemNodeData extends Record<string, unknown> {
   /** For an exit to known space: the nearest hub, from the routing API (shown below the node). */
   hub?: NearestHub | null;
   /**
-   * For an exit to known space: how far each system I pinned is from here on its own (gates,
-   * Thera and Turnur holes as my route options allow, never back through the chain), next to the
-   * nearest hub.
+   * For an exit to known space: how far each system I pinned is from here as the autopilot flies
+   * (the shortest way over stargates only), next to the nearest hub.
    */
   pinnedWays?: readonly PinnedWay[];
   /** One of the viewer's own characters is here: the pilot count is in the accent colour. */
@@ -452,10 +451,9 @@ export const SystemNode = memo(function SystemNode({
               data-pinned
               title={
                 w.jumps === null
-                  ? `Pinned: ${w.name}, no way from ${info?.name ?? name} with your route options`
+                  ? `Pinned: ${w.name}, no way by stargates from ${info?.name ?? name}`
                   : `Pinned: ${w.name}, ${w.jumps} jump${w.jumps === 1 ? '' : 's'} from ${info?.name ?? name}` +
-                    (w.hole ? ` through a ${w.hole === 'thera' ? 'Thera' : 'Turnur'} hole` : '') +
-                    ', with your route options'
+                    ', by stargates only'
               }
             >
               <Pin aria-hidden />

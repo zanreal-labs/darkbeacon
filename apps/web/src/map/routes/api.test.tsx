@@ -39,12 +39,12 @@ const options = (q: URLSearchParams) =>
   Object.fromEntries([...q].filter(([key]) => key !== 'from' && key !== 'hubs'));
 
 describe('viewer exits', () => {
-  it('asks for the exits with the very route options the Routes widget routes with', async () => {
+  it('asks for the exits without route options: they are routed stargates only for everyone', async () => {
     renderWithProviders(<ExitsAndRoutes />);
     await waitFor(() => expect(asked.exits).toHaveLength(1));
     await waitFor(() => expect(asked.hubRoutes.length).toBeGreaterThan(0));
     const widget = options(asked.hubRoutes.at(-1)!);
     expect(widget).toEqual({ mode: 'safer', skip: 'eol', avoid: '30002086', bridges: 'false' });
-    expect(options(asked.exits[0]!)).toEqual(widget);
+    expect(options(asked.exits[0]!)).toEqual({});
   });
 });

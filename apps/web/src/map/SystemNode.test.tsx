@@ -156,7 +156,7 @@ describe('SystemNode', () => {
       'rgb(77, 203, 245)',
     );
     expect(screen.getByText('Jita 4j').getAttribute('title')).toMatch(
-      /^Nearest hub: Jita, 4 jumps from .+, all in high-sec; its own way, not back through the chain, with your route options/,
+      /^Nearest hub: Jita, 4 jumps from .+, all in high-sec; by stargates only, the shortest way/,
     );
     unmount();
     const mixed = renderNode({ hub: { name: 'Amarr', jumps: 9, space: 'mixed', rules: 'viewer' } });

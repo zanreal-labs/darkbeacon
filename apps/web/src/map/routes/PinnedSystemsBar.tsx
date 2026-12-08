@@ -223,8 +223,8 @@ export function noAnsiblex(without: number | null | undefined, withThem: number 
 }
 
 /**
- * What a pinned chip opens: the system, and how many jumps it is from each exit of the chain on
- * its own (as the Exits tab counts them), with Ansiblex bridges and, when longer, without them.
+ * What a pinned chip opens: the system, and how many jumps it is from each exit of the chain as
+ * the Exits tab counts them (the autopilot's way: the shortest over stargates only).
  */
 function PinnedCard({
   mapId,
@@ -243,8 +243,6 @@ function PinnedCard({
 }) {
   const to = target.solarSystemId;
   const { connected, ways, waiting } = useWaysTo(mapId, null, to, preferences);
-  const plain = useWaysTo(mapId, null, to, { ...preferences, bridges: false });
-  const plainJumps = new Map(plain.ways.map((w) => [w.exit.solarSystemId, w.route.jumps]));
   const cls = info ? systemClass(info) : null;
   return (
     <>
@@ -268,16 +266,10 @@ function PinnedCard({
         ) : connected.length === 0 ? (
           <p className={styles.hint}>The chain has no exit to known space.</p>
         ) : ways.length === 0 ? (
-          <p className={styles.hint}>No exit leads there with your route options.</p>
+          <p className={styles.hint}>No exit leads there by stargates.</p>
         ) : (
           <ul>
             {ways.map(({ exit, route }) => {
-              const without = preferences.bridges
-                ? noAnsiblex(
-                    plain.waiting ? undefined : (plainJumps.get(exit.solarSystemId) ?? null),
-                    route.jumps,
-                  )
-                : null;
               return (
                 <li key={exit.solarSystemId}>
                   <button
@@ -291,7 +283,6 @@ function PinnedCard({
                     {exit.name}
                   </button>
                   <b>{route.jumps} j</b>
-                  {without !== null && <small title="Without Ansiblex bridges">{without} j</small>}
                 </li>
               );
             })}

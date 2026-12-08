@@ -350,20 +350,26 @@ describeEachDialect('routing and connections over HTTP', (t) => {
     expect(home.body.routes[0]!.mouth.name).toBe('Tama');
     expect(home.body.routes.every((r) => !r.viaEveScout)).toBe(true);
 
-    // Exits: a hole out to 4O-239 reaches the 1DQ1-A hub over the bridge, in every mode.
+    // Exits: a hole out to 4O-239, one bridge from the 1DQ1-A hub. An exit's hubs are the
+    // autopilot's (stargates only), whatever the mode and options: the bridge does not count.
     await request('POST', `/api/maps/${mapId}/systems`, 'alice', { solarSystemId: t5 });
     await request('POST', `/api/maps/${mapId}/connections`, 'alice', { source: HOME, target: t5 });
-    for (const mode of ['mode=shortest', `mode=pilot&characterId=${PILOT}&securityStatus=0`]) {
-      const exits = await request<MapExitsDto>('GET', `/api/maps/${mapId}/exits?${mode}`, 'alice');
+    const byGates = (
+      await request<RouteDto>('GET', `/api/maps/${mapId}/route?from=${t5}&to=${dq}&bridges=false`, 'alice')
+    ).body.jumps!;
+    expect(byGates).toBeGreaterThan(1);
+    for (const query of [
+      'mode=shortest',
+      `mode=pilot&characterId=${PILOT}&securityStatus=0`,
+      'bridges=false',
+    ]) {
+      const exits = await request<MapExitsDto>('GET', `/api/maps/${mapId}/exits?${query}`, 'alice');
       const out = exits.body.exits.find((e) => e.solarSystemId === t5)!;
-      expect(out.hubs.find((h) => h.solarSystemId === dq)).toMatchObject({ jumps: 1 });
-      expect(out.nearest).toMatchObject({ solarSystemId: dq, jumps: 1 });
+      expect(
+        out.hubs.find((h) => h.solarSystemId === dq),
+        query,
+      ).toMatchObject({ jumps: byGates });
     }
-    expect(
-      (await request<MapExitsDto>('GET', `/api/maps/${mapId}/exits?bridges=false`, 'alice')).body.exits
-        .find((e) => e.solarSystemId === t5)!
-        .hubs.find((h) => h.solarSystemId === dq)!.jumps,
-    ).toBeGreaterThan(1);
 
     expect((await request('DELETE', `/api/maps/${mapId}/bridges`, 'alice')).status).toBe(204);
     expect((await request<unknown[]>('GET', `/api/maps/${mapId}/bridges`, 'alice')).body).toEqual([]);

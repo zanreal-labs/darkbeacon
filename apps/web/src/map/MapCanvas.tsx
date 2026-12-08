@@ -285,8 +285,7 @@ export function MapCanvas({
   const standings = useStandings(!readOnly);
   const routeHubs = useRouteHubs(mapId, !readOnly);
   const shared = useSharedSystems(mapId, !readOnly);
-  // An exit's nearest-hub chip: its own way out with the viewer's route options, never back
-  // through the chain.
+  // An exit's nearest-hub chip: the autopilot's way, the shortest over stargates only.
   const viewerExits = useViewerExits(mapId, !readOnly);
   // How far the systems I pinned (Turnur...) are from each exit to known space.
   const exitIds = useMemo(

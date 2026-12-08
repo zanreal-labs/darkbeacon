@@ -12,10 +12,10 @@ const AGAIN_MS = 2 * 60_000;
 const NONE: readonly number[] = [];
 
 /**
- * How far the systems I pinned (Turnur...) are from each exit of the chain on its own, with my
- * route options (gates, Thera and Turnur holes, bridges) but none of the map's wormholes, for the
- * chips under the exits: scanning down a new hole shows at once whether it leads anywhere near.
- * The pins are the jump planner's, kept with my preferences. Asked again every two minutes.
+ * How far the systems I pinned (Turnur...) are from each exit of the chain as the game's autopilot
+ * flies (the shortest way over stargates only), for the chips under the exits: scanning down a new
+ * hole shows at once whether it leads anywhere near. The pins are the jump planner's, kept with my
+ * preferences. Asked again every two minutes.
  */
 export function usePinnedWays(
   mapId: string,
