@@ -53,6 +53,6 @@
 
 @media (max-width: 760px) {
   .canvas {
-    --map-text-phone-scale: 1.3;
+    --map-text-phone-scale: 1.4;
   }
 }

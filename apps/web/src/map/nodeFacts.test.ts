@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { MapExitDto, UniverseSystemDto } from '@darkbeacon/shared';
 import { contrastRatio, darkTheme, lightTheme } from '@darkbeacon/theme-sdk';
@@ -151,6 +153,9 @@ describe('node size', () => {
     expect(MAP_TYPE.secondary * phone).toBeGreaterThanOrEqual(READABLE_PHONE.secondary);
     expect(MAP_TYPE.bookmark * phone).toBeGreaterThanOrEqual(READABLE_PHONE.secondary);
     expect(MAP_TYPE.edge * phone).toBeGreaterThanOrEqual(READABLE_PHONE.edge);
+    // The canvas stylesheet writes the same scale on phones (tests run from the repository root).
+    const css = readFileSync(join(process.cwd(), 'apps/web/src/map/MapCanvas.module.css'), 'utf8');
+    expect(css).toContain(`--map-text-phone-scale: ${PHONE_TEXT_SCALE};`);
   });
 });
 

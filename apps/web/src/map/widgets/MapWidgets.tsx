@@ -370,7 +370,9 @@ export function MapWidgets(props: Props) {
                         onClick={() => setOpen((o) => (o === id ? null : id))}
                       >
                         <Icon aria-hidden />
-                        <span aria-hidden>{SHORT[id] ?? title}</span>
+                        <span className={win.dockLabel} aria-hidden>
+                          {SHORT[id] ?? title}
+                        </span>
                         {badge?.count ? (
                           <span className={win.dockCount} data-alert={badge.alert || undefined} aria-hidden>
                             {badge.count}

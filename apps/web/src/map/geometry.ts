@@ -79,39 +79,44 @@ export interface Padding {
 /**
  * The viewport that shows `bounds` inside `screen` minus `padding`, zoomed between `minZoom` and
  * `maxZoom`. When the content only fits below `minZoom`, it stays at `minZoom` centred on `anchor`
- * (the home system, say) or else on the middle of the content, so systems stay readable; with
- * `keep` instead, on the middle of the content moved just enough to keep that rectangle (home's
- * card) on screen, which shows the most of the content around it.
+ * (the home system, say) or else on the middle of the content, so systems stay readable.
  */
 export function fitViewport(
   bounds: Rect,
   screen: { width: number; height: number },
   padding: Padding,
-  { minZoom, maxZoom, anchor, keep }: { minZoom: number; maxZoom: number; anchor?: Point; keep?: Rect },
+  { minZoom, maxZoom, anchor }: { minZoom: number; maxZoom: number; anchor?: Point },
 ): Viewport {
   const width = Math.max(1, screen.width - padding.left - padding.right);
   const height = Math.max(1, screen.height - padding.top - padding.bottom);
   const fits = Math.min(width / Math.max(1, bounds.width), height / Math.max(1, bounds.height));
   const zoom = Math.min(maxZoom, Math.max(minZoom, fits));
-  let focus = fits < minZoom && anchor ? anchor : center(bounds);
-  if (fits < minZoom && keep) {
-    // The focus range that keeps `keep` inside the padded area, per axis (its middle when it is
-    // larger than the area).
-    const within = (at: number, start: number, size: number, span: number) => {
-      const low = start + size - span / 2;
-      const high = start + span / 2;
-      return low > high ? start + size / 2 : Math.min(high, Math.max(low, at));
-    };
-    focus = {
-      x: within(focus.x, keep.x, keep.width, width / zoom),
-      y: within(focus.y, keep.y, keep.height, height / zoom),
-    };
-  }
+  const focus = fits < minZoom && anchor ? anchor : center(bounds);
   return {
     x: padding.left + width / 2 - focus.x * zoom,
     y: padding.top + height / 2 - focus.y * zoom,
     zoom,
   };
+}
+
+/**
+ * The part of a map around `home` that fits in `room` (canvas units): home, then every other
+ * rectangle, nearest first, that still fits with what was taken. A view of it shows whole systems
+ * around home instead of the middle of a chain too big for the screen, cut at the edges.
+ */
+export function neighbourhood(
+  rects: readonly Rect[],
+  home: Rect,
+  room: { width: number; height: number },
+): Rect {
+  const at = center(home);
+  const distance = (r: Rect) => Math.hypot(center(r).x - at.x, center(r).y - at.y);
+  let area = home;
+  for (const r of [...rects].sort((a, b) => distance(a) - distance(b))) {
+    const grown = boundsOf([area, r])!;
+    if (grown.width <= room.width && grown.height <= room.height) area = grown;
+  }
+  return area;
 }
 
 /** Smallest rectangle around all `rects`; null for none. */

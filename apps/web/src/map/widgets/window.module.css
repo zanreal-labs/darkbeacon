@@ -260,6 +260,7 @@
   margin: 0;
   padding: 4px 8px env(safe-area-inset-bottom, 0px);
   overflow-x: auto;
+  container-type: inline-size;
   border-top: 1px solid var(--dbk-color-border);
   background: color-mix(in srgb, var(--dbk-color-bg) 88%, transparent);
   backdrop-filter: blur(20px) saturate(1.6);
@@ -268,8 +269,36 @@
   scrollbar-width: none;
 }
 
+/* Every tab the same width, all of them on screen. */
 .dock li {
-  flex: 1 0 auto;
+  flex: 1 1 0;
+  min-width: 40px;
+}
+
+/* Too many tabs for their words (under about 58 px each): icons alone, their names still read out
+   and the open one named in its sheet. */
+@container (max-width: 405px) {
+  .dock:has(> li:nth-child(7)) .dockLabel {
+    display: none;
+  }
+}
+
+@container (max-width: 463px) {
+  .dock:has(> li:nth-child(8)) .dockLabel {
+    display: none;
+  }
+}
+
+@container (max-width: 521px) {
+  .dock:has(> li:nth-child(9)) .dockLabel {
+    display: none;
+  }
+}
+
+@container (max-width: 760px) {
+  .dock:has(> li:nth-child(10)) .dockLabel {
+    display: none;
+  }
 }
 
 .dockButton {
@@ -280,7 +309,7 @@
   justify-content: center;
   gap: 2px;
   width: 100%;
-  min-width: 52px;
+  min-width: 0;
   height: 44px;
   padding: 0 6px;
   border: 0;

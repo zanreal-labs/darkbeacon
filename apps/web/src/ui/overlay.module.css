@@ -124,6 +124,14 @@
   animation: fade var(--dbk-motion-fast) var(--dbk-motion-easing);
 }
 
+/* Hints for a pointer: a touch screen never shows them (a tap or the focus a closing menu gives back
+   left one standing over the bar). The button's accessible name says the same. */
+@media (hover: none), (pointer: coarse) {
+  .tooltip {
+    display: none;
+  }
+}
+
 .overlay {
   position: fixed;
   inset: 0;

@@ -26,12 +26,12 @@ export const FIT_MIN_ZOOM = 0.5;
 
 /**
  * Phones. A system card at the desktop's opening zoom is half a phone's width, so a phone opens
- * further out, fitting the chain down to `PHONE_MIN_ZOOM`, and writes the canvas's text larger by
- * `PHONE_TEXT_SCALE` (MapCanvas.module.css sets it), so that the names still read at that zoom
- * while three times as many systems fit on the screen. A test holds them to `READABLE_PHONE`.
+ * further out, fitting the chain down to `PHONE_MIN_ZOOM` (two columns of a chain side by side),
+ * and writes the canvas's text larger by `PHONE_TEXT_SCALE` (MapCanvas.module.css sets it), so
+ * that the names still read at that zoom. A test holds them to `READABLE_PHONE`.
  */
-export const PHONE_TEXT_SCALE = 1.3;
-export const PHONE_MIN_ZOOM = 0.63;
+export const PHONE_TEXT_SCALE = 1.4;
+export const PHONE_MIN_ZOOM = 0.58;
 export const READABLE_PHONE = { name: 12, secondary: 10.5, edge: 10 } as const;
 
 /** A size times the theme's map text scale (large-text themes raise it) and the phone's. */

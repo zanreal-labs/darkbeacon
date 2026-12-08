@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boundsOf, fitViewport, sideEnds } from './geometry';
+import { boundsOf, fitViewport, neighbourhood, sideEnds } from './geometry';
 
 const screen = { width: 1000, height: 600 };
 const none = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -34,25 +34,34 @@ describe('fitViewport', () => {
     expect(v.x + 300 * 0.8).toBe(500);
     expect(v.y + 100 * 0.8).toBe(300);
   });
+});
 
-  it('keeps a rectangle on screen, as close to the middle of the content as it allows', () => {
-    const home = { x: 0, y: 160, width: 240, height: 80 };
-    const v = fitViewport({ x: 0, y: 0, width: 5000, height: 400 }, screen, none, {
-      minZoom: 0.8,
-      maxZoom: 1,
-      keep: home,
+describe('neighbourhood', () => {
+  const card = (x: number, y: number) => ({ x, y, width: 240, height: 80 });
+  it('takes home and the systems nearest to it that still fit, whole', () => {
+    const home = card(0, 0);
+    const left = card(-370, 0);
+    const right = card(400, -200);
+    const far = card(1200, 0);
+    // Room for two columns: home and the nearer neighbour, never half of the next one.
+    expect(neighbourhood([home, left, right, far], home, { width: 640, height: 600 })).toEqual({
+      x: -370,
+      y: 0,
+      width: 610,
+      height: 80,
     });
-    expect(v.zoom).toBe(0.8);
-    // The content's middle is far to the right: the view slides there until home touches the left edge.
-    expect(v.x + home.x * 0.8).toBe(0);
-    expect(v.y + 200 * 0.8).toBe(300);
-    // Content that fits ignores it.
-    const fitted = fitViewport({ x: 0, y: 0, width: 100, height: 100 }, screen, none, {
-      minZoom: 0.5,
-      maxZoom: 1,
-      keep: home,
+    // Room for all three columns.
+    expect(neighbourhood([home, left, right, far], home, { width: 1100, height: 600 })).toEqual({
+      x: -370,
+      y: -200,
+      width: 1010,
+      height: 280,
     });
-    expect(fitted).toEqual({ x: 450, y: 250, zoom: 1 });
+  });
+
+  it('is home alone when nothing else fits', () => {
+    const home = card(0, 0);
+    expect(neighbourhood([home, card(500, 0)], home, { width: 300, height: 300 })).toEqual(home);
   });
 });
 

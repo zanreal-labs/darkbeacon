@@ -21,7 +21,10 @@ export interface TooltipProps {
   align?: 'start' | 'center' | 'end';
 }
 
-/** A short hint on hover and keyboard focus. Not for essential information on touch screens. */
+/**
+ * A short hint on hover and keyboard focus. Touch screens never show it (overlay.module.css), so it
+ * is never the only place essential information lives.
+ */
 export function Tooltip({ content, children, side = 'top', align = 'center' }: TooltipProps) {
   return (
     <T.Root>

@@ -42,7 +42,7 @@ import type { PresencePublisher } from '../lib/presence';
 import { CanvasMinimap } from './canvas/CanvasMinimap';
 import { PresenceCursors } from './presence/PresenceCursors';
 import { BACKGROUND_DOT_GAP, SNAP_GRID, useCanvasPrefs } from './canvas/prefs';
-import { boundsOf, fitViewport, type Point, type Rect } from './geometry';
+import { boundsOf, fitViewport, neighbourhood, type Point, type Rect } from './geometry';
 import { MapControls } from './MapControls';
 import { DEFAULT_ZOOM, FIT_MIN_ZOOM, mapTypeVars, PHONE_MIN_ZOOM } from './mapType';
 import { homeSystem, type MapState } from './mapState';
@@ -195,8 +195,8 @@ export interface MapPath {
  * readable zoom, else their own location, else home, else the system changed last, at that zoom.
  * The whole chain is never fitted on open on a desktop (chains get huge); "Fit chain" does that on
  * demand. A phone opens fitted to the chain down to its readable zoom (`PHONE_MIN_ZOOM`); a chain
- * too big for that shows as much of it as it can with home on screen (the system this returns for
- * a phone; a view saved on a desktop would land somewhere in the middle of the chain).
+ * too big for that shows the whole systems around home that fit (home being the system this returns
+ * for a phone; a view saved on a desktop would land somewhere in the middle of the chain).
  */
 export function openingFocus({
   mine,
@@ -611,15 +611,20 @@ export function MapCanvas({
           null,
         )?.solarSystemId ?? null,
     });
-    // A phone fits the chain, as far out as its text reads; a bigger chain keeps home on screen.
+    // A phone fits the chain when it fits as far out as its text reads, else the whole systems
+    // around home that do: never the middle of a big chain with cards cut at the edges.
     const canvas = canvasRef.current?.getBoundingClientRect();
     if (phone && bounds && canvas) {
+      const padding = phonePadding(coveredBottom);
+      const room = {
+        width: (canvas.width - padding.left - padding.right) / PHONE_MIN_ZOOM,
+        height: (canvas.height - padding.top - padding.bottom) / PHONE_MIN_ZOOM,
+      };
+      const home = id !== null ? rectsOf(new Set([String(id)]))[0] : undefined;
+      const fits = bounds.width <= room.width && bounds.height <= room.height;
+      const area = fits || !home ? bounds : neighbourhood(rectsOf(), home, room);
       void rf.setViewport(
-        fitViewport(bounds, canvas, phonePadding(coveredBottom), {
-          minZoom: PHONE_MIN_ZOOM,
-          maxZoom: DEFAULT_ZOOM,
-          keep: id !== null ? rectsOf(new Set([String(id)]))[0] : undefined,
-        }),
+        fitViewport(area, canvas, padding, { minZoom: PHONE_MIN_ZOOM, maxZoom: DEFAULT_ZOOM }),
       );
       return;
     }

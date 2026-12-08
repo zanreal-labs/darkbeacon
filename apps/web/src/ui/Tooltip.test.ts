@@ -16,6 +16,12 @@ function rule(name: string): Record<string, string> {
   return declarations;
 }
 
+describe('tooltip on touch screens', () => {
+  it('never shows without a pointer that hovers', () => {
+    expect(css).toMatch(/@media \(hover: none\), \(pointer: coarse\) \{\s*\.tooltip \{\s*display: none;/);
+  });
+});
+
 describe('tooltip surface', () => {
   it('uses the raised surface and text colour of the theme, so it follows light, dark and contrast', () => {
     const tooltip = rule('tooltip');
