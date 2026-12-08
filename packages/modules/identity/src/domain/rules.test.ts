@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { chooseLanding, describeUserAgent, withRecentMap } from './rules.js';
+import { EVE_ACCESS_FEATURES } from '@darkbeacon/shared';
+import { chooseLanding, describeUserAgent, EVE_SCOPES, OPTIONAL_EVE_SCOPES, withRecentMap } from './rules.js';
 
 const maps = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
 
@@ -54,5 +55,15 @@ describe('describeUserAgent', () => {
       ),
     ).toEqual({ browser: 'Safari', os: 'iPad', device: 'tablet' });
     expect(describeUserAgent(null)).toEqual({ browser: null, os: null, device: 'unknown' });
+  });
+});
+
+describe('the Access page’s features', () => {
+  it('ask for exactly the scopes a link asks for, required and optional', () => {
+    const required = EVE_ACCESS_FEATURES.filter((f) => f.extra === null).flatMap((f) => f.scopes);
+    expect([...required].sort()).toEqual([...EVE_SCOPES].sort());
+    for (const [extra, scopes] of Object.entries(OPTIONAL_EVE_SCOPES))
+      expect(EVE_ACCESS_FEATURES.filter((f) => f.extra === extra).flatMap((f) => f.scopes)).toEqual(scopes);
+    expect(new Set(EVE_ACCESS_FEATURES.map((f) => f.id)).size).toBe(EVE_ACCESS_FEATURES.length);
   });
 });

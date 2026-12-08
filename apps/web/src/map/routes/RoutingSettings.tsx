@@ -14,7 +14,7 @@ import {
 } from '@darkbeacon/shared';
 import { api, ApiError } from '../../lib/api';
 import type { MapPermissions } from '../../lib/roles';
-import { hereForReturn, relinkHref } from '../../lib/scope-health';
+import { accessHref } from '../../lib/access';
 import { relativeTime } from '../../lib/time';
 import { useEveEntities } from '../../lib/characters';
 import { useMe } from '../../lib/session';
@@ -191,9 +191,8 @@ export function BridgesSettings({ map }: { map: MapDto }) {
   const readerCharacter = characters.find((c) => c.id === reader) ?? null;
   // Without the optional structures access EVE's structure search cannot name the gates it finds.
   const needsLink = readerCharacter !== null && !(readerCharacter.extras ?? []).includes('structures');
-  const linkAgain = readerCharacter
-    ? relinkHref(hereForReturn(), [...new Set([...(readerCharacter.extras ?? []), 'structures' as const])])
-    : null;
+  // The character's Access page with structures ticked: other access can go in the same sign-in.
+  const linkAgain = readerCharacter ? accessHref(readerCharacter.id, ['structures']) : null;
   const [readWith, setReadWith] = useState<string | null>(null);
 
   const done = (r: ImportBridgesResultDto) => {

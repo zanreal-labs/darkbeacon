@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { routes, type KnownStructureDto, type KnownStructuresDto } from '@darkbeacon/shared';
 import { api } from './api';
-import { hereForReturn, relinkHref } from './scope-health';
+import { accessHref } from './access';
 import { useMe } from './session';
 
 /** The server answers for at most this many systems at once. */
@@ -136,14 +136,14 @@ export function useKnownStructures(systemIds: readonly number[], enabled = true)
 }
 
 /**
- * EVE sign-in that adds the Structures permission to the main character (keeping the extras it
- * already has), back to this page: what EVE's in-game map shows needs it through ESI too.
+ * The main character's Access page with Structures ticked (what EVE's in-game map shows needs it
+ * through ESI too); other access can be granted in the same sign-in.
  */
 export function useStructuresGrantHref(): string {
   const me = useMe();
   const characters = me.data?.characters ?? [];
   const main = characters.find((c) => c.id === me.data?.account?.mainCharacterId) ?? characters[0];
-  return relinkHref(hereForReturn(), [...new Set([...(main?.extras ?? []), 'structures' as const])]);
+  return main ? accessHref(main.id, ['structures']) : '/characters/access';
 }
 
 /** What a structure is, for a list: its type ("Fortizar"), or "NPC station"; null when unknown. */

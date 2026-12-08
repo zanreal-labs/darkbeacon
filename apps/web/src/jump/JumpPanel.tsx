@@ -50,7 +50,7 @@ import {
 } from '@darkbeacon/shared';
 import { cssVar } from '@darkbeacon/theme-sdk';
 import { api, ApiError } from '../lib/api';
-import { hereForReturn, relinkHref } from '../lib/scope-health';
+import { accessHref } from '../lib/access';
 import { useMe } from '../lib/session';
 import {
   Button,
@@ -1118,8 +1118,8 @@ const FATIGUE_SCOPE = 'esi-characters.read_fatigue.v1';
 function PilotHint({ pilot: fill }: PanelState) {
   const { pilot, answer } = fill;
   if (!pilot) return null;
-  const linkWith = (extra: OptionalEveScope) =>
-    relinkHref(hereForReturn(), [...new Set([...(pilot.extras ?? []), extra])]);
+  // The pilot's Access page with that access ticked; others can go in the same sign-in.
+  const linkWith = (extra: OptionalEveScope) => accessHref(pilot.id, [extra]);
   if (!pilot.tokenValid)
     return (
       <p className={styles.skillsHint}>

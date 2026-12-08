@@ -80,8 +80,9 @@ describe('finding jump bridges in the map settings', () => {
     expect(await screen.findByText('Link again to find jump bridges')).toBeTruthy();
     const link = screen.getByRole('link', { name: /Link Ayla Vex again/ });
     const href = new URL(link.getAttribute('href')!, 'http://localhost');
-    expect(href.pathname).toBe(routes.auth.eveLogin.path);
-    expect(href.searchParams.get('extras')).toBe('wallet,structures');
+    // The character's Access page with structures ticked (what it has stays: the page keeps it).
+    expect(href.pathname).toBe('/characters/access');
+    expect(href.searchParams.get('add')).toBe('structures');
   });
 
   it('finds bridges with the chosen character and says when EVE showed none', async () => {

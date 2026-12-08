@@ -1,0 +1,100 @@
+/* A character's Access: features as rows (tick, words, scopes, state), revoking on its own below. */
+
+.picker {
+  display: flex;
+  align-items: center;
+  gap: var(--dbk-space-3);
+}
+
+.features {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feature {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 2px var(--dbk-space-3);
+  padding: var(--dbk-space-3) var(--dbk-space-4);
+}
+
+.feature + .feature {
+  border-top: 1px solid var(--dbk-color-border);
+}
+
+.feature > * {
+  grid-column: 1;
+}
+
+.feature > .state {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.scopes {
+  grid-column: 1;
+  padding-left: 26px;
+  color: var(--dbk-color-text-subtle);
+  font-family: var(--dbk-font-family-mono);
+  font-size: var(--dbk-font-size-xs);
+  overflow-wrap: anywhere;
+}
+
+.required {
+  display: grid;
+  gap: 2px;
+}
+
+.required + .scopes {
+  padding-left: 0;
+}
+
+.title {
+  font-weight: 500;
+}
+
+.description {
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
+.others {
+  margin-right: auto;
+}
+
+/* Revoking is not one of the features: its own bordered area at the end, in the danger colour. */
+.danger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dbk-space-3);
+  margin-top: var(--dbk-space-4);
+  padding: var(--dbk-space-4);
+  border: 1px solid color-mix(in oklab, var(--dbk-color-danger) 40%, var(--dbk-color-border));
+  border-radius: var(--dbk-radius-large);
+}
+
+.danger h2 {
+  margin: 0;
+  font-size: var(--dbk-font-size);
+  font-weight: 600;
+}
+
+.danger p {
+  margin: 2px 0 0;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
+@media (max-width: 760px) {
+  .feature {
+    padding: var(--dbk-space-3);
+  }
+
+  .danger button {
+    width: 100%;
+  }
+}

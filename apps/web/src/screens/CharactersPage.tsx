@@ -8,10 +8,8 @@ import {
   EyeOff,
   KeyRound,
   MoreHorizontal,
-  Network,
   Plus,
   RefreshCw,
-  Rocket,
   Star,
   Unlink,
   UserRound,
@@ -25,7 +23,6 @@ import {
   type CharacterLocationDto,
   type MeDto,
   type MyTrackingDto,
-  type OptionalEveScope,
 } from '@darkbeacon/shared';
 import { api, ApiError } from '../lib/api';
 import {
@@ -36,6 +33,7 @@ import {
   useShipTypes,
   useWallet,
 } from '../lib/characters';
+import { accessHref } from '../lib/access';
 import { relinkHref } from '../lib/scope-health';
 import { meKey, useMe, useProviders } from '../lib/session';
 import { relativeTime } from '../lib/time';
@@ -57,7 +55,6 @@ import {
   Menu,
   MenuContent,
   MenuItem,
-  MenuLabel,
   MenuSeparator,
   MenuTrigger,
   Page,
@@ -247,8 +244,8 @@ function CharactersCard({ me, tracking }: { me: MeDto; tracking: MyTrackingDto |
               const affiliation = [groupName(c.corporationId), groupName(c.allianceId)]
                 .filter(Boolean)
                 .join(' · ');
-              const relink = (more: OptionalEveScope[] = []) =>
-                relinkHref('/characters', [...new Set([...extras, ...more])]);
+              // Linking again keeps every extra the character granted.
+              const relink = () => relinkHref('/characters', extras);
               return (
                 <Row
                   key={c.id}
@@ -333,38 +330,9 @@ function CharactersCard({ me, tracking }: { me: MeDto; tracking: MyTrackingDto |
                               <MenuItem icon={<RefreshCw />} href={relink()}>
                                 Link again
                               </MenuItem>
-                              <MenuSeparator />
-                              <MenuLabel>Optional access</MenuLabel>
-                              {!extras.includes('wallet') && (
-                                <MenuItem icon={<Wallet />} href={relink(['wallet'])}>
-                                  Show its wallet balance…
-                                </MenuItem>
-                              )}
-                              {!extras.includes('assets') && (
-                                <MenuItem icon={<KeyRound />} href={relink(['assets'])}>
-                                  Weigh the ship it flies (assets)…
-                                </MenuItem>
-                              )}
-                              {!extras.includes('structures') && (
-                                <MenuItem icon={<Network />} href={relink(['structures'])}>
-                                  See citadels: Keepstars, Fortizars, jump bridges (structures)…
-                                </MenuItem>
-                              )}
-                              {!extras.includes('jumps') && (
-                                <MenuItem icon={<Rocket />} href={relink(['jumps'])}>
-                                  Fill the jump planner with its skills…
-                                </MenuItem>
-                              )}
-                              {extras.includes('jumps') && !extras.includes('fatigue') && (
-                                <MenuItem icon={<Rocket />} href={relink(['fatigue'])}>
-                                  Read its jump fatigue too…
-                                </MenuItem>
-                              )}
-                              {extras.length > 0 && (
-                                <MenuItem icon={<KeyRound />} href={relinkHref('/characters')}>
-                                  Drop optional access…
-                                </MenuItem>
-                              )}
+                              <MenuItem icon={<KeyRound />} href={accessHref(c.id)}>
+                                Access…
+                              </MenuItem>
                             </>
                           )}
                           <MenuSeparator />

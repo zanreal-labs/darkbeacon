@@ -28,6 +28,10 @@ describe('proxy', () => {
     const response = await proxy(request('/m/home', 'dbk_session=abc'));
     expect(response.headers.get('x-middleware-next')).toBe('1');
     expect((await proxy(request('/account', 'ww_session=old'))).headers.get('x-middleware-next')).toBe('1');
+    // A character's Access page is one of the app's pages.
+    expect(
+      (await proxy(request('/characters/access', 'dbk_session=abc'))).headers.get('x-middleware-next'),
+    ).toBe('1');
     expect(fetch).not.toHaveBeenCalled();
   });
 

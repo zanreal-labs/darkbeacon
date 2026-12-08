@@ -161,3 +161,101 @@ export const UpdateUserPreferencesRequest = z.object({
   preferences: z.record(z.string().min(1).max(40), z.unknown().nullable()),
 });
 export type UpdateUserPreferencesRequest = z.infer<typeof UpdateUserPreferencesRequest>;
+
+/**
+ * Everything Darkbeacon can do with a character's EVE sign-in, by feature, in words people
+ * recognise, with the ESI scopes each needs. The required ones are always asked for when a
+ * character is linked; the optional ones (`extra`) only when its owner picks them on the
+ * character's Access page. One EVE sign-in grants a set of scopes: picking features means signing
+ * in again for all of them at once (`identity` checks these lists against its own).
+ */
+export interface EveAccessFeature {
+  id: string;
+  title: string;
+  /** What it unlocks, in one line. */
+  description: string;
+  scopes: readonly string[];
+  /** The opt-in it is (null: required, asked for at every link). */
+  extra: OptionalEveScope | null;
+}
+
+export const EVE_ACCESS_FEATURES: readonly EveAccessFeature[] = [
+  {
+    id: 'tracking',
+    title: 'Tracking',
+    description: 'Where the character is, its ship and whether it is online, on the maps that track it.',
+    scopes: [
+      'esi-location.read_location.v1',
+      'esi-location.read_ship_type.v1',
+      'esi-location.read_online.v1',
+    ],
+    extra: null,
+  },
+  {
+    id: 'waypoints',
+    title: 'Destination and waypoints',
+    description: 'Routes set the in-game autopilot for it.',
+    scopes: ['esi-ui.write_waypoint.v1'],
+    extra: null,
+  },
+  {
+    id: 'search',
+    title: 'Search',
+    description: 'Name pickers find structures.',
+    scopes: ['esi-search.search_structures.v1'],
+    extra: null,
+  },
+  {
+    id: 'standings',
+    title: 'Standings',
+    description: "Its, its corporation's and its alliance's contacts colour who holds space.",
+    scopes: [
+      'esi-characters.read_contacts.v1',
+      'esi-corporations.read_contacts.v1',
+      'esi-alliances.read_contacts.v1',
+    ],
+    extra: null,
+  },
+  {
+    id: 'corporationStructures',
+    title: 'Corporation structures',
+    description: "Its corporation's jump bridges; fuel and timers with the Station_Manager role.",
+    scopes: ['esi-corporations.read_structures.v1'],
+    extra: null,
+  },
+  {
+    id: 'wallet',
+    title: 'Wallet balance',
+    description: 'Its balance on the characters page.',
+    scopes: ['esi-wallet.read_character_wallet.v1'],
+    extra: 'wallet',
+  },
+  {
+    id: 'assets',
+    title: 'The ship it flies',
+    description: 'Its assets, to weigh the ship it flies for a hole’s mass.',
+    scopes: ['esi-assets.read_assets.v1'],
+    extra: 'assets',
+  },
+  {
+    id: 'structures',
+    title: 'Citadels',
+    description: 'Public citadels and the ones it may use: Keepstars, Fortizars, jump bridges.',
+    scopes: ['esi-universe.read_structures.v1'],
+    extra: 'structures',
+  },
+  {
+    id: 'jumps',
+    title: 'Jump planner skills',
+    description: 'Its skills fill the jump planner.',
+    scopes: ['esi-skills.read_skills.v1'],
+    extra: 'jumps',
+  },
+  {
+    id: 'fatigue',
+    title: 'Jump fatigue',
+    description: 'Its jump fatigue in the jump planner.',
+    scopes: ['esi-characters.read_fatigue.v1'],
+    extra: 'fatigue',
+  },
+];

@@ -507,9 +507,9 @@ describe('JumpPage', () => {
       await screen.findByRole('region', { name: 'Route' });
       await user.click(screen.getByRole('button', { name: 'Filter: Keepstar' }));
       const filter = await screen.findByRole('menu');
-      // One EVE sign-in adds the permission.
+      // The main's Access page, with structures ticked.
       const allow = await within(filter).findByRole('menuitem', { name: /Allow your alliance/ });
-      expect(allow.getAttribute('href')).toMatch(/extras=structures/);
+      expect(allow.getAttribute('href')).toMatch(/^\/characters\/access\?character=\d+&add=structures$/);
       // Nothing passes: the route cannot land anywhere between its points.
       await waitFor(() => expect(requests.at(-1)).toMatchObject({ landOnly: [] }));
     });
@@ -626,10 +626,10 @@ describe('JumpPage', () => {
     expect(skills.hasAttribute('data-warn')).toBe(true);
     await user.click(skills);
     const link = await within(panel).findByRole('link', { name: 'Allow skills for Ayla Vex' });
+    // The pilot's Access page, with the skills ticked.
     const href = new URL(link.getAttribute('href')!, 'http://x');
-    expect(href.pathname).toBe(routes.auth.eveLogin.path);
-    expect(href.searchParams.get('extras')).toBe('jumps');
-    expect(href.searchParams.get('returnTo')).toMatch(/^\/jump/);
+    expect(href.pathname).toBe('/characters/access');
+    expect(href.searchParams.get('add')).toBe('jumps');
     expect(within(panel).getByText(/to fill these from EVE/)).toBeTruthy();
     // Nothing from ESI: the remembered levels stay, and the card says they are assumed.
     expect(within(panel).getByText('10 ly range · Assumed, not read from EVE')).toBeTruthy();
@@ -659,7 +659,7 @@ describe('JumpPage', () => {
     await user.click(skills);
     expect(within(panel).getByText(/From ESI · Ayla Vex/)).toBeTruthy();
     const fatigue = within(panel).getByRole('link', { name: 'Read jump fatigue too' });
-    expect(new URL(fatigue.getAttribute('href')!, 'http://x').searchParams.get('extras')).toMatch(/fatigue/);
+    expect(new URL(fatigue.getAttribute('href')!, 'http://x').searchParams.get('add')).toBe('fatigue');
     expect(within(panel).queryByRole('link', { name: /Allow skills/ })).toBeNull();
   });
 

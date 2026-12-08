@@ -22,7 +22,7 @@ function redirectTo(request: NextRequest, path: string): NextResponse {
 
 /** The app's pages; anything else (robots.txt, scanners probing /wp-login.php) is a plain 404. */
 const PAGE =
-  /^\/(?:account|admin|maps|import|jump|characters|changelog|dev\/components|oauth\/authorize)?\/?$|^\/m\/[^/]+\/?$/;
+  /^\/(?:account|admin|maps|import|jump|characters(?:\/access)?|changelog|dev\/components|oauth\/authorize)?\/?$|^\/m\/[^/]+\/?$/;
 
 /**
  * Public maps (`/p/<token>`) and shared jump routes (`/j/<token>`): for anyone, signed in or not.
