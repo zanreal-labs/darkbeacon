@@ -243,62 +243,52 @@
   border-bottom-width: 2px;
 }
 
-/* ---- Phones: a tab bar of the shown widgets, one sheet above it ---- */
+/* ---- Phones: a floating pill of the shown widgets, one sheet above it ---- */
 
 .dock {
-  /* A tab bar on the screen's bottom edge: its buttons above the home indicator, its background
-     down to the edge (iOS sets the inset). The sheet and the map's own controls sit above it. */
-  --dock-height: 52px;
+  /* The pill floats over the map, low in the home indicator's band (iOS sets the inset). */
+  --dock-height: 56px;
+  /* Above the home indicator (iOS sets the inset; 10 px where there is none). */
+  --dock-bottom: max(10px, calc(env(safe-area-inset-bottom, 0px) - 8px));
   position: absolute;
   z-index: 10;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  right: 12px;
+  bottom: var(--dock-bottom);
+  left: 12px;
   display: flex;
   gap: 2px;
-  height: calc(var(--dock-height) + env(safe-area-inset-bottom, 0px));
+  height: var(--dock-height);
   margin: 0;
-  padding: 4px 8px env(safe-area-inset-bottom, 0px);
+  padding: 4px;
   overflow-x: auto;
-  container-type: inline-size;
-  border-top: 1px solid var(--dbk-color-border);
-  background: color-mix(in srgb, var(--dbk-color-bg) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--dbk-color-border) 70%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dbk-color-surface) 74%, transparent);
+  box-shadow:
+    var(--dbk-shadow-large),
+    inset 0 1px 0 rgb(255 255 255 / 6%);
   backdrop-filter: blur(20px) saturate(1.6);
   -webkit-backdrop-filter: blur(20px) saturate(1.6);
   list-style: none;
   scrollbar-width: none;
 }
 
-/* Every tab the same width, all of them on screen. */
 .dock li {
-  flex: 1 1 0;
-  min-width: 40px;
+  flex: 1 0 auto;
 }
 
-/* Too many tabs for their words (under about 58 px each): icons alone, their names still read out
-   and the open one named in its sheet. */
-@container (max-width: 405px) {
-  .dock:has(> li:nth-child(7)) .dockLabel {
-    display: none;
-  }
+/* More tabs than fit (7 or more on a phone): five and a half show, the half one saying the pill
+   scrolls sideways to the rest. */
+.dock:has(> li:nth-child(7)) {
+  container-type: inline-size;
 }
 
-@container (max-width: 463px) {
-  .dock:has(> li:nth-child(8)) .dockLabel {
-    display: none;
-  }
+.dock:has(> li:nth-child(7)) .dockButton {
+  min-width: calc((100cqw - 8px) / 5.5);
 }
 
-@container (max-width: 521px) {
-  .dock:has(> li:nth-child(9)) .dockLabel {
-    display: none;
-  }
-}
-
-@container (max-width: 760px) {
-  .dock:has(> li:nth-child(10)) .dockLabel {
-    display: none;
-  }
+.dockButton:active {
+  background: var(--dbk-color-surface-hover);
 }
 
 .dockButton {
@@ -309,11 +299,11 @@
   justify-content: center;
   gap: 2px;
   width: 100%;
-  min-width: 0;
-  height: 44px;
+  min-width: 58px;
+  height: 46px;
   padding: 0 6px;
   border: 0;
-  border-radius: var(--dbk-radius-large);
+  border-radius: 999px;
   background: none;
   color: var(--dbk-color-text-muted);
   font: inherit;
@@ -325,10 +315,6 @@
 .dockButton svg {
   width: 18px;
   height: 18px;
-}
-
-.dockButton:active {
-  background: var(--dbk-color-surface-hover);
 }
 
 .dockButton[aria-pressed='true'] {
@@ -372,33 +358,27 @@
 .sheet {
   position: absolute;
   z-index: 9;
-  right: 0;
-  /* On the dock (see .dock), full width, its top corners rounded: a sheet pulled up from the bar. */
-  bottom: calc(52px + env(safe-area-inset-bottom, 0px));
-  left: 0;
-  /* As tall as what it shows, up to most of the map: no empty slab under a short widget. */
-  height: auto;
-  min-height: 30%;
-  max-height: 62%;
-  border-width: 1px 0 0;
-  border-radius: var(--dbk-radius-large) var(--dbk-radius-large) 0 0;
+  right: 8px;
+  /* Above the floating dock (see .dock), with a gap so neither casts on the other. */
+  bottom: calc(56px + max(10px, calc(env(safe-area-inset-bottom, 0px) - 8px)) + 8px);
+  left: 8px;
+  height: 62%;
+  border-width: 1px;
+  border-radius: var(--dbk-radius-large);
   box-shadow: var(--dbk-shadow-large);
 }
 
-/* The sheet's title bar at the touch size: 44 px buttons, the title a step larger. */
+/* The sheet's title bar at the touch size: 44 px tall buttons, 36 px wide so the title keeps room. */
 .sheet .titleBar {
   --dbk-control-height-small: 44px;
   height: 48px;
-  padding: 0 0 0 var(--widget-pad, 16px);
-  border-bottom-color: color-mix(in srgb, var(--dbk-color-border) 60%, transparent);
-  background: var(--dbk-color-surface);
+  padding: 0 0 0 16px;
 }
 
 .sheet .actions {
   gap: 0;
 }
 
-/* 36 px wide and 44 px tall: the title keeps its room beside four of them. */
 .sheet .actions > :global(button) {
   width: 36px;
 }

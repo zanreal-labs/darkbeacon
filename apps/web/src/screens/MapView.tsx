@@ -737,11 +737,14 @@ export function MapView({
       <div
         className={styles.page}
         data-immersive
-        data-map-header
         style={
           {
             '--covered-right': `${covered.right}px`,
-            '--covered-bottom': `${covered.bottom}px`,
+            // What the phone's floating dock covers, up to its top: it sits above the home
+            // indicator (window.module.css, .dock), which the reported height leaves out.
+            '--covered-bottom': covered.bottom
+              ? `calc(${covered.bottom - 10}px + max(10px, env(safe-area-inset-bottom, 0px) - 8px))`
+              : '0px',
           } as CSSProperties
         }
       >

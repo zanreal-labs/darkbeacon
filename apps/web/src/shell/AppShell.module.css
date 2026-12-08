@@ -395,8 +395,6 @@ button.railLink {
 
 @media (max-width: 767px) {
   .shell {
-    /* A phone's bar: 44 px, the touch size of its buttons. */
-    --topbar-height: 44px;
     /* Pinned to the screen's edges. In the installed iOS app the layout viewport can fall short of
        the screen by the status bar (100dvh and `inset: 0` alike), leaving a band under the bottom
        bar; `--dbk-app-height` (pwa/viewport.ts) is then the screen's real height. */
@@ -426,30 +424,9 @@ button.railLink {
     display: none;
   }
 
-  /* 44 px touch targets around the smaller marks. */
   .mobileLogo {
     display: inline-grid;
-    flex: none;
     place-items: center;
-    width: 44px;
-    height: 44px;
-    margin-left: -11px;
-  }
-
-  .switcher {
-    height: 44px;
-  }
-
-  .accountTrigger {
-    flex: none;
-    width: 44px;
-    height: 44px;
-    margin-left: 0;
-  }
-
-  /* The map draws its own header band below its controls, with the hairline under it. */
-  .shell:has([data-map-header]) .topbar {
-    border-bottom: 0;
   }
 
   .topbar {

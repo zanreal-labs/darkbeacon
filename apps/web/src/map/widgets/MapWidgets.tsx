@@ -279,8 +279,8 @@ export function MapWidgets(props: Props) {
       : { left: 0, right: 0, rightBottom: 0 };
   const { left, right } = sides;
   const rightBottom = sides.right > 0 ? sides.rightBottom + layerTop : 0;
-  // The dock on the bottom edge (the home indicator's inset is added in CSS).
-  const bottom = phone && active ? 52 : 0;
+  // The floating dock with its gap above the bottom edge (the safe area is added in CSS).
+  const bottom = phone && active ? 66 : 0;
   const measured = !active || phone || resolved !== null;
   useEffect(() => {
     onCover({ left, right, rightBottom, bottom, measured });
@@ -370,9 +370,7 @@ export function MapWidgets(props: Props) {
                         onClick={() => setOpen((o) => (o === id ? null : id))}
                       >
                         <Icon aria-hidden />
-                        <span className={win.dockLabel} aria-hidden>
-                          {SHORT[id] ?? title}
-                        </span>
+                        <span aria-hidden>{SHORT[id] ?? title}</span>
                         {badge?.count ? (
                           <span className={win.dockCount} data-alert={badge.alert || undefined} aria-hidden>
                             {badge.count}
