@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, type ReactNode } from 'react';
-import { FoldVertical, LayoutGrid, Megaphone, RotateCcw, Save } from 'lucide-react';
+import { FoldVertical, LayoutGrid, RotateCcw, Save } from 'lucide-react';
 import type { SlotEntry } from '../../plugins/registry';
 import {
   IconButton,
@@ -127,7 +127,6 @@ export function WidgetsMenu({
         ) : (
           motd?.canEdit && (
             <MenuItem
-              icon={<Megaphone />}
               onSelect={() => {
                 writing.current = true;
                 onShownChange(true);

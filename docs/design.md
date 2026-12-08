@@ -353,8 +353,11 @@ What a pilot is looking for and how far ("gas within 2 jumps", "Rampant sites in
 for them every time they open the map.
 
 - A check is a site category (gas, relic, data, ore, combat, or any site), part of a name, or both,
-  and how far from home (home only, or up to 10 jumps). Each pilot keeps their own on each map (the
-  map preferences, `siteChecks`), up to 12.
+  and how far from home, typed as a number of jumps (0 is home only, up to 30). Each pilot keeps
+  their own on each map (the map preferences, `siteChecks`), up to 12.
+- Jumps are typed, never picked from a list: the app's small input, digits only, the number pad on
+  phones (`inputmode="numeric"`). On a check's row ("Gas ≤ [3] j") it is kept on Enter or when the
+  field is left; in the editor with the form.
 - The editor keeps the two apart: Category is a list, and "Only sites named" is a text field that
   stays empty unless the pilot types in it (its placeholder says "Every gas site", no browser
   autofill) and offers the names of that category's sites on the map. A category typed there ("Gas
@@ -367,8 +370,12 @@ for them every time they open the map.
   back to the map's home).
 - The window is a map widget, on for every pilot: in the right column under the message of the day,
   above the selected system's windows (it gives way before them when the column runs out, down to
-  its minimum), and first in the dock on phones. With no checks yet it says so and offers "Add a
-  site check", one click to the editor. The widgets menu hides and shows it.
+  its minimum), and first in the dock on phones (the Checks tab). With no checks yet it says so
+  and offers the quick adds and "Add a site check" (the editor). The widgets menu hides and shows
+  it, a switch like every other widget there (no icon).
+- Quick adds: one tap adds "Gas ≤3j", "Relic ≤3j", "Data ≤3j" or "Combat ≤3j" (the category within
+  3 jumps, no name), shown for the categories the pilot does not count yet, in the empty window, and after the checks
+  when there are some (so a short column still shows the checks).
 - Each check: its title and total, then the breakdown in one line as a pilot says it, "2 in home,
   4 at 1 jump (2 via WH3, 1 via WH1, 1 via WH2), 2 at 2 jumps via WH1", then its systems nearest
   first: pill, name, how far and through which hole out of home, the count, the time the way is

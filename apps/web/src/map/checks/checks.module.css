@@ -8,6 +8,29 @@
   gap: 10px;
 }
 
+/* One-tap adds ("Gas ≤3j"): a wrapping row of buttons. */
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* The jumps typed on a check's row: the app's input, two digits wide. */
+.jumps {
+  flex: none;
+  width: 4.5ch;
+}
+
+.jumps input {
+  text-align: center;
+}
+
+.within {
+  flex: none;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
 /* No checks yet: one row, what is missing and the button that opens the first one. */
 .empty {
   display: flex;

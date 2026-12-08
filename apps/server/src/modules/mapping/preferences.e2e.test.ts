@@ -114,7 +114,7 @@ describeEachDialect('map preferences and bookmark templates over HTTP', (t) => {
     for (const siteChecks of [
       [{ id: 'x', group: null, name: '', maxJumps: 1 }],
       [gas, gas],
-      [{ ...gas, maxJumps: 11 }],
+      [{ ...gas, maxJumps: 31 }],
       [{ ...gas, group: 'wormhole' }],
     ])
       expect((await call('PATCH', path, 'alice', { siteChecks })).status).toBe(400);

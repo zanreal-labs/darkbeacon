@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   SITE_CHECK_GROUP_LABEL,
@@ -18,6 +18,7 @@ import {
 import {
   Button,
   ConfirmDialog,
+  cx,
   Field,
   IconButton,
   Input,
@@ -51,10 +52,35 @@ import styles from './checks.module.css';
  * check as a pilot says it, the name part plainly a filter on the sites' names.
  */
 export function checkTitle(check: SiteCheckDto): string {
-  const category = check.group ? SITE_CHECK_GROUP_LABEL[check.group] : 'Sites';
-  const what = check.name ? `${category} named "${check.name}"` : category;
   const where = check.maxJumps === 0 ? 'in home' : `within ${jumpsText(check.maxJumps)}`;
-  return `${what} ${where}`;
+  return `${checkWhat(check)} ${where}`;
+}
+
+/** What a check counts, without how far: "Gas", "Combat named "Rampant"", "Sites named "Vast"". */
+function checkWhat(check: SiteCheckDto): string {
+  const category = check.group ? SITE_CHECK_GROUP_LABEL[check.group] : 'Sites';
+  return check.name ? `${category} named "${check.name}"` : category;
+}
+
+/** The categories a quick add offers, each within `QUICK_JUMPS` of home: one tap, no form. */
+export const QUICK_GROUPS: readonly SiteCheckGroup[] = ['gas', 'relic', 'data', 'combat'];
+export const QUICK_JUMPS = 3;
+
+/**
+ * Jumps as typed: digits only, 0 (home only) up to `SITE_CHECK_MAX_JUMPS` (more is read as the
+ * most); null for nothing typed.
+ */
+export function parseJumps(text: string): number | null {
+  const digits = text.trim();
+  if (!/^\d{1,3}$/.test(digits)) return null;
+  return Math.min(Number(digits), SITE_CHECK_MAX_JUMPS);
+}
+
+/** A free id among the pilot's checks. */
+function freeId(existing: readonly SiteCheckDto[]): string {
+  let id = newId();
+  while (existing.some((c) => c.id === id)) id = newId();
+  return id;
 }
 
 /** "gas site", "relic sites", "site": what a check's category counts, in running text. */
@@ -144,11 +170,14 @@ export function ChecksWidget({ checks, state, universe, systemLabels, loaded }: 
       {!ready ? (
         <SkeletonRows count={3} avatar={false} />
       ) : checks.checks.length === 0 && !checks.adding ? (
-        <div className={styles.empty}>
-          <p className={styles.muted}>No site checks yet.</p>
-          <Button size="sm" variant="secondary" icon={<Plus />} onClick={checks.add}>
-            Add a site check
-          </Button>
+        <div className={styles.body}>
+          <div className={styles.empty}>
+            <p className={styles.muted}>No site checks yet.</p>
+            <Button size="sm" variant="ghost" icon={<Plus />} onClick={checks.add}>
+              Add a site check
+            </Button>
+          </div>
+          <QuickAdds checks={checks} />
         </div>
       ) : (
         <div className={styles.body}>
@@ -198,9 +227,101 @@ export function ChecksWidget({ checks, state, universe, systemLabels, loaded }: 
               />
             ),
           )}
+          {/* Last, so the checks themselves stay in view when the column is short. */}
+          {!checks.adding && <QuickAdds checks={checks} />}
         </div>
       )}
     </WidgetWindow>
+  );
+}
+
+/**
+ * One tap adds a check of a category within `QUICK_JUMPS` of home ("Gas ≤3j"), for each category
+ * the pilot does not count yet (in the empty window, else after the checks); the jumps can then be
+ * typed on the check's row.
+ */
+function QuickAdds({ checks }: { checks: SiteChecksState }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const tracked = new Set(checks.checks.flatMap((c) => (c.group && c.name === null ? [c.group] : [])));
+  const offered = QUICK_GROUPS.filter((g) => !tracked.has(g));
+  if (offered.length === 0 || checks.checks.length >= SITE_CHECKS_MAX) return null;
+  const add = async (group: SiteCheckGroup) => {
+    // One at a time: each save sends the whole list.
+    setBusy(true);
+    try {
+      await checks.save([
+        ...checks.checks,
+        { id: freeId(checks.checks), group, name: null, maxJumps: QUICK_JUMPS },
+      ]);
+    } catch {
+      toast({ title: 'The check was not saved', tone: 'danger' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className={styles.quick} role="group" aria-label="Quick add">
+      {offered.map((group) => (
+        <Button
+          key={group}
+          size="sm"
+          variant="secondary"
+          icon={<Plus />}
+          disabled={busy}
+          aria-label={`Track ${SITE_CHECK_GROUP_LABEL[group].toLowerCase()} within ${QUICK_JUMPS} jumps`}
+          onClick={() => void add(group)}
+        >
+          {`${SITE_CHECK_GROUP_LABEL[group]} ≤${QUICK_JUMPS}j`}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Jumps typed in (the phone opens its number pad): digits only, kept on Enter or when the field is
+ * left, back to the value on Escape or when nothing valid was typed. Keyed by the value, so a
+ * saved change shows.
+ */
+function JumpsInput({
+  value,
+  label,
+  onCommit,
+  className,
+}: {
+  value: number;
+  label: string;
+  onCommit(jumps: number): void;
+  className?: string;
+}) {
+  const [text, setText] = useState(String(value));
+  const commit = () => {
+    const jumps = parseJumps(text);
+    setText(String(jumps ?? value));
+    if (jumps !== null && jumps !== value) onCommit(jumps);
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      commit();
+    } else if (e.key === 'Escape') setText(String(value));
+  };
+  return (
+    <Input
+      size="sm"
+      mono
+      className={cx(styles.jumps, className)}
+      inputMode="numeric"
+      pattern="[0-9]*"
+      maxLength={2}
+      enterKeyHint="done"
+      aria-label={label}
+      value={text}
+      onChange={(e) => setText(e.target.value.replace(/\D/g, ''))}
+      onBlur={commit}
+      onKeyDown={onKeyDown}
+    />
   );
 }
 
@@ -275,11 +396,28 @@ function CheckBlock({
   now: number;
   onEdit(): void;
 }) {
+  const toast = useToast();
   const breakdown = breakdownText(result, nameOf);
+  const setJumps = (maxJumps: number) =>
+    void checks
+      .save(checks.checks.map((c) => (c.id === result.check.id ? { ...c, maxJumps } : c)))
+      .catch(() => toast({ title: 'The check was not saved', tone: 'danger' }));
   return (
     <section className={styles.check} aria-label={checkTitle(result.check)}>
       <header className={styles.checkHead}>
-        <span className={styles.checkTitle}>{checkTitle(result.check)}</span>
+        <span className={styles.checkTitle}>{checkWhat(result.check)}</span>
+        <span className={styles.within} aria-hidden>
+          ≤
+        </span>
+        <JumpsInput
+          key={result.check.maxJumps}
+          value={result.check.maxJumps}
+          label={`Jumps from home for ${checkWhat(result.check)}`}
+          onCommit={setJumps}
+        />
+        <span className={styles.within} aria-hidden>
+          j
+        </span>
         <span className={styles.checkTotal} data-none={result.total === 0 || undefined}>
           {result.total}
         </span>
@@ -395,10 +533,6 @@ const GROUP_OPTIONS = [
   { value: 'any', label: 'Any category' },
   ...SiteCheckGroup.options.map((g) => ({ value: g, label: SITE_CHECK_GROUP_LABEL[g] })),
 ];
-const JUMP_OPTIONS = Array.from({ length: SITE_CHECK_MAX_JUMPS + 1 }, (_, n) => ({
-  value: String(n),
-  label: n === 0 ? 'Home only' : `Within ${jumpsText(n)}`,
-}));
 
 /**
  * Adds or changes one check: the category from a list, and apart from it, optionally, part of the
@@ -430,14 +564,15 @@ function CheckEditor({
   const [confirming, setConfirming] = useState(false);
 
   const category = group === 'any' ? null : (group as SiteCheckDto['group']);
+  const jumps = parseJumps(maxJumps);
   const draft: SiteCheckDto = {
     id: check?.id ?? '',
     group: category,
     name: name.trim() || null,
-    maxJumps: Number(maxJumps),
+    maxJumps: jumps ?? 0,
   };
   const meant = normalizeSiteCheck(draft);
-  const valid = meant.group !== null || (meant.name ?? '') !== '';
+  const valid = jumps !== null && (meant.group !== null || (meant.name ?? '') !== '');
   const typedCategory = draft.name !== null && meant.name === null;
 
   // The category's site names on the map, offered as the name is typed.
@@ -483,8 +618,18 @@ function CheckEditor({
         <Field label="Category">
           <Select size="sm" value={group} options={GROUP_OPTIONS} onValueChange={setGroup} />
         </Field>
-        <Field label="How far">
-          <Select size="sm" value={maxJumps} options={JUMP_OPTIONS} onValueChange={setMaxJumps} />
+        <Field label="Jumps from home" hint="0 is home only">
+          <Input
+            size="sm"
+            mono
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={2}
+            enterKeyHint="done"
+            value={maxJumps}
+            onChange={(e) => setMaxJumps(e.target.value.replace(/\D/g, ''))}
+            onBlur={() => setMaxJumps(String(parseJumps(maxJumps) ?? check?.maxJumps ?? 1))}
+          />
         </Field>
       </div>
       <Field label="Only sites named" optional={group !== 'any'} hint={hint}>

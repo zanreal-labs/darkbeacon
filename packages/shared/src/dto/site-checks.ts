@@ -18,8 +18,8 @@ export const SITE_CHECK_GROUP_LABEL: Record<SiteCheckGroup, string> = {
   combat: 'Combat',
 };
 
-/** Farthest a check looks, in jumps from home. */
-export const SITE_CHECK_MAX_JUMPS = 10;
+/** Farthest a check looks, in jumps from home (typed in, 0 to 30). */
+export const SITE_CHECK_MAX_JUMPS = 30;
 /** Most checks one pilot keeps on one map. */
 export const SITE_CHECKS_MAX = 12;
 /** Longest name part a check matches ("Rampant", "Vast Frontier Reservoir"). */

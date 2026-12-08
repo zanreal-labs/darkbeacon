@@ -51,12 +51,12 @@ export const MIN_SIZE = { w: 260, h: 140 };
  * The smallest each window gets, enough to read something: Signatures its title and about five
  * rows, System info the header and two lines of facts, Local three pilots, Routes the five trade
  * hubs every map starts with (title bar 26, five 21 px rows 109, padding 10, border 2), Kills
- * three rows, Site checks the one row it shows before the first check. A window sized by its
+ * three rows, Site checks its first line and the quick adds under it. A window sized by its
  * content never goes below it, and neither does a resize.
  */
 const MIN_SIZES: Record<string, { w: number; h: number }> = {
   motd: { w: 260, h: 64 },
-  checks: { w: 300, h: 64 },
+  checks: { w: 300, h: 110 },
   signatures: { w: 320, h: 180 },
   info: { w: 300, h: 110 },
   local: { w: 240, h: 130 },
