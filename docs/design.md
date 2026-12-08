@@ -322,6 +322,13 @@ for them every time they open the map.
 - A check is a site category (gas, relic, data, ore, combat, or any site), part of a name, or both,
   and how far from home (home only, or up to 10 jumps). Each pilot keeps their own on each map (the
   map preferences, `siteChecks`), up to 12.
+- The editor keeps the two apart: Category is a list, and "Only sites named" is a text field that
+  stays empty unless the pilot types in it (its placeholder says "Every gas site", no browser
+  autofill) and offers the names of that category's sites on the map. A category typed there ("Gas
+  site", "relic sites") is said to be one and saved as no name; a name no site on the map has yet is
+  said too. Checks saved before with a category as their name are read without it
+  (`normalizeSiteCheck`, on the server and in the browser; the rows are not migrated). A check that
+  finds nothing because of its name says how many sites of its category are in reach.
 - Home is the map's home (`homeSystem`), unless the pilot picked another system on the map in the
   window's "From" select (`homeSystemId`, kept with the checks; a system no longer on the map falls
   back to the map's home).

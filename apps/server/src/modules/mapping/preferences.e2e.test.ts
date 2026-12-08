@@ -2,8 +2,10 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { mapStream, type EventLog } from '@darkbeacon/core';
+import { json } from '@darkbeacon/db';
 import { describeEachDialect } from '@darkbeacon/db/testing';
 import type { MapDto, MapPreferencesDto } from '@darkbeacon/shared';
+import type { MapPreferenceTables } from '../../adapters/mapping/kysely-preferences.js';
 import { EVENT_LOG } from '../../platform/tokens.js';
 import { MapUseCases } from '@darkbeacon/mapping';
 import { createApp } from '../../app.js';
@@ -119,6 +121,32 @@ describeEachDialect('map preferences and bookmark templates over HTTP', (t) => {
 
     // Nobody else sees them.
     expect((await call('GET', path, 'bob')).status).toBe(404);
+  });
+
+  it('reads and saves a category typed as a name ("Gas site") as no name', async () => {
+    const map = (await call('POST', '/api/maps', 'alice', { name: 'Chain' })).body as MapDto;
+    const path = `/api/maps/${map.id}/preferences`;
+    const typed = { id: 'typed', group: 'gas', name: 'Gas site', maxJumps: 3 };
+    const nameOnly = { id: 'only', group: null, name: 'Relic sites', maxJumps: 1 };
+    const rampant = { id: 'rampant', group: 'combat', name: 'Rampant', maxJumps: 0 };
+
+    const saved = await call('PATCH', path, 'alice', { siteChecks: [typed, nameOnly, rampant] });
+    expect(saved.status).toBe(200);
+    const meant = [{ ...typed, name: null }, { ...nameOnly, group: 'relic', name: null }, rampant];
+    expect((saved.body as MapPreferencesDto).siteChecks).toEqual(meant);
+    expect(((await call('GET', path, 'alice')).body as MapPreferencesDto).siteChecks).toEqual(meant);
+
+    // A row saved before (as production holds one) is read as meant too; the row itself is left as it is.
+    await t.db
+      .db<MapPreferenceTables>()
+      .updateTable('map_preferences')
+      .set({ site_checks: json.encode([typed]) })
+      .where('map_id', '=', map.id)
+      .where('account_id', '=', 'alice')
+      .execute();
+    expect(((await call('GET', path, 'alice')).body as MapPreferencesDto).siteChecks).toEqual([
+      { ...typed, name: null },
+    ]);
   });
 
   it('lets managers set the map default template and publishes it with the settings', async () => {

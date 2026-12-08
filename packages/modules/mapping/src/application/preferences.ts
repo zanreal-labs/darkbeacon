@@ -1,5 +1,9 @@
 import { requireAccount, requireMapRole, type Actor, type Clock, type MapAccess } from '@darkbeacon/core';
-import type { MapPreferencesDto, UpdateMapPreferencesRequest } from '@darkbeacon/shared';
+import {
+  normalizeSiteCheck,
+  type MapPreferencesDto,
+  type UpdateMapPreferencesRequest,
+} from '@darkbeacon/shared';
 import type { MapPreferences } from '../domain/map.js';
 import type { MapPreferenceRepository } from '../ports/index.js';
 
@@ -69,7 +73,7 @@ export class MapPreferenceUseCases {
         request.bookmarkOrder !== undefined ? request.bookmarkOrder : (current?.bookmarkOrder ?? null),
       homeSystemId:
         request.homeSystemId !== undefined ? request.homeSystemId : (current?.homeSystemId ?? null),
-      siteChecks: request.siteChecks ?? current?.siteChecks ?? [],
+      siteChecks: request.siteChecks?.map(normalizeSiteCheck) ?? current?.siteChecks ?? [],
       updatedAt: this.ports.clock.now(),
     };
     await this.ports.preferences.save(next);

@@ -211,6 +211,11 @@ export interface CheckDistance {
 export interface CheckResult {
   check: SiteCheckDto;
   total: number;
+  /**
+   * The sites in reach the check would count without its name part (its category, or any site):
+   * what a check that finds nothing says is there instead. Equal to `total` with no name part.
+   */
+  withoutName: number;
   /** Nearest first. */
   distances: readonly CheckDistance[];
   /** Nearest first, then most sites. */
@@ -224,9 +229,13 @@ export function runCheck(
   signatures: Iterable<CheckedSignature>,
 ): CheckResult {
   const bySystem = new Map<number, { count: number; names: string[] }>();
+  const unnamed: SiteCheckDto = { ...check, name: null };
+  let withoutName = 0;
   for (const signature of signatures) {
     const r = reach.get(signature.solarSystemId);
-    if (!r || r.jumps > check.maxJumps || !matchesCheck(signature, check)) continue;
+    if (!r || r.jumps > check.maxJumps) continue;
+    if (matchesCheck(signature, unnamed)) withoutName += 1;
+    if (!matchesCheck(signature, check)) continue;
     const entry = bySystem.get(signature.solarSystemId) ?? { count: 0, names: [] };
     entry.count += 1;
     if (signature.name) entry.names.push(signature.name);
@@ -253,6 +262,7 @@ export function runCheck(
   return {
     check,
     total: systems.reduce((sum, s) => sum + s.count, 0),
+    withoutName,
     distances: [...distances]
       .sort(([a], [b]) => a - b)
       .map(([jumps, d]) => ({

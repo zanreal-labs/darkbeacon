@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   SITE_CHECK_GROUP_LABEL,
@@ -8,7 +8,9 @@ import {
   SITE_CHECK_NAME_MAX,
   SITE_CHECKS_MAX,
   SiteCheckGroup,
+  normalizeSiteCheck,
   type MapSystemDto,
+  type SignatureDto,
   type SiteCheckDto,
   type SystemLabelDto,
   type UniverseSystemDto,
@@ -35,6 +37,7 @@ import { WidgetWindow } from '../widgets/WidgetWindow';
 import {
   breakdownText,
   jumpsText,
+  matchesCheck,
   validityBasis,
   validityText,
   type CheckResult,
@@ -43,16 +46,21 @@ import {
 import type { SiteChecksState } from './useSiteChecks';
 import styles from './checks.module.css';
 
-/** "Gas within 2 jumps", "Combat "Rampant" in home": a check as a pilot says it. */
+/**
+ * "Gas within 2 jumps", "Combat named "Rampant" in home", "Sites named "Rampant" within 1 jump": a
+ * check as a pilot says it, the name part plainly a filter on the sites' names.
+ */
 export function checkTitle(check: SiteCheckDto): string {
-  const what = [
-    check.group ? SITE_CHECK_GROUP_LABEL[check.group] : null,
-    check.name ? `"${check.name}"` : null,
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const category = check.group ? SITE_CHECK_GROUP_LABEL[check.group] : 'Sites';
+  const what = check.name ? `${category} named "${check.name}"` : category;
   const where = check.maxJumps === 0 ? 'in home' : `within ${jumpsText(check.maxJumps)}`;
   return `${what} ${where}`;
+}
+
+/** "gas site", "relic sites", "site": what a check's category counts, in running text. */
+function sitesWord(group: SiteCheckDto['group'], count = 1): string {
+  const site = count === 1 ? 'site' : 'sites';
+  return group ? `${SITE_CHECK_GROUP_LABEL[group].toLowerCase()} ${site}` : site;
 }
 
 /** The time, once a minute: the ways' hours count down while the window is open. */
@@ -140,6 +148,7 @@ export function ChecksWidget({ checks, state, universe, systemLabels, loaded }: 
           {checks.adding && (
             <CheckEditor
               existing={checks.checks}
+              signatures={state.signatures}
               onCancel={checks.stopAdding}
               onSave={async (check) => {
                 await checks.save([...checks.checks, check]);
@@ -153,6 +162,7 @@ export function ChecksWidget({ checks, state, universe, systemLabels, loaded }: 
                 key={result.check.id}
                 check={result.check}
                 existing={checks.checks}
+                signatures={state.signatures}
                 onCancel={() => setEditing(null)}
                 onSave={async (check) => {
                   await checks.save(checks.checks.map((c) => (c.id === check.id ? check : c)));
@@ -269,7 +279,11 @@ function CheckBlock({
       </header>
       {result.total === 0 ? (
         <p className={styles.muted}>
-          {checks.home === null ? 'No home to count from.' : 'None in reach on the map.'}
+          {checks.home === null
+            ? 'No home to count from.'
+            : result.check.name && result.withoutName > 0
+              ? `${result.withoutName} ${sitesWord(result.check.group, result.withoutName)} in reach, none named "${result.check.name}".`
+              : 'None in reach on the map.'}
         </p>
       ) : (
         <>
@@ -370,7 +384,7 @@ function ResultRow({
 }
 
 const GROUP_OPTIONS = [
-  { value: 'any', label: 'Any site' },
+  { value: 'any', label: 'Any category' },
   ...SiteCheckGroup.options.map((g) => ({ value: g, label: SITE_CHECK_GROUP_LABEL[g] })),
 ];
 const JUMP_OPTIONS = Array.from({ length: SITE_CHECK_MAX_JUMPS + 1 }, (_, n) => ({
@@ -378,27 +392,63 @@ const JUMP_OPTIONS = Array.from({ length: SITE_CHECK_MAX_JUMPS + 1 }, (_, n) => 
   label: n === 0 ? 'Home only' : `Within ${jumpsText(n)}`,
 }));
 
-/** Adds or changes one check: a category, part of a name, or both, and how far from home. */
+/**
+ * Adds or changes one check: the category from a list, and apart from it, optionally, part of the
+ * sites' names, empty until the pilot types one. The names of the category's sites on the map are
+ * offered as they type; a category typed as a name ("Gas site") is said to be one and saved as no
+ * name, and a name no site on the map has yet is said too.
+ */
 function CheckEditor({
   check,
   existing,
+  signatures,
   onSave,
   onCancel,
   onRemove,
 }: {
   check?: SiteCheckDto;
   existing: readonly SiteCheckDto[];
+  signatures: ReadonlyMap<string, Pick<SignatureDto, 'group' | 'name'>>;
   onSave(check: SiteCheckDto): Promise<void>;
   onCancel(): void;
   onRemove?(): Promise<void>;
 }) {
   const toast = useToast();
+  const listId = useId();
   const [group, setGroup] = useState<string>(check?.group ?? 'gas');
   const [name, setName] = useState(check?.name ?? '');
   const [maxJumps, setMaxJumps] = useState(String(check?.maxJumps ?? 1));
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const valid = group !== 'any' || name.trim() !== '';
+
+  const category = group === 'any' ? null : (group as SiteCheckDto['group']);
+  const draft: SiteCheckDto = {
+    id: check?.id ?? '',
+    group: category,
+    name: name.trim() || null,
+    maxJumps: Number(maxJumps),
+  };
+  const meant = normalizeSiteCheck(draft);
+  const valid = meant.group !== null || (meant.name ?? '') !== '';
+  const typedCategory = draft.name !== null && meant.name === null;
+
+  // The category's site names on the map, offered as the name is typed.
+  const named = useMemo(() => {
+    const byCategory: SiteCheckDto = { id: '', group: category, name: null, maxJumps: 0 };
+    const seen = new Set<string>();
+    for (const s of signatures.values()) {
+      if (s.name && matchesCheck({ ...s, solarSystemId: 0 }, byCategory)) seen.add(s.name);
+    }
+    return [...seen].sort((a, b) => a.localeCompare(b));
+  }, [signatures, category]);
+  const part = meant.name?.toLowerCase();
+  const unseen = !!part && !named.some((n) => n.toLowerCase().includes(part));
+
+  const hint = typedCategory
+    ? `"${draft.name}" is a category, not a site's name: this counts every ${sitesWord(meant.group)}.`
+    : unseen
+      ? `No ${sitesWord(meant.group)} on the map has "${meant.name}" in its name yet.`
+      : undefined;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -407,12 +457,7 @@ function CheckEditor({
     while (!check && existing.some((c) => c.id === id)) id = newId();
     setBusy(true);
     try {
-      await onSave({
-        id,
-        group: group === 'any' ? null : (group as SiteCheckDto['group']),
-        name: name.trim() || null,
-        maxJumps: Number(maxJumps),
-      });
+      await onSave({ ...meant, id });
     } catch {
       toast({ title: 'The check was not saved', tone: 'danger' });
     } finally {
@@ -427,22 +472,31 @@ function CheckEditor({
       aria-label={check ? 'Edit check' : 'New check'}
     >
       <div className={styles.editorRow}>
-        <Field label="Site">
+        <Field label="Category">
           <Select size="sm" value={group} options={GROUP_OPTIONS} onValueChange={setGroup} />
         </Field>
         <Field label="How far">
           <Select size="sm" value={maxJumps} options={JUMP_OPTIONS} onValueChange={setMaxJumps} />
         </Field>
       </div>
-      <Field label="Name contains" optional>
+      <Field label="Only sites named" optional={group !== 'any'} hint={hint}>
         <Input
           size="sm"
           value={name}
           maxLength={SITE_CHECK_NAME_MAX}
-          placeholder="Rampant"
+          placeholder={category ? `Every ${sitesWord(category)}` : "Part of a site's name"}
+          autoComplete="off"
+          list={named.length > 0 ? listId : undefined}
           onChange={(e) => setName(e.target.value)}
         />
       </Field>
+      {named.length > 0 && (
+        <datalist id={listId}>
+          {named.map((n) => (
+            <option key={n} value={n} />
+          ))}
+        </datalist>
+      )}
       <div className={styles.editorButtons}>
         {onRemove && (
           <>

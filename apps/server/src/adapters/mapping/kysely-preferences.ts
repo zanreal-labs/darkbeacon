@@ -1,5 +1,6 @@
 import { json, type Database } from '@darkbeacon/db';
 import type { MapPreferenceRepository, MapPreferences } from '@darkbeacon/mapping';
+import { normalizeSiteCheck } from '@darkbeacon/shared';
 
 export interface MapPreferenceTables {
   map_preferences: {
@@ -37,7 +38,10 @@ export class KyselyMapPreferenceRepository implements MapPreferenceRepository {
       bookmarkTemplate: row.bookmark_template,
       bookmarkOrder: (row.bookmark_order as MapPreferences['bookmarkOrder']) ?? null,
       homeSystemId: row.home_system_id == null ? null : Number(row.home_system_id),
-      siteChecks: json.decode<NonNullable<MapPreferences['siteChecks']>>(row.site_checks) ?? [],
+      // Read as meant: a stored name that is only a category ("Gas site") filters nothing.
+      siteChecks: (json.decode<NonNullable<MapPreferences['siteChecks']>>(row.site_checks) ?? []).map(
+        normalizeSiteCheck,
+      ),
       updatedAt: Number(row.updated_at),
     };
   }

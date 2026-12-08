@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ConnectionIntelDto, SiteCheckDto } from '@darkbeacon/shared';
+import { normalizeSiteCheck, type ConnectionIntelDto, type SiteCheckDto } from '@darkbeacon/shared';
 import { homeSystem, type MapState } from '../mapState';
 import type { MapPath } from '../MapCanvas';
 import { useMapPreferences } from '../useMapPreferences';
@@ -69,7 +69,12 @@ export function useSiteChecks({
   enabled?: boolean;
 }): SiteChecksState {
   const { preferences, settled, update } = useMapPreferences(mapId, { enabled });
-  const checks = useMemo(() => preferences.siteChecks ?? [], [preferences.siteChecks]);
+  // Read as meant: a name that is only a category ("Gas site", saved before the editor kept them
+  // apart, or by a server still on the old code) filters nothing.
+  const checks = useMemo(
+    () => (preferences.siteChecks ?? []).map(normalizeSiteCheck),
+    [preferences.siteChecks],
+  );
   const ownHome = preferences.homeSystemId ?? null;
   const mapHome = useMemo(
     () => homeSystem(state.systems, state.connections)?.solarSystemId ?? null,

@@ -42,6 +42,34 @@ export const SiteCheckDto = z
   });
 export type SiteCheckDto = z.infer<typeof SiteCheckDto>;
 
+/**
+ * The category a text names when it is a category and not a site's name: "gas", "Gas site",
+ * "relic sites" (as pilots say it and the EVE client prints it), or "any" for "site", "any site".
+ * Null for anything else ("Rampant", "Perimeter Reservoir").
+ */
+export function siteCheckCategoryOf(text: string): SiteCheckGroup | 'any' | null {
+  const words = text.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (/^(?:any(?: sites?)?|sites?)$/.test(words)) return 'any';
+  const named = /^(gas|relic|data|ore|combat)(?: sites?)?$/.exec(words)?.[1];
+  return named ? SiteCheckGroup.parse(named) : null;
+}
+
+/**
+ * A check as it is meant, read from storage or a form: a name that is only a category ("Gas site"
+ * typed into the name of a gas check) filters nothing, so it is no name; a name-only check whose
+ * name is a category becomes a check of that category. A blank name is no name. Applied when checks
+ * are read and saved, so stored checks need no migration.
+ */
+export function normalizeSiteCheck(check: SiteCheckDto): SiteCheckDto {
+  const name = check.name?.trim() ? check.name.trim() : null;
+  const category = name === null ? null : siteCheckCategoryOf(name);
+  if (category === null) return name === check.name ? check : { ...check, name };
+  if (check.group !== null) return { ...check, name: null };
+  // "Any site" with no category: kept as typed, a check needs one or the other.
+  if (category === 'any') return name === check.name ? check : { ...check, name };
+  return { ...check, group: category, name: null };
+}
+
 export const SiteChecks = z
   .array(SiteCheckDto)
   .max(SITE_CHECKS_MAX)
