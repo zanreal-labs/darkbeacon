@@ -51,11 +51,12 @@ export const MIN_SIZE = { w: 260, h: 140 };
  * The smallest each window gets, enough to read something: Signatures its title and about five
  * rows, System info the header and two lines of facts, Local three pilots, Routes the five trade
  * hubs every map starts with (title bar 26, five 21 px rows 109, padding 10, border 2), Kills
- * three rows. A window sized by its content never goes below it, and neither does a resize.
+ * three rows, Site checks the one row it shows before the first check. A window sized by its
+ * content never goes below it, and neither does a resize.
  */
 const MIN_SIZES: Record<string, { w: number; h: number }> = {
   motd: { w: 260, h: 64 },
-  checks: { w: 300, h: 110 },
+  checks: { w: 300, h: 64 },
   signatures: { w: 320, h: 180 },
   info: { w: 300, h: 110 },
   local: { w: 240, h: 130 },
@@ -65,21 +66,12 @@ const MIN_SIZES: Record<string, { w: number; h: number }> = {
 
 export const minSize = (id: string): { w: number; h: number } => MIN_SIZES[id] ?? MIN_SIZE;
 
-/**
- * Windows that float from the start, where they stand until someone moves them (Reset layout puts
- * them back): the site checks at the top left, under the search, so the column on the right keeps
- * its room for the selected system's windows.
- */
-export const DEFAULT_FLOATING: Readonly<Record<string, StoredBox>> = {
-  checks: { x: GUTTER, y: GUTTER, w: 340, h: 360 },
-};
-
 /** Docked windows stand 8 px apart in their column. */
 export const DOCK_GAP = 8;
 
 /**
  * The column's order, top to bottom: what a pilot reads first is on top (the map's message of the
- * day above everything). Others follow.
+ * day above everything, then the viewer's site checks, on for everyone). Others follow.
  */
 export const DOCK_ORDER: readonly string[] = [
   'motd',
@@ -97,7 +89,7 @@ export const DOCK_ORDER: readonly string[] = [
  */
 const DOCK_SHARE: Record<string, number> = {
   motd: 0.3,
-  checks: 0.5,
+  checks: 0.3,
   info: 0.4,
   signatures: 0.45,
   local: 0.25,
@@ -108,8 +100,8 @@ const OTHER_SHARE = 0.25;
 
 /**
  * Who gives way first when the column runs past the bottom: the extra widgets, Kills and Routes,
- * then the message of the day, the site checks, Signatures (it scrolls anyway), then Local, then System info, each
- * down to its minimum.
+ * then the message of the day, the site checks, Signatures (it scrolls anyway), then Local, then
+ * System info, each down to its minimum.
  */
 function giveWayOrder(order: readonly string[]): number[] {
   const rank = (id: string) => {
@@ -392,7 +384,7 @@ export function resolveBoxes(
   ids: readonly string[],
   natural: Readonly<Record<string, number | undefined>> = {},
 ): Resolved {
-  const kept: Record<string, StoredBox> = { ...DEFAULT_FLOATING, ...layout.boxes };
+  const kept = layout.boxes;
   const floatingIds = ids.filter((id) => kept[id]);
   const docked = ids.filter((id) => !kept[id]);
   const base: Record<string, Box> = {};

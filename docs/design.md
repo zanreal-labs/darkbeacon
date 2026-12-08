@@ -361,10 +361,10 @@ for them every time they open the map.
 - Home is the map's home (`homeSystem`), unless the pilot picked another system on the map in the
   window's "From" select (`homeSystemId`, kept with the checks; a system no longer on the map falls
   back to the map's home).
-- The window is a map widget: it shows while the pilot has checks (or is adding the first), floats
-  at the top left under the search until it is moved, so the column keeps its room for the selected
-  system; on phones it is first in the dock. The widgets menu adds the first check, or hides and
-  shows the window.
+- The window is a map widget, on for every pilot: in the right column under the message of the day,
+  above the selected system's windows (it gives way before them when the column runs out, down to
+  its minimum), and first in the dock on phones. With no checks yet it says so and offers "Add a
+  site check", one click to the editor. The widgets menu hides and shows it.
 - Each check: its title and total, then the breakdown in one line as a pilot says it, "2 in home,
   4 at 1 jump (2 via WH3, 1 via WH1, 1 via WH2), 2 at 2 jumps via WH1", then its systems nearest
   first: pill, name, how far and through which hole out of home, the count, the time the way is

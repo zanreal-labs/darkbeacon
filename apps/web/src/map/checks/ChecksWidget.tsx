@@ -126,7 +126,8 @@ export function ChecksWidget({ checks, state, universe, systemLabels, loaded }: 
       title="Site checks"
       count={ready && checks.checks.length > 0 ? total : undefined}
       actions={
-        !full && (
+        !full &&
+        checks.checks.length > 0 && (
           <IconButton
             size="sm"
             label="Add a check"
@@ -142,6 +143,13 @@ export function ChecksWidget({ checks, state, universe, systemLabels, loaded }: 
     >
       {!ready ? (
         <SkeletonRows count={3} avatar={false} />
+      ) : checks.checks.length === 0 && !checks.adding ? (
+        <div className={styles.empty}>
+          <p className={styles.muted}>No site checks yet.</p>
+          <Button size="sm" variant="secondary" icon={<Plus />} onClick={checks.add}>
+            Add a site check
+          </Button>
+        </div>
       ) : (
         <div className={styles.body}>
           <HomeLine checks={checks} state={state} universe={universe} />

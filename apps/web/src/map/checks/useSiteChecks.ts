@@ -8,7 +8,7 @@ import { useMapPreferences } from '../useMapPreferences';
 import { readStored, writeStored } from '../widgets/storage';
 import { connectionExpiry, reachFrom, runCheck, type CheckResult, type Reach } from './compute';
 
-/** Maps whose site checks the viewer hid from the widgets menu (they stay saved). */
+/** Maps whose site checks window the viewer hid from the widgets menu (the checks stay saved). */
 export const CHECKS_HIDDEN_KEY = 'dbk-checks-hidden';
 
 const isIdList = (v: unknown): v is string[] => Array.isArray(v) && v.every((id) => typeof id === 'string');
@@ -35,7 +35,10 @@ export interface SiteChecksState {
   reach: ReadonlyMap<number, Reach>;
   /** Connection intel arrived (without it no way has a time). */
   timed: boolean;
-  /** Whether the window shows: the viewer has checks and did not hide them, or is writing one. */
+  /**
+   * Whether the window shows: on for everyone (with no checks yet it invites the first one) until
+   * the viewer hides it from the widgets menu; always while writing one.
+   */
   shown: boolean;
   hidden: boolean;
   /** The editor for a new check is open. */
@@ -161,7 +164,7 @@ export function useSiteChecks({
     mapHome,
     reach,
     timed: intel !== undefined,
-    shown: enabled && (adding || (checks.length > 0 && !hidden)),
+    shown: enabled && (adding || !hidden),
     hidden,
     adding,
     add: () => {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, type ReactNode } from 'react';
-import { FoldVertical, LayoutGrid, Megaphone, RotateCcw, Save, ScanSearch } from 'lucide-react';
+import { FoldVertical, LayoutGrid, Megaphone, RotateCcw, Save } from 'lucide-react';
 import type { SlotEntry } from '../../plugins/registry';
 import {
   IconButton,
@@ -23,7 +23,7 @@ import type { WidgetsController } from './useWidgetsLayout';
  * after the core ones, all of them hidden for a moment, windows sized by hand back to their
  * content, and Reset layout. The message of the day comes first: a switch while the map has one
  * (off hides it until it changes), or for its managers a way to write one while it has none. The
- * viewer's site checks follow it the same way: a switch while there are some, else Add.
+ * viewer's site checks follow it: a switch (on unless the viewer turned it off).
  */
 export function WidgetsMenu({
   controller,
@@ -53,8 +53,8 @@ export function WidgetsMenu({
    * top (picking one sets which widgets show), the widgets' own switches below.
    */
   viewMenu?: { items: ReactNode; active: { slot: number; name: string; modified: boolean } | null };
-  /** The viewer's site checks: a switch while there are some, else a way to add the first. */
-  checks?: Pick<SiteChecksState, 'checks' | 'hidden' | 'hide' | 'show' | 'add'>;
+  /** The viewer's site checks window: a switch. */
+  checks?: Pick<SiteChecksState, 'hidden' | 'hide' | 'show'>;
   className?: string;
 }) {
   const keepOpen = (e: Event) => e.preventDefault();
@@ -138,27 +138,16 @@ export function WidgetsMenu({
             </MenuItem>
           )
         )}
-        {checks &&
-          (checks.checks.length > 0 ? (
-            <MenuCheckboxItem
-              checked={!checks.hidden}
-              disabled={!shown}
-              onCheckedChange={(on) => (on === true ? checks.show() : checks.hide())}
-              onSelect={keepOpen}
-            >
-              Site checks
-            </MenuCheckboxItem>
-          ) : (
-            <MenuItem
-              icon={<ScanSearch />}
-              onSelect={() => {
-                onShownChange(true);
-                checks.add();
-              }}
-            >
-              Add a site check…
-            </MenuItem>
-          ))}
+        {checks && (
+          <MenuCheckboxItem
+            checked={!checks.hidden}
+            disabled={!shown}
+            onCheckedChange={(on) => (on === true ? checks.show() : checks.hide())}
+            onSelect={keepOpen}
+          >
+            Site checks
+          </MenuCheckboxItem>
+        )}
         {items.map((item) => (
           <MenuCheckboxItem
             key={item.id}
