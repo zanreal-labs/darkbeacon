@@ -36,10 +36,10 @@ export const URGENT_KINDS: readonly DiscordNotifyKind[] = [
   'structures',
 ];
 /**
- * Kinds posted in quiet hours too (without mentions): the urgent ones, and way-home watches,
- * which someone set for themselves and is waiting on.
+ * Kinds posted in quiet hours too (without mentions): the urgent ones, and route alerts, which
+ * someone set for themselves and is waiting on.
  */
-export const QUIET_HOURS_KINDS: readonly DiscordNotifyKind[] = [...URGENT_KINDS, 'routeWatches'];
+export const QUIET_HOURS_KINDS: readonly DiscordNotifyKind[] = [...URGENT_KINDS, 'routes'];
 
 /** What a map starts with: the things a fleet acts on, quiet about the chatty ones. */
 export const DEFAULT_SETTINGS: DiscordNotifySettings = {
@@ -53,7 +53,7 @@ export const DEFAULT_SETTINGS: DiscordNotifySettings = {
     pings: true,
     wayHome: false,
     arrivals: false,
-    // A member asked for it; the one who set the watch alone is mentioned.
+    // Kept for settings saved before route alerts came through the bell as `routes`; unused.
     routeWatches: true,
     // What the bell says: someone alerted the map, a structure is in trouble, a route alert.
     alerts: true,

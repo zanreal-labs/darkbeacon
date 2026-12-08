@@ -7,8 +7,6 @@ import type {
   MapSystemDto,
   NotificationRaisedDto,
   PingDto,
-  RouteWatchClosedEvent,
-  RouteWatchOpenedEvent,
   UniverseSystemDto,
   WayHomeDto,
 } from '@darkbeacon/plugin-sdk';
@@ -50,7 +48,7 @@ export interface Embed {
 export interface Note {
   kind: DiscordNotifyKind;
   embed: Embed;
-  /** Mention this account's Discord user (a way-home watch opening for the one who set it). */
+  /** Mention this account's Discord user (a route alert, for the one who set it). */
   ping?: { accountId: string };
   /**
    * False for a note of an urgent kind that is not urgent itself (a peacetime alert, fuel for
@@ -244,25 +242,32 @@ const SEVERITY_COLOR: Record<NotificationRaisedDto['severity'], number> = {
 /**
  * What the bell kept for the map: an alert (a ping from a preset), a structure in trouble, a
  * route alert. A strategic alert is urgent and a peacetime one is not; an alert from before
- * levels, a structure and a route alert are urgent when they are dangers.
+ * levels and a structure are urgent when they are dangers. A route alert is for the one member
+ * who set it: it mentions them alone (never a role or @here) and is posted in quiet hours too,
+ * without the mention. The routing words it ("Route to Jita: 3 jumps, high-sec only", "3 jumps
+ * from the exit Nourvukaiken (0.8)."), whether the jumps count from Home or from the chain.
  */
 export function notificationNote(view: MapView, n: NotificationRaisedDto): Note {
-  const urgent = n.level ? n.level === 'strategic' : n.severity === 'danger';
-  const system = n.solarSystemId ?? undefined;
+  const route = n.kind === 'route';
+  const exit = route && typeof n.data?.exitSystemId === 'number' ? n.data.exitSystemId : undefined;
+  const system = n.solarSystemId ?? exit;
   const fields = [
-    ...(system !== undefined ? [{ name: 'System', value: systemLabel(view, system), inline: true }] : []),
+    ...(system !== undefined && !route
+      ? [{ name: 'System', value: systemLabel(view, system), inline: true }]
+      : []),
     ...(n.author ? [{ name: 'From', value: n.author.slice(0, 100), inline: true }] : []),
   ];
   const label = n.kind === 'alert' && n.level === 'strategic' ? 'Strategic: ' : '';
   return {
     kind: NOTIFICATION_KIND[n.kind],
-    urgent,
+    ...(route ? {} : { urgent: n.level ? n.level === 'strategic' : n.severity === 'danger' }),
+    ...(route && n.accountId ? { ping: { accountId: n.accountId } } : {}),
     key: `notification:${n.id}`,
     embed: {
       title: `${label}${n.title}`.slice(0, 256),
       ...(n.body ? { description: n.body.slice(0, 2000) } : {}),
       url: mapLink(view, system),
-      color: SEVERITY_COLOR[n.severity],
+      color: route ? COLORS.exit : SEVERITY_COLOR[n.severity],
       ...(fields.length > 0 ? { fields } : {}),
       footer: footer(view),
       timestamp: when(n.createdAt),
@@ -379,57 +384,4 @@ export function testNote(view: MapView, at: number): Note {
 /** Security as the game shows it: one decimal, 0.0-0.05 shown as 0.1. */
 export function securityLabel(security: number): string {
   return (security > 0 && security < 0.05 ? 0.1 : Math.round(security * 10) / 10).toFixed(1);
-}
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-/** "18:30 EVE": EVE runs on UTC. */
-const eveTime = (at: number) => `${new Date(at).toISOString().slice(11, 16)} EVE`;
-
-const OPENED_TITLE: Record<RouteWatchOpenedEvent['change'], string> = {
-  opened: 'Way home open',
-  moved: 'New way home',
-  again: 'Way home open again',
-};
-
-/**
- * A way-home watch found its way: "Way home open: Amarr → J014348", the whole trip in jumps, the
- * gates to the mouth (high-sec ones for a high-sec watch) and the wormhole jumps after it. It
- * mentions the one who set the watch, except when the same mouth came back within 15 minutes.
- */
-export function watchOpenedNote(view: MapView, event: RouteWatchOpenedEvent, at: number): Note {
-  const { watch, route, home } = event;
-  const mouth = `[${route.mouth.name}](${mapLink(view, route.mouth.solarSystemId)}) (${securityLabel(route.mouth.security)})`;
-  const gates =
-    route.gates === 0
-      ? `the hole is in ${mouth}`
-      : `${plural(route.gates, watch.mode === 'highsec' ? 'HS gate' : 'gate')} to ${mouth}`;
-  const trip = route.wormholeJumps > 0 ? `${gates}, ${plural(route.wormholeJumps, 'WH jump')}` : gates;
-  return {
-    kind: 'routeWatches',
-    embed: {
-      title: `${OPENED_TITLE[event.change]}: ${watch.target.name} → ${home.name}`,
-      description: `**${plural(route.jumps, 'jump')}** (${trip})\nWatch of ${watch.ownerName}, until ${eveTime(watch.expiresAt)}.`,
-      url: mapLink(view, route.mouth.solarSystemId),
-      color: COLORS.exit,
-      footer: footer(view),
-      timestamp: when(at),
-    },
-    ...(event.change === 'again' ? {} : { ping: { accountId: watch.accountId } }),
-  };
-}
-
-/** The way announced has been gone for five minutes; said quietly, the watch goes on. */
-export function watchClosedNote(view: MapView, event: RouteWatchClosedEvent, at: number): Note {
-  const { watch, mouth, home } = event;
-  return {
-    kind: 'routeWatches',
-    embed: {
-      title: `Way home closed: ${watch.target.name} → ${home?.name ?? 'Home'}`,
-      description: `The way through [${mouth.name}](${mapLink(view, mouth.solarSystemId)}) is gone. Watch of ${watch.ownerName} goes on until ${eveTime(watch.expiresAt)}.`,
-      url: mapLink(view, home?.solarSystemId),
-      color: COLORS.eol,
-      footer: footer(view),
-      timestamp: when(at),
-    },
-  };
 }

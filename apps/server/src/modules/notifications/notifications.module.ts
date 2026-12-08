@@ -323,6 +323,8 @@ function every(ms: number, work: () => Promise<unknown>, logger: Logger): () => 
                     author: n.author,
                     level: n.level ?? null,
                     solarSystemId: n.solarSystemId ?? null,
+                    accountId: n.accountId ?? null,
+                    data: n.data ?? null,
                     createdAt: n.createdAt,
                   },
                   occurredAt: n.createdAt,

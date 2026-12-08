@@ -58,10 +58,8 @@ const KINDS: Record<DiscordNotifyKind, { label: string; hint: string }> = {
     hint: 'From each map hub: jumps and the mouth into the chain, after 10 quiet minutes',
   },
   arrivals: { label: 'Characters entering the chain', hint: 'Tracked pilots jumping in from outside' },
-  routeWatches: {
-    label: 'Way-home watches',
-    hint: 'A way home a member asked to be told about opened; only that member is mentioned',
-  },
+  // Settings from before route alerts came through the bell; not shown.
+  routeWatches: { label: 'Way-home watches', hint: '' },
   alerts: {
     label: 'Alerts',
     hint: 'Pings sent to the map; strategic ones mention and come through quiet hours',
@@ -70,8 +68,14 @@ const KINDS: Record<DiscordNotifyKind, { label: string; hint: string }> = {
     label: 'Structures',
     hint: 'Fuel running low, reinforcement timers, unanchoring; attacks mention',
   },
-  routes: { label: 'Route alerts', hint: 'Alerts about the routes of the map' },
+  routes: {
+    label: 'Route alerts',
+    hint: 'A route a member asked to be told about opened; only that member is mentioned',
+  },
 };
+
+/** The kinds the settings show. */
+const SHOWN_KINDS = DiscordNotifyKind.options.filter((kind) => kind !== 'routeWatches');
 
 /** A kind without a channel of its own posts to the connected one. */
 const DEFAULT_CHANNEL = 'default';
@@ -334,7 +338,7 @@ function DiscordSettings({ map, state }: { map: MapDto; state: DiscordNotifyStat
               <fieldset className={styles.fieldset}>
                 <legend className={styles.legend}>What to post</legend>
                 <div className={styles.eventPicker}>
-                  {DiscordNotifyKind.options.map((kind) => (
+                  {SHOWN_KINDS.map((kind) => (
                     <Checkbox
                       key={kind}
                       checked={settings.kinds[kind]}
@@ -425,7 +429,7 @@ function DiscordSettings({ map, state }: { map: MapDto; state: DiscordNotifyStat
                   checked={settings.quietHours.enabled}
                   onCheckedChange={(enabled) => change({ quietHours: { ...settings.quietHours, enabled } })}
                   label="Keep quiet at night"
-                  description="Only urgent kinds and way-home watches are posted then, and without mentions."
+                  description="Only urgent kinds and route alerts are posted then, and without mentions."
                 />
                 {settings.quietHours.enabled && (
                   <div className={styles.grid}>
@@ -537,7 +541,7 @@ function KindChannels({
   onChange(channels: NonNullable<DiscordNotifySettings['channels']>): void;
 }) {
   const channels = useBindableChannels(map.id, guildId);
-  const kinds = DiscordNotifyKind.options.filter((kind) => settings.kinds[kind]);
+  const kinds = SHOWN_KINDS.filter((kind) => settings.kinds[kind]);
   const current = settings.channels ?? {};
   return (
     <fieldset className={styles.fieldset}>

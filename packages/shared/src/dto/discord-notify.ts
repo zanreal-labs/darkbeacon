@@ -23,8 +23,8 @@ export const DiscordNotifyKind = z.enum([
   /** Tracked characters entering the chain from outside it. */
   'arrivals',
   /**
-   * Way-home watches: a way home opened for the member who set the watch (who alone is
-   * mentioned), or closed again. Posted in quiet hours too, without the mention.
+   * Kept so settings saved before still read; route alerts (way-home watches) are posted as
+   * `routes` now, through the bell.
    */
   'routeWatches',
   /**
@@ -34,7 +34,10 @@ export const DiscordNotifyKind = z.enum([
   'alerts',
   /** The map's structures as EVE reads them: fuel running low, timers, unanchoring. */
   'structures',
-  /** Route alerts raised for the map. */
+  /**
+   * Route alerts: a route a member asked to be told about opened (from Home or from the chain),
+   * for that member alone, who is mentioned. Posted in quiet hours too, without the mention.
+   */
   'routes',
 ]);
 export type DiscordNotifyKind = z.infer<typeof DiscordNotifyKind>;

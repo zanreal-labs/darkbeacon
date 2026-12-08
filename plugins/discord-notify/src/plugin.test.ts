@@ -375,9 +375,9 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect((s.posts[0]!.embeds as unknown[]).length).toBe(1);
   });
 
-  it('pings only the pilot whose way-home watch opened, and says quietly when it closes', async () => {
+  it('posts a route alert once, through the bell, mentioning only the member who set it', async () => {
     const s = await setup();
-    // Members ask whether their watches reach Discord; viewers set none.
+    // Members ask whether their route alerts reach Discord; viewers set none.
     expect((await s.call('GET', '/route-watches', undefined, 'member')).body).toEqual({ posting: false });
     expect((await s.call('GET', '/route-watches', undefined, 'viewer')).status).toBe(403);
     await s.call('PUT', '', {
@@ -387,26 +387,37 @@ describeEachDialect('discord-notify plugin', (t) => {
     });
     expect((await s.call('GET', '/route-watches', undefined, 'member')).body).toEqual({ posting: true });
 
-    const watch = (accountId: string, ownerName: string) => ({
-      id: `w-${accountId}`,
+    let n = 0;
+    const routeAlert = (accountId: string, title: string, body: string, exitSystemId = 30002537) => ({
+      id: `n${++n}`,
       mapId: 'm1',
+      kind: 'route',
+      severity: 'info',
+      title,
+      body,
+      url: null,
+      author: null,
       accountId,
-      ownerName,
-      target: { solarSystemId: 30002187, name: 'Amarr', security: 1 },
-      maxJumps: 10,
-      mode: 'highsec',
-      expiresAt: Date.UTC(2026, 9, 13, 12, 0),
-      createdAt: 0,
-      route: null,
+      data: { alertId: 'w1', destinationSystemId: 30002187, exitSystemId, jumps: 3, from: 'chain' },
+      createdAt: s.now(),
     });
-    const route = {
-      jumps: 9,
-      gates: 6,
-      wormholeJumps: 3,
-      mouth: { solarSystemId: 30002537, name: 'Amamake', security: 0.66 },
+    // The old watch events say nothing any more: the route alert comes through the bell, once.
+    const watch = {
+      id: 'w1',
+      accountId: 'pilot',
+      ownerName: 'Pilot',
+      target: { solarSystemId: 30002187, name: 'Amarr' },
     };
-    const home = { solarSystemId: 31000001, name: 'J100001' };
-    await s.emit('routes.watch_opened', { watch: watch('pilot', 'Pilot'), route, home, change: 'opened' });
+    await s.emit('routes.watch_opened', {
+      watch,
+      home: { solarSystemId: 31000001, name: 'J100001' },
+      change: 'opened',
+    });
+    await s.emit(
+      'notification.raised',
+      routeAlert('pilot', 'Route to Amarr: 3 jumps, high-sec only', '3 jumps from the exit Amamake (0.7).'),
+    );
+    expect((await s.state()).status.pending).toBe(1);
     s.advance(10_000);
     await s.app.flush();
     expect(s.posts).toHaveLength(1);
@@ -414,43 +425,41 @@ describeEachDialect('discord-notify plugin', (t) => {
       content: '<@777000111>',
       allowed_mentions: { parse: [], users: ['777000111'] },
     });
-    expect(
-      (s.posts[0]!.embeds as Array<{ title: string; description: string; url: string }>)[0],
-    ).toMatchObject({
-      title: 'Way home open: Amarr → J100001',
-      description: expect.stringMatching(
-        /^\*\*9 jumps\*\* \(6 HS gates to \[Amamake\]\(.+\) \(0\.7\), 3 WH jumps\)\nWatch of Pilot, until 12:00 EVE\.$/,
-      ),
+    expect((s.posts[0]!.embeds as Array<Record<string, unknown>>)[0]).toMatchObject({
+      title: 'Route to Amarr: 3 jumps, high-sec only',
+      description: '3 jumps from the exit Amamake (0.7).',
       url: 'https://beacon.example/m/home-chain?system=30002537',
     });
+    expect((s.posts[0]!.embeds as Array<Record<string, unknown>>)[0]).not.toHaveProperty('fields');
 
-    // Back through the same mouth soon after closing, a closed way, a pilot without Discord: no pings.
-    await s.emit('routes.watch_closed', { watch: watch('pilot', 'Pilot'), mouth: route.mouth, home });
-    await s.emit('routes.watch_opened', { watch: watch('pilot', 'Pilot'), route, home, change: 'again' });
-    await s.emit('routes.watch_opened', { watch: watch('alt', 'Alt'), route, home, change: 'opened' });
+    // Counted from Home it reads the same way; a pilot without Discord is not mentioned.
+    await s.emit(
+      'notification.raised',
+      routeAlert('alt', 'Route to Amarr: 9 jumps, any route', '9 jumps from Home.'),
+    );
     s.advance(10_000);
     await s.app.flush();
     expect(s.posts[1]).not.toHaveProperty('content');
     expect(s.posts[1]!.allowed_mentions).toEqual({ parse: [] });
-    expect((s.posts[1]!.embeds as Array<{ title: string }>).map((e) => e.title)).toEqual([
-      'Way home closed: Amarr → J100001',
-      'Way home open again: Amarr → J100001',
-      'Way home open: Amarr → J100001',
-    ]);
 
     // Quiet hours: still posted, without the mention.
     await s.call('PUT', '', { quietHours: { enabled: true, start: '11:00', end: '13:00', timeZone: 'UTC' } });
-    await s.emit('routes.watch_opened', { watch: watch('pilot', 'Pilot'), route, home, change: 'moved' });
+    await s.emit(
+      'notification.raised',
+      routeAlert('pilot', 'Route to Amarr: 4 jumps, no null-sec', '4 jumps from the exit Rens (0.9).'),
+    );
     s.advance(10_000);
     await s.app.flush();
     expect(s.posts).toHaveLength(3);
     expect(s.posts[2]).not.toHaveProperty('content');
-    expect((s.posts[2]!.embeds as Array<{ title: string }>)[0]!.title).toBe('New way home: Amarr → J100001');
 
     // Switched off by the map's admins: nothing.
-    await s.call('PUT', '', { kinds: { ...ALL, routeWatches: false } });
+    await s.call('PUT', '', { kinds: { routes: false } });
     expect((await s.call('GET', '/route-watches', undefined, 'member')).body).toEqual({ posting: false });
-    await s.emit('routes.watch_opened', { watch: watch('pilot', 'Pilot'), route, home, change: 'opened' });
+    await s.emit(
+      'notification.raised',
+      routeAlert('pilot', 'Route to Amarr: 3 jumps, any route', '3 jumps from Home.'),
+    );
     expect((await s.state()).status.pending).toBe(0);
   });
 

@@ -182,6 +182,10 @@ export const NotificationRaisedDto = z.object({
   author: z.string().nullable(),
   level: AlertLevel.nullable().optional(),
   solarSystemId: EveId.nullable().optional(),
+  /** The one account it is for (a route alert someone set for themselves); null: everyone. */
+  accountId: Id.nullable().optional(),
+  /** What it is about (a route alert: `{ alertId, destinationSystemId, exitSystemId, jumps, from }`). */
+  data: z.record(z.string(), z.unknown()).nullable().optional(),
   createdAt: Timestamp,
 });
 export type NotificationRaisedDto = z.infer<typeof NotificationRaisedDto>;

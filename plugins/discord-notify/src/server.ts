@@ -15,8 +15,6 @@ import type {
   PluginContext,
   PluginHttpRequest,
   PluginHttpResponse,
-  RouteWatchClosedEvent,
-  RouteWatchOpenedEvent,
   ServerPlugin,
   UpdateDiscordNotifyRequest,
   WayHomeDto,
@@ -31,8 +29,6 @@ import {
   rallyPing,
   systemMarkedHostile,
   testNote,
-  watchClosedNote,
-  watchOpenedNote,
   wayHomeNote,
   type Embed,
   type MapView,
@@ -95,8 +91,8 @@ const EVENTS = [
   'kill.reported',
   'map.removed',
   'routes.way_home_changed',
-  'routes.watch_opened',
-  'routes.watch_closed',
+  // Route alerts (way-home watches) come through the bell as `notification.raised` (kind
+  // route), once per new route; their `routes.watch_*` events are not posted again.
   'notification.raised',
 ];
 
@@ -488,11 +484,11 @@ export class DiscordNotify {
     if (blocked) await this.store.drop(config.mapId);
     return blocked === null;
   }
-  /** Whether way-home watches of the map reach Discord: a channel, switched on, the kind on. */
+  /** Whether route alerts of the map reach Discord: a channel, switched on, the kind on. */
   async routeWatches(mapId: string): Promise<DiscordRouteWatchesDto> {
     const config = await this.store.config(mapId);
     return {
-      posting: Boolean(config?.target && config.settings.enabled && config.settings.kinds.routeWatches),
+      posting: Boolean(config?.target && config.settings.enabled && config.settings.kinds.routes),
     };
   }
 
@@ -598,10 +594,6 @@ export class DiscordNotify {
         return [];
       case 'ping.created':
         return [rallyPing(view, event.data as PingDto, at)];
-      case 'routes.watch_opened':
-        return [watchOpenedNote(view, event.data as RouteWatchOpenedEvent, at)];
-      case 'routes.watch_closed':
-        return [watchClosedNote(view, event.data as RouteWatchClosedEvent, at)];
       case 'notification.raised':
         // What the bell kept: alerts (pings), structures in trouble, route alerts.
         return [notificationNote(view, event.data as NotificationRaisedDto)];
@@ -634,8 +626,8 @@ export class DiscordNotify {
   }
 
   /**
-   * Stores the notes the map wants; quiet hours let only urgent ones and way-home watches
-   * through, without mentions. A way-home watch mentions the Discord user of the one who set it.
+   * Stores the notes the map wants; quiet hours let only urgent ones and route alerts through,
+   * without mentions. A route alert mentions the Discord user of the one who set it.
    */
   private async enqueue(config: MapConfig, notes: readonly Note[], at: number): Promise<void> {
     const { settings } = config;
