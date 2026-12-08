@@ -128,7 +128,7 @@ export function AlertButton({ mapId, mapName, systems, selected, canStrategic = 
       <PopoverTrigger asChild>
         <IconButton
           variant="secondary"
-          className={className}
+          className={[className, styles.trigger].filter(Boolean).join(' ')}
           label="Alert the map (A)"
           tooltipSide="bottom"
           icon={<Megaphone />}
