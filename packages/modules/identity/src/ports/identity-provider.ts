@@ -17,7 +17,13 @@ export interface DiscordGrant {
  * `ExternalAuthError` when Discord rejects a code or token.
  */
 export interface IdentityProvider {
-  authorizationUrl(input: { state: string; redirectUri: string; codeChallenge?: string }): string;
+  /** `scopes`: space-separated OAuth scopes; the provider's full set when left out. */
+  authorizationUrl(input: {
+    state: string;
+    redirectUri: string;
+    codeChallenge?: string;
+    scopes?: string;
+  }): string;
   exchangeCode(input: { code: string; redirectUri: string; codeVerifier?: string }): Promise<DiscordGrant>;
   refresh(refreshToken: string): Promise<DiscordGrant>;
   /** Role ids of the user on a guild, or null when not a member. */

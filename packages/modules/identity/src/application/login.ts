@@ -64,6 +64,7 @@ export class DiscordLogin {
       state: pending.state,
       redirectUri: this.deps.redirectUri,
       codeChallenge,
+      ...(await this.identifyOnly()),
     });
     return { url, pending };
   }
@@ -108,7 +109,7 @@ export class DiscordLogin {
       account = await this.deps.accounts.upsertDiscordAccount(grant.profile);
       if (gate) await this.deps.signUp!.used(gate.inviteId, account.id);
     }
-    await this.saveGrant(account.id, grant);
+    await this.keepGrant(account.id, grant);
     const { token } = await this.deps.sessions.create(account.id, input.userAgent);
     return { token, account, returnTo: pending.returnTo };
   }
@@ -126,6 +127,7 @@ export class DiscordLogin {
       state: pending.state,
       redirectUri: this.deps.redirectUri,
       codeChallenge,
+      ...(await this.identifyOnly()),
     });
     return { url, pending };
   }
@@ -148,8 +150,29 @@ export class DiscordLogin {
       }),
     );
     const account = await this.deps.accounts.connectDiscord(caller.id, grant.profile);
-    await this.saveGrant(account.id, grant);
+    await this.keepGrant(account.id, grant);
     return { account, returnTo: pending.returnTo };
+  }
+
+  /** With EVE sign-in no Discord roles are read: Discord is asked who someone is, nothing more. */
+  private async eveSignIn(): Promise<boolean> {
+    return (await this.deps.loginPolicy?.loginMethod()) === 'eve';
+  }
+
+  private async identifyOnly(): Promise<{ scopes?: string }> {
+    return (await this.eveSignIn()) ? { scopes: 'identify' } : {};
+  }
+
+  /**
+   * Discord sign-in keeps the grant to read server roles again later; EVE sign-in keeps no
+   * Discord tokens at all (and drops any kept before).
+   */
+  private async keepGrant(accountId: string, grant: DiscordGrant): Promise<void> {
+    if (await this.eveSignIn()) {
+      await this.deps.guildRoles.forget(accountId);
+      return;
+    }
+    await this.saveGrant(accountId, grant);
   }
 
   private async saveGrant(accountId: string, grant: DiscordGrant): Promise<void> {

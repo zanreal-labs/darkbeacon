@@ -38,6 +38,14 @@ export class GuildRoleSync {
     await this.refresh(accountId);
   }
 
+  /**
+   * Keeps no Discord grant for the account (EVE sign-in: Discord only says who someone is, and
+   * no roles are read, so no tokens are kept).
+   */
+  async forget(accountId: string): Promise<void> {
+    await this.deps.discordLinks.remove(accountId);
+  }
+
   /** Re-reads the roles unless they are fresh; concurrent calls for one account share the work. */
   refreshIfStale(accountId: string): Promise<void> {
     const running = this.inFlight.get(accountId);

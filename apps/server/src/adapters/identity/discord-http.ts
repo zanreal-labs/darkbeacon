@@ -19,11 +19,16 @@ export class DiscordHttpProvider implements IdentityProvider {
     private readonly fetchFn: FetchLike = fetch,
   ) {}
 
-  authorizationUrl(input: { state: string; redirectUri: string; codeChallenge?: string }): string {
+  authorizationUrl(input: {
+    state: string;
+    redirectUri: string;
+    codeChallenge?: string;
+    scopes?: string;
+  }): string {
     const params = new URLSearchParams({
       response_type: 'code',
       client_id: this.client.clientId,
-      scope: SCOPES,
+      scope: input.scopes ?? SCOPES,
       redirect_uri: input.redirectUri,
       state: input.state,
       prompt: 'none',
