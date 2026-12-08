@@ -48,18 +48,20 @@ jobs:
               cpus: 2
               mem_limit: 6g
             postgres:
-              cpus: 0.5
+              cpus: 1
               mem_limit: 1g
           YAML
       # The same containers as local development (docker-compose.dev.yml): Node 26 and Postgres 17,
-      # so every test runs against SQLite and Postgres.
+      # so every test runs against SQLite and Postgres. Three test workers, as on GitHub's 4-CPU
+      # runner: under the 2-CPU cap Vitest would pick one, and the suite waits on Postgres, not CPU.
       - name: Install, lint, typecheck and test
         run: >
           docker compose -p darkbeacon-ci -f docker-compose.dev.yml -f "$RUNNER_TEMP/ci-limits.yml" run --rm dev sh -c
-          "pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm test"
+          "pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm test --maxWorkers=3"
+      # --remove-orphans: a cancelled run leaves its `run` container going, which plain `down` keeps.
       - name: Stop Postgres
         if: always()
-        run: docker compose -p darkbeacon-ci -f docker-compose.dev.yml -f "$RUNNER_TEMP/ci-limits.yml" down -v
+        run: docker compose -p darkbeacon-ci -f docker-compose.dev.yml -f "$RUNNER_TEMP/ci-limits.yml" down -v --remove-orphans
 
   image:
     name: Image (${{ matrix.arch }})
