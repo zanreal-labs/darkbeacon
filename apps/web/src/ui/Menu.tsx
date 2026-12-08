@@ -1,9 +1,10 @@
 'use client';
 
-import type { ComponentProps, ReactNode } from 'react';
+import { useCallback, useState, type ComponentProps, type ReactNode } from 'react';
 import { DropdownMenu as D } from 'radix-ui';
 import { Check, ChevronRight } from 'lucide-react';
 import { cx } from './cx';
+import { DismissContext, mergeRefs, useDismissOnOutsidePress } from './dismiss';
 import styles from './overlay.module.css';
 
 /*
@@ -18,7 +19,24 @@ interface ItemExtras {
   tone?: 'default' | 'danger';
 }
 
-export const Menu = D.Root;
+/** Radix's dropdown menu root, which also closes on a press or tap outside (see `useDismissOnOutsidePress`). */
+export function Menu({ open: openProp, defaultOpen, onOpenChange, ...props }: ComponentProps<typeof D.Root>) {
+  const [inner, setInner] = useState(defaultOpen ?? false);
+  const open = openProp ?? inner;
+  const change = useCallback(
+    (next: boolean) => {
+      setInner(next);
+      onOpenChange?.(next);
+    },
+    [onOpenChange],
+  );
+  const dismiss = useCallback(() => change(false), [change]);
+  return (
+    <DismissContext.Provider value={dismiss}>
+      <D.Root open={open} onOpenChange={change} {...props} />
+    </DismissContext.Provider>
+  );
+}
 export const MenuTrigger = D.Trigger;
 export const MenuGroup = D.Group;
 export const MenuRadioGroup = D.RadioGroup;
@@ -28,11 +46,14 @@ export function MenuContent({
   className,
   sideOffset = 6,
   align = 'end',
+  ref,
   ...props
 }: ComponentProps<typeof D.Content>) {
+  const outside = useDismissOnOutsidePress();
   return (
     <D.Portal>
       <D.Content
+        ref={mergeRefs(outside as never, ref)}
         className={cx(styles.surface, className)}
         sideOffset={sideOffset}
         align={align}

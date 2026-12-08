@@ -225,16 +225,17 @@ export function ContextMenu({ title, note, x, y, items, onClose }: ContextMenuPr
     const onWheel = (e: WheelEvent) => !inside(e) && onClose();
     // Focus may sit outside the menu (a click on its edge); Escape still closes it.
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !inside(e) && onClose();
-    // Registered after the opening event finished, so it does not close the menu at once.
+    // Registered after the opening event finished, so it does not close the menu at once; on the
+    // capture phase, so a press the map canvas keeps to itself (its pan) still closes it.
     const start = setTimeout(() => {
-      document.addEventListener('pointerdown', onPointer);
+      document.addEventListener('pointerdown', onPointer, true);
       document.addEventListener('wheel', onWheel, { passive: true });
     });
     document.addEventListener('keydown', onKey);
     window.addEventListener('resize', onClose);
     return () => {
       clearTimeout(start);
-      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('pointerdown', onPointer, true);
       document.removeEventListener('wheel', onWheel);
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', onClose);
