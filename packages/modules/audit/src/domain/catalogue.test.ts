@@ -337,6 +337,16 @@ const SAMPLES: Record<AuditedEventType, { data: unknown; before?: unknown }> = {
     data: { hubs: [{ solarSystemId: 30000142, name: 'Jita', security: 0.9, kind: 'map', near: null }] },
     before: { hubs: [] },
   },
+  'alert.sent': {
+    data: {
+      id: 'n1',
+      mapId: 'm1',
+      kind: 'alert',
+      title: 'Hostiles in J123456',
+      level: 'strategic',
+      solarSystemId: 31000005,
+    },
+  },
   'ping.created': {
     data: { id: 'p1', solarSystemId: 31000005, message: 'Help', createdBy: 'a', createdAt: 1 },
   },

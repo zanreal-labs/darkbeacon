@@ -14,8 +14,8 @@ import {
 import type { CanvasPrefs } from '../canvas/prefs';
 import { EMPTY_LAYOUT, parseLayout, type WidgetsLayout } from '../widgets/layout';
 
-/** The canvas options a view carries: where the minimap and the rally card sit, the background. */
-export const VIEW_CANVAS_KEYS = ['minimap', 'pings', 'background', 'softBackground'] as const;
+/** The canvas options a view carries: where the minimap sits, the background. */
+export const VIEW_CANVAS_KEYS = ['minimap', 'background', 'softBackground'] as const;
 export type ViewCanvas = Partial<Pick<CanvasPrefs, (typeof VIEW_CANVAS_KEYS)[number]>>;
 
 /** What a view puts on the screen (the shared `ViewPresetDto`, read into this version's terms). */

@@ -4,6 +4,7 @@ import type { AccessRuleDto } from './dto/access.js';
 import type { ImportJobDto, ImportSourceDto, ImportOutcomeDto } from './dto/importing.js';
 import type { InstanceRole } from './dto/identity.js';
 import type { PluginDto } from './dto/plugins.js';
+import type { NotificationDto } from './dto/notifications.js';
 import type {
   ConnectionDto,
   LabelDto,
@@ -131,6 +132,11 @@ export interface EventPayloads {
   'routes.exits_changed': { exits: MapExitDto[] };
   /** The map's own hubs were replaced (manager+). */
   'routes.hubs_changed': { hubs: HubDto[] };
+  /**
+   * Someone alerted the map (a ping): everyone on it sees it live; a strategic one opens on their
+   * map. The notification as the bell lists it.
+   */
+  'alert.sent': NotificationDto;
   'ping.created': PingDto;
   'ping.removed': { id: string };
   /**
@@ -256,6 +262,7 @@ export const EVENT_TYPES = [
   'map.sources_changed',
   'routes.exits_changed',
   'routes.hubs_changed',
+  'alert.sent',
   'ping.created',
   'ping.removed',
   'kill.reported',

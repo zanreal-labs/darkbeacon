@@ -259,6 +259,13 @@ unless the template places `{tempName}` itself. The chain is walked from the hom
   system; a toast says "3 new / 1 updated".
 - Local lists the tracked characters in the system (portrait, name, ship), yours first and
   highlighted; tracking your characters is the section's action.
+- The top bar holds the map's own controls: the search, pinned systems, the megaphone and one
+  layout control. Its menu puts a saved view on the screen (quick slots 1, 2, 3 as tiles, All
+  views ▸, Save the screen as a view…) and switches single widgets below; the button carries the
+  number of the view on screen. My characters and everyone tracked on the map are in the avatar
+  menu's "Characters on this map…". On phones every bar button is 44 px and the theme switch is in
+  the avatar menu.
+- Popovers and menus close on Escape and on any press or tap outside, the map included.
 - Context menus are short lists (at most about eight items, one line each with an icon and a key
   hint) with submenus for choices (`Status ▸`, `Labels ▸`, `Tags ▸`, `Mass ▸`, `Time ▸`...), never settings
   panels with chips or switches.
@@ -271,6 +278,41 @@ unless the template places `{tempName}` itself. The chain is walked from the hom
   paste a scan), with their name and what they do (`moving`, `editing J014348`) in their colour and
   what they change outlined; they fade 2.5 s after. Moving the mouse or selecting shows nothing. The
   top bar says `Live · 3 on this map`. No avatar circles for presence.
+
+### Alerting the map
+
+One action tells everyone on the map: the top bar's megaphone (A on the map), the bell's primary
+"Alert everyone on <map>…" and a system's "Ping about this system…" all open the same composer.
+
+- Its first step lists the map's presets (title, message, urgency as a dot, a pin when it needs a
+  system). One tap picks a preset, a second sends it from a short review: the alert as it will
+  read, the system when the preset needs one, and who gets it ("everyone who can open <map>, in
+  the bell and as a push on devices with notifications on"). Icon, preset, Send: three taps.
+- A preset that needs a system starts with the selected one (or the system whose menu asked) and
+  puts its real EVE name where the title or message says `{system}`, else after the title
+  ("Form up: J123456"). Without a system to pick, Send waits.
+- "Custom message" is always there: what, details, how urgent, the same review line.
+- Presets belong to the map and every member keeps them, as they keep its systems (viewers, who
+  cannot alert, do not see them). "Edit presets" lists them with edit and a remove that asks first.
+  A map without presets shows three examples with Add each and New preset; nothing is saved until
+  someone adds one.
+- Two levels, peacetime first. A preset keeps the level it goes at; the review and the custom
+  message switch it. Strategic is said where it is chosen ("opens on every viewer's map") and
+  sent with a danger button.
+- A strategic ping opens on every viewer's map for 5 minutes, under the top bar between the
+  widgets (on phones under the top bar, full width): who sent it, what, the system (a click
+  centres the map, Copy system name beside it) and when. Newest on top, three at most, then
+  "+N more in the bell". Its X closes it for good in this browser. For those 5 minutes it is
+  also first in the bell, marked "Strategic ping"; then it takes its place by time. Its colour is
+  the danger token as a calm wash and a bar, nothing moves. A peacetime ping is a notification
+  like any other, marked "Ping". The app has no sound setting, so pings make none.
+- Sending is the map alert the bell always had (`POST /api/maps/:mapId/notifications`): the bell
+  and Web Push (strategic as urgent), and everyone on the map hears it at once on the map's
+  stream (`alert.sent`). Discord does not post alerts yet; when it does, strategic is its urgent
+  kind and peacetime its normal one.
+- Rallies are gone from the screen (no "Call a rally here", no rally card, no striped ring). A
+  rally kept by the API, MCP or a Wanderer import still holds its system on the map; that system's
+  menu offers "Cancel the old rally".
 
 ### Site checks
 

@@ -1,43 +1,36 @@
 'use client';
 
-import { Megaphone } from 'lucide-react';
+import { Megaphone, X } from 'lucide-react';
 import type { MapPingDto } from '@darkbeacon/shared';
-import { PING_MESSAGE_MAX } from '@darkbeacon/shared';
 import type { MenuItem } from '../../components/ContextMenu';
 
 export interface PingMenuContext {
   solarSystemId: number;
-  /** The map's rally ping, if there is one. */
-  ping: MapPingDto | undefined;
   canEdit: boolean;
-  onCall(message: string): void;
-  onCancel(pingId: string): void;
+  /** Opens the map's alert composer with this system chosen. */
+  onPing(): void;
+  /** A rally the API or a Wanderer import still keeps on this system (rallies left the screen). */
+  rally?: MapPingDto | undefined;
+  onCancelRally?(pingId: string): void;
 }
 
 /**
- * The rally item of a system's menu: call one here (the message typed in place), move the map's
- * rally here, or cancel it on the system that has it.
+ * Pinging from a system's menu: "Ping about this system" opens the alert composer with it chosen
+ * (a preset that needs a system, or a message of one's own). A rally kept from before pings
+ * replaced rallies can still be cancelled on its system, which it otherwise keeps on the map.
  */
 export function pingMenuItems(ctx: PingMenuContext): MenuItem[] {
   if (!ctx.canEdit) return [];
-  if (ctx.ping?.solarSystemId === ctx.solarSystemId)
-    return [
-      {
-        kind: 'action',
-        label: 'Cancel the rally',
-        icon: <Megaphone />,
-        onSelect: () => ctx.onCancel(ctx.ping!.id),
-      },
-    ];
-  return [
-    {
-      kind: 'input',
-      label: ctx.ping ? 'Move the rally here' : 'Call a rally here',
-      icon: <Megaphone />,
-      value: '',
-      placeholder: 'Message, then Enter',
-      maxLength: PING_MESSAGE_MAX,
-      onSubmit: (message) => ctx.onCall(message.trim()),
-    },
+  const items: MenuItem[] = [
+    { kind: 'action', label: 'Ping about this system…', icon: <Megaphone />, onSelect: ctx.onPing },
   ];
+  const rally = ctx.rally;
+  if (rally && rally.solarSystemId === ctx.solarSystemId && ctx.onCancelRally)
+    items.push({
+      kind: 'action',
+      label: 'Cancel the old rally',
+      icon: <X />,
+      onSelect: () => ctx.onCancelRally!(rally.id),
+    });
+  return items;
 }

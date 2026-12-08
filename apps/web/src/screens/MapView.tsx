@@ -50,12 +50,13 @@ import { useUndoShortcut } from '../map/undo/useUndoShortcut';
 import { useSignatureUndoBridge } from '../map/undo/signatureBridge';
 import { useSystemsClipboard } from '../map/clipboard/useSystemsClipboard';
 import { useCanvasPrefs } from '../map/canvas/prefs';
-import { RallyCard } from '../map/pings/RallyCard';
 import { TidyChainDialog } from '../map/TidyChainDialog';
 import { useLinkedMaps } from '../map/linked/api';
 import { LinkedMapPreview } from '../map/linked/LinkedMapPreview';
 import { usePingCommands, usePings } from '../map/pings/api';
-import { isWormholeSpace } from '../map/widgets/SystemDetails';
+import { AlertButton, type AlertSystem } from '../map/alerts/AlertComposer';
+import { PingBanners } from '../map/alerts/PingBanners';
+import { openAlertComposer } from '../map/alerts/api';
 import { EditSystemDialog } from '../map/widgets/EditSystemDialog';
 import { PresenceActivityContext } from '../map/presence/activity';
 import { MapWidgets, type WidgetCover } from '../map/widgets/MapWidgets';
@@ -228,7 +229,7 @@ export function MapView({
   // The map's message of the day: shown on entering the map, whatever is selected.
   const motd = useMotd(map.id, (store.state.map ?? map).motd, can.manage);
   const [widgetsShown, setWidgetsShown] = useState(true);
-  const showWidgets = useCallback(() => setWidgetsShown(true), []);
+  const showWidgets = useCallback(() => setWidgetsShown(true), [setWidgetsShown]);
   const [widgetCover, setWidgetCover] = useState<WidgetCover>({
     left: 0,
     right: 0,
@@ -426,33 +427,26 @@ export function MapView({
   );
   const [preview, setPreview] = useState<{ linked: LinkedMapDto; solarSystemId: number } | null>(null);
 
-  // The map's rally ping: a card in a corner, the system drawn as a rally, a route there.
   const prefs = useCanvasPrefs();
   const myAccount = me.data?.account.id;
   const myCharacters = useMemo(() => new Set(me.data?.characters.map((c) => c.id)), [me.data]);
-  /** Where the viewer's own character is on the map: the main first, else any one online. */
-  const myLocation = (() => {
-    const own = [...state.characters.values()].filter(
-      (c) =>
-        (c.accountId === myAccount || myCharacters.has(c.characterId)) &&
-        c.online &&
-        c.solarSystemId !== null &&
-        state.systems.has(c.solarSystemId),
-    );
-    const main = me.data?.account.mainCharacterId;
-    return (own.find((c) => c.characterId === main) ?? own[0])?.solarSystemId ?? null;
-  })();
-  const { pings, pinged } = usePings(map.id, (ping) => {
-    if (ping.createdBy === myAccount) return;
-    toast({
-      title: `Rally in ${endName(ping.solarSystemId)}`,
-      description: `${ping.characterName ?? ping.createdByName ?? 'Someone'}${ping.message ? `: ${ping.message}` : ''}`,
-      tone: 'warning',
-      duration: 6000,
-    });
-  });
-  const rally = pings.at(-1);
+  // Rallies are gone from the screen (pings replace them); one the API or a Wanderer import still
+  // keeps holds its system on the map, so its menu offers to cancel it.
+  const { pings, pinged } = usePings(map.id);
   const pingCommands = usePingCommands(map.id, toast);
+  // Who may alert the map picks among its systems by the names the map shows, sends the real one.
+  const alertSystems = useMemo(
+    (): AlertSystem[] =>
+      [...state.systems.values()]
+        .filter((s) => s.visible)
+        .map((s) => ({
+          solarSystemId: s.solarSystemId,
+          label: systemDisplayName(s, universe.get(s.solarSystemId)),
+          name: universe.get(s.solarSystemId)?.name ?? String(s.solarSystemId),
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    [state.systems, universe],
+  );
 
   // "Select the system you jump into": a jump of one of the viewer's characters selects where it lands.
   const lastSeen = useRef(new Map<number, number | null>());
@@ -583,16 +577,15 @@ export function MapView({
             maps: linked.data,
             open: (other) => setPreview({ linked: other, solarSystemId: sys.solarSystemId }),
           },
-          ...(map.kind === 'composite'
-            ? {}
-            : {
-                rally: {
-                  ping: rally,
-                  onCall: (message: string) =>
-                    void pingCommands.call({ solarSystemId: sys.solarSystemId, message }),
-                  onCancel: (pingId: string) => void pingCommands.cancel(pingId),
-                },
-              }),
+          ping: {
+            onPing: () => openAlertComposer({ solarSystemId: sys.solarSystemId }),
+            ...(map.kind === 'composite'
+              ? {}
+              : {
+                  rally: pings.find((p) => p.solarSystemId === sys.solarSystemId),
+                  onCancelRally: (pingId: string) => void pingCommands.cancel(pingId),
+                }),
+          },
         }),
       };
     }
@@ -761,7 +754,6 @@ export function MapView({
           onPointerAt={(p) => {
             pointer.current = p;
           }}
-          rallies={pinged}
           presence={presence}
           coveredLeft={canvasCover.left}
           coveredRight={canvasCover.right}
@@ -811,6 +803,15 @@ export function MapView({
             onToggle={sourceFilter.toggle}
             className={styles.toolButton}
           />
+          {can.edit && (
+            <AlertButton
+              mapId={map.id}
+              mapName={shownMap.name}
+              systems={alertSystems}
+              selected={selected}
+              className={styles.toolButton}
+            />
+          )}
           <WidgetsMenu
             controller={widgets}
             plugins={widgetPlugins}
@@ -892,6 +893,14 @@ export function MapView({
             {store.streamError}
           </div>
         )}
+
+        <PingBanners
+          mapId={map.id}
+          systemName={(id) =>
+            state.systems.has(id) ? { shown: endName(id), name: universe.get(id)?.name ?? endName(id) } : null
+          }
+          onSelectSystem={(id) => select(id, true)}
+        />
 
         <MapWidgets
           mapId={map.id}
@@ -995,29 +1004,6 @@ export function MapView({
 
         {tidying && (
           <TidyChainDialog mapId={map.id} open={tidying} onOpenChange={setTidying} nameOf={endName} />
-        )}
-
-        {rally && state.systems.has(rally.solarSystemId) && (
-          <RallyCard
-            mapId={map.id}
-            ping={rally}
-            name={endName(rally.solarSystemId)}
-            from={
-              selected !== null && state.systems.has(selected)
-                ? { solarSystemId: selected, name: endName(selected) }
-                : myLocation !== null
-                  ? { solarSystemId: myLocation, name: endName(myLocation) }
-                  : null
-            }
-            corner={prefs.pings}
-            canCancel={can.edit && map.kind !== 'composite'}
-            characters={me.data?.characters}
-            routable={!isWormholeSpace(universe.get(rally.solarSystemId))}
-            notify={toast}
-            onShow={() => select(rally.solarSystemId, true)}
-            onSelectStep={(id) => (state.systems.has(id) ? select(id, true) : undefined)}
-            onCancel={() => pingCommands.cancel(rally.id)}
-          />
         )}
 
         {preview && (

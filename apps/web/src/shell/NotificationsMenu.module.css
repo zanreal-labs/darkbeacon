@@ -154,21 +154,24 @@ a.link:hover {
   width: 100%;
 }
 
-.form {
-  display: grid;
-  gap: var(--dbk-space-3);
-  padding: var(--dbk-space-3);
-  overflow-y: auto;
-}
-
-.formLead {
-  margin: 0;
+/* A ping: its marker before the title; a strategic one pinned at the top in the danger colour. */
+.ping {
+  justify-self: start;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--dbk-color-surface-active);
   color: var(--dbk-color-text-muted);
-  font-size: var(--dbk-font-size-sm, 13px);
+  font-size: var(--dbk-font-size-xs);
+  font-weight: 600;
+  line-height: 18px;
 }
 
-.actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--dbk-space-2);
+.ping[data-level='strategic'] {
+  background: var(--dbk-color-danger-subtle);
+  color: var(--dbk-color-danger);
+}
+
+.item[data-pinned] .link {
+  background: var(--dbk-color-danger-subtle);
+  box-shadow: inset 3px 0 0 var(--dbk-color-danger);
 }

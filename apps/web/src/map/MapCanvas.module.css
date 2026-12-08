@@ -22,39 +22,6 @@
 }
 
 /*
- * A rally point (Wanderer's): slow diagonal stripes in the warning colour around the system,
- * behind it, so nothing on the node itself changes. Still when motion is reduced.
- */
-.canvas :global(.react-flow__node).rally::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: -7px;
-  border: 1.5px solid color-mix(in oklab, var(--dbk-color-warning) 80%, transparent);
-  border-radius: calc(var(--dbk-node-radius) + 6px);
-  background: repeating-linear-gradient(
-    -45deg,
-    color-mix(in oklab, var(--dbk-color-warning) 32%, transparent) 0 7px,
-    transparent 7px 16px
-  );
-  background-size: 22.6px 22.6px;
-  animation: rallyStripes 2.4s linear infinite;
-  pointer-events: none;
-}
-
-@keyframes rallyStripes {
-  to {
-    background-position: 22.6px 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .canvas :global(.react-flow__node).rally::before {
-    animation: none;
-  }
-}
-
-/*
  * A way shown from a site check: its systems ringed in the accent and its connections as they
  * are; everything else fades back, so the way reads at a glance.
  */

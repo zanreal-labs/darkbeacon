@@ -1,4 +1,4 @@
-import type { NotificationKind, NotificationSeverity } from '@darkbeacon/shared';
+import type { AlertLevel, NotificationKind, NotificationSeverity } from '@darkbeacon/shared';
 
 /** A notification kept for a map: its members see it in the bell and get it on their devices. */
 export interface MapNotification {
@@ -12,6 +12,10 @@ export interface MapNotification {
   url: string | null;
   /** Who sent an alert; null for what the server raised. */
   author: string | null;
+  /** An alert's level (a ping); absent for what the server raised. */
+  level?: AlertLevel | null;
+  /** The system an alert is about. */
+  solarSystemId?: number | null;
   createdAt: number;
 }
 

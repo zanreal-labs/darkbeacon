@@ -1,47 +1,39 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, BellOff, BellRing, Megaphone, Smartphone } from 'lucide-react';
 import {
-  buildPath,
+  isPinnedPing,
+  orderNotifications,
   routes,
   type MapSummaryDto,
   type NotificationDto,
-  type NotificationSeverity,
   type NotificationsDto,
 } from '@darkbeacon/shared';
-import { api, ApiError } from '../lib/api';
+import { api } from '../lib/api';
 import { useCachedData } from '../lib/maps';
 import { mapPermissions } from '../lib/roles';
 import { mapsKey } from '../lib/session-keys';
 import {
   Button,
-  Field,
   IconButton,
-  Input,
   Popover,
   PopoverContent,
   PopoverTrigger,
-  Select,
-  Textarea,
+  SkeletonRows,
   Tooltip,
   useToast,
 } from '../ui';
 import shell from './AppShell.module.css';
 import { pushState, turnPushOff, turnPushOn, type PushState } from '../lib/push';
+import { openAlertComposer } from '../map/alerts/api';
 import styles from './NotificationsMenu.module.css';
 
 export const notificationsKey = ['notifications'] as const;
 const POLL_MS = 60_000;
-
-const SEVERITY: Array<{ value: NotificationSeverity; label: string }> = [
-  { value: 'danger', label: 'Urgent: attack, hostiles' },
-  { value: 'warning', label: 'Heads-up' },
-  { value: 'info', label: 'Info' },
-];
 
 /** `5m`, `3h`, `2d` ago. */
 function ago(at: number, now: number): string {
@@ -63,13 +55,12 @@ function useAlertableMap(): MapSummaryDto | null {
 
 /**
  * The bell, under Help in the rail (in the top bar on phones): the notifications of the maps I may
- * see (alerts members sent, structures in trouble), this device's Web Push switch, and an alert
- * to the map open now.
+ * see (alerts members sent, structures in trouble), this device's Web Push switch, and the way to
+ * alert the map open now.
  */
 export function NotificationsMenu({ placement = 'rail' }: { placement?: 'rail' | 'topbar' }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [composing, setComposing] = useState(false);
   const list = useQuery({
     queryKey: notificationsKey,
     queryFn: () => api<NotificationsDto>(routes.notifications.list.path),
@@ -97,7 +88,6 @@ export function NotificationsMenu({ placement = 'rail' }: { placement?: 'rail' |
   const onOpenChange = (next: boolean) => {
     setOpen(next);
     if (!next) {
-      setComposing(false);
       // What was shown is seen once the list closes (it stays marked while it is open).
       if (unread > 0)
         seen.mutate(undefined, {
@@ -144,18 +134,8 @@ export function NotificationsMenu({ placement = 'rail' }: { placement?: 'rail' |
           <h2>Notifications</h2>
           <PushSwitch />
         </header>
-        {composing ? (
-          <AlertForm onDone={() => setComposing(false)} />
-        ) : (
-          <>
-            <NotificationList
-              data={list.data}
-              loading={list.isLoading}
-              onNavigate={() => onOpenChange(false)}
-            />
-            <SendAlertButton onClick={() => setComposing(true)} />
-          </>
-        )}
+        <NotificationList data={list.data} loading={list.isLoading} onNavigate={() => onOpenChange(false)} />
+        <SendAlertButton onClick={() => onOpenChange(false)} />
       </PopoverContent>
     </Popover>
   );
@@ -171,7 +151,7 @@ function NotificationList({
   onNavigate(): void;
 }) {
   const [now] = useState(Date.now);
-  if (loading) return <p className={styles.empty}>Loading…</p>;
+  if (loading) return <SkeletonRows count={3} avatar={false} />;
   if (!data || data.notifications.length === 0)
     return (
       <p className={styles.empty}>
@@ -180,7 +160,7 @@ function NotificationList({
     );
   return (
     <ul className={styles.list}>
-      {data.notifications.map((n) => (
+      {orderNotifications(data.notifications, now).map((n) => (
         <NotificationItem key={n.id} n={n} now={now} onNavigate={onNavigate} />
       ))}
     </ul>
@@ -192,6 +172,11 @@ function NotificationItem({ n, now, onNavigate }: { n: NotificationDto; now: num
     <>
       <span className={styles.dot} data-severity={n.severity} aria-hidden />
       <span className={styles.text}>
+        {n.kind === 'alert' && (
+          <span className={styles.ping} data-level={n.level ?? 'peacetime'}>
+            {n.level === 'strategic' ? 'Strategic ping' : 'Ping'}
+          </span>
+        )}
         <span className={styles.title}>{n.title}</span>
         {n.body && <span className={styles.body}>{n.body}</span>}
         <span className={styles.meta}>
@@ -206,7 +191,11 @@ function NotificationItem({ n, now, onNavigate }: { n: NotificationDto; now: num
     </>
   );
   return (
-    <li className={styles.item} data-unread={n.unread || undefined}>
+    <li
+      className={styles.item}
+      data-unread={n.unread || undefined}
+      data-pinned={isPinnedPing(n, now) || undefined}
+    >
       {n.url ? (
         <Link href={n.url} className={styles.link} onClick={onNavigate}>
           {content}
@@ -218,80 +207,27 @@ function NotificationItem({ n, now, onNavigate }: { n: NotificationDto; now: num
   );
 }
 
+/**
+ * The way to alert the map open now: a clear primary action at the bottom of the bell, which
+ * opens the map's alert composer (its presets, a custom message, a review that says who gets it).
+ */
 function SendAlertButton({ onClick }: { onClick(): void }) {
   const map = useAlertableMap();
   if (!map) return null;
   return (
     <footer className={styles.foot}>
-      <Button variant="secondary" size="sm" icon={<Megaphone />} onClick={onClick}>
-        Alert everyone on {map.name}
+      <Button
+        variant="primary"
+        size="sm"
+        icon={<Megaphone />}
+        onClick={() => {
+          onClick();
+          openAlertComposer();
+        }}
+      >
+        Alert everyone on {map.name}…
       </Button>
     </footer>
-  );
-}
-
-function AlertForm({ onDone }: { onDone(): void }) {
-  const map = useAlertableMap();
-  const client = useQueryClient();
-  const toast = useToast();
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-  const [severity, setSeverity] = useState<NotificationSeverity>('danger');
-  const send = useMutation({
-    mutationFn: () =>
-      api<NotificationDto>(buildPath(routes.notifications.send.path, { mapId: map!.id }), {
-        method: 'POST',
-        json: { title, body, severity },
-      }),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: notificationsKey });
-      toast({ title: 'Alert sent', description: `Everyone on ${map!.name} gets it.`, tone: 'success' });
-      onDone();
-    },
-    onError: (error) =>
-      toast({
-        title: 'Could not send the alert',
-        description: error instanceof ApiError ? error.message : 'Network error',
-        tone: 'danger',
-      }),
-  });
-  if (!map) return null;
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (title.trim()) send.mutate();
-  };
-  return (
-    <form className={styles.form} onSubmit={submit}>
-      <p className={styles.formLead}>To everyone on {map.name}, in the bell and on their devices.</p>
-      <Field label="What">
-        <Input
-          value={title}
-          maxLength={80}
-          placeholder="Hostiles in home, Loki fleet"
-          autoFocus
-          onChange={(e) => setTitle(e.target.value)}
-        />
-      </Field>
-      <Field label="Details" optional>
-        <Textarea value={body} maxLength={500} rows={3} onChange={(e) => setBody(e.target.value)} />
-      </Field>
-      <Field label="How urgent">
-        <Select
-          value={severity}
-          onValueChange={(v) => setSeverity(v as NotificationSeverity)}
-          options={SEVERITY}
-          size="sm"
-        />
-      </Field>
-      <div className={styles.actions}>
-        <Button type="button" variant="ghost" size="sm" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit" size="sm" variant="primary" disabled={!title.trim() || send.isPending}>
-          Send alert
-        </Button>
-      </div>
-    </form>
   );
 }
 

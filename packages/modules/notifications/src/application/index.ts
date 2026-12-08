@@ -4,3 +4,4 @@ export * from './notifier-registry.js';
 export * from './webhook-admin.js';
 export * from './webhook-dispatcher.js';
 export * from './inbox.js';
+export * from './alert-presets.js';

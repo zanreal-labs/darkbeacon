@@ -38,7 +38,7 @@ describe('the view format', () => {
     expect(view).toEqual({
       version: 1,
       layout,
-      canvas: { minimap: 'top-left', pings: 'top-right', background: 'dots', softBackground: false },
+      canvas: { minimap: 'top-left', background: 'dots', softBackground: false },
     });
     // What the server keeps, as the shared schema reads it.
     expect(ViewPresetDto.parse(view)).toEqual(view);

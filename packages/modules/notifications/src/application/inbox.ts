@@ -11,7 +11,7 @@ import type {
   NotificationDto,
   NotificationsDto,
   PushSubscriptionRequest,
-  SendAlertRequest,
+  SendAlertInput,
 } from '@darkbeacon/shared';
 import {
   KEEP_NOTIFICATIONS_MS,
@@ -39,6 +39,8 @@ export interface InboxDeps {
   authorName(actor: Actor): Promise<string | null>;
   clock: Clock;
   onPushError?: (error: unknown) => void;
+  /** Tells everyone on the map an alert went out (the map's stream); without it only the bell knows. */
+  announce?: (actor: Actor, alert: NotificationDto) => Promise<void>;
 }
 
 /** What a map notification is raised with; the inbox stamps the rest. */
@@ -77,21 +79,30 @@ export class Inbox implements Notifier {
     return notification;
   }
 
-  /** An alert from a member to everyone on the map. */
-  async alert(actor: Actor | null, mapId: string, request: SendAlertRequest): Promise<NotificationDto> {
+  /**
+   * An alert from a member to everyone on the map (a ping), at either level: there is no role
+   * between member and manager to keep strategic pings for. Everyone on the map hears it at once
+   * on the map's stream (`alert.sent`), the bell and their devices too.
+   */
+  async alert(actor: Actor | null, mapId: string, request: SendAlertInput): Promise<NotificationDto> {
     await requireMapRole(this.deps.access, actor, mapId, 'member');
     const author = await this.deps.authorName(actor!);
+    const level = request.level ?? 'peacetime';
     const notification = await this.raise({
       mapId,
       kind: 'alert',
-      severity: request.severity,
+      severity: request.severity ?? 'danger',
       title: request.title,
-      body: request.body,
+      body: request.body ?? '',
       url: null,
       author,
+      level,
+      solarSystemId: request.solarSystemId ?? null,
     });
     const names = await this.deps.maps.namesOf([mapId]);
-    return toDto(notification, names, null, true);
+    const dto = toDto(notification, names, null, false);
+    await this.deps.announce?.(actor!, dto);
+    return { ...dto, unread: false };
   }
 
   /** The notifications of the maps the viewer may see, newest first, with what is new to them. */
@@ -188,6 +199,8 @@ function toDto(
     body: n.body,
     url: n.url ?? (names.has(n.mapId) ? `/m/${names.get(n.mapId)!.slug}` : null),
     author: n.author,
+    ...(n.level ? { level: n.level } : {}),
+    ...(n.solarSystemId ? { solarSystemId: n.solarSystemId } : {}),
     createdAt: n.createdAt,
     unread: !seen && (seenAt === null || n.createdAt > seenAt),
   };

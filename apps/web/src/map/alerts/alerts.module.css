@@ -1,0 +1,366 @@
+/*
+ * Alert the map: a popover under the top bar's megaphone. One step at a time, each with its title,
+ * its content and its buttons at the bottom; no boxes inside it but the alert's preview.
+ */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  max-height: min(600px, calc(100dvh - 96px));
+  padding: 0;
+  overflow: hidden;
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--dbk-space-2);
+  min-height: 44px;
+  padding: var(--dbk-space-2) var(--dbk-space-3);
+  border-bottom: 1px solid var(--dbk-color-border);
+}
+
+.head h2 {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--dbk-font-size);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.body {
+  display: grid;
+  gap: var(--dbk-space-3);
+  padding: var(--dbk-space-3);
+  overflow-y: auto;
+}
+
+.lead {
+  margin: 0;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
+.list {
+  margin: 0;
+  padding: var(--dbk-space-1);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.body .list {
+  padding: 0;
+}
+
+/* A preset: one tap opens its review. */
+.preset {
+  display: block;
+  width: 100%;
+  padding: var(--dbk-space-2);
+  border: 0;
+  border-radius: var(--dbk-radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.preset:hover {
+  background: var(--dbk-color-surface-hover);
+}
+
+.preset:focus-visible {
+  outline: 2px solid var(--dbk-color-focus);
+  outline-offset: -2px;
+}
+
+.presetText {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--dbk-space-2);
+  min-width: 0;
+}
+
+.presetMain {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.presetTitle {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.presetBody {
+  overflow: hidden;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pin {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  color: var(--dbk-color-text-subtle);
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--dbk-color-text-subtle);
+}
+
+/* Strategic: the danger colour, calm (no motion), the same everywhere a ping shows. */
+.dot[data-level='strategic'] {
+  background: var(--dbk-color-danger);
+}
+
+.strategicTag {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--dbk-color-danger-subtle);
+  color: var(--dbk-color-danger);
+  font-size: var(--dbk-font-size-xs);
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.manageRow,
+.example {
+  display: flex;
+  align-items: center;
+  gap: var(--dbk-space-1);
+  padding: var(--dbk-space-1) var(--dbk-space-1) var(--dbk-space-1) var(--dbk-space-2);
+}
+
+.manageRow > :first-child,
+.example > :first-child {
+  flex: 1;
+}
+
+/* An example is a start, not a preset: drawn with a dashed outline until someone adds it. */
+.example {
+  margin-bottom: var(--dbk-space-1);
+  padding: var(--dbk-space-2);
+  border: 1px dashed var(--dbk-color-border-strong);
+  border-radius: var(--dbk-radius);
+}
+
+/* What the alert will say: its urgency as a bar at the start. */
+.preview {
+  display: grid;
+  gap: 2px;
+  padding: var(--dbk-space-2) var(--dbk-space-3);
+  border: 1px solid var(--dbk-color-border);
+  border-radius: var(--dbk-radius);
+  box-shadow: inset 3px 0 0 var(--dbk-color-text-subtle);
+}
+
+.preview[data-level='strategic'] {
+  border-color: color-mix(in oklab, var(--dbk-color-danger) 45%, var(--dbk-color-border));
+  background: var(--dbk-color-danger-subtle);
+  box-shadow: inset 3px 0 0 var(--dbk-color-danger);
+}
+
+.level {
+  display: grid;
+  gap: 4px;
+}
+
+.levelText {
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
+.level[data-level='strategic'] .levelText {
+  color: var(--dbk-color-danger);
+}
+
+.previewTitle {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.previewBody {
+  color: var(--dbk-color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.reach {
+  display: flex;
+  gap: var(--dbk-space-2);
+  margin: 0;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
+.reach svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+}
+
+.footer,
+.footerStart {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--dbk-space-2);
+  padding: var(--dbk-space-2) var(--dbk-space-3);
+  border-top: 1px solid var(--dbk-color-border);
+}
+
+.footerStart {
+  justify-content: flex-start;
+  padding: 0;
+  border-top: 0;
+}
+
+.body .footer {
+  margin: 0 calc(-1 * var(--dbk-space-3)) calc(-1 * var(--dbk-space-3));
+}
+
+/*
+ * Strategic pings open on the map: under the top bar, centred between the widgets, in the danger
+ * colour as a calm wash and a bar (no motion). On phones they span the width under the top bar.
+ */
+.banners {
+  position: absolute;
+  z-index: 6;
+  top: calc(var(--dbk-space-3) + 48px);
+  left: 50%;
+  display: grid;
+  gap: var(--dbk-space-2);
+  width: min(400px, calc(100% - 2 * var(--dbk-space-3)));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.banner {
+  display: grid;
+  gap: 2px;
+  padding: var(--dbk-space-2) var(--dbk-space-3) var(--dbk-space-2) calc(var(--dbk-space-3) + 3px);
+  border: 1px solid color-mix(in oklab, var(--dbk-color-danger) 50%, var(--dbk-color-border));
+  border-radius: var(--dbk-radius-large);
+  background:
+    linear-gradient(var(--dbk-color-danger-subtle), var(--dbk-color-danger-subtle)),
+    var(--dbk-color-surface-raised);
+  box-shadow:
+    inset 3px 0 0 var(--dbk-color-danger),
+    var(--dbk-shadow-medium);
+  pointer-events: auto;
+}
+
+.bannerHead {
+  display: flex;
+  align-items: center;
+  gap: var(--dbk-space-2);
+  color: var(--dbk-color-danger);
+}
+
+.bannerHead > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.bannerLevel {
+  font-size: var(--dbk-font-size-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.bannerTime {
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
+.bannerClose {
+  margin-left: auto;
+}
+
+.bannerTitle {
+  margin: 0;
+  font-size: var(--dbk-font-size-large);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.bannerBody {
+  margin: 0;
+  color: var(--dbk-color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.bannerMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dbk-space-2);
+  margin-top: 2px;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
+.bannerSystem {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.bannerSystem > button {
+  padding: 0 4px;
+  border: 1px solid var(--dbk-color-border-strong);
+  border-radius: var(--dbk-radius-small);
+  background: var(--dbk-color-surface);
+  color: var(--dbk-color-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bannerSystem > button:hover {
+  border-color: var(--dbk-color-accent);
+}
+
+.bannerMore {
+  justify-self: center;
+  margin: 0;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--dbk-color-surface-raised);
+  box-shadow: var(--dbk-shadow-small);
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+  pointer-events: auto;
+}
+
+@media (max-width: 760px) {
+  .banners {
+    top: calc(env(safe-area-inset-top, 0px) + var(--dbk-space-3) + 52px);
+    left: var(--dbk-space-3);
+    right: var(--dbk-space-3);
+    width: auto;
+    transform: none;
+  }
+}

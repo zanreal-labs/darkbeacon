@@ -3,8 +3,8 @@
 import { useSyncExternalStore } from 'react';
 
 /*
- * How this browser draws and handles the map canvas (Wanderer's interface settings): the minimap
- * and where the rally card sits, snapping, the background, the drag mode, following your own
+ * How this browser draws and handles the map canvas (Wanderer's interface settings): the minimap,
+ * snapping, the background, the drag mode, following your own
  * jumps and where Dotlan opens. Kept in localStorage under one key, so a preferences export can
  * carry it; everything works with the defaults when storage is blocked.
  */
@@ -30,8 +30,6 @@ export type DotlanTarget = (typeof DOTLAN_TARGETS)[number];
 export interface CanvasPrefs {
   /** Where the minimap sits, or none. */
   minimap: Corner | 'off';
-  /** Where the rally card sits. */
-  pings: Corner;
   /** Dragged systems land on the grid. */
   snapToGrid: boolean;
   background: 'dots' | 'lines' | 'none';
@@ -47,7 +45,6 @@ export interface CanvasPrefs {
 export const DEFAULT_CANVAS_PREFS: CanvasPrefs = {
   // On, beside the view controls at the bottom left (the right side is the widgets' column).
   minimap: 'bottom-left',
-  pings: 'top-right',
   snapToGrid: true,
   background: 'dots',
   softBackground: false,
@@ -73,7 +70,6 @@ const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 
 const VALID: { [K in keyof CanvasPrefs]: (v: unknown) => v is CanvasPrefs[K] } = {
   minimap: oneOf([...CORNERS, 'off'] as const),
-  pings: oneOf(CORNERS),
   snapToGrid: isBool,
   background: oneOf(['dots', 'lines', 'none'] as const),
   softBackground: isBool,

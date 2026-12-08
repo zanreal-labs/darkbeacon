@@ -55,13 +55,6 @@ export function CanvasSettings() {
                   ]}
                 />
               </Field>
-              <Field label="Rally card">
-                <Select
-                  value={prefs.pings}
-                  onValueChange={(v) => setCanvasPrefs({ pings: v as Corner })}
-                  options={CORNERS.map((c) => ({ value: c, label: CORNER_LABEL[c] }))}
-                />
-              </Field>
             </div>
             <Field label="Background">
               <Segmented

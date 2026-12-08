@@ -501,7 +501,7 @@ describe('pane menu', () => {
   });
 });
 
-describe('system menu links and rally', () => {
+describe('system menu links and pings', () => {
   const JITA = {
     id: 30000142,
     name: 'Jita',
@@ -554,16 +554,18 @@ describe('system menu links and rally', () => {
     vi.unstubAllGlobals();
   });
 
-  it('calls a rally, moves it, cancels it, and keeps a pinged system on the map', () => {
-    const onCall = vi.fn();
-    const onCancel = vi.fn();
-    const none = system('member', {}, { rally: { ping: undefined, onCall, onCancel } }).items;
-    const call = none.find((i) => i.kind === 'input' && i.label === 'Call a rally here');
-    expect(call?.kind).toBe('input');
-    if (call?.kind === 'input') call.onSubmit(' Form up ');
-    expect(onCall).toHaveBeenCalledWith('Form up');
+  it('pings about the system, and cancels a rally kept from before on its own system', () => {
+    const onPing = vi.fn();
+    const onCancelRally = vi.fn();
+    const plain = system('member', {}, { ping: { onPing, onCancelRally } }).items;
+    expect(rows(plain)).toContain('Ping about this system…');
+    expect(rows(plain)).not.toContain('Call a rally here');
+    pick(plain, 'Ping about this system…');
+    expect(onPing).toHaveBeenCalledOnce();
+    // Viewers cannot alert the map.
+    expect(rows(system('viewer', {}, { ping: { onPing } }).items)).not.toContain('Ping about this system…');
 
-    const ping = {
+    const rally = {
       id: 'p1',
       mapId: MAP_ID,
       solarSystemId: 31000005,
@@ -575,17 +577,17 @@ describe('system menu links and rally', () => {
       characterName: null,
       createdAt: 0,
     };
-    const here = system('member', {}, { rally: { ping, onCall, onCancel } }).items;
-    expect(rows(here)).toContain('Cancel the rally');
+    const here = system('member', {}, { ping: { onPing, rally, onCancelRally } }).items;
+    expect(rows(here)).toContain('Cancel the old rally');
     expect(rows(here)).not.toContain('Remove from map');
-    pick(here, 'Cancel the rally');
-    expect(onCancel).toHaveBeenCalledWith('p1');
+    pick(here, 'Cancel the old rally');
+    expect(onCancelRally).toHaveBeenCalledWith('p1');
     const elsewhere = system(
       'member',
       {},
-      { rally: { ping: { ...ping, solarSystemId: 1 }, onCall, onCancel } },
+      { ping: { onPing, rally: { ...rally, solarSystemId: 1 }, onCancelRally } },
     );
-    expect(rows(elsewhere.items)).toContain('Move the rally here');
+    expect(rows(elsewhere.items)).not.toContain('Cancel the old rally');
     expect(rows(elsewhere.items)).toContain('Remove from map');
   });
 });

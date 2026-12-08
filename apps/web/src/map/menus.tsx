@@ -135,8 +135,8 @@ export interface SystemMenuContext {
   dotlan?: DotlanTarget;
   /** Opens Edit system: everything about the system set by hand, in one dialog. */
   onEdit?(): void;
-  /** The map's rally: call one here, move it here, or cancel it here. */
-  rally?: Omit<PingMenuContext, 'solarSystemId' | 'canEdit'>;
+  /** Pinging about the system (and cancelling a rally kept on it from before). */
+  ping?: Omit<PingMenuContext, 'solarSystemId' | 'canEdit'>;
   /** Other maps the system is on, each opened read only. */
   linked?: { maps: readonly LinkedMapDto[] | undefined; open(map: LinkedMapDto): void };
   /** On a merged map: whether the viewer manages the map behind a source (lifts its locks). */
@@ -346,7 +346,7 @@ export function systemMenu(ctx: SystemMenuContext): MenuItem[] {
         ]
       : [];
 
-  const rally = ctx.rally ? pingMenuItems({ ...ctx.rally, solarSystemId: id, canEdit: can.edit }) : [];
+  const ping = ctx.ping ? pingMenuItems({ ...ctx.ping, solarSystemId: id, canEdit: can.edit }) : [];
   // Everything about getting there, in one submenu: waypoints, hubs and whether routes use it.
   const routeItems: MenuItem[] = [
     ...waypointMenu(
@@ -381,7 +381,7 @@ export function systemMenu(ctx: SystemMenuContext): MenuItem[] {
     item.kind === 'submenu' ? { ...item, items: groups(item.items, linked) } : item,
   );
   const go: MenuItem[] = [
-    ...rally,
+    ...ping,
     ...(routeItems.length > 0
       ? [{ kind: 'submenu' as const, label: 'Route', icon: <Route />, items: routeItems }]
       : []),
@@ -391,8 +391,8 @@ export function systemMenu(ctx: SystemMenuContext): MenuItem[] {
   ];
   go.push(...more(ctx.plugins, (close) => ({ mapId: ctx.mapId, solarSystemId: id, close })));
 
-  // A rally keeps its system on the map (the server refuses too).
-  const pinged = ctx.rally?.ping?.solarSystemId === id;
+  // A rally kept from before keeps its system on the map (the server refuses too).
+  const pinged = ctx.ping?.rally?.solarSystemId === id;
   const remove: MenuItem[] =
     can.edit && !system.locked && !pinged
       ? [

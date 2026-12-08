@@ -5,7 +5,7 @@ import type {
   PushSubscription,
   PushSubscriptionRepository,
 } from '@darkbeacon/notifications';
-import type { NotificationKind, NotificationSeverity } from '@darkbeacon/shared';
+import type { AlertLevel, NotificationKind, NotificationSeverity } from '@darkbeacon/shared';
 import type { SecretBox } from './secret-box.js';
 
 interface InboxTables {
@@ -18,6 +18,8 @@ interface InboxTables {
     body: string;
     url: string | null;
     author: string | null;
+    level: string | null;
+    solar_system_id: number | string | null;
     created_at: number;
   };
   notification_seen: { account_id: string; seen_at: number };
@@ -51,6 +53,8 @@ export class KyselyNotificationRepository implements NotificationRepository {
         body: n.body,
         url: n.url,
         author: n.author,
+        level: n.level ?? null,
+        solar_system_id: n.solarSystemId ?? null,
         created_at: n.createdAt,
       })
       .execute();
@@ -75,6 +79,8 @@ export class KyselyNotificationRepository implements NotificationRepository {
       body: r.body,
       url: r.url,
       author: r.author,
+      level: (r.level as AlertLevel | null) ?? null,
+      solarSystemId: r.solar_system_id == null ? null : Number(r.solar_system_id),
       createdAt: Number(r.created_at),
     }));
   }

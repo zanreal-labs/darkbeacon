@@ -8,12 +8,28 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { InstanceSettingsService } from '@darkbeacon/access';
-import type { Clock, EventLog, Leadership, MapAccess, UnitOfWork } from '@darkbeacon/core';
+import {
+  actorRef,
+  mapStream,
+  newEvent,
+  type Clock,
+  type EventLog,
+  type Leadership,
+  type MapAccess,
+  type UnitOfWork,
+} from '@darkbeacon/core';
 import { Database } from '@darkbeacon/db';
-import { Inbox, NotifierRegistry, WebhookAdmin, WebhookDispatcher } from '@darkbeacon/notifications';
+import {
+  AlertPresets,
+  Inbox,
+  NotifierRegistry,
+  WebhookAdmin,
+  WebhookDispatcher,
+} from '@darkbeacon/notifications';
 import type { DomainTelemetry } from '@darkbeacon/observability';
 import { isEventOfType, isMergedCopy } from '@darkbeacon/shared';
 import { countingDeliveries, HttpWebhookSender } from '../../adapters/notifications/http-webhook-sender.js';
+import { KyselyAlertPresetRepository } from '../../adapters/notifications/kysely-alert-presets.js';
 import {
   KyselyNotificationRepository,
   KyselyPushSubscriptionRepository,
@@ -219,6 +235,8 @@ function every(ms: number, work: () => Promise<unknown>, logger: Logger): () => 
         clock: Clock,
         access: MapAccess,
         directory: AuditDirectoryRegistry,
+        events: EventLog,
+        uow: UnitOfWork,
       ) => {
         const logger = new Logger('Notifications');
         const keys = await vapidKeys(
@@ -255,11 +273,30 @@ function every(ms: number, work: () => Promise<unknown>, logger: Logger): () => 
           },
           onPushError: (error) =>
             logger.warn(`push: ${error instanceof Error ? error.message : String(error)}`),
+          announce: async (actor, alert) => {
+            await uow.transaction(() =>
+              events.append([
+                newEvent({
+                  stream: mapStream(alert.mapId),
+                  type: 'alert.sent',
+                  actor: actorRef(actor),
+                  data: alert,
+                  occurredAt: alert.createdAt,
+                }),
+              ]),
+            );
+          },
         });
       },
-      inject: [Database, APP_CONFIG, CLOCK, MAP_ACCESS, AuditDirectoryRegistry],
+      inject: [Database, APP_CONFIG, CLOCK, MAP_ACCESS, AuditDirectoryRegistry, EVENT_LOG, UNIT_OF_WORK],
     },
     InboxWorker,
+    {
+      provide: AlertPresets,
+      useFactory: (database: Database, clock: Clock, access: MapAccess) =>
+        new AlertPresets({ presets: new KyselyAlertPresetRepository(database), access, clock }),
+      inject: [Database, CLOCK, MAP_ACCESS],
+    },
   ],
   exports: [NotifierRegistry, WebhookAdmin, Inbox],
 })

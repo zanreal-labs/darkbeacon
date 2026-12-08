@@ -262,6 +262,12 @@ export const AUDIT_CATALOGUE: Record<AuditedEventType, AuditDescriptor> = {
     entity: () => ({ kind: 'hubs', id: 'map' }),
     state: (d) => ({ hubs: Array.isArray(d.hubs) ? d.hubs.map((hub: Fields) => str(hub.name)) : [] }),
   },
+  'alert.sent': {
+    op: 'create',
+    entity: byId('alert'),
+    refs: (d) => ref('system', d.solarSystemId),
+    ignore: ['mapId', 'mapName', 'unread', 'url', 'createdAt'],
+  },
   'ping.created': { op: 'create', entity: byId('ping'), refs: (d) => ref('system', d.solarSystemId) },
   // Kills in the chain come from zKillboard, not from anyone on the map: activity in the system's history.
   'kill.reported': {

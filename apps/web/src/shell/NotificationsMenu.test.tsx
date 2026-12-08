@@ -7,6 +7,7 @@ import { routes, type MapSummaryDto, type NotificationDto, type NotificationsDto
 import { mapsKey } from '../lib/session-keys';
 import { renderWithProviders, setupMockServer } from '../test/setup';
 import { ToastProvider, TooltipProvider } from '../ui';
+import { OPEN_ALERT_EVENT } from '../map/alerts/api';
 import { NotificationsMenu } from './NotificationsMenu';
 
 const MAP: MapSummaryDto = { id: 'map-1', slug: 'home-chain', name: 'Home chain', role: 'member' };
@@ -28,18 +29,12 @@ const notice = (over: Partial<NotificationDto> = {}): NotificationDto => ({
 
 let inbox: NotificationsDto = { notifications: [], unread: 0 };
 let seen = 0;
-let sent: unknown[] = [];
 
 setupMockServer(
   http.get(routes.notifications.list.path, () => HttpResponse.json(inbox)),
   http.post(routes.notifications.seen.path, () => {
     seen += 1;
     return new HttpResponse(null, { status: 204 });
-  }),
-  http.post(routes.notifications.send.path, async ({ request, params }) => {
-    const json = (await request.json()) as { title: string; body: string; severity: string };
-    sent.push({ mapId: params.mapId, ...json });
-    return HttpResponse.json(notice({ id: 'n2', kind: 'alert', title: json.title, author: 'Ayla Vex' }));
   }),
 );
 
@@ -59,7 +54,6 @@ function open(path: string, role: MapSummaryDto['role'] = 'member') {
 afterEach(() => {
   inbox = { notifications: [], unread: 0 };
   seen = 0;
-  sent = [];
   window.history.replaceState(null, '', '/');
 });
 
@@ -87,18 +81,17 @@ describe('the notifications bell', () => {
     expect(screen.queryByRole('button', { name: /Alert everyone/ })).toBeNull();
   });
 
-  it('lets a member alert everyone on the open map', async () => {
+  it('lets a member open the map alert from a clear action, and closes the bell for it', async () => {
     const user = userEvent.setup();
+    const opened: unknown[] = [];
+    const listen = (e: Event) => opened.push((e as CustomEvent).detail);
+    window.addEventListener(OPEN_ALERT_EVENT, listen);
     open('/m/home-chain');
     await user.click(await screen.findByRole('button', { name: 'Notifications' }));
-    await user.click(await screen.findByRole('button', { name: 'Alert everyone on Home chain' }));
-    await user.type(screen.getByPlaceholderText('Hostiles in home, Loki fleet'), 'Lokis in home');
-    await user.type(screen.getByRole('textbox', { name: /Details/ }), 'dock up');
-    await user.click(screen.getByRole('button', { name: 'Send alert' }));
-    await waitFor(() =>
-      expect(sent).toEqual([{ mapId: MAP.id, title: 'Lokis in home', body: 'dock up', severity: 'danger' }]),
-    );
-    expect(await screen.findByText('Alert sent')).toBeTruthy();
+    await user.click(await screen.findByRole('button', { name: 'Alert everyone on Home chain…' }));
+    expect(opened).toEqual([{}]);
+    await waitFor(() => expect(screen.queryByText(/Nothing yet/)).toBeNull());
+    window.removeEventListener(OPEN_ALERT_EVENT, listen);
   });
 
   it('gives viewers the list but no alert', async () => {

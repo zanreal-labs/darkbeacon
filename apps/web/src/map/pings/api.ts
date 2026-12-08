@@ -2,13 +2,7 @@
 
 import { useCallback, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  buildPath,
-  routes,
-  type CreatePingInput,
-  type MapPingDto,
-  type TypedEvent,
-} from '@darkbeacon/shared';
+import { buildPath, routes, type MapPingDto, type TypedEvent } from '@darkbeacon/shared';
 import { api, ApiError } from '../../lib/api';
 import { useStream } from '../../lib/RealtimeProvider';
 import type { ToastInput } from '../../ui';
@@ -16,10 +10,11 @@ import type { ToastInput } from '../../ui';
 export const pingKeys = { map: (mapId: string) => ['pings', mapId] as const };
 
 /**
- * The map's rally pings, kept current by `ping.*` events; `onNew` hears pings called after the
- * view opened (for the toast). Viewers and up read them.
+ * The map's rally pings, kept current by `ping.*` events. Rallies are no longer called from the
+ * screen (alerts replaced them); the API, MCP and Wanderer imports still make them, and one keeps
+ * its system on the map until it is cancelled. Viewers and up read them.
  */
-export function usePings(mapId: string, onNew?: (ping: MapPingDto) => void, enabled = true) {
+export function usePings(mapId: string, enabled = true) {
   const client = useQueryClient();
   const query = useQuery({
     queryKey: pingKeys.map(mapId),
@@ -36,7 +31,6 @@ export function usePings(mapId: string, onNew?: (ping: MapPingDto) => void, enab
         ...list.filter((p) => p.id !== ping.id),
         ping,
       ]);
-      onNew?.(ping);
     } else if (event.type === 'ping.removed') {
       const { id } = event.data as { id: string };
       client.setQueryData<MapPingDto[]>(pingKeys.map(mapId), (list = []) => list.filter((p) => p.id !== id));
@@ -49,27 +43,9 @@ export function usePings(mapId: string, onNew?: (ping: MapPingDto) => void, enab
   return { pings: pings ?? [], pinged };
 }
 
-/** Calling and cancelling pings, with a toast when the server refuses. */
+/** Cancelling a rally kept from before, with a toast when the server refuses. */
 export function usePingCommands(mapId: string, notify: (toast: ToastInput) => void) {
   const client = useQueryClient();
-  const call = useCallback(
-    async (request: CreatePingInput) => {
-      try {
-        const ping = await api<MapPingDto>(buildPath(routes.pings.create.path, { mapId }), {
-          method: 'POST',
-          json: request,
-        });
-        client.setQueryData<MapPingDto[]>(pingKeys.map(mapId), [ping]);
-      } catch (error) {
-        notify({
-          title: 'Could not call the rally',
-          description: error instanceof ApiError ? error.message : 'Network error',
-          tone: 'danger',
-        });
-      }
-    },
-    [client, mapId, notify],
-  );
   const cancel = useCallback(
     async (pingId: string) => {
       try {
@@ -87,5 +63,5 @@ export function usePingCommands(mapId: string, notify: (toast: ToastInput) => vo
     },
     [client, mapId, notify],
   );
-  return { call, cancel };
+  return { cancel };
 }

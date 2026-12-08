@@ -1,11 +1,13 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Put } from '@nestjs/common';
 import type { Actor } from '@darkbeacon/core';
-import { Inbox } from '@darkbeacon/notifications';
+import { AlertPresets, Inbox } from '@darkbeacon/notifications';
 import {
   nestPath,
   PushSubscriptionRequest,
   routes,
+  SaveAlertPresetRequest,
   SendAlertRequest,
+  type AlertPresetDto,
   type NotificationDto,
   type NotificationsDto,
   type PushKeyDto,
@@ -15,10 +17,13 @@ import { ZodPipe } from '../../platform/http.js';
 
 const r = routes.notifications;
 
-/** The bell: notifications of my maps, alerts to a map, Web Push to my devices. */
+/** The bell: notifications of my maps, alerts to a map and its ping presets, Web Push to my devices. */
 @Controller()
 export class NotificationsController {
-  constructor(@Inject(Inbox) private readonly inbox: Inbox) {}
+  constructor(
+    @Inject(Inbox) private readonly inbox: Inbox,
+    @Inject(AlertPresets) private readonly presets: AlertPresets,
+  ) {}
 
   @Get(nestPath(r.list.path))
   list(@CurrentActor() actor: Actor | null): Promise<NotificationsDto> {
@@ -38,6 +43,40 @@ export class NotificationsController {
     @Body(new ZodPipe(SendAlertRequest)) body: SendAlertRequest,
   ): Promise<NotificationDto> {
     return this.inbox.alert(actor, mapId, body);
+  }
+
+  @Get(nestPath(r.presets.path))
+  listPresets(@CurrentActor() actor: Actor | null, @Param('mapId') mapId: string): Promise<AlertPresetDto[]> {
+    return this.presets.list(actor, mapId);
+  }
+
+  @Post(nestPath(r.createPreset.path))
+  createPreset(
+    @CurrentActor() actor: Actor | null,
+    @Param('mapId') mapId: string,
+    @Body(new ZodPipe(SaveAlertPresetRequest)) body: SaveAlertPresetRequest,
+  ): Promise<AlertPresetDto> {
+    return this.presets.create(actor, mapId, body);
+  }
+
+  @Put(nestPath(r.updatePreset.path))
+  updatePreset(
+    @CurrentActor() actor: Actor | null,
+    @Param('mapId') mapId: string,
+    @Param('presetId') presetId: string,
+    @Body(new ZodPipe(SaveAlertPresetRequest)) body: SaveAlertPresetRequest,
+  ): Promise<AlertPresetDto> {
+    return this.presets.update(actor, mapId, presetId, body);
+  }
+
+  @Delete(nestPath(r.removePreset.path))
+  @HttpCode(204)
+  removePreset(
+    @CurrentActor() actor: Actor | null,
+    @Param('mapId') mapId: string,
+    @Param('presetId') presetId: string,
+  ): Promise<void> {
+    return this.presets.remove(actor, mapId, presetId);
   }
 
   @Get(nestPath(r.pushKey.path))

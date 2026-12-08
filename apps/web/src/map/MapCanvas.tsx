@@ -36,7 +36,7 @@ import type { MapPermissions } from '../lib/roles';
 import { useMe, useProviders } from '../lib/session';
 import { track } from '../lib/telemetry';
 import { useTheme } from '../theme/ThemeProvider';
-import { cx, useToast } from '../ui';
+import { useToast } from '../ui';
 import { ConnectionEdge, type ConnectionEdgeType, type ConnectionTraffic } from './ConnectionEdge';
 import type { PresencePublisher } from '../lib/presence';
 import { CanvasMinimap } from './canvas/CanvasMinimap';
@@ -170,8 +170,6 @@ interface Props {
   onDeleteSelection?(selection: CanvasSelection): void;
   /** Where the mouse points on the map (map coordinates); null when it leaves the canvas. */
   onPointerAt?(point: Point | null): void;
-  /** Systems with a rally ping: drawn as rally points. */
-  rallies?: ReadonlySet<number>;
   /** Others on the map (their cursors are drawn) and where this tab shares its own. */
   presence?: { peers: readonly PresencePeerDto[]; publish: PresencePublisher };
   /** Read-only previews: systems and connections drawn as selected (the way in). */
@@ -240,7 +238,6 @@ export function MapCanvas({
   publicToken,
   onDeleteSelection,
   onPointerAt,
-  rallies,
   presence,
   highlight,
   openOn,
@@ -401,10 +398,7 @@ export function MapCanvas({
           position: old?.dragging ? old.position : system.position,
           draggable: editable && !system.locked,
           className:
-            cx(
-              rallies?.has(system.solarSystemId) && styles.rally,
-              path && (path.systems.has(system.solarSystemId) ? styles.onPath : styles.offPath),
-            ) || undefined,
+            (path && (path.systems.has(system.solarSystemId) ? styles.onPath : styles.offPath)) || undefined,
           ...(highlight ? { selected: highlight.systems.has(system.solarSystemId) } : {}),
           data: {
             mapId,
@@ -457,7 +451,6 @@ export function MapCanvas({
     setNodes,
     bookmarks,
     myLocation,
-    rallies,
     highlight,
     path,
   ]);
