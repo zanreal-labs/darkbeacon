@@ -1,0 +1,76 @@
+/* Once per account: bottom centre of the visible map, clear of the sidebar and the phone's sheets. */
+.card {
+  position: absolute;
+  z-index: 29;
+  left: calc(50% - var(--covered-right, 0px) / 2);
+  bottom: calc(var(--covered-bottom, 0px) + var(--dbk-space-4));
+  display: grid;
+  gap: var(--dbk-space-2);
+  width: min(380px, calc(100% - 2 * var(--dbk-space-4)));
+  padding: var(--dbk-space-3) var(--dbk-space-3) var(--dbk-space-3) var(--dbk-space-4);
+  border: 1px solid var(--dbk-color-border);
+  border-radius: var(--dbk-radius-large);
+  background: var(--dbk-color-surface-raised);
+  box-shadow: var(--dbk-shadow-large);
+  color: var(--dbk-color-text);
+  transform: translateX(-50%);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--dbk-space-2);
+}
+
+.icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--dbk-color-accent-text);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--dbk-font-size);
+  font-weight: 600;
+}
+
+.text {
+  margin: 0;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
+.list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px var(--dbk-space-3);
+  margin: 0;
+  padding: 0 0 0 1.1em;
+  font-size: var(--dbk-font-size-small);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--dbk-space-1);
+}
+
+@media (max-width: 760px) {
+  .card {
+    left: 50%;
+  }
+
+  .actions > a {
+    min-height: 44px;
+  }
+}
+
+@media (pointer: coarse) {
+  .head button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

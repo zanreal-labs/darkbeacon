@@ -493,7 +493,7 @@ describe('JumpPage', () => {
       expect(leg(0).hasAttribute('data-range')).toBe(false);
     });
 
-    it('says when no structure is known for want of the Structures permission', async () => {
+    it('says when no structure is known for want of Citadels access', async () => {
       server.use(
         http.get(routes.routing.structureSystems.path, () =>
           HttpResponse.json({ systems: [], access: 'scope' } satisfies StructureSystemsDto),
@@ -508,7 +508,9 @@ describe('JumpPage', () => {
       await user.click(screen.getByRole('button', { name: 'Filter: Keepstar' }));
       const filter = await screen.findByRole('menu');
       // The main's Access page, with structures ticked.
-      const allow = await within(filter).findByRole('menuitem', { name: /Allow your alliance/ });
+      const allow = await within(filter).findByRole('menuitem', {
+        name: /Grant access to your alliance/,
+      });
       expect(allow.getAttribute('href')).toMatch(/^\/characters\/access\?character=\d+&add=structures$/);
       // Nothing passes: the route cannot land anywhere between its points.
       await waitFor(() => expect(requests.at(-1)).toMatchObject({ landOnly: [] }));
@@ -617,7 +619,7 @@ describe('JumpPage', () => {
     expect((within(panel).getByLabelText('Fatigue now (min)') as HTMLInputElement).value).toBe('42');
   });
 
-  it('offers linking the pilot again for skills when the grant lacks them', async () => {
+  it('offers granting skills to the pilot when the grant lacks them', async () => {
     const user = userEvent.setup();
     renderPage();
     const panel = await screen.findByRole('complementary', { name: 'Planner' });
@@ -625,12 +627,13 @@ describe('JumpPage', () => {
     const skills = await within(panel).findByRole('button', { name: 'Skills' });
     expect(skills.hasAttribute('data-warn')).toBe(true);
     await user.click(skills);
-    const link = await within(panel).findByRole('link', { name: 'Allow skills for Ayla Vex' });
+    expect(await within(panel).findByText(/Ayla Vex's skills can fill these from EVE/)).toBeTruthy();
+    const link = within(panel).getByRole('link', { name: 'Grant access' });
     // The pilot's Access page, with the skills ticked.
     const href = new URL(link.getAttribute('href')!, 'http://x');
     expect(href.pathname).toBe('/characters/access');
+    expect(href.searchParams.get('character')).toBe('3900000001');
     expect(href.searchParams.get('add')).toBe('jumps');
-    expect(within(panel).getByText(/to fill these from EVE/)).toBeTruthy();
     // Nothing from ESI: the remembered levels stay, and the card says they are assumed.
     expect(within(panel).getByText('10 ly range · Assumed, not read from EVE')).toBeTruthy();
   });
@@ -658,9 +661,11 @@ describe('JumpPage', () => {
     await waitFor(() => expect(skills.hasAttribute('data-warn')).toBe(false));
     await user.click(skills);
     expect(within(panel).getByText(/From ESI · Ayla Vex/)).toBeTruthy();
-    const fatigue = within(panel).getByRole('link', { name: 'Read jump fatigue too' });
-    expect(new URL(fatigue.getAttribute('href')!, 'http://x').searchParams.get('add')).toBe('fatigue');
-    expect(within(panel).queryByRole('link', { name: /Allow skills/ })).toBeNull();
+    expect(within(panel).getByText(/jump fatigue can come from EVE too/)).toBeTruthy();
+    // One prompt: fatigue, not skills.
+    const [fatigue, ...others] = within(panel).getAllByRole('link', { name: 'Grant access' });
+    expect(others).toEqual([]);
+    expect(new URL(fatigue!.getAttribute('href')!, 'http://x').searchParams.get('add')).toBe('fatigue');
   });
 
   it('keeps levels picked by hand without warning that they are assumed', async () => {

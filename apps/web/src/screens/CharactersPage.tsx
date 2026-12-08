@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  Lock,
   MoreHorizontal,
   Plus,
   RefreshCw,
@@ -33,7 +34,7 @@ import {
   useShipTypes,
   useWallet,
 } from '../lib/characters';
-import { accessHref } from '../lib/access';
+import { accessHref, lockedFeatures, lockedLabel } from '../lib/access';
 import { relinkHref } from '../lib/scope-health';
 import { meKey, useMe, useProviders } from '../lib/session';
 import { relativeTime } from '../lib/time';
@@ -241,6 +242,8 @@ function CharactersCard({ me, tracking }: { me: MeDto; tracking: MyTrackingDto |
               const location = locations.get(c.id);
               const missing = c.missingScopes ?? [];
               const extras = c.extras ?? [];
+              // What its Access page could still turn on, one tap away under the character.
+              const locked = eve ? lockedFeatures(c) : [];
               const affiliation = [groupName(c.corporationId), groupName(c.allianceId)]
                 .filter(Boolean)
                 .join(' · ');
@@ -303,6 +306,16 @@ function CharactersCard({ me, tracking }: { me: MeDto; tracking: MyTrackingDto |
                             (id) => ships.get(id)?.name,
                           )}
                         </span>
+                        {locked.length > 0 && (
+                          <Link
+                            href={accessHref(c.id)}
+                            className={styles.locked}
+                            title={locked.map((f) => f.title).join(', ')}
+                          >
+                            <Lock aria-hidden />
+                            {lockedLabel(locked.length)}
+                          </Link>
+                        )}
                       </span>
                     )
                   }

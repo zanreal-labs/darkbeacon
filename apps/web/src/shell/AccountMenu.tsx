@@ -1,8 +1,9 @@
 'use client';
 
 import { usePathname, useRouter } from 'next/navigation';
-import { LogOut, Palette, Plus, Settings, Sparkles, UsersRound } from 'lucide-react';
+import { KeyRound, LogOut, Palette, Plus, Settings, Sparkles, UsersRound } from 'lucide-react';
 import type { MeDto } from '@darkbeacon/shared';
+import { accessHref, activeCharacter, lockedFeatures } from '../lib/access';
 import { accountImage } from '../lib/account';
 import { relinkHref } from '../lib/scope-health';
 import { useLogout, useMe, useProviders } from '../lib/session';
@@ -45,6 +46,9 @@ export function AccountMenu({ me: rendered }: { me: MeDto }) {
   const me = useMe().data ?? rendered;
   const { account, characters } = me;
   const main = characters.find((c) => c.id === account.mainCharacterId);
+  // What the active character's EVE access could still unlock, on its Access page.
+  const active = activeCharacter(me);
+  const locked = active && providers.data?.eve ? lockedFeatures(active) : [];
   return (
     <Menu>
       <MenuTrigger className={styles.accountTrigger} aria-label={`Account: ${account.name}`}>
@@ -83,6 +87,14 @@ export function AccountMenu({ me: rendered }: { me: MeDto }) {
               </span>
             </MenuItem>
           ))}
+          {active && locked.length > 0 && (
+            <MenuItem icon={<KeyRound />} onSelect={() => router.push(accessHref(active.id))}>
+              <span className={styles.menuCharacter}>
+                Unlock more features
+                <Badge tone="accent">{locked.length}</Badge>
+              </span>
+            </MenuItem>
+          )}
           {providers.data?.eve && (
             <MenuItem icon={<Plus />} href={eveLinkHref()}>
               Link EVE character

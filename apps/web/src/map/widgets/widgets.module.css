@@ -155,10 +155,6 @@
   font-weight: 600;
 }
 
-.citadelsGrant {
-  color: var(--dbk-color-accent-text);
-}
-
 /* The status next to the name: a dot and a word, a menu for members. */
 .statusButton {
   display: inline-flex;

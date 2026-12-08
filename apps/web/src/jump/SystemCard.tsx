@@ -3,12 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Ban, Building2, Flag, MapPin, NotebookPen, Pin, PinOff, Star, X } from 'lucide-react';
 import { inWormholeSpace, type TheraConnectionDto } from '@darkbeacon/shared';
-import {
-  structureKindText,
-  structureLabel,
-  useKnownStructures,
-  useStructuresGrantHref,
-} from '../lib/known-structures';
+import { structureKindText, structureLabel, useKnownStructures } from '../lib/known-structures';
+import { AccessPrompt } from '../components/AccessPrompt';
 import { Avatar, Button, IconButton, Textarea } from '../ui';
 import { NOTE_MAX, useSystemMarks } from './marks';
 import { hoursLeft, shipSizeLabel } from './holes';
@@ -95,7 +91,6 @@ export function SystemCard({
   const asked = pinned || restedOn === system;
   const lookup = useKnownStructures([model.ids[system]!], asked);
   const known = lookup.bySystem.get(model.ids[system]!) ?? [];
-  const grant = useStructuresGrantHref();
   const standings = useStandings();
   const docks = docked ? known : known.slice(0, SHOWN_DOCKS);
   // My star and note on the system (kept with my preferences).
@@ -300,17 +295,16 @@ export function SystemCard({
       {asked && !lookup.isLoading && known.length === 0 && (
         <div className={styles.cardNote}>No stations or structures known</div>
       )}
-      {asked && lookup.access === 'scope' && (
-        <div className={styles.cardNote}>
-          Your alliance&apos;s structures need the Structures permission
-          {pinned && (
-            <>
-              {' '}
-              · <a href={grant}>Allow</a>
-            </>
-          )}
-        </div>
-      )}
+      {asked &&
+        lookup.access === 'scope' &&
+        // A card under the pointer cannot be clicked: the button comes with the pinned card.
+        (pinned ? (
+          <AccessPrompt extra="structures" className={styles.cardNote}>
+            Your alliance&apos;s citadels need Citadels access.
+          </AccessPrompt>
+        ) : (
+          <div className={styles.cardNote}>Your alliance&apos;s citadels need Citadels access</div>
+        ))}
       {asked && lookup.access === 'unavailable' && (
         <div className={styles.cardNote}>EVE did not answer for structures you may use</div>
       )}

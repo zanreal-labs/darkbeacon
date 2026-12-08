@@ -14,8 +14,8 @@ import {
   type WormholeEffect,
 } from '@darkbeacon/shared';
 import { cssVar } from '@darkbeacon/theme-sdk';
+import { AccessPrompt } from '../../components/AccessPrompt';
 import { Markdown } from '../../components/Markdown';
-import Link from 'next/link';
 import { chainPresenceText, type ChainPresence } from '../../lib/chain-presence';
 import { citadelSummary, structureLabel, useKnownStructures } from '../../lib/known-structures';
 import { IconButton, Tooltip } from '../../ui';
@@ -265,8 +265,8 @@ export function ChainPresenceLine({ presence }: { presence: ChainPresence }) {
 /**
  * The citadels of a known-space system as EVE lists them (public ones and those my characters may
  * use), biggest first: "Keepstar · 2 Fortizar · Astrahus", names and owners on hover. Without a
- * character that grants the Structures access EVE tells nothing, and the line says where to grant
- * it; a system with none says nothing.
+ * character that grants the Citadels access EVE tells nothing, and the line grants it ("Grant
+ * access" to the main's Access page with it ticked); a system with none says nothing.
  */
 export function CitadelsLine({ solarSystemId, name }: { solarSystemId: number; name: string }) {
   const known = useKnownStructures([solarSystemId]);
@@ -274,12 +274,9 @@ export function CitadelsLine({ solarSystemId, name }: { solarSystemId: number; n
   if (kinds.length === 0) {
     if (known.access !== 'scope') return null;
     return (
-      <p className={styles.citadels} data-testid="citadels">
-        Citadels unknown:{' '}
-        <Link href="/characters" className={styles.citadelsGrant}>
-          give a character Structures access
-        </Link>
-      </p>
+      <AccessPrompt extra="structures" className={styles.citadels}>
+        <span data-testid="citadels">Citadels here need Citadels access.</span>
+      </AccessPrompt>
     );
   }
   return (

@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Building2, Pencil, Plus, UsersRound } from 'lucide-react';
@@ -13,6 +12,7 @@ import {
   type KnownStructureDto,
   type StructureDto,
 } from '@darkbeacon/shared';
+import { AccessPrompt } from '../../components/AccessPrompt';
 import { EvePicker, type EveOption } from '../../components/pickers';
 import { structureKindText, structureLabel, useKnownStructures } from '../../lib/known-structures';
 import { api, ApiError } from '../../lib/api';
@@ -344,10 +344,9 @@ export function StructuresSection({
         {known.length > 0 && <KnownStructures structures={known} systemName={name} />}
         {inEve.access === 'scope' && solarSystemId < WORMHOLE_IDS && (
           // EVE only tells which citadels stand here to a character that granted the access.
-          <p className={styles.empty}>
-            Public citadels (Keepstars, Fortizars) and the ones you may use show here once a character has
-            Structures access: <Link href="/characters">grant it on Characters</Link>.
-          </p>
+          <AccessPrompt extra="structures">
+            Public citadels (Keepstars, Fortizars) and the ones you may use show here with Citadels access.
+          </AccessPrompt>
         )}
       </div>
       {editing && (

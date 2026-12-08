@@ -2,7 +2,7 @@
 
 import { Building2, Filter, KeyRound, X } from 'lucide-react';
 import { DOCK_STRUCTURE_HINTS, DOCK_STRUCTURE_LABELS } from '@darkbeacon/shared';
-import { useStructuresGrantHref } from '../lib/known-structures';
+import { useGrantHref } from '../components/AccessPrompt';
 import { Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui';
 import type { DockSystems } from './docks';
 import { formatNumber } from './format';
@@ -57,7 +57,7 @@ export function MapFilter({
   /** Systems in range still being looked up. */
   lookingUp: number;
 }) {
-  const grant = useStructuresGrantHref();
+  const grant = useGrantHref('structures');
   const set = (kind: LandingKind, on: boolean) =>
     onChange(LANDING_KINDS.filter((k) => (k === kind ? on : filter.includes(k))));
   const active = filter.length > 0;
@@ -109,7 +109,7 @@ export function MapFilter({
             </p>
             {filter.some((k) => k !== 'station') && docks.access === 'scope' && (
               <MenuItem href={grant} icon={<KeyRound />} className={styles.mapFilterLink}>
-                Allow your alliance&apos;s structures
+                Grant access to your alliance&apos;s citadels
               </MenuItem>
             )}
             <MenuItem icon={<X />} onSelect={() => onChange([])}>

@@ -4,6 +4,7 @@ import {
   routes,
   type CharacterDto,
   type EveAccessFeature,
+  type MeDto,
 } from '@darkbeacon/shared';
 
 /*
@@ -35,6 +36,35 @@ export function enabledFeatures(
       f.extra === null ? f.scopes.every((s) => !missing.has(s)) : extras.has(f.extra),
     ).map((f) => f.id),
   );
+}
+
+/**
+ * What a character's Access page could still turn on: every feature its sign-in does not cover.
+ * Nothing for an expired sign-in (the top bar's Re-link says that) or a character without an EVE
+ * grant (demo and fake characters carry no scopes).
+ */
+export function lockedFeatures(
+  character: Pick<CharacterDto, 'tokenValid' | 'missingScopes' | 'extras'>,
+): EveAccessFeature[] {
+  if (!character.tokenValid || character.extras === undefined) return [];
+  const enabled = enabledFeatures(character);
+  return EVE_ACCESS_FEATURES.filter((f) => !enabled.has(f.id));
+}
+
+/** "1 feature locked", "3 features locked". */
+export function lockedLabel(count: number): string {
+  return `${count} ${count === 1 ? 'feature' : 'features'} locked`;
+}
+
+/** Signed in with only what every link asks for: nothing optional granted yet. */
+export function onlyBaseAccess(character: Pick<CharacterDto, 'tokenValid' | 'extras'>): boolean {
+  return character.tokenValid && character.extras !== undefined && character.extras.length === 0;
+}
+
+/** The character Darkbeacon acts as by default: the account's main, else the first linked. */
+export function activeCharacter(me: MeDto | null | undefined): CharacterDto | null {
+  const characters = me?.characters ?? [];
+  return characters.find((c) => c.id === me?.account.mainCharacterId) ?? characters[0] ?? null;
 }
 
 /** The extras named in a deep link (`?add=jumps,structures`); anything else is ignored. */

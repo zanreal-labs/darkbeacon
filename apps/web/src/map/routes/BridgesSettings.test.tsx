@@ -74,14 +74,15 @@ const wrap = () =>
   );
 
 describe('finding jump bridges in the map settings', () => {
-  it('offers to link the character again with the structures access it lacks', async () => {
+  it('offers to grant the Citadels access the character lacks, in one tap', async () => {
     me = withExtras(['wallet']);
     wrap();
-    expect(await screen.findByText('Link again to find jump bridges')).toBeTruthy();
-    const link = screen.getByRole('link', { name: /Link Ayla Vex again/ });
+    expect(await screen.findByText(/Jump bridges Ayla Vex may use need Citadels access/)).toBeTruthy();
+    const link = screen.getByRole('link', { name: 'Grant access' });
     const href = new URL(link.getAttribute('href')!, 'http://localhost');
     // The character's Access page with structures ticked (what it has stays: the page keeps it).
     expect(href.pathname).toBe('/characters/access');
+    expect(href.searchParams.get('character')).toBe(String(me.characters[0]!.id));
     expect(href.searchParams.get('add')).toBe('structures');
   });
 
@@ -102,7 +103,7 @@ describe('finding jump bridges in the map settings', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Find jump bridges from Ayla Vex' }));
     expect(await screen.findByText('No jump bridges found')).toBeTruthy();
     expect(reads.at(-1)).toEqual({ characterId: me.characters[0]!.id });
-    expect(screen.queryByText('Link again to find jump bridges')).toBeNull();
+    expect(screen.queryByText(/need Citadels access/)).toBeNull();
   });
 
   it('names the owner of each bridge, and says when a pasted one has none', async () => {

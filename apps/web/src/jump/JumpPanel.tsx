@@ -51,6 +51,7 @@ import {
 import { cssVar } from '@darkbeacon/theme-sdk';
 import { api, ApiError } from '../lib/api';
 import { accessHref } from '../lib/access';
+import { AccessPrompt } from '../components/AccessPrompt';
 import { useMe } from '../lib/session';
 import {
   Button,
@@ -1111,9 +1112,10 @@ const SKILLS_SCOPE = 'esi-skills.read_skills.v1';
 const FATIGUE_SCOPE = 'esi-characters.read_fatigue.v1';
 
 /**
- * What to do when ESI did not fill the skills and fatigue: link again for skills (extra `jumps`),
- * or, with skills in, a quiet offer to read jump fatigue too (extra `fatigue`, asked apart since an
- * EVE application without that scope refuses the whole sign-in).
+ * What to do when ESI did not fill the skills and fatigue: a line with "Grant access" to the
+ * pilot's Access page with skills ticked (extra `jumps`), or, with skills in, with jump fatigue
+ * ticked (extra `fatigue`, offered apart since an EVE application without that scope refuses the
+ * whole sign-in).
  */
 function PilotHint({ pilot: fill }: PanelState) {
   const { pilot, answer } = fill;
@@ -1130,9 +1132,9 @@ function PilotHint({ pilot: fill }: PanelState) {
   const missing = answer?.missingScopes ?? [];
   if (missing.includes(SKILLS_SCOPE))
     return (
-      <p className={styles.skillsHint}>
-        <a href={linkWith('jumps')}>Allow skills for {pilot.name}</a> to fill these from EVE.
-      </p>
+      <AccessPrompt extra="jumps" characterId={pilot.id} className={styles.skillsHint}>
+        {pilot.name}&apos;s skills can fill these from EVE.
+      </AccessPrompt>
     );
   const problem =
     answer?.problem ?? (fill.error ? errorText(fill.error, 'Skills and fatigue could not be read') : null);
@@ -1143,9 +1145,9 @@ function PilotHint({ pilot: fill }: PanelState) {
       </p>
     );
   return missing.includes(FATIGUE_SCOPE) ? (
-    <p className={styles.skillsHint}>
-      <a href={linkWith('fatigue')}>Read jump fatigue too</a>
-    </p>
+    <AccessPrompt extra="fatigue" characterId={pilot.id} className={styles.skillsHint}>
+      {pilot.name}&apos;s jump fatigue can come from EVE too.
+    </AccessPrompt>
   ) : null;
 }
 

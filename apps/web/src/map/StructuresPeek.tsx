@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Building2 } from 'lucide-react';
 import { structureKindText, structureLabel, useKnownStructures } from '../lib/known-structures';
+import { AccessPrompt } from '../components/AccessPrompt';
 import { Avatar } from '../ui';
 import { OwnerTag } from './OwnerTag';
 import { StructureStatusLine } from './widgets/StructureStatus';
@@ -96,9 +97,9 @@ export function StructuresPeek({
         </ul>
       )}
       {known.access === 'scope' && (
-        <p className={styles.note}>
-          Your alliance&apos;s structures need the Structures permission (Characters page).
-        </p>
+        <AccessPrompt extra="structures" className={styles.note}>
+          Your alliance&apos;s citadels need Citadels access.
+        </AccessPrompt>
       )}
       {known.access === 'unavailable' && <p className={styles.note}>EVE did not answer for private ones.</p>}
     </div>

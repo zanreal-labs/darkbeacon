@@ -19,6 +19,33 @@
   flex: none;
 }
 
+/* "3 features locked": the character's Access page, where they are granted in one sign-in. */
+.locked {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  color: var(--dbk-color-accent-text);
+  font-size: var(--dbk-font-size-small);
+  text-decoration: none;
+}
+
+.locked:hover {
+  text-decoration: underline;
+}
+
+.locked svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
+@media (pointer: coarse) {
+  .locked {
+    min-height: 44px;
+  }
+}
+
 .online {
   display: inline-flex;
   align-items: center;

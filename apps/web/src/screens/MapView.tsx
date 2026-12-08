@@ -82,6 +82,7 @@ import { provideMapCounts } from '../lib/support';
 import { Button, EmptyState, IconButton, Spinner, useToast } from '../ui';
 import { ChecksWidget } from '../map/checks/ChecksWidget';
 import { useSiteChecks } from '../map/checks/useSiteChecks';
+import { AccessIntro } from '../map/AccessIntro';
 import styles from './MapPage.module.css';
 
 interface OpenMenu {
@@ -1037,6 +1038,8 @@ export function MapView({
             onClose={() => setPreview(null)}
           />
         )}
+
+        <AccessIntro />
 
         <ul className={styles.notices} aria-live="polite">
           {store.notices.map((n) => (

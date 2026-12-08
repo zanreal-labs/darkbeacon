@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Network, RefreshCw, Search, Star, Trash2, TriangleAlert, Upload, X } from 'lucide-react';
+import { Network, Search, Star, Trash2, TriangleAlert, Upload, X } from 'lucide-react';
 import {
   buildPath,
   routes,
@@ -14,7 +14,7 @@ import {
 } from '@darkbeacon/shared';
 import { api, ApiError } from '../../lib/api';
 import type { MapPermissions } from '../../lib/roles';
-import { accessHref } from '../../lib/access';
+import { AccessPrompt } from '../../components/AccessPrompt';
 import { relativeTime } from '../../lib/time';
 import { useEveEntities } from '../../lib/characters';
 import { useMe } from '../../lib/session';
@@ -191,8 +191,6 @@ export function BridgesSettings({ map }: { map: MapDto }) {
   const readerCharacter = characters.find((c) => c.id === reader) ?? null;
   // Without the optional structures access EVE's structure search cannot name the gates it finds.
   const needsLink = readerCharacter !== null && !(readerCharacter.extras ?? []).includes('structures');
-  // The character's Access page with structures ticked: other access can go in the same sign-in.
-  const linkAgain = readerCharacter ? accessHref(readerCharacter.id, ['structures']) : null;
   const [readWith, setReadWith] = useState<string | null>(null);
 
   const done = (r: ImportBridgesResultDto) => {
@@ -311,17 +309,11 @@ export function BridgesSettings({ map }: { map: MapDto }) {
                 {readerCharacter ? `Find jump bridges from ${readerCharacter.name}` : 'Find jump bridges'}
               </Button>
             </div>
-            {readerCharacter && needsLink && linkAgain && (
-              <Callout tone="warning" title="Link again to find jump bridges">
-                Darkbeacon finds the jump bridges {readerCharacter.name} may use with EVE&apos;s structure
-                search, which needs one more permission: reading the structures it may use. Without it only
-                its corporation&apos;s own gates can be read (Station Manager role).
-                <span className={styles.linkAgain}>
-                  <Button asChild size="sm" icon={<RefreshCw />}>
-                    <a href={linkAgain}>Link {readerCharacter.name} again</a>
-                  </Button>
-                </span>
-              </Callout>
+            {readerCharacter && needsLink && (
+              <AccessPrompt extra="structures" characterId={readerCharacter.id}>
+                Jump bridges {readerCharacter.name} may use need Citadels access. Without it only its
+                corporation&apos;s own gates are read (Station Manager role).
+              </AccessPrompt>
             )}
             {error && (
               <Callout tone="danger">{errorText(error, 'The bridges could not be imported.')}</Callout>
