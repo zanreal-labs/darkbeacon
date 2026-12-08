@@ -129,6 +129,7 @@ function setup() {
   const clock = new ManualClock(Date.UTC(2026, 10, 21, 12));
   let next = 0;
   const raised: RouteNotice[] = [];
+  const roles: Record<string, MapRole> = { ...ROLES };
   const service = new RouteWatches({
     raise: async (notice) => raised.push(notice),
     watches,
@@ -136,7 +137,7 @@ function setup() {
     universe,
     accounts: { names: async (ids) => new Map(ids.map((id) => [id, id === 'pilot' ? 'Pilot' : id])) },
     access: {
-      roleOf: async (actor) => ROLES[actor.id] ?? null,
+      roleOf: async (actor) => roles[actor.id] ?? null,
       mapsFor: async () => [],
     },
     events: {
@@ -166,6 +167,7 @@ function setup() {
     connections,
     change,
     setHome: (id: number | null) => (home = id),
+    roles,
   };
 }
 
@@ -382,5 +384,41 @@ describe('way-home watches', () => {
     clock.advance(30 * 24 * 60 * MIN);
     await service.tick();
     expect((await service.list(PILOT, 'm')).watches).toHaveLength(1);
+  });
+
+  it('ends an alert at the next look once the one who set it is no longer a member', async () => {
+    const { service, raised, typed, watches, roles, connections, change } = setup();
+    await service.create(PILOT, 'm', { solarSystemId: AMARR, maxJumps: 10, mode: 'shortest', hours: null });
+    await service.create(OTHER, 'm', { solarSystemId: AMARR, maxJumps: 10, mode: 'shortest', hours: null });
+    await service.evaluate('m');
+    expect(raised.map((n) => n.accountId)).toEqual(['pilot', 'other']);
+
+    // The pilot is made a viewer (who may not set alerts), the other loses the map altogether.
+    roles.pilot = 'viewer';
+    delete roles.other;
+    // The route then moves to another exit: neither of them is told, and both alerts are gone.
+    await change(() => connections.splice(0, 1));
+    expect(raised).toHaveLength(2);
+    expect(typed('routes.watch_opened')).toHaveLength(2);
+    expect(watches.rows).toEqual([]);
+    expect(typed('routes.watch_removed').map((e) => [e.data, e.actor])).toEqual([
+      [
+        { id: 'w1', accountId: 'pilot', reason: 'removed' },
+        { kind: 'system', id: 'routing' },
+      ],
+      [
+        { id: 'w2', accountId: 'other', reason: 'removed' },
+        { kind: 'system', id: 'routing' },
+      ],
+    ]);
+  });
+
+  it('ends the alerts of a blocked member on the minute timer, and keeps the others', async () => {
+    const { service, watches, roles } = setup();
+    await service.create(PILOT, 'm', { solarSystemId: AMARR, maxJumps: 10, mode: 'shortest', hours: null });
+    await service.create(OTHER, 'm', { solarSystemId: AMARR, maxJumps: 10, mode: 'shortest', hours: null });
+    roles.pilot = 'blocked';
+    await service.tick();
+    expect(watches.rows.map((w) => w.accountId)).toEqual(['other']);
   });
 });

@@ -1,6 +1,7 @@
 import {
   actorRef,
   ForbiddenError,
+  hasMapRole,
   mapStream,
   newEvent,
   NotFoundError,
@@ -106,7 +107,8 @@ const ROUTING: Actor = { kind: 'system', id: 'routing' };
  * `evaluate` looks at a map's alerts after its chain changed and every minute (expiry, a route
  * gone for five minutes) and publishes `routes.watch_opened` / `routes.watch_closed`; a new route
  * (opened, or through another exit) also lands in the notifications of the one who set it, once:
- * looking again at a route that stands says nothing. Alerts end when they expire, or when removed.
+ * looking again at a route that stands says nothing. Alerts end when they expire, when removed, or
+ * at the next look after the one who set it is no longer a member of the map.
  */
 export class RouteWatches {
   /** One look at a map at a time, so a change and the minute timer never both announce. */
@@ -222,15 +224,31 @@ export class RouteWatches {
     const watches = await this.deps.watches.list(mapId);
     if (watches.length === 0) return;
     const now = this.deps.clock.now();
+    // An alert lives only while the one who set it may still set it: one kept until removed would
+    // otherwise go on telling a pilot who left the map (or lost member access) about its chain.
+    const members = new Map<string, Promise<boolean>>();
+    const isMember = (accountId: string) => {
+      let answer = members.get(accountId);
+      if (!answer) {
+        answer = this.deps.access
+          .roleOf({ kind: 'account', id: accountId, instanceRole: 'user' }, mapId)
+          .then((role) => hasMapRole(role, 'member'));
+        members.set(accountId, answer);
+      }
+      return answer;
+    };
     const live: RouteWatchRecord[] = [];
     for (const watch of watches) {
-      if (watch.expiresAt > now) {
+      const expired = watch.expiresAt <= now;
+      if (!expired && (await isMember(watch.accountId))) {
         live.push(watch);
         continue;
       }
       await this.deps.uow.transaction(async () => {
         await this.deps.watches.remove(mapId, watch.id);
-        await this.deps.events.append([await this.removedEvent(ROUTING, watch, 'expired', now)]);
+        await this.deps.events.append([
+          await this.removedEvent(ROUTING, watch, expired ? 'expired' : 'removed', now),
+        ]);
       });
     }
     if (live.length === 0) return;
