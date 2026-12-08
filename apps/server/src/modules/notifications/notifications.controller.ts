@@ -1,13 +1,17 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Put } from '@nestjs/common';
 import type { Actor } from '@darkbeacon/core';
-import { AlertPresets, Inbox } from '@darkbeacon/notifications';
+import { AlertPresets, Inbox, MapFcs } from '@darkbeacon/notifications';
 import {
+  AddMapFcRequest,
+  DismissNotificationsRequest,
+  MapFcSubjectKind,
   nestPath,
   PushSubscriptionRequest,
   routes,
   SaveAlertPresetRequest,
   SendAlertRequest,
   type AlertPresetDto,
+  type MapFcDto,
   type NotificationDto,
   type NotificationsDto,
   type PushKeyDto,
@@ -23,7 +27,33 @@ export class NotificationsController {
   constructor(
     @Inject(Inbox) private readonly inbox: Inbox,
     @Inject(AlertPresets) private readonly presets: AlertPresets,
+    @Inject(MapFcs) private readonly fcs: MapFcs,
   ) {}
+
+  @Get(nestPath(r.fcs.path))
+  listFcs(@CurrentActor() actor: Actor | null, @Param('mapId') mapId: string): Promise<MapFcDto[]> {
+    return this.fcs.list(actor, mapId);
+  }
+
+  @Post(nestPath(r.addFc.path))
+  addFc(
+    @CurrentActor() actor: Actor | null,
+    @Param('mapId') mapId: string,
+    @Body(new ZodPipe(AddMapFcRequest)) body: AddMapFcRequest,
+  ): Promise<MapFcDto> {
+    return this.fcs.add(actor, mapId, body);
+  }
+
+  @Delete(nestPath(r.removeFc.path))
+  @HttpCode(204)
+  removeFc(
+    @CurrentActor() actor: Actor | null,
+    @Param('mapId') mapId: string,
+    @Param('subjectKind', new ZodPipe(MapFcSubjectKind)) subjectKind: MapFcSubjectKind,
+    @Param('subjectId') subjectId: string,
+  ): Promise<void> {
+    return this.fcs.remove(actor, mapId, subjectKind, subjectId);
+  }
 
   @Get(nestPath(r.list.path))
   list(@CurrentActor() actor: Actor | null): Promise<NotificationsDto> {
@@ -43,6 +73,34 @@ export class NotificationsController {
     @Body(new ZodPipe(SendAlertRequest)) body: SendAlertRequest,
   ): Promise<NotificationDto> {
     return this.inbox.alert(actor, mapId, body);
+  }
+
+  @Post(nestPath(r.dismiss.path))
+  @HttpCode(204)
+  dismiss(
+    @CurrentActor() actor: Actor | null,
+    @Body(new ZodPipe(DismissNotificationsRequest)) body: DismissNotificationsRequest,
+  ): Promise<void> {
+    return this.inbox.dismiss(actor, body.ids);
+  }
+
+  @Post(nestPath(r.restore.path))
+  @HttpCode(204)
+  restore(
+    @CurrentActor() actor: Actor | null,
+    @Body(new ZodPipe(DismissNotificationsRequest)) body: DismissNotificationsRequest,
+  ): Promise<void> {
+    return this.inbox.restore(actor, body.ids);
+  }
+
+  @Delete(nestPath(r.retract.path))
+  @HttpCode(204)
+  retract(
+    @CurrentActor() actor: Actor | null,
+    @Param('mapId') mapId: string,
+    @Param('notificationId') notificationId: string,
+  ): Promise<void> {
+    return this.inbox.retract(actor, mapId, notificationId);
   }
 
   @Get(nestPath(r.presets.path))

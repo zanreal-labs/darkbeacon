@@ -1,14 +1,45 @@
 'use client';
 
+import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { buildPath, routes, type MapDto, type PingRole, type PingRoles } from '@darkbeacon/shared';
+import { Plus, Trash2 } from 'lucide-react';
+import {
+  buildPath,
+  routes,
+  type AddMapFcRequest,
+  type MapDto,
+  type MapFcDto,
+  type MapFcSubjectKind,
+  type PingRole,
+  type PingRoles,
+} from '@darkbeacon/shared';
+import {
+  AccountPicker,
+  EvePicker,
+  eveImage,
+  type AccountOption,
+  type EveOption,
+} from '../components/pickers';
 import { api, ApiError } from '../lib/api';
-import { Card, CardBody, CardHeader, Field, Select, useToast } from '../ui';
+import { mapFcsKey, useMapFcs } from '../map/alerts/api';
+import {
+  Avatar,
+  Button,
+  Card,
+  CardBody,
+  CardFooter,
+  CardHeader,
+  Field,
+  IconButton,
+  Select,
+  useToast,
+} from '../ui';
 import styles from './settings.module.css';
 
 const ROLES: Array<{ value: PingRole; label: string }> = [
   { value: 'member', label: 'Members and up' },
   { value: 'manager', label: 'Managers and up' },
+  { value: 'fc', label: 'FCs and admins' },
   { value: 'admin', label: 'Admins only' },
 ];
 
@@ -73,6 +104,126 @@ export function MapPingRoles({ map }: { map: MapDto }) {
           </Field>
         </div>
       </CardBody>
+    </Card>
+  );
+}
+
+const FC_KINDS: Array<{ value: MapFcSubjectKind; label: string }> = [
+  { value: 'character', label: 'Character' },
+  { value: 'account', label: 'Person' },
+];
+
+/**
+ * The map's FCs, beside who may ping: characters or people its admins name. They may ping the
+ * map whatever their role (unless pings are kept for admins only) and lead the pings they send.
+ */
+export function MapFcsCard({ map }: { map: MapDto }) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const fcs = useMapFcs(map.id);
+  const [kind, setKind] = useState<MapFcSubjectKind>('character');
+  const [character, setCharacter] = useState<EveOption | null>(null);
+  const [person, setPerson] = useState<AccountOption | null>(null);
+  const failed = (error: unknown) =>
+    toast({
+      title: 'Not saved',
+      description: error instanceof ApiError ? error.message : 'Network error',
+      tone: 'danger',
+    });
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: mapFcsKey(map.id) });
+  const add = useMutation({
+    mutationFn: (fc: AddMapFcRequest) =>
+      api<MapFcDto>(buildPath(routes.notifications.addFc.path, { mapId: map.id }), {
+        method: 'POST',
+        json: fc,
+      }),
+    onSuccess: () => {
+      setCharacter(null);
+      setPerson(null);
+      refresh();
+    },
+    onError: failed,
+  });
+  const remove = useMutation({
+    mutationFn: (fc: MapFcDto) =>
+      api<void>(
+        buildPath(routes.notifications.removeFc.path, {
+          mapId: map.id,
+          subjectKind: fc.subjectKind,
+          subjectId: fc.subjectId,
+        }),
+        { method: 'DELETE' },
+      ),
+    onSuccess: refresh,
+    onError: failed,
+  });
+  const picked: AddMapFcRequest | null =
+    kind === 'character' && character
+      ? { subjectKind: 'character', subjectId: String(character.entity.id), name: character.entity.name }
+      : kind === 'account' && person
+        ? { subjectKind: 'account', subjectId: person.account.id, name: person.account.name }
+        : null;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (picked) add.mutate(picked);
+  };
+  return (
+    <Card>
+      <CardHeader
+        title="FCs"
+        description="They may ping the map whatever their role, unless pings are for admins only, and lead the pings they send."
+      />
+      {(fcs.data ?? []).length > 0 && (
+        <ul className={styles.list} aria-label="FCs">
+          {fcs.data!.map((fc) => (
+            <li key={`${fc.subjectKind}:${fc.subjectId}`} className={`${styles.item} ${styles.itemCenter}`}>
+              <Avatar
+                src={fc.subjectKind === 'character' ? eveImage('character', Number(fc.subjectId)) : undefined}
+                name={fc.name}
+                size={32}
+              />
+              <div className={styles.rowBody}>
+                <div className={styles.rowTitle}>{fc.name}</div>
+                <div className={styles.rowMeta}>
+                  {fc.subjectKind === 'character' ? 'Character' : 'Person'}
+                </div>
+              </div>
+              <div className={styles.rowActions}>
+                <IconButton
+                  size="sm"
+                  label={`Remove ${fc.name} from the FCs`}
+                  icon={<Trash2 />}
+                  disabled={remove.isPending}
+                  onClick={() => remove.mutate(fc)}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form onSubmit={submit}>
+        <CardBody>
+          <div className={styles.grid}>
+            <Field label="Add">
+              <Select value={kind} onValueChange={(k) => setKind(k as MapFcSubjectKind)} options={FC_KINDS} />
+            </Field>
+            {kind === 'character' ? (
+              <Field label="Character">
+                <EvePicker category="character" value={character} onChange={setCharacter} />
+              </Field>
+            ) : (
+              <Field label="Person">
+                <AccountPicker value={person} onChange={setPerson} />
+              </Field>
+            )}
+          </div>
+        </CardBody>
+        <CardFooter>
+          <Button type="submit" variant="primary" icon={<Plus />} loading={add.isPending} disabled={!picked}>
+            Add FC
+          </Button>
+        </CardFooter>
+      </form>
     </Card>
   );
 }

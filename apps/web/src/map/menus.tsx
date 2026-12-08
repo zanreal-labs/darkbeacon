@@ -354,7 +354,7 @@ export function systemMenu(ctx: SystemMenuContext): MenuItem[] {
         ...ctx.ping,
         solarSystemId: id,
         canEdit: can.edit,
-        canPing: can.edit && (ctx.ping.canPing ?? true),
+        canPing: ctx.ping.canPing ?? can.edit,
       })
     : [];
   // Everything about getting there, in one submenu: waypoints, hubs and whether routes use it.

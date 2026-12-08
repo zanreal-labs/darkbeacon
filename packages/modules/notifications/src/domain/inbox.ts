@@ -25,6 +25,8 @@ export interface MapNotification {
   accountId?: string | null;
   /** What it is about, for whatever passes it on (a route alert: the exit and the jumps). */
   data?: Record<string, unknown> | null;
+  /** Who sent an alert (`kind:id` of the actor), so they alone may take it back; null otherwise. */
+  sentBy?: string | null;
   createdAt: number;
 }
 

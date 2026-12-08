@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -11,7 +12,7 @@ import {
 } from '@darkbeacon/shared';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../../test/setup';
 import { Dialog, DialogPanel, ToastProvider, TooltipProvider } from '../../ui';
-import { AlertComposer, type AlertSystem } from './AlertComposer';
+import { AlertComposer, type AlertSystem, type PickRequest } from './AlertComposer';
 
 const MAP_ID = 'map-1';
 const SYSTEMS: AlertSystem[] = [
@@ -33,12 +34,18 @@ const preset = (id: string, over: Partial<AlertPresetDto> = {}): AlertPresetDto 
 
 // Radix measures controls with ResizeObserver, which jsdom lacks.
 installFlowMocks();
+// Toasts follow a swipe with pointer capture, which jsdom lacks.
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.releasePointerCapture ??= () => {};
+Element.prototype.scrollIntoView ??= () => {};
 
 let presets: AlertPresetDto[] = [];
 let sent: unknown[] = [];
 let created: SaveAlertPresetInput[] = [];
 let refusal: { status: number; code: string; message: string } | null = null;
 let presetsFail = false;
+let retracted: string[] = [];
+let retractRefusal: { status: number; code: string; message: string } | null = null;
 
 setupMockServer(
   http.get(routes.notifications.presets.path, () =>
@@ -63,8 +70,18 @@ setupMockServer(
         { error: { code: refusal.code, message: refusal.message } },
         { status: refusal.status },
       );
-    sent.push(await request.json());
-    return HttpResponse.json({}, { status: 201 });
+    const body = (await request.json()) as { title: string };
+    sent.push(body);
+    return HttpResponse.json({ id: `n${sent.length}`, title: body.title }, { status: 201 });
+  }),
+  http.delete(routes.notifications.retract.path, ({ params }) => {
+    if (retractRefusal)
+      return HttpResponse.json(
+        { error: { code: retractRefusal.code, message: retractRefusal.message } },
+        { status: retractRefusal.status },
+      );
+    retracted.push(String(params.notificationId));
+    return new HttpResponse(null, { status: 204 });
   }),
 );
 
@@ -74,41 +91,57 @@ afterEach(() => {
   created = [];
   refusal = null;
   presetsFail = false;
+  retracted = [];
+  retractRefusal = null;
 });
 
-function compose(initialSystem: number | null = null, canStrategic = true) {
+function compose(
+  initialSystem: number | null = null,
+  canStrategic = true,
+  onPick?: (request: PickRequest) => void,
+) {
   const onDone = vi.fn();
+  // As the megaphone shows it: in its dialog, which closes once a ping went out.
+  function Harness() {
+    const [open, setOpen] = useState(true);
+    return (
+      <Dialog open={open}>
+        <DialogPanel aria-describedby={undefined}>
+          <AlertComposer
+            mapId={MAP_ID}
+            mapName="Home chain"
+            systems={SYSTEMS}
+            initialSystem={initialSystem}
+            canStrategic={canStrategic}
+            {...(onPick ? { onPick } : {})}
+            onDone={() => {
+              onDone();
+              setOpen(false);
+            }}
+          />
+        </DialogPanel>
+      </Dialog>
+    );
+  }
   renderWithProviders(
     <TooltipProvider>
       <ToastProvider>
-        {/* As the megaphone shows it: in its dialog. */}
-        <Dialog open>
-          <DialogPanel aria-describedby={undefined}>
-            <AlertComposer
-              mapId={MAP_ID}
-              mapName="Home chain"
-              systems={SYSTEMS}
-              initialSystem={initialSystem}
-              canStrategic={canStrategic}
-              onDone={onDone}
-            />
-          </DialogPanel>
-        </Dialog>
+        <Harness />
       </ToastProvider>
     </TooltipProvider>,
   );
   return { onDone };
 }
 
+const pingRow = (name: RegExp) => screen.findByRole('button', { name });
+
 describe('alerting the map', () => {
-  it('sends a preset in two taps, the selected system named by its real name, and says who gets it', async () => {
+  it('sends a preset on its tap with the selected system by its real name, and offers Undo', async () => {
     const user = userEvent.setup();
     presets = [preset('p1')];
     const { onDone } = compose(31000399);
-    // The list already shows the system it will name.
-    await user.click(await screen.findByRole('button', { name: /Hostiles in J130256/ }));
-    expect(screen.getByText(/Everyone who can open Home chain gets it/)).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Send alert' }));
+    // The list already shows the system it will name: one tap sends it.
+    await user.click(await pingRow(/^Hostiles in J130256/));
     await waitFor(() =>
       expect(sent).toEqual([
         {
@@ -121,44 +154,86 @@ describe('alerting the map', () => {
       ]),
     );
     expect(onDone).toHaveBeenCalled();
+    expect(await screen.findByText('Ping sent: Hostiles in J130256')).toBeTruthy();
+    // Undo takes it back.
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(retracted).toEqual(['n1']));
+    expect(await screen.findByText('Ping taken back')).toBeTruthy();
   });
 
-  it("sends at the preset's own level, strategic said to open on every viewer's map", async () => {
+  it('sends a preset that needs no system on its tap', async () => {
+    const user = userEvent.setup();
+    presets = [preset('p1', { title: 'Rolling the static', message: '', requiresSystem: false })];
+    compose(null);
+    await user.click(await pingRow(/^Rolling the static/));
+    await waitFor(() => expect(sent).toMatchObject([{ title: 'Rolling the static', solarSystemId: null }]));
+  });
+
+  it('sends a strategic preset on its tap, and says loud it went to everyone', async () => {
     const user = userEvent.setup();
     presets = [preset('p1', { level: 'strategic' })];
     compose(31000399);
-    await user.click(await screen.findByRole('button', { name: /Hostiles in J130256/ }));
-    expect(screen.getByText(/appears on every viewer's map/)).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Send strategic ping' }));
+    await user.click(await pingRow(/^Hostiles in J130256/));
     await waitFor(() => expect(sent).toMatchObject([{ level: 'strategic', severity: 'danger' }]));
+    const toast = (await screen.findByText('Strategic ping sent to everyone')).closest('li')!;
+    expect(toast.getAttribute('data-tone')).toBe('danger');
+    expect(toast.hasAttribute('data-strong')).toBe(true);
   });
 
-  it('lets the sender turn a preset down to peacetime', async () => {
+  it('says so when the Undo comes too late', async () => {
+    const user = userEvent.setup();
+    presets = [preset('p1', { requiresSystem: false })];
+    retractRefusal = { status: 409, code: 'conflict', message: 'Too late to take this ping back' };
+    compose();
+    await user.click(await pingRow(/^Hostiles in/));
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Could not take the ping back')).toBeTruthy();
+    expect(screen.getByText('Too late to take this ping back')).toBeTruthy();
+  });
+
+  it('lets the sender review a preset first with its pencil, and turn it down to peacetime', async () => {
     const user = userEvent.setup();
     presets = [preset('p1', { level: 'strategic' })];
     compose(31000399);
-    await user.click(await screen.findByRole('button', { name: /Hostiles in J130256/ }));
+    await screen.findByRole('list', { name: 'Presets' });
+    await user.click(screen.getByRole('button', { name: 'Edit before sending' }));
+    expect(screen.getByText(/appears on every viewer's map/)).toBeTruthy();
     await user.click(screen.getByRole('radio', { name: 'Peacetime' }));
     await user.click(screen.getByRole('button', { name: 'Send alert' }));
     await waitFor(() => expect(sent).toMatchObject([{ level: 'peacetime', severity: 'info' }]));
   });
 
-  it('asks for a system when the preset needs one and none is selected', async () => {
+  it('picks the system on the map when a preset needs one and none is selected', async () => {
     const user = userEvent.setup();
     presets = [preset('p1', { title: 'Form up', message: '' })];
-    compose(null);
-    await user.click(await screen.findByRole('button', { name: /Form up/ }));
-    expect((screen.getByRole('button', { name: 'Send alert' }) as HTMLButtonElement).disabled).toBe(true);
+    const picks: PickRequest[] = [];
+    compose(null, true, (request) => picks.push(request));
+    await user.click(await pingRow(/^Form up/));
+    expect(picks).toMatchObject([{ preset: { title: 'Form up' }, level: 'peacetime', then: 'send' }]);
     expect(sent).toEqual([]);
   });
 
-  it('keeps a custom message one tap away', async () => {
+  it('keeps the list in the review for a system off screen, and Pick on map', async () => {
+    const user = userEvent.setup();
+    presets = [preset('p1', { title: 'Form up', message: '' })];
+    const picks: PickRequest[] = [];
+    compose(null, true, (request) => picks.push(request));
+    await screen.findByRole('list', { name: 'Presets' });
+    await user.click(screen.getByRole('button', { name: 'Edit before sending' }));
+    expect((screen.getByRole('button', { name: 'Send alert' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('or choose from list')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Pick on map' }));
+    expect(picks).toMatchObject([{ preset: { title: 'Form up' }, then: 'confirm' }]);
+  });
+
+  it('keeps a custom message one tap away, sent with Enter', async () => {
     const user = userEvent.setup();
     presets = [preset('p1')];
     compose();
     await user.click(await screen.findByRole('button', { name: /^Custom message/ }));
     await user.type(screen.getByPlaceholderText('Hostiles in home, Loki fleet'), 'Lokis in home');
-    await user.click(screen.getByRole('button', { name: 'Send alert' }));
+    // Enter sends it.
+    await user.keyboard('{Enter}');
     await waitFor(() =>
       expect(sent).toEqual([{ title: 'Lokis in home', body: '', severity: 'info', level: 'peacetime' }]),
     );
@@ -214,7 +289,8 @@ describe('alerting the map', () => {
       }),
     ];
     compose();
-    await user.click(await screen.findByRole('button', { name: /Form up/ }));
+    await screen.findByRole('list', { name: 'Presets' });
+    await user.click(screen.getByRole('button', { name: 'Edit before sending' }));
     const doctrine = screen.getByRole('textbox', { name: /Doctrine/ });
     expect((doctrine as HTMLInputElement).value).toBe('Harpy fleet');
     await user.clear(doctrine);
@@ -238,7 +314,8 @@ describe('alerting the map', () => {
     const user = userEvent.setup();
     presets = [preset('p1', { requiresSystem: false })];
     compose();
-    await user.click(await screen.findByRole('button', { name: /Hostiles in/ }));
+    await screen.findByRole('list', { name: 'Presets' });
+    await user.click(screen.getByRole('button', { name: 'Edit before sending' }));
     await user.type(screen.getByRole('textbox', { name: /Comms/ }), 'Op 1 http://gnf.lt/x');
     expect(screen.getByText('Links must start with https://')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Send alert' }) as HTMLButtonElement).disabled).toBe(true);
@@ -249,8 +326,7 @@ describe('alerting the map', () => {
     presets = [preset('p1', { requiresSystem: false })];
     refusal = { status: 429, code: 'rate_limited', message: 'Too many pings: wait 40 s before the next one' };
     const { onDone } = compose();
-    await user.click(await screen.findByRole('button', { name: /Hostiles in/ }));
-    await user.click(screen.getByRole('button', { name: 'Send alert' }));
+    await user.click(await pingRow(/^Hostiles in/));
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Too many pings: wait 40 s before the next one',
     );
@@ -261,10 +337,17 @@ describe('alerting the map', () => {
     const user = userEvent.setup();
     presets = [preset('p1', { level: 'strategic', requiresSystem: false })];
     compose(null, false);
-    await user.click(await screen.findByRole('button', { name: /Hostiles in/ }));
-    expect(screen.queryByRole('radio', { name: 'Strategic' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Send alert' }));
+    await user.click(await pingRow(/^Hostiles in/));
     await waitFor(() => expect(sent).toMatchObject([{ level: 'peacetime', severity: 'info' }]));
+  });
+
+  it('offers no level in the review to someone the map keeps strategic pings from', async () => {
+    const user = userEvent.setup();
+    presets = [preset('p1', { level: 'strategic', requiresSystem: false })];
+    compose(null, false);
+    await screen.findByRole('list', { name: 'Presets' });
+    await user.click(screen.getByRole('button', { name: 'Edit before sending' }));
+    expect(screen.queryByRole('radio', { name: 'Strategic' })).toBeNull();
   });
 
   it('writes a new preset', async () => {

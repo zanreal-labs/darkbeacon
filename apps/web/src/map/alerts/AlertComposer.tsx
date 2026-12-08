@@ -1,7 +1,27 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, MapPin, Megaphone, Pencil, PencilLine, Plus, Settings2, Trash2, X } from 'lucide-react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
+import {
+  ArrowLeft,
+  Crosshair,
+  MapPin,
+  Megaphone,
+  Pencil,
+  PencilLine,
+  Plus,
+  Settings2,
+  Trash2,
+  X,
+} from 'lucide-react';
 import {
   ALERT_LEVEL_SEVERITY,
   ALERT_PRESET_SYSTEM,
@@ -23,6 +43,7 @@ import {
 import { ApiError } from '../../lib/api';
 import { useCachedData } from '../../lib/maps';
 import { meKey } from '../../lib/session-keys';
+import { CopySystemName } from '../copy/CopySystemName';
 import {
   Button,
   Checkbox,
@@ -44,9 +65,10 @@ import {
   OPEN_ALERT_EVENT,
   useAlertPresetCommands,
   useAlertPresets,
-  useSendAlert,
+  type AlertComposerRequest,
   type OpenAlertDetail,
 } from './api';
+import { usePingNow } from './usePingNow';
 import styles from './alerts.module.css';
 
 /** A system the sender may pick: its id, how the map names it, and its real EVE name. */
@@ -68,7 +90,7 @@ export const LEVEL_TEXT: Record<AlertLevel, string> = {
   strategic: "Opens on every viewer's map for 5 minutes and stays first in the bell.",
 };
 
-type PresetShape = Pick<AlertPresetDto, 'title' | 'message' | 'level' | 'requiresSystem'> & {
+export type PresetShape = Pick<AlertPresetDto, 'title' | 'message' | 'level' | 'requiresSystem'> & {
   fields?: PingFields | undefined;
 };
 
@@ -88,7 +110,21 @@ interface Props {
   selected: number | null;
   /** May send strategic pings (the map's admins may keep them for a higher role). */
   canStrategic?: boolean;
+  /** An FC of the map: the pings they send are led by them unless they name another FC. */
+  isFc?: boolean;
+  /**
+   * Lets the sender pick a system with a click on the map: the dialog steps aside while they do;
+   * `onCancel` when they give up (Escape, Cancel).
+   */
+  pickSystem?(handlers: { onPick(system: AlertSystem): void; onCancel(): void }): void;
   className?: string;
+}
+
+/** How the player last acted: a press of a pointer or a key (where the focus goes after a send). */
+let lastInput: 'pointer' | 'key' = 'key';
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', () => (lastInput = 'pointer'), true);
+  window.addEventListener('keydown', () => (lastInput = 'key'), true);
 }
 
 /**
@@ -100,10 +136,51 @@ interface Props {
  * "Ping about this system" open it too: always the same modal, centred on wider screens and a
  * bottom sheet on phones, the focus inside it while it is open and back where it came from after.
  */
-export function AlertButton({ mapId, mapName, systems, selected, canStrategic = true, className }: Props) {
+export function AlertButton({
+  mapId,
+  mapName,
+  systems,
+  selected,
+  canStrategic = true,
+  isFc = false,
+  pickSystem,
+  className,
+}: Props) {
   const [open, setOpen] = useState(false);
   const [asked, setAsked] = useState<number | null>(null);
+  // Back from picking a system for a preset's review: that review, with the system picked.
+  const [resume, setResume] = useState<PresetShape | null>(null);
+  // A message to start from (a signature's "Ping about this signature…"): Custom message, filled in.
+  const [message, setMessage] = useState<AlertComposerRequest['message'] | null>(null);
+  const toast = useToast();
+  const pingNow = usePingNow(mapId);
+  const pick = (request: PickRequest) => {
+    if (!pickSystem) return;
+    closing.current = 'pick';
+    setOpen(false);
+    pickSystem({
+      onPick: (system) => {
+        if (request.then === 'send') {
+          pingNow.send(renderAlertPreset(request.preset, system, request.level), {
+            onError: (error) =>
+              toast({ title: 'Could not send the ping', description: error, tone: 'danger' }),
+          });
+          return;
+        }
+        setAsked(system.solarSystemId);
+        setResume(request.preset);
+        setOpen(true);
+      },
+      // Given up: back to the presets.
+      onCancel: () => {
+        setResume(null);
+        setOpen(true);
+      },
+    });
+  };
   const button = useRef<HTMLButtonElement>(null);
+  // Why the dialog is closing, when it is not Escape, Close or a press outside.
+  const closing = useRef<'sent' | 'pick' | null>(null);
   const isOpen = useRef(false);
   useEffect(() => {
     isOpen.current = open;
@@ -125,6 +202,8 @@ export function AlertButton({ mapId, mapName, systems, selected, canStrategic = 
         system: detail.solarSystemId ?? null,
       };
       setAsked(detail.solarSystemId ?? null);
+      setMessage(detail.message ?? null);
+      setResume(null);
       setOpen(true);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -136,6 +215,7 @@ export function AlertButton({ mapId, mapName, systems, selected, canStrategic = 
       e.preventDefault();
       opener.current = { from: document.activeElement, returnFocus: null, system: null };
       setAsked(null);
+      setMessage(null);
       setOpen(true);
     };
     window.addEventListener(OPEN_ALERT_EVENT, onOpen);
@@ -148,6 +228,12 @@ export function AlertButton({ mapId, mapName, systems, selected, canStrategic = 
 
   const giveFocusBack = (e: Event) => {
     e.preventDefault();
+    // Sent, or stepped aside for a pick on the map, after a click or tap: the focus stays where the
+    // pointer is (back on the megaphone it would only raise its tooltip over the map). From the
+    // keyboard it goes back as it does after Escape.
+    const quiet = closing.current !== null && lastInput === 'pointer';
+    closing.current = null;
+    if (quiet) return;
     const { from, returnFocus, system } = opener.current;
     const usable = (el: Element | null | undefined): el is HTMLElement =>
       el instanceof HTMLElement && el.isConnected && el !== document.body;
@@ -169,6 +255,7 @@ export function AlertButton({ mapId, mapName, systems, selected, canStrategic = 
         onClick={() => {
           opener.current = { from: button.current, returnFocus: null, system: null };
           setAsked(null);
+          setMessage(null);
           setOpen(true);
         }}
       />
@@ -176,7 +263,11 @@ export function AlertButton({ mapId, mapName, systems, selected, canStrategic = 
         open={open}
         onOpenChange={(next) => {
           setOpen(next);
-          if (!next) setAsked(null);
+          if (!next) {
+            setAsked(null);
+            setResume(null);
+            setMessage(null);
+          }
         }}
       >
         <DialogPanel
@@ -201,7 +292,15 @@ export function AlertButton({ mapId, mapName, systems, selected, canStrategic = 
               systems={systems}
               initialSystem={asked ?? selected}
               canStrategic={canStrategic}
-              onDone={() => setOpen(false)}
+              isFc={isFc}
+              resume={resume}
+              {...(message ? { initialMessage: message } : {})}
+              {...(pickSystem ? { onPick: pick } : {})}
+              onDone={() => {
+                closing.current = 'sent';
+                setOpen(false);
+                setResume(null);
+              }}
             />
           )}
         </DialogPanel>
@@ -210,26 +309,66 @@ export function AlertButton({ mapId, mapName, systems, selected, canStrategic = 
   );
 }
 
-export function AlertComposer({
-  mapId,
-  mapName,
-  systems,
-  initialSystem,
-  canStrategic = true,
-  onDone,
-}: {
+/** A preset waiting for its system to be picked on the map: sent then, or back to its review. */
+export interface PickRequest {
+  preset: PresetShape;
+  level: AlertLevel;
+  /** `send`: sent at once on the click; `confirm`: back to the review with the system in it. */
+  then: 'send' | 'confirm';
+}
+
+/** For whom an empty FC field is the sender: an FC of the map. */
+const FcContext = createContext(false);
+
+/**
+ * The composer, with as few taps as can be: a preset goes out on its tap (the system selected on
+ * the map, or the one whose menu asked, filled in; with none, the next tap on a system picks it),
+ * with Undo in the toast that says it went. Its pencil reviews it first (details, level, system);
+ * Custom message is a short form sent with Enter.
+ */
+export function AlertComposer(props: ComposerProps) {
+  return (
+    <FcContext.Provider value={props.isFc ?? false}>
+      <ComposerSteps {...props} />
+    </FcContext.Provider>
+  );
+}
+
+type ComposerProps = {
   mapId: string;
   mapName: string;
   systems: readonly AlertSystem[];
   initialSystem: number | null;
   canStrategic?: boolean;
+  /** An FC of the map: an empty FC field is them. */
+  isFc?: boolean;
+  /** Opens at a preset's review (back from picking its system on the map). */
+  resume?: PresetShape | null | undefined;
+  /** Opens on "Custom message" with this written (a signature's ping), about `initialSystem`. */
+  initialMessage?: AlertComposerRequest['message'];
+  /** Picks the system on the map: without it the review's list is the only way. */
+  onPick?(request: PickRequest): void;
   onDone(): void;
-}) {
+};
+
+function ComposerSteps({
+  mapId,
+  mapName,
+  systems,
+  initialSystem,
+  canStrategic = true,
+  resume,
+  initialMessage,
+  onPick,
+  onDone,
+}: ComposerProps) {
   const toast = useToast();
   const presets = useAlertPresets(mapId);
   const commands = useAlertPresetCommands(mapId);
-  const send = useSendAlert(mapId);
-  const [step, setStep] = useState<Step>({ kind: 'pick' });
+  const send = usePingNow(mapId);
+  const [step, setStep] = useState<Step>(
+    resume ? { kind: 'confirm', preset: resume } : initialMessage ? { kind: 'custom' } : { kind: 'pick' },
+  );
   const [error, setError] = useState<string | null>(null);
   const [system, setSystem] = useState<number | null>(
     initialSystem !== null && systems.some((s) => s.solarSystemId === initialSystem) ? initialSystem : null,
@@ -240,17 +379,31 @@ export function AlertComposer({
     setStep(next);
   };
 
-  // A refusal (who may ping, too many at once) is said where the Send button is, not in a toast.
+  // Sent, the dialog closes and the toast offers Undo. A refusal (who may ping, too many at once)
+  // is said in the dialog, above what was tapped.
   const deliver = (alert: SendAlertRequest) => {
     setError(null);
-    send.mutate(alert, {
-      onSuccess: () => {
-        toast({ title: 'Alert sent', description: `Everyone on ${mapName} gets it.`, tone: 'success' });
-        onDone();
-      },
-      onError: (e) => setError(e instanceof ApiError ? e.message : 'Network error, try again'),
-    });
+    send.send(alert, { onSent: onDone, onError: setError });
   };
+  const levelOf = (preset: PresetShape): AlertLevel => (canStrategic ? preset.level : 'peacetime');
+  /** A preset's tap: out at once when it has its system (or needs none), else pick it on the map. */
+  const choose = (preset: PresetShape) => {
+    if (send.pending) return;
+    if (preset.requiresSystem && !chosen) {
+      if (onPick) return onPick({ preset, level: levelOf(preset), then: 'send' });
+      return go({ kind: 'confirm', preset });
+    }
+    deliver(renderAlertPreset(preset, preset.requiresSystem ? chosen : null, levelOf(preset)));
+  };
+  const review = (preset: PresetShape) => (
+    <IconButton
+      size="sm"
+      label="Edit before sending"
+      tooltipSide="left"
+      icon={<Pencil />}
+      onClick={() => go({ kind: 'confirm', preset })}
+    />
+  );
   const failed = (what: string) => (e: unknown) =>
     toast({
       title: what,
@@ -268,10 +421,20 @@ export function AlertComposer({
           system={system}
           onSystem={setSystem}
           canStrategic={canStrategic}
-          busy={send.isPending}
+          busy={send.pending}
           error={error}
           onBack={() => go({ kind: 'pick' })}
           onSend={(level, fields) => deliver(renderAlertPreset({ ...step.preset, fields }, chosen, level))}
+          {...(onPick
+            ? {
+                onPickOnMap: (level: AlertLevel, fields: PingFields | undefined) =>
+                  onPick({
+                    preset: { ...step.preset, level, ...(fields ? { fields } : { fields: undefined }) },
+                    level,
+                    then: 'confirm',
+                  }),
+              }
+            : {})}
         />
       );
     case 'custom':
@@ -279,8 +442,10 @@ export function AlertComposer({
         <CustomAlert
           mapName={mapName}
           systems={systems}
+          initial={initialMessage}
+          solarSystemId={initialMessage ? (chosen?.solarSystemId ?? null) : null}
           canStrategic={canStrategic}
-          busy={send.isPending}
+          busy={send.pending}
           error={error}
           onBack={() => go({ kind: 'pick' })}
           onSend={deliver}
@@ -346,6 +511,11 @@ export function AlertComposer({
             <SkeletonRows count={3} avatar={false} />
           ) : (
             <>
+              {error && (
+                <p className={styles.pickError} role="alert">
+                  {error}
+                </p>
+              )}
               {presets.isError ? (
                 <p className={styles.rowsLabel} role="alert">
                   The presets did not load
@@ -362,11 +532,13 @@ export function AlertComposer({
                           <button
                             type="button"
                             className={styles.rowMain}
-                            onClick={() => go({ kind: 'confirm', preset: example })}
+                            disabled={send.pending}
+                            onClick={() => choose(example)}
                           >
                             <RowBody preset={example} system={example.requiresSystem ? chosen : null} />
                           </button>
                           <span className={styles.rowActions}>
+                            {review(example)}
                             <AddExample
                               onAdd={() =>
                                 commands
@@ -382,10 +554,12 @@ export function AlertComposer({
                           <button
                             type="button"
                             className={styles.rowMain}
-                            onClick={() => go({ kind: 'confirm', preset: p })}
+                            disabled={send.pending}
+                            onClick={() => choose(p)}
                           >
                             <RowBody preset={p} system={p.requiresSystem ? chosen : null} />
                           </button>
+                          <span className={styles.rowActions}>{review(p)}</span>
                         </Row>
                       ))}
                 <Row>
@@ -571,7 +745,9 @@ function DetailsForm({
   systems: readonly AlertSystem[];
 }) {
   const me = useCachedData<MeDto | null>(meKey);
-  const main = me?.characters.find((c) => c.id === me.account.mainCharacterId)?.name;
+  // Left empty, an FC's ping is theirs; anyone else's has no FC.
+  const fc = useContext(FcContext);
+  const main = fc ? me?.characters.find((c) => c.id === me.account.mainCharacterId)?.name : undefined;
   const options = useMemo(
     () => [
       { value: NO_FORMUP, label: 'None' },
@@ -589,7 +765,7 @@ function DetailsForm({
           size="sm"
           value={value.fc}
           maxLength={PING_FC_MAX}
-          placeholder={main ?? 'You'}
+          placeholder={main ?? ''}
           onChange={(e) => onChange({ ...value, fc: e.target.value })}
         />
       </Field>
@@ -646,6 +822,7 @@ function Confirm({
   error,
   onBack,
   onSend,
+  onPickOnMap,
 }: {
   mapName: string;
   preset: PresetShape;
@@ -657,6 +834,8 @@ function Confirm({
   error: string | null;
   onBack(): void;
   onSend(level: AlertLevel, fields: PingFields | undefined): void;
+  /** Picks the system on the map, keeping what was set here. */
+  onPickOnMap?(level: AlertLevel, fields: PingFields | undefined): void;
 }) {
   const [level, setLevel] = useState<AlertLevel>(canStrategic ? preset.level : 'peacetime');
   const [details, setDetails] = useState(() => detailsOf(preset.fields));
@@ -675,15 +854,34 @@ function Confirm({
     <Panel title="Send this alert?" onBack={onBack}>
       <div className={styles.body}>
         {preset.requiresSystem && (
-          <Field label="System">
-            <Select
-              size="sm"
-              value={system === null ? undefined : String(system)}
-              placeholder="Pick a system"
-              options={options}
-              onValueChange={(v) => onSystem(Number(v))}
-            />
-          </Field>
+          <div className={styles.systemField}>
+            <div className={styles.systemChosen}>
+              {chosen ? (
+                <span className={styles.systemName}>
+                  <MapPin aria-hidden />
+                  <b>{chosen.label}</b>
+                  {chosen.label !== chosen.name && <span>{chosen.name}</span>}
+                  <CopySystemName name={chosen.name} tooltipSide="bottom" />
+                </span>
+              ) : (
+                <span className={styles.systemNone}>No system yet</span>
+              )}
+              {onPickOnMap && (
+                <Button size="sm" icon={<Crosshair />} onClick={() => onPickOnMap(level, fieldsOf(details))}>
+                  Pick on map
+                </Button>
+              )}
+            </div>
+            <Field label="System" hideLabel>
+              <Select
+                size="sm"
+                value={system === null ? undefined : String(system)}
+                placeholder="or choose from list"
+                options={options}
+                onValueChange={(v) => onSystem(Number(v))}
+              />
+            </Field>
+          </div>
         )}
         <div className={styles.preview} data-level={level}>
           <span className={styles.previewTitle}>{missing ? preset.title : alert.title}</span>
@@ -717,6 +915,8 @@ function Confirm({
 function CustomAlert({
   mapName,
   systems,
+  initial,
+  solarSystemId = null,
   canStrategic,
   busy,
   error,
@@ -725,14 +925,18 @@ function CustomAlert({
 }: {
   mapName: string;
   systems: readonly AlertSystem[];
+  /** Written already (a signature's ping); still the pilot's to change. */
+  initial?: AlertComposerRequest['message'] | undefined;
+  /** The system the message is about (sent with it, so it opens there). */
+  solarSystemId?: number | null;
   canStrategic: boolean;
   busy: boolean;
   error: string | null;
   onBack(): void;
   onSend(alert: SendAlertRequest): void;
 }) {
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
+  const [title, setTitle] = useState(initial?.title ?? '');
+  const [body, setBody] = useState(initial?.body ?? '');
   const [level, setLevel] = useState<AlertLevel>('peacetime');
   const [details, setDetails] = useState(() => detailsOf(undefined));
   const submit = (e: FormEvent) => {
@@ -744,6 +948,7 @@ function CustomAlert({
       body: body.trim(),
       level,
       severity: ALERT_LEVEL_SEVERITY[level],
+      ...(solarSystemId ? { solarSystemId } : {}),
       ...(fields ? { fields } : {}),
     });
   };

@@ -56,8 +56,9 @@ import { useLinkedMaps } from '../map/linked/api';
 import { LinkedMapPreview } from '../map/linked/LinkedMapPreview';
 import { usePingCommands, usePings } from '../map/pings/api';
 import { AlertButton, type AlertSystem } from '../map/alerts/AlertComposer';
+import { usePickSystem } from '../map/alerts/PickSystem';
 import { PingBanners } from '../map/alerts/PingBanners';
-import { CENTRE_SYSTEM_EVENT, openAlertComposer } from '../map/alerts/api';
+import { CENTRE_SYSTEM_EVENT, openAlertComposer, useIsFc } from '../map/alerts/api';
 import { EditSystemDialog } from '../map/widgets/EditSystemDialog';
 import { PresenceActivityContext } from '../map/presence/activity';
 import { MapWidgets, type WidgetCover } from '../map/widgets/MapWidgets';
@@ -302,8 +303,10 @@ export function MapView({
   const labels = (state.map ?? map).labels;
   const shownMap = state.map ?? map;
   // Who may ping: every member unless the map's admins keep it (or strategic pings) for more.
-  const canPing = can.edit && mayPing(role, shownMap.settings.pings);
-  const canStrategic = can.edit && mayPing(role, shownMap.settings.pings, 'strategic');
+  // An FC of the map pings whatever their role (unless the map keeps pings for admins only).
+  const isFc = useIsFc(map.id);
+  const canPing = mayPing(role, shownMap.settings.pings, 'peacetime', isFc);
+  const canStrategic = mayPing(role, shownMap.settings.pings, 'strategic', isFc);
   const systemLabels = useMemo(() => shownMap.systemLabels ?? [], [shownMap]);
   const ids = useMemo(() => [...state.systems.keys()], [state.systems]);
   const universe = useUniverseSystems(ids);
@@ -463,6 +466,9 @@ export function MapView({
     window.addEventListener(CENTRE_SYSTEM_EVENT, onCentre);
     return () => window.removeEventListener(CENTRE_SYSTEM_EVENT, onCentre);
   }, []);
+
+  // A ping's system picked with a click on the map (the composer steps aside meanwhile).
+  const { start: startPick, picking, attach: attachPick, bar: pickBar } = usePickSystem(alertSystems);
 
   // "Select the system you jump into": a jump of one of the viewer's characters selects where it lands.
   const lastSeen = useRef(new Map<number, number | null>());
@@ -735,7 +741,9 @@ export function MapView({
   return (
     <PresenceActivityContext.Provider value={reportActivity}>
       <div
+        ref={attachPick}
         className={styles.page}
+        data-picking={picking || undefined}
         data-immersive
         style={
           {
@@ -831,6 +839,8 @@ export function MapView({
               systems={alertSystems}
               selected={selected}
               canStrategic={canStrategic}
+              isFc={isFc}
+              pickSystem={startPick}
               className={styles.toolButton}
             />
           )}
@@ -922,6 +932,8 @@ export function MapView({
 
         {characters.panel}
 
+        {pickBar}
+
         <PingBanners
           mapId={map.id}
           systemName={(id) =>
@@ -960,6 +972,7 @@ export function MapView({
           controller={widgets}
           shown={widgetsOn}
           onEdit={setEditing}
+          {...(canPing ? { onPing: (id: number) => openAlertComposer({ solarSystemId: id }) } : {})}
           onSelectSystem={(id) => select(id, true)}
           onCover={onWidgetCover}
           note={

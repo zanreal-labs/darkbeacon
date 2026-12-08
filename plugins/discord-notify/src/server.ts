@@ -107,6 +107,8 @@ const EVENTS = [
   // Route alerts (way-home watches) come through the bell as `notification.raised` (kind
   // route), once per new route; their `routes.watch_*` events are not posted again.
   'notification.raised',
+  // A ping its sender took back (Undo): it is not posted unless it went out already.
+  'alert.retracted',
 ];
 
 /** New exits waiting to go out as one way home (exits opened within one batch window). */
@@ -613,6 +615,10 @@ export class DiscordNotify {
     if (event.type === 'map.removed') {
       this.maps.delete(mapId);
       await this.store.forgetMap(mapId);
+      return;
+    }
+    if (event.type === 'alert.retracted') {
+      await this.store.cancel(mapId, `notification:${(event.data as { id: string }).id}`);
       return;
     }
     if (event.type === 'routes.way_home_changed') {

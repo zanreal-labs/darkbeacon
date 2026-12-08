@@ -361,6 +361,7 @@ const SAMPLES: Record<AuditedEventType, { data: unknown; before?: unknown }> = {
       createdAt: 1,
     },
   },
+  'alert.retracted': { data: { id: 'n1', mapId: 'm1' } },
   'ping.created': {
     data: { id: 'p1', solarSystemId: 31000005, message: 'Help', createdBy: 'a', createdAt: 1 },
   },

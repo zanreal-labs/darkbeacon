@@ -89,15 +89,16 @@ export function linksAreHttps(text: string): boolean {
 const pingText = (max: number) => z.string().trim().max(max).optional();
 
 /**
- * The optional details of a ping, as an FC's broadcast has them: who leads (FC), where the fleet
- * forms up (a system of the map, by its EVE id), the voice channel (Comms: text, an https link,
- * or both) and the doctrine. The ping's level is its Type. A ping with none of them is a plain
- * message; empty ones are dropped.
+ * The optional details of a ping, as an FC's broadcast has them: who leads (FC; not every ping
+ * has one: it is filled in for an FC of the map only), where the fleet forms up (a system of the
+ * map, by its EVE id), the voice channel (Comms: text, an https link, or both) and the doctrine.
+ * A ping with none of them is a plain message; empty ones are dropped. Its level is said by its
+ * colour, never as a field.
  *
- * Shown in this order, label and value, only those set, after the title and the message (the
- * bell, a strategic ping open on the map). When the Discord bridge posts pings it uses the same
- * shape: one embed with the title as its title, the message as its description, `pingFieldRows`
- * as inline fields (FC, Formup with the system's EVE name, Type, Comms, Doctrine) and
+ * In the app a ping is its title (the level as its colour), its message, and one line of what is
+ * set ("J164751 · FC Asha Naskingar · 20:03 EVE"). When the Discord bridge posts pings it uses
+ * one embed: the title, the message as its description, `pingFieldRows` as inline fields (FC,
+ * Formup with the system's EVE name, Comms, Doctrine), the level as its colour and
  * "Sent by <character> · <eveTime> EVE" as its footer.
  */
 export const PingFields = z
@@ -129,17 +130,15 @@ export function hasPingFields(fields: PingFields | null | undefined): fields is 
 
 /** A ping's details as label and value, in the order they are shown (and posted). */
 export type PingFieldRow =
-  | { key: 'fc' | 'type' | 'comms' | 'doctrine'; label: string; value: string }
+  | { key: 'fc' | 'comms' | 'doctrine'; label: string; value: string }
   | { key: 'formup'; label: string; value: string; solarSystemId: number };
 
 /**
- * The rows of a ping's details: FC, Formup, Type, Comms, Doctrine, only those set. Type (the
- * level) comes with the others and never alone, so a plain ping stays a message. `systemName`
- * gives the Formup system's EVE name.
+ * The rows of a ping's details: FC, Formup, Comms, Doctrine, only those set. `systemName` gives
+ * the Formup system's EVE name.
  */
 export function pingFieldRows(
   fields: PingFields | null | undefined,
-  level: AlertLevel | null | undefined,
   systemName: (solarSystemId: number) => string | null,
 ): PingFieldRow[] {
   if (!hasPingFields(fields)) return [];
@@ -152,7 +151,6 @@ export function pingFieldRows(
       value: systemName(fields.formup) ?? String(fields.formup),
       solarSystemId: fields.formup,
     });
-  rows.push({ key: 'type', label: 'Type', value: level === 'strategic' ? 'Strategic' : 'Peacetime' });
   if (fields.comms) rows.push({ key: 'comms', label: 'Comms', value: fields.comms });
   if (fields.doctrine) rows.push({ key: 'doctrine', label: 'Doctrine', value: fields.doctrine });
   return rows;
@@ -225,6 +223,10 @@ export const NotificationDto = z.object({
   unread: z.boolean(),
 });
 export type NotificationDto = z.infer<typeof NotificationDto>;
+
+/** POST /api/notifications/dismiss and /restore: notifications of my bell, by id. */
+export const DismissNotificationsRequest = z.object({ ids: z.array(Id).min(1).max(100) });
+export type DismissNotificationsRequest = z.infer<typeof DismissNotificationsRequest>;
 
 export const NotificationsDto = z.object({
   notifications: z.array(NotificationDto),
@@ -346,7 +348,11 @@ export function renderAlertPreset(
 }
 
 /** The lowest role that may ping a map: members (the default), managers or admins. */
-export const PingRole = z.enum(['member', 'manager', 'admin']);
+/**
+ * The lowest role that may ping a map: members (the default), managers or admins; or `fc`, the
+ * map's FCs and its admins. A map's FCs (`MapFcDto`) may ping whatever is chosen but admins only.
+ */
+export const PingRole = z.enum(['member', 'manager', 'fc', 'admin']);
 export type PingRole = z.infer<typeof PingRole>;
 
 /**
@@ -361,7 +367,9 @@ export const PingRoles = z.object({
 });
 export type PingRoles = z.infer<typeof PingRoles>;
 
-const PING_RANK: Record<MapRole, number> = { blocked: -1, viewer: 0, member: 1, manager: 2, admin: 3 };
+const ROLE_RANK: Record<MapRole, number> = { blocked: -1, viewer: 0, member: 1, manager: 2, admin: 3 };
+/** How strict each choice is: FCs and admins is stricter than managers, looser than admins only. */
+const PING_RANK: Record<PingRole, number> = { member: 1, manager: 2, fc: 2.5, admin: 3 };
 
 /** The lowest role that may send a ping of `level` on a map with these rules. */
 export function pingRoleFor(roles: PingRoles | null | undefined, level: AlertLevel = 'peacetime'): PingRole {
@@ -371,18 +379,26 @@ export function pingRoleFor(roles: PingRoles | null | undefined, level: AlertLev
   return PING_RANK[strategic] > PING_RANK[send] ? strategic : send;
 }
 
-/** True when someone with `role` may send a ping of `level` on a map with these rules. */
+/**
+ * True when someone with `role` (an FC of the map when `fc`) may send a ping of `level` on a map
+ * with these rules. FCs ping whatever their role, unless the map keeps it for admins only.
+ */
 export function mayPing(
   role: MapRole | null | undefined,
   roles: PingRoles | null | undefined,
   level: AlertLevel = 'peacetime',
+  fc = false,
 ): boolean {
-  return role != null && PING_RANK[role] >= PING_RANK[pingRoleFor(roles, level)];
+  if (role == null || role === 'blocked') return false;
+  const need = pingRoleFor(roles, level);
+  if (fc && need !== 'admin') return true;
+  return ROLE_RANK[role] >= (need === 'fc' ? ROLE_RANK.admin : ROLE_RANK[need]);
 }
 
 const PING_ROLE_WHO: Record<PingRole, string> = {
   member: 'members',
   manager: 'managers and admins',
+  fc: 'FCs and admins',
   admin: 'admins',
 };
 
@@ -393,6 +409,46 @@ export function pingRefusal(roles: PingRoles | null | undefined, level: AlertLev
     ? `Only ${who} may send strategic pings on this map`
     : `Only ${who} may ping this map`;
 }
+
+/** Who an FC of a map is: a character (any account flying it) or an account. */
+export const MapFcSubjectKind = z.enum(['character', 'account']);
+export type MapFcSubjectKind = z.infer<typeof MapFcSubjectKind>;
+
+/** An FC of a map: may ping it (see `mayPing`), and leads the pings they send (FC). */
+export const MapFcDto = z.object({
+  mapId: Id,
+  subjectKind: MapFcSubjectKind,
+  subjectId: z.string(),
+  name: z.string(),
+  addedAt: Timestamp,
+});
+export type MapFcDto = z.infer<typeof MapFcDto>;
+
+/** POST /api/maps/:mapId/fcs (admin): a character (EVE id) or an account (id), by name. */
+export const AddMapFcRequest = z.object({
+  subjectKind: MapFcSubjectKind,
+  subjectId: z.string().trim().min(1).max(64),
+  name: z.string().trim().min(1).max(64),
+});
+export type AddMapFcRequest = z.infer<typeof AddMapFcRequest>;
+
+/** True when one of these is an FC: my account, or one of my characters. */
+export function isMapFc(
+  fcs: readonly Pick<MapFcDto, 'subjectKind' | 'subjectId'>[],
+  me: { accountId: string; characterIds: readonly number[] },
+): boolean {
+  return fcs.some((fc) =>
+    fc.subjectKind === 'account'
+      ? fc.subjectId === me.accountId
+      : me.characterIds.some((id) => String(id) === fc.subjectId),
+  );
+}
+
+/**
+ * How long after it went out its sender may take a ping back (the Undo of the toast, shown for 5
+ * seconds, with time for the request to arrive).
+ */
+export const PING_UNDO_MS = 10_000;
 
 /** Pings one account may send to one map a minute, and strategic ones among them. */
 export const PINGS_PER_MINUTE = 5;

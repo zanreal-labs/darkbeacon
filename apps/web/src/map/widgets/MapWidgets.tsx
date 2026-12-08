@@ -190,6 +190,8 @@ interface Props {
   onSelectSystem(solarSystemId: number): void;
   /** Opens Edit system for the selected system (System info's pencil). */
   onEdit?(solarSystemId: number): void;
+  /** Pings about a system (System info's megaphone); absent for those who may not ping. */
+  onPing?(solarSystemId: number): void;
   onCover(cover: WidgetCover): void;
   /** One quiet line in System info (where a merged system comes from). */
   note?: ReactNode;
@@ -428,6 +430,7 @@ function SystemWidgets({
   plugins,
   onSelectSystem,
   onEdit,
+  onPing,
   note,
   chainPresence,
   visible,
@@ -497,6 +500,7 @@ function SystemWidgets({
           systemLabels={systemLabels}
           canEdit={can.edit}
           onEdit={onEdit && (() => onEdit(id))}
+          onPing={onPing && (() => onPing(id))}
           note={note}
           chain={chainPresence?.(id)}
           exit={exits.has(id)}

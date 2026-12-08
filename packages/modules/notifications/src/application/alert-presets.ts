@@ -28,6 +28,8 @@ export interface AlertPresetDeps {
   pingRoles?: (mapId: string) => Promise<PingRoles | null | undefined>;
   /** Marks a map seeded and adds its defaults in one transaction. */
   uow?: UnitOfWork;
+  /** True for an FC of the map, who keeps its presets as they may ping it. */
+  isFc?: (actor: Actor, mapId: string) => Promise<boolean>;
 }
 
 /**
@@ -41,15 +43,17 @@ export class AlertPresets {
 
   async list(actor: Actor | null, mapId: string): Promise<AlertPresetDto[]> {
     await this.authorize(actor, mapId);
-    const presets = await this.deps.presets.list(mapId);
-    if (await this.deps.presets.isSeeded(mapId)) return presets;
+    // Marked first, read after: a read the other way round could miss defaults another read
+    // added in between.
+    if (await this.deps.presets.isSeeded(mapId)) return this.deps.presets.list(mapId);
     // The marker goes in first, with the defaults in the same transaction: of two first reads at
     // once only the one that set it adds them, and the other waits for its commit to read them.
     // A map that has presets already (made before defaults existed) keeps just its own.
     const now = this.deps.clock.now();
     const seed = async (): Promise<AlertPresetDto[] | null> => {
       if (!(await this.deps.presets.markSeeded(mapId, now))) return null;
-      if (presets.length > 0) return presets;
+      const own = await this.deps.presets.list(mapId);
+      if (own.length > 0) return own;
       const seeded = DEFAULT_ALERT_PRESETS.map((preset, i): AlertPresetDto => ({
         id: newId(),
         mapId,
@@ -98,6 +102,7 @@ export class AlertPresets {
   private async authorize(actor: Actor | null, mapId: string): Promise<void> {
     const role = await requireMapRole(this.deps.access, actor, mapId, 'viewer');
     const roles = await this.deps.pingRoles?.(mapId);
-    if (!mayPing(role, roles)) throw new ForbiddenError(pingRefusal(roles));
+    const fc = (await this.deps.isFc?.(actor!, mapId)) ?? false;
+    if (!mayPing(role, roles, 'peacetime', fc)) throw new ForbiddenError(pingRefusal(roles));
   }
 }

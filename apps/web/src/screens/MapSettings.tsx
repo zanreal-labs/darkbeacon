@@ -43,7 +43,7 @@ import { DiscordNotifications } from './MapNotifications';
 import { MapPublicLinkSettings } from './MapPublicLink';
 import { MapSharing } from './MapSharing';
 import { MapAccessSection } from './MapAccess';
-import { MapPingRoles } from './MapPingRoles';
+import { MapFcsCard, MapPingRoles } from './MapPingRoles';
 import { MapCharactersSection } from './MapCharacters';
 import { MapTrackingSettings } from '../map/characters/MapTrackingSettings';
 import { MapTransferSection } from './MapTransfer';
@@ -145,6 +145,7 @@ const SECTIONS: readonly Section[] = [
       <Pane>
         <MapAccessSection key={map.id} map={map} can={can} />
         {can.admin && <MapPingRoles map={map} />}
+        {can.admin && <MapFcsCard map={map} />}
       </Pane>
     ),
   },

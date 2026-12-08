@@ -1,7 +1,9 @@
 import {
+  ConflictError,
   ForbiddenError,
   hasMapRole,
   newId,
+  NotFoundError,
   RateLimitedError,
   requireAccount,
   requireMapRole,
@@ -13,6 +15,7 @@ import {
   hasPingFields,
   mayPing,
   pingRefusal,
+  PING_UNDO_MS,
   PINGS_PER_MINUTE,
   STRATEGIC_PINGS_PER_MINUTE,
   type NotificationDto,
@@ -50,6 +53,8 @@ export interface InboxDeps {
   onPushError?: (error: unknown) => void;
   /** Tells everyone on the map an alert went out (the map's stream); without it only the bell knows. */
   announce?: (actor: Actor, alert: NotificationDto) => Promise<void>;
+  /** Tells everyone on the map an alert was taken back (the map's stream). */
+  announceRetracted?: (actor: Actor, alert: { id: string; mapId: string }) => Promise<void>;
   /** Who may ping the map (its `settings.pings`); absent or null: every member. */
   pingRoles?: (mapId: string) => Promise<PingRoles | null | undefined>;
   /**
@@ -57,6 +62,8 @@ export interface InboxDeps {
    * the app (the Discord notifier) read it durably from the event log.
    */
   publish?: (notification: MapNotification) => Promise<void>;
+  /** True for an FC of the map (`MapFcs.isFc`); without it nobody is. */
+  isFc?: (actor: Actor, mapId: string) => Promise<boolean>;
 }
 
 /** What a map notification is raised with; the inbox stamps the rest. */
@@ -104,20 +111,22 @@ export class Inbox implements Notifier {
    * admins chose managers or admins (`settings.pings`, with a stricter role for strategic pings
    * if they like). One account pings one map at most `PINGS_PER_MINUTE` times a minute, strategic
    * ones `STRATEGIC_PINGS_PER_MINUTE`. Everyone on the map hears it at once on the map's stream
-   * (`alert.sent`), the bell and their devices too. A ping with details and no FC is led by its
-   * sender.
+   * (`alert.sent`), the bell and their devices too. An FC of the map leads the pings they send
+   * (FC) unless they name another; other pings have an FC only when the sender names one.
    */
   async alert(actor: Actor | null, mapId: string, request: SendAlertInput): Promise<NotificationDto> {
     const role = await requireMapRole(this.deps.access, actor, mapId, 'viewer');
     const level = request.level ?? 'peacetime';
     const roles = await this.deps.pingRoles?.(mapId);
-    if (!mayPing(role, roles, 'peacetime')) throw new ForbiddenError(pingRefusal(roles, 'peacetime'));
-    if (!mayPing(role, roles, level)) throw new ForbiddenError(pingRefusal(roles, level));
+    const fc = (await this.deps.isFc?.(actor!, mapId)) ?? false;
+    if (!mayPing(role, roles, 'peacetime', fc)) throw new ForbiddenError(pingRefusal(roles, 'peacetime'));
+    if (!mayPing(role, roles, level, fc)) throw new ForbiddenError(pingRefusal(roles, level));
     this.limit(actor!, mapId, level);
     const author = await this.deps.authorName(actor!);
-    const fields = hasPingFields(request.fields)
-      ? { ...request.fields, ...(!request.fields.fc && author ? { fc: author } : {}) }
-      : null;
+    // An FC of the map leads what they send unless they name another; nobody else gets an FC.
+    const given = hasPingFields(request.fields) ? request.fields : {};
+    const led = !given.fc && fc && author ? { ...given, fc: author } : given;
+    const fields = hasPingFields(led) ? led : null;
     const notification = await this.raise({
       mapId,
       kind: 'alert',
@@ -129,11 +138,28 @@ export class Inbox implements Notifier {
       level,
       solarSystemId: request.solarSystemId ?? null,
       fields,
+      sentBy: senderKey(actor!),
     });
     const names = await this.deps.maps.namesOf([mapId]);
     const dto = toDto(notification, names, null, false);
     await this.deps.announce?.(actor!, dto);
     return { ...dto, unread: false };
+  }
+
+  /**
+   * Takes a ping back (the Undo after sending): its sender only, for `PING_UNDO_MS` after it went
+   * out. It leaves every bell and map at once; a push already shown on a device stays there.
+   */
+  async retract(actor: Actor | null, mapId: string, notificationId: string): Promise<void> {
+    await requireMapRole(this.deps.access, actor, mapId, 'viewer');
+    const alert = await this.deps.notifications.find(notificationId);
+    if (!alert || alert.mapId !== mapId || alert.kind !== 'alert') throw new NotFoundError('Ping');
+    if (!alert.sentBy || alert.sentBy !== senderKey(actor!))
+      throw new ForbiddenError('Only who sent a ping may take it back');
+    if (this.deps.clock.now() - alert.createdAt > PING_UNDO_MS)
+      throw new ConflictError('Too late to take this ping back');
+    await this.deps.notifications.remove(notificationId);
+    await this.deps.announceRetracted?.(actor!, { id: notificationId, mapId });
   }
 
   /** Counts a ping of the actor to the map, or refuses it while they sent too many in a minute. */
@@ -164,6 +190,28 @@ export class Inbox implements Notifier {
     const names = await this.deps.maps.namesOf([...new Set(rows.map((r) => r.mapId))]);
     const notifications = rows.map((n) => toDto(n, names, seenAt, false));
     return { notifications, unread: notifications.filter((n) => n.unread).length };
+  }
+
+  /**
+   * Takes notifications out of the viewer's bell for good, on every device (its X, Clear all; a
+   * strategic ping goes off their map with it). Only notifications of maps they may see count.
+   */
+  async dismiss(actor: Actor | null, ids: readonly string[]): Promise<void> {
+    const account = requireAccount(actor);
+    const visible = await this.visibleIds(account, ids);
+    if (visible.length > 0) await this.deps.notifications.dismiss(account.id, visible, this.deps.clock.now());
+  }
+
+  /** Puts dismissed notifications back (Clear all's Undo). */
+  async restore(actor: Actor | null, ids: readonly string[]): Promise<void> {
+    const account = requireAccount(actor);
+    await this.deps.notifications.restore(account.id, ids);
+  }
+
+  private async visibleIds(account: Actor, ids: readonly string[]): Promise<string[]> {
+    const maps = new Set((await this.deps.access.mapsFor(account)).map((m) => m.mapId));
+    const found = await Promise.all(ids.map((id) => this.deps.notifications.find(id)));
+    return found.filter((n): n is MapNotification => !!n && maps.has(n.mapId)).map((n) => n.id);
   }
 
   async markSeen(actor: Actor | null): Promise<void> {
@@ -255,4 +303,9 @@ function toDto(
     createdAt: n.createdAt,
     unread: !seen && (seenAt === null || n.createdAt > seenAt),
   };
+}
+
+/** Who sent an alert, as kept with it: the kind and id of the actor. */
+function senderKey(actor: Actor): string {
+  return `${actor.kind}:${actor.id}`;
 }

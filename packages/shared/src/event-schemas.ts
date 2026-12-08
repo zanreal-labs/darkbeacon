@@ -96,6 +96,7 @@ export const EVENT_DATA_SCHEMAS: Record<EventType, z.ZodType> = {
   'routes.hubs_changed': z.object({ hubs: z.array(HubDto) }),
   'alert.sent': NotificationDto,
   'notification.raised': NotificationRaisedDto,
+  'alert.retracted': z.object({ id: Id, mapId: Id }),
   'ping.created': MapPingDto,
   'ping.removed': z.object({ id: Id }),
   'kill.reported': KillmailDto,

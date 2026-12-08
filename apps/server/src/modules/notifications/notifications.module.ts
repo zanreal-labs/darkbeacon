@@ -23,6 +23,7 @@ import { Database, json } from '@darkbeacon/db';
 import {
   AlertPresets,
   Inbox,
+  MapFcs,
   NotifierRegistry,
   WebhookAdmin,
   WebhookDispatcher,
@@ -31,6 +32,7 @@ import type { DomainTelemetry } from '@darkbeacon/observability';
 import { isEventOfType, isMergedCopy, PingRoles } from '@darkbeacon/shared';
 import { countingDeliveries, HttpWebhookSender } from '../../adapters/notifications/http-webhook-sender.js';
 import { KyselyAlertPresetRepository } from '../../adapters/notifications/kysely-alert-presets.js';
+import { charactersOfAccount, KyselyMapFcRepository } from '../../adapters/notifications/kysely-map-fcs.js';
 import {
   KyselyNotificationRepository,
   KyselyPushSubscriptionRepository,
@@ -255,6 +257,7 @@ function every(ms: number, work: () => Promise<unknown>, logger: Logger): () => 
         directory: AuditDirectoryRegistry,
         events: EventLog,
         uow: UnitOfWork,
+        fcs: MapFcs,
       ) => {
         const logger = new Logger('Notifications');
         const keys = await vapidKeys(
@@ -290,8 +293,22 @@ function every(ms: number, work: () => Promise<unknown>, logger: Logger): () => 
             return account?.mainCharacterName ?? account?.name ?? null;
           },
           pingRoles: pingRolesOf(database),
+          isFc: (actor, mapId) => fcs.isFc(actor, mapId),
           onPushError: (error) =>
             logger.warn(`push: ${error instanceof Error ? error.message : String(error)}`),
+          announceRetracted: async (actor, alert) => {
+            await uow.transaction(() =>
+              events.append([
+                newEvent({
+                  stream: mapStream(alert.mapId),
+                  type: 'alert.retracted',
+                  actor: actorRef(actor),
+                  data: alert,
+                  occurredAt: clock.now(),
+                }),
+              ]),
+            );
+          },
           announce: async (actor, alert) => {
             await uow.transaction(() =>
               events.append([
@@ -338,22 +355,43 @@ function every(ms: number, work: () => Promise<unknown>, logger: Logger): () => 
           },
         });
       },
-      inject: [Database, APP_CONFIG, CLOCK, MAP_ACCESS, AuditDirectoryRegistry, EVENT_LOG, UNIT_OF_WORK],
+      inject: [
+        Database,
+        APP_CONFIG,
+        CLOCK,
+        MAP_ACCESS,
+        AuditDirectoryRegistry,
+        EVENT_LOG,
+        UNIT_OF_WORK,
+        MapFcs,
+      ],
     },
     InboxWorker,
     {
+      provide: MapFcs,
+      useFactory: (database: Database, clock: Clock, access: MapAccess) =>
+        new MapFcs({
+          fcs: new KyselyMapFcRepository(database),
+          access,
+          clock,
+          charactersOf: charactersOfAccount(database),
+        }),
+      inject: [Database, CLOCK, MAP_ACCESS],
+    },
+    {
       provide: AlertPresets,
-      useFactory: (database: Database, clock: Clock, access: MapAccess, uow: UnitOfWork) =>
+      useFactory: (database: Database, clock: Clock, access: MapAccess, uow: UnitOfWork, fcs: MapFcs) =>
         new AlertPresets({
           presets: new KyselyAlertPresetRepository(database),
           access,
           clock,
           uow,
           pingRoles: pingRolesOf(database),
+          isFc: (actor, mapId) => fcs.isFc(actor, mapId),
         }),
-      inject: [Database, CLOCK, MAP_ACCESS, UNIT_OF_WORK],
+      inject: [Database, CLOCK, MAP_ACCESS, UNIT_OF_WORK, MapFcs],
     },
   ],
-  exports: [NotifierRegistry, WebhookAdmin, Inbox],
+  exports: [NotifierRegistry, WebhookAdmin, Inbox, MapFcs],
 })
 export class NotificationsModule {}

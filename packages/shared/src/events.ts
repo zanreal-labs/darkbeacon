@@ -142,6 +142,8 @@ export interface EventPayloads {
    * the map's stream so delivery channels outside the app read it durably.
    */
   'notification.raised': NotificationRaisedDto;
+  /** Its sender took a ping back within the undo window: it leaves every bell and map. */
+  'alert.retracted': { id: string; mapId: string };
   'ping.created': PingDto;
   'ping.removed': { id: string };
   /**
@@ -269,6 +271,7 @@ export const EVENT_TYPES = [
   'routes.hubs_changed',
   'alert.sent',
   'notification.raised',
+  'alert.retracted',
   'ping.created',
   'ping.removed',
   'kill.reported',

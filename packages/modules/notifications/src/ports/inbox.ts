@@ -4,14 +4,20 @@ export interface NotificationRepository {
   insert(notification: MapNotification): Promise<void>;
   /**
    * The newest notifications of these maps, newest first: those for everyone, and those for
-   * `accountId` alone.
+   * `accountId` alone; none that account dismissed.
    */
   listForMaps(mapIds: readonly string[], limit: number, accountId: string): Promise<MapNotification[]>;
+  /** Takes notifications out of an account's bell (ids it may not see are kept out by the caller). */
+  dismiss(accountId: string, ids: readonly string[], at: number): Promise<void>;
+  /** Puts them back. */
+  restore(accountId: string, ids: readonly string[]): Promise<void>;
   /** When the account last opened the list (null: never). */
   seenAt(accountId: string): Promise<number | null>;
   markSeen(accountId: string, at: number): Promise<void>;
   /** Removes notifications older than this. */
   prune(before: number): Promise<void>;
+  find(id: string): Promise<MapNotification | null>;
+  remove(id: string): Promise<void>;
 }
 
 export interface PushSubscriptionRepository {

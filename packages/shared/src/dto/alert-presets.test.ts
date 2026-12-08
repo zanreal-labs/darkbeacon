@@ -3,6 +3,7 @@ import {
   DEFAULT_ALERT_PRESETS,
   eveTime,
   isPinnedPing,
+  isMapFc,
   mayPing,
   orderNotifications,
   pingFieldRows,
@@ -167,27 +168,21 @@ describe('ping details', () => {
     expect(renderAlertPreset(preset('Hostiles'), null)).not.toHaveProperty('fields');
   });
 
-  it('show only what is set, in a fixed order, with the level as Type', () => {
+  it('show only what is set, in a fixed order, the level never among them', () => {
     const name = (id: number) => (id === 31000399 ? 'J130256' : null);
-    expect(pingFieldRows(undefined, 'strategic', name)).toEqual([]);
-    expect(pingFieldRows({}, 'strategic', name)).toEqual([]);
+    expect(pingFieldRows(undefined, name)).toEqual([]);
+    expect(pingFieldRows({}, name)).toEqual([]);
     expect(
-      pingFieldRows(
-        { doctrine: 'Harpy fleet', formup: 31000399, fc: 'Sonreir', comms: 'Op 1' },
-        'strategic',
-        name,
-      ).map((r) => [r.label, r.value]),
+      pingFieldRows({ doctrine: 'Harpy fleet', formup: 31000399, fc: 'Sonreir', comms: 'Op 1' }, name).map(
+        (r) => [r.label, r.value],
+      ),
     ).toEqual([
       ['FC', 'Sonreir'],
       ['Formup', 'J130256'],
-      ['Type', 'Strategic'],
       ['Comms', 'Op 1'],
       ['Doctrine', 'Harpy fleet'],
     ]);
-    expect(pingFieldRows({ doctrine: 'Harpy fleet' }, 'peacetime', name).map((r) => r.label)).toEqual([
-      'Type',
-      'Doctrine',
-    ]);
+    expect(pingFieldRows({ doctrine: 'Harpy fleet' }, name).map((r) => r.label)).toEqual(['Doctrine']);
   });
 
   it('are signed in EVE time', () => {
@@ -213,6 +208,26 @@ describe('who may ping a map', () => {
     expect(pingRoleFor({ send: 'admin', strategic: 'member' }, 'strategic')).toBe('admin');
     expect(mayPing('blocked', undefined)).toBe(false);
     expect(pingRefusal(strict, 'strategic')).toBe('Only admins may send strategic pings on this map');
+  });
+
+  it("lets the map's FCs ping whatever the choice but admins only, and FCs and admins alone when chosen", () => {
+    const fcs = { send: 'fc' as const };
+    expect(mayPing('member', fcs)).toBe(false);
+    expect(mayPing('manager', fcs)).toBe(false);
+    expect(mayPing('admin', fcs)).toBe(true);
+    expect(mayPing('member', fcs, 'strategic', true)).toBe(true);
+    // An FC below the threshold still pings; a viewer FC too, but not someone blocked.
+    expect(mayPing('viewer', { send: 'manager' }, 'peacetime', true)).toBe(true);
+    expect(mayPing('blocked', undefined, 'peacetime', true)).toBe(false);
+    expect(mayPing('member', { send: 'admin' }, 'peacetime', true)).toBe(false);
+    expect(pingRefusal(fcs)).toBe('Only FCs and admins may ping this map');
+    expect(pingRoleFor({ send: 'manager', strategic: 'fc' }, 'strategic')).toBe('fc');
+    expect(
+      isMapFc([{ subjectKind: 'character', subjectId: '2112' }], { accountId: 'a1', characterIds: [2112] }),
+    ).toBe(true);
+    expect(
+      isMapFc([{ subjectKind: 'account', subjectId: 'a1' }], { accountId: 'a2', characterIds: [] }),
+    ).toBe(false);
   });
 
   it('is a map setting that only takes roles from member up', () => {

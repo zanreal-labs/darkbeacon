@@ -1,16 +1,22 @@
 'use client';
 
 import { useCallback } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import {
   buildPath,
+  isMapFc,
   routes,
+  type MapFcDto,
+  type MeDto,
   type AlertPresetDto,
   type NotificationDto,
+  type NotificationsDto,
   type SaveAlertPresetInput,
   type SendAlertRequest,
 } from '@darkbeacon/shared';
 import { api } from '../../lib/api';
+import { useCachedData } from '../../lib/maps';
+import { meKey } from '../../lib/session-keys';
 
 export const alertPresetsKey = (mapId: string) => ['alert-presets', mapId] as const;
 /** The bell's list (`NotificationsMenu`), refreshed after an alert goes out. */
@@ -80,6 +86,19 @@ export function useSendAlert(mapId: string) {
   });
 }
 
+/** Drops a notification from the bell's list (and so from the strategic pings open on the map). */
+export function forgetAlert(client: QueryClient, notificationId: string): void {
+  client.setQueryData<NotificationsDto>(notificationsKey, (data) => {
+    if (!data) return data;
+    const gone = data.notifications.find((n) => n.id === notificationId);
+    if (!gone) return data;
+    return {
+      unread: Math.max(0, data.unread - (gone.unread ? 1 : 0)),
+      notifications: data.notifications.filter((n) => n.id !== notificationId),
+    };
+  });
+}
+
 /** Opens the map's alert composer from anywhere on the page (the bell, a system's menu). */
 export const OPEN_ALERT_EVENT = 'dbk:alert-map';
 
@@ -103,4 +122,25 @@ export const CENTRE_SYSTEM_EVENT = 'dbk:centre-system';
 
 export function centreSystem(detail: { mapId: string; solarSystemId: number }): void {
   window.dispatchEvent(new CustomEvent(CENTRE_SYSTEM_EVENT, { detail }));
+}
+
+export const mapFcsKey = (mapId: string) => ['map-fcs', mapId] as const;
+
+/** The map's FCs (everyone on the map sees them). */
+export function useMapFcs(mapId: string | null | undefined) {
+  return useQuery({
+    queryKey: mapFcsKey(mapId ?? ''),
+    queryFn: () => api<MapFcDto[]>(buildPath(routes.notifications.fcs.path, { mapId: mapId! })),
+    enabled: !!mapId,
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+/** True when I am an FC of the map: my account, or one of my characters. */
+export function useIsFc(mapId: string | null | undefined): boolean {
+  const fcs = useMapFcs(mapId);
+  const me = useCachedData<MeDto | null>(meKey);
+  if (!me || !fcs.data || fcs.data.length === 0) return false;
+  return isMapFc(fcs.data, { accountId: me.account.id, characterIds: me.characters.map((c) => c.id) });
 }

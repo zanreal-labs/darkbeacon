@@ -19,7 +19,8 @@ export class PingUseCases extends MappingUseCases {
   async create(actor: Actor | null, mapId: string, request: CreatePingRequest): Promise<MapPingDto> {
     const who = await this.authorizeEdit(actor, mapId);
     const roles = (await this.ports.maps.findById(mapId))?.settings.pings;
-    if (!mayPing(await this.ports.access.roleOf(who, mapId), roles))
+    const fc = (await this.ports.pingFcs?.isFc(who, mapId)) ?? false;
+    if (!mayPing(await this.ports.access.roleOf(who, mapId), roles, 'peacetime', fc))
       throw new ForbiddenError(pingRefusal(roles));
     const author =
       who.kind === 'account' ? await this.ports.pingAuthors?.account(who.id).catch(() => null) : null;

@@ -66,6 +66,8 @@ export interface MappingPorts {
   pings?: PingRepository;
   /** Who called a ping, with which character; absent: pings carry no names. */
   pingAuthors?: PingAuthorDirectory;
+  /** True for an FC of the map, who may ping it whatever their role; absent: nobody is. */
+  pingFcs?: { isFc(actor: Actor, mapId: string): Promise<boolean> };
   access: MapAccess;
   events: EventLog;
   uow: UnitOfWork;

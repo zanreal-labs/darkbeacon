@@ -4,9 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, BellOff, BellRing, Megaphone, Smartphone } from 'lucide-react';
+import { Bell, BellOff, BellRing, Megaphone, Smartphone, X } from 'lucide-react';
 import {
-  hasPingFields,
   isPinnedPing,
   mayPing,
   orderNotifications,
@@ -16,9 +15,8 @@ import {
   type NotificationDto,
   type NotificationsDto,
 } from '@darkbeacon/shared';
-import { api } from '../lib/api';
+import { api, ApiError } from '../lib/api';
 import { useCachedData } from '../lib/maps';
-import { mapPermissions } from '../lib/roles';
 import { mapsKey } from '../lib/session-keys';
 import {
   Button,
@@ -32,8 +30,8 @@ import {
 } from '../ui';
 import shell from './AppShell.module.css';
 import { pushState, turnPushOff, turnPushOn, type PushState } from '../lib/push';
-import { centreSystem, openAlertComposer } from '../map/alerts/api';
-import { PingDetails, SentBy } from '../map/alerts/PingDetails';
+import { centreSystem, openAlertComposer, useIsFc } from '../map/alerts/api';
+import { PingMeta } from '../map/alerts/PingDetails';
 import styles from './NotificationsMenu.module.css';
 
 export const notificationsKey = ['notifications'] as const;
@@ -59,8 +57,9 @@ function useAlertableMap(): MapSummaryDto | null {
   const decoded = slug ? decodeURIComponent(slug) : null;
   const map = decoded ? maps?.find((m) => m.slug === decoded) : undefined;
   const full = useCachedData<MapDto>(['map', decoded]);
-  if (!map || !mapPermissions(map.role).edit) return null;
-  return mayPing(map.role, full?.settings.pings) ? map : null;
+  const isFc = useIsFc(map?.id);
+  if (!map) return null;
+  return mayPing(map.role, full?.settings.pings, 'peacetime', isFc) ? map : null;
 }
 
 /**
@@ -88,6 +87,7 @@ export function NotificationsMenu({ placement = 'rail' }: { placement?: 'rail' |
   const seen = useMutation({
     mutationFn: () => api<void>(routes.notifications.seen.path, { method: 'POST' }),
   });
+  const dismiss = useDismiss();
 
   // A push that arrived while a page is open refreshes the bell at once.
   useEffect(() => {
@@ -153,9 +153,25 @@ export function NotificationsMenu({ placement = 'rail' }: { placement?: 'rail' |
       >
         <header className={styles.head}>
           <h2>Notifications</h2>
-          <PushSwitch />
+          <span className={styles.headActions}>
+            {(list.data?.notifications.length ?? 0) > 0 && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => dismiss.clearAll(list.data!.notifications.map((n) => n.id))}
+              >
+                Clear all
+              </Button>
+            )}
+            <PushSwitch />
+          </span>
         </header>
-        <NotificationList data={list.data} loading={list.isLoading} onNavigate={() => onOpenChange(false)} />
+        <NotificationList
+          data={list.data}
+          loading={list.isLoading}
+          onNavigate={() => onOpenChange(false)}
+          onDismiss={dismiss.one}
+        />
         <SendAlertButton
           onClick={() => {
             handingOver.current = true;
@@ -168,14 +184,70 @@ export function NotificationsMenu({ placement = 'rail' }: { placement?: 'rail' |
   );
 }
 
+/**
+ * Taking notifications out of my bell, on every device: one with its X, all with Clear all (and
+ * Undo in the toast). They leave the list at once; a strategic ping leaves the map with it.
+ */
+function useDismiss() {
+  const client = useQueryClient();
+  const toast = useToast();
+  const set = (update: (list: NotificationDto[]) => NotificationDto[]) =>
+    client.setQueryData<NotificationsDto>(notificationsKey, (data) => {
+      if (!data) return data;
+      const notifications = update(data.notifications);
+      return { notifications, unread: notifications.filter((n) => n.unread).length };
+    });
+  const post = (path: string, ids: readonly string[]) => api<void>(path, { method: 'POST', json: { ids } });
+  const failed = (e: unknown) => {
+    void client.invalidateQueries({ queryKey: notificationsKey });
+    toast({
+      title: 'Could not change the list',
+      description: e instanceof ApiError ? e.message : 'Network error',
+      tone: 'danger',
+    });
+  };
+  const take = (ids: readonly string[]) => {
+    const gone = new Set(ids);
+    set((list) => list.filter((n) => !gone.has(n.id)));
+    return post(routes.notifications.dismiss.path, ids);
+  };
+  return {
+    one: (id: string) => void take([id]).catch(failed),
+    clearAll: (ids: readonly string[]) => {
+      const before = client.getQueryData<NotificationsDto>(notificationsKey);
+      take(ids).then(
+        () =>
+          toast({
+            title: ids.length === 1 ? 'Cleared 1 notification' : `Cleared ${ids.length} notifications`,
+            tone: 'success',
+            duration: 5000,
+            action: {
+              label: 'Undo',
+              onClick: () => {
+                if (before) client.setQueryData(notificationsKey, before);
+                post(routes.notifications.restore.path, ids).then(
+                  () => void client.invalidateQueries({ queryKey: notificationsKey }),
+                  failed,
+                );
+              },
+            },
+          }),
+        failed,
+      );
+    },
+  };
+}
+
 function NotificationList({
   data,
   loading,
   onNavigate,
+  onDismiss,
 }: {
   data: NotificationsDto | undefined;
   loading: boolean;
   onNavigate(): void;
+  onDismiss(id: string): void;
 }) {
   const [now] = useState(Date.now);
   if (loading) return <SkeletonRows count={3} avatar={false} />;
@@ -188,67 +260,71 @@ function NotificationList({
   return (
     <ul className={styles.list}>
       {orderNotifications(data.notifications, now).map((n) => (
-        <NotificationItem key={n.id} n={n} now={now} onNavigate={onNavigate} />
+        <NotificationItem key={n.id} n={n} now={now} onNavigate={onNavigate} onDismiss={onDismiss} />
       ))}
     </ul>
   );
 }
 
-function NotificationItem({ n, now, onNavigate }: { n: NotificationDto; now: number; onNavigate(): void }) {
+function NotificationItem({
+  n,
+  now,
+  onNavigate,
+  onDismiss,
+}: {
+  n: NotificationDto;
+  now: number;
+  onNavigate(): void;
+  onDismiss(id: string): void;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const alert = n.kind === 'alert';
-  // A ping with details: the whole item still leads to its map (a link stretched over it), and
-  // its Formup and Comms links work on their own above it.
-  const card = alert && hasPingFields(n.fields) && !!n.url;
-  const meta = (
+  // A ping: its title leads to its map, a link stretched over the whole item, and its system and
+  // Comms links work on their own above it.
+  const card = alert && !!n.url;
+  const here = n.url === pathname;
+  const meta = alert ? (
+    <span className={styles.meta}>
+      <PingMeta
+        ping={n}
+        now={now}
+        onSystem={(id) => {
+          onNavigate();
+          if (here) centreSystem({ mapId: n.mapId, solarSystemId: id });
+          else router.push(n.url!);
+        }}
+        after={here ? null : n.mapName}
+      />
+    </span>
+  ) : (
     <span className={styles.meta}>
       {n.mapName}
       {' · '}
-      {alert && n.author ? (
-        <SentBy ping={n} now={now} />
-      ) : (
-        <>
-          {n.author && `${n.author} · `}
-          <time dateTime={new Date(n.createdAt).toISOString()} title={new Date(n.createdAt).toLocaleString()}>
-            {ago(n.createdAt, now)}
-          </time>
-        </>
-      )}
+      {n.author && `${n.author} · `}
+      <time dateTime={new Date(n.createdAt).toISOString()} title={new Date(n.createdAt).toLocaleString()}>
+        {ago(n.createdAt, now)}
+      </time>
     </span>
-  );
-  const heading = (
-    <>
-      {alert && (
-        <span className={styles.ping} data-level={n.level ?? 'peacetime'}>
-          {n.level === 'strategic' ? 'Strategic ping' : 'Ping'}
-        </span>
-      )}
-      {card ? (
-        <Link href={n.url!} className={styles.title} data-stretched onClick={onNavigate}>
-          {n.title}
-        </Link>
-      ) : (
-        <span className={styles.title}>{n.title}</span>
-      )}
-      {n.body && <span className={styles.body}>{n.body}</span>}
-    </>
   );
   const content = (
     <>
-      <span className={styles.dot} data-severity={n.severity} aria-hidden />
+      <span
+        className={styles.dot}
+        data-severity={n.severity}
+        data-level={alert ? (n.level ?? 'peacetime') : undefined}
+        aria-hidden
+      />
       <span className={styles.text}>
-        {heading}
-        {card && (
-          <PingDetails
-            ping={n}
-            onFormup={(id) => {
-              onNavigate();
-              if (n.url === pathname) centreSystem({ mapId: n.mapId, solarSystemId: id });
-              else router.push(n.url!);
-            }}
-          />
+        {card ? (
+          <Link href={n.url!} className={styles.title} data-stretched onClick={onNavigate}>
+            {n.title}
+          </Link>
+        ) : (
+          <span className={styles.title}>{n.title}</span>
         )}
+        {alert && n.level === 'strategic' && <span className="sr-only">Strategic ping</span>}
+        {n.body && <span className={styles.body}>{n.body}</span>}
         {meta}
       </span>
     </>
@@ -270,6 +346,14 @@ function NotificationItem({ n, now, onNavigate }: { n: NotificationDto; now: num
       ) : (
         <span className={styles.link}>{content}</span>
       )}
+      <IconButton
+        size="sm"
+        label="Dismiss"
+        tooltip={false}
+        icon={<X />}
+        className={styles.dismiss}
+        onClick={() => onDismiss(n.id)}
+      />
     </li>
   );
 }

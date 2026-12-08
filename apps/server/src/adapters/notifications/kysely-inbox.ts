@@ -31,9 +31,12 @@ interface InboxTables {
     /** For one account only (notifications/0005); null: everyone on the map. */
     account_id: string | null;
     data: string | null;
+    /** Who sent an alert (`kind:id`); null for what the server raised and older alerts. */
+    sent_by: string | null;
     created_at: number;
   };
   notification_seen: { account_id: string; seen_at: number };
+  notification_dismissed: { account_id: string; notification_id: string; dismissed_at: number };
   notification_push_subscription: {
     account_id: string;
     endpoint: string;
@@ -43,6 +46,26 @@ interface InboxTables {
   };
   notification_push_key: { id: number; public_key: string; private_key: string; created_at: number };
 }
+
+type NotificationRow = InboxTables['notification'];
+
+const toNotification = (r: NotificationRow): MapNotification => ({
+  id: r.id,
+  mapId: r.map_id,
+  kind: r.kind as NotificationKind,
+  severity: r.severity as NotificationSeverity,
+  title: r.title,
+  body: r.body,
+  url: r.url,
+  author: r.author,
+  level: (r.level as AlertLevel | null) ?? null,
+  solarSystemId: r.solar_system_id == null ? null : Number(r.solar_system_id),
+  fields: json.decode<PingFields>(r.fields),
+  accountId: r.account_id,
+  data: json.decode<Record<string, unknown>>(r.data),
+  sentBy: r.sent_by ?? null,
+  createdAt: Number(r.created_at),
+});
 
 /** Map notifications and when each account last opened the list. */
 export class KyselyNotificationRepository implements NotificationRepository {
@@ -69,6 +92,7 @@ export class KyselyNotificationRepository implements NotificationRepository {
         fields: hasPingFields(n.fields) ? json.encode(n.fields) : null,
         account_id: n.accountId ?? null,
         data: n.data ? json.encode(n.data) : null,
+        sent_by: n.sentBy ?? null,
         created_at: n.createdAt,
       })
       .execute();
@@ -76,31 +100,52 @@ export class KyselyNotificationRepository implements NotificationRepository {
 
   async listForMaps(mapIds: readonly string[], limit: number, accountId: string): Promise<MapNotification[]> {
     if (mapIds.length === 0) return [];
-    const rows = await this.db
+    const query = this.db
       .selectFrom('notification')
       .selectAll()
       .where('map_id', 'in', [...mapIds])
       .where((eb) => eb.or([eb('account_id', 'is', null), eb('account_id', '=', accountId)]))
-      .orderBy('created_at', 'desc')
-      .orderBy('id', 'desc')
-      .limit(limit)
+      // None this account took out of its bell.
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom('notification_dismissed')
+              .select('notification_dismissed.notification_id')
+              .whereRef('notification_dismissed.notification_id', '=', 'notification.id')
+              .where('notification_dismissed.account_id', '=', accountId),
+          ),
+        ),
+      );
+    const rows = await query.orderBy('created_at', 'desc').orderBy('id', 'desc').limit(limit).execute();
+    return rows.map(toNotification);
+  }
+
+  async find(id: string): Promise<MapNotification | null> {
+    const row = await this.db.selectFrom('notification').selectAll().where('id', '=', id).executeTakeFirst();
+    return row ? toNotification(row) : null;
+  }
+
+  async remove(id: string): Promise<void> {
+    await this.db.deleteFrom('notification').where('id', '=', id).execute();
+    await this.db.deleteFrom('notification_dismissed').where('notification_id', '=', id).execute();
+  }
+
+  async dismiss(accountId: string, ids: readonly string[], at: number): Promise<void> {
+    if (ids.length === 0) return;
+    await this.db
+      .insertInto('notification_dismissed')
+      .values(ids.map((id) => ({ account_id: accountId, notification_id: id, dismissed_at: at })))
+      .onConflict((oc) => oc.columns(['account_id', 'notification_id']).doNothing())
       .execute();
-    return rows.map((r) => ({
-      id: r.id,
-      mapId: r.map_id,
-      kind: r.kind as NotificationKind,
-      severity: r.severity as NotificationSeverity,
-      title: r.title,
-      body: r.body,
-      url: r.url,
-      author: r.author,
-      level: (r.level as AlertLevel | null) ?? null,
-      solarSystemId: r.solar_system_id == null ? null : Number(r.solar_system_id),
-      fields: json.decode<PingFields>(r.fields),
-      accountId: r.account_id,
-      data: json.decode<Record<string, unknown>>(r.data),
-      createdAt: Number(r.created_at),
-    }));
+  }
+
+  async restore(accountId: string, ids: readonly string[]): Promise<void> {
+    if (ids.length === 0) return;
+    await this.db
+      .deleteFrom('notification_dismissed')
+      .where('account_id', '=', accountId)
+      .where('notification_id', 'in', [...ids])
+      .execute();
   }
 
   async seenAt(accountId: string): Promise<number | null> {
@@ -122,6 +167,8 @@ export class KyselyNotificationRepository implements NotificationRepository {
 
   async prune(before: number): Promise<void> {
     await this.db.deleteFrom('notification').where('created_at', '<', before).execute();
+    // A dismissal outlives no notification it hid (they are dismissed after they were made).
+    await this.db.deleteFrom('notification_dismissed').where('dismissed_at', '<', before).execute();
   }
 }
 

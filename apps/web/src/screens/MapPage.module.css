@@ -218,3 +218,19 @@
   background: var(--dbk-color-accent);
   pointer-events: none;
 }
+
+/* Picking a ping's system: every system answers the pointer or a finger with an outline. */
+.page[data-picking] :global(.react-flow__node) {
+  cursor: pointer;
+}
+
+.page[data-picking] :global(.react-flow__node:hover),
+.page[data-picking] :global(.react-flow__node:active) {
+  outline: 2px solid var(--dbk-color-accent);
+  outline-offset: 4px;
+  border-radius: var(--dbk-radius);
+}
+
+.page[data-picking] :global(.react-flow__pane) {
+  cursor: crosshair;
+}

@@ -435,6 +435,39 @@ describeEachDialect('discord-notify plugin', (t) => {
     ]);
   });
 
+  it('posts no ping its sender took back before it went out, and only what the ping has', async () => {
+    const s = await setup();
+    await s.call('PUT', '', {
+      target: { kind: 'webhook', url: HOOK },
+      kinds: ALL,
+      mentions: { strategic: NOBODY, peacetime: NOBODY },
+    });
+    const ping = (id: string, title: string, fields?: Record<string, unknown>) => ({
+      id,
+      mapId: 'm1',
+      kind: 'alert',
+      severity: 'info',
+      title,
+      body: '',
+      url: null,
+      author: 'Ayla Vex',
+      level: 'peacetime',
+      ...(fields ? { fields } : {}),
+      createdAt: s.now(),
+    });
+    await s.emit('notification.raised', ping('n-undone', 'Oops'));
+    await s.emit('notification.raised', ping('n-kept', 'Form up', { doctrine: 'Harpy fleet' }));
+    await s.emit('alert.retracted', { id: 'n-undone', mapId: 'm1' });
+    s.advance(10_000);
+    await s.app.flush();
+    const embeds = s.posts.flatMap(
+      (p) => p.embeds as Array<{ title: string; fields?: Array<{ name: string }> }>,
+    );
+    expect(embeds.map((e) => e.title)).toEqual(['Form up']);
+    // Not every ping has an FC: none is made up from its sender.
+    expect((embeds[0]!.fields ?? []).map((f) => f.name)).not.toContain('FC');
+  });
+
   it('posts a route alert once, through the bell, mentioning only the member who set it', async () => {
     const s = await setup();
     // Members ask whether their route alerts reach Discord; viewers set none.

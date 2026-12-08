@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ManualClock, type Actor, type MapAccess, type MapRole } from '@darkbeacon/core';
-import type { PingRoles } from '@darkbeacon/shared';
+import { PING_UNDO_MS, type PingRoles } from '@darkbeacon/shared';
 import type { MapNotification, PushSubscription } from '../domain/inbox.js';
 import type { NotificationRepository, PushSender, PushSubscriptionRepository } from '../ports/inbox.js';
 import { Inbox } from './inbox.js';
@@ -11,9 +11,15 @@ class MemoryNotifications implements NotificationRepository {
   async insert(n: MapNotification) {
     this.rows.push(n);
   }
+  dismissed = new Set<string>();
   async listForMaps(mapIds: readonly string[], limit: number, accountId: string) {
     return this.rows
-      .filter((r) => mapIds.includes(r.mapId) && (r.accountId == null || r.accountId === accountId))
+      .filter(
+        (r) =>
+          mapIds.includes(r.mapId) &&
+          (r.accountId == null || r.accountId === accountId) &&
+          !this.dismissed.has(`${accountId}:${r.id}`),
+      )
       .sort((a, b) => b.createdAt - a.createdAt)
       .slice(0, limit);
   }
@@ -25,6 +31,18 @@ class MemoryNotifications implements NotificationRepository {
   }
   async prune(before: number) {
     this.rows = this.rows.filter((r) => r.createdAt >= before);
+  }
+  async find(id: string) {
+    return this.rows.find((r) => r.id === id) ?? null;
+  }
+  async remove(id: string) {
+    this.rows = this.rows.filter((r) => r.id !== id);
+  }
+  async dismiss(accountId: string, ids: readonly string[]) {
+    for (const id of ids) this.dismissed.add(`${accountId}:${id}`);
+  }
+  async restore(accountId: string, ids: readonly string[]) {
+    for (const id of ids) this.dismissed.delete(`${accountId}:${id}`);
   }
 }
 
@@ -47,7 +65,7 @@ class MemorySubscriptions implements PushSubscriptionRepository {
 const account = (id: string): Actor => ({ kind: 'account', id, instanceRole: 'user' });
 
 /** Alice is a member of map A; Bob views A and B; Carol is blocked on A. */
-function setup(pings: Record<string, PingRoles> = {}) {
+function setup(pings: Record<string, PingRoles> = {}, fcs: string[] = []) {
   const roles: Record<string, Record<string, MapRole>> = {
     alice: { A: 'member' },
     bob: { A: 'viewer', B: 'viewer' },
@@ -87,6 +105,7 @@ function setup(pings: Record<string, PingRoles> = {}) {
     },
     authorName: async (actor) => (actor.kind === 'account' ? `Pilot ${actor.id}` : null),
     pingRoles: async (mapId) => pings[mapId] ?? null,
+    isFc: async (actor) => fcs.includes(actor.id),
   });
   return { inbox, notifications, subscriptions, pushed, gone, clock };
 }
@@ -260,26 +279,80 @@ describe('the bell', () => {
     await expect(ping('alice')).rejects.toMatchObject({ code: 'rate_limited' });
   });
 
-  it("keeps a ping's details, led by its sender unless it names an FC, and none for a plain one", async () => {
-    const { inbox, clock } = setup();
-    const formUp = await inbox.alert(account('alice'), 'A', {
+  it("keeps a ping's details, an FC only when the sender names one or is an FC of the map", async () => {
+    const { inbox, clock } = setup({}, ['mia']);
+    const plain = await inbox.alert(account('alice'), 'A', {
       title: 'Form up',
-      level: 'strategic',
       fields: { formup: 31000399, comms: 'Op 1 https://gnf.lt/x', doctrine: 'Harpy fleet' },
     });
-    expect(formUp.fields).toEqual({
-      fc: 'Pilot alice',
+    // Not every ping has an FC: Alice is no FC, so hers has none.
+    expect(plain.fields).toEqual({
       formup: 31000399,
       comms: 'Op 1 https://gnf.lt/x',
       doctrine: 'Harpy fleet',
     });
     clock.advance(1_000);
-    const led = await inbox.alert(account('alice'), 'A', { title: 'Form up', fields: { fc: 'Sonreir' } });
+    const led = await inbox.alert(account('mia'), 'A', { title: 'Form up', fields: { formup: 31000399 } });
+    expect(led.fields).toEqual({ fc: 'Pilot mia', formup: 31000399 });
     clock.advance(1_000);
-    expect(led.fields).toEqual({ fc: 'Sonreir' });
-    const plain = await inbox.alert(account('alice'), 'A', { title: 'Hostiles', fields: {} });
-    expect(plain.fields).toBeUndefined();
-    const listed = (await inbox.list(account('bob'))).notifications;
-    expect(listed.map((n) => n.fields?.fc ?? null)).toEqual([null, 'Sonreir', 'Pilot alice']);
+    const named = await inbox.alert(account('alice'), 'A', { title: 'Form up', fields: { fc: 'Sonreir' } });
+    expect(named.fields).toEqual({ fc: 'Sonreir' });
+    const none = await inbox.alert(account('mia'), 'A', { title: 'Hostiles' });
+    expect(none.fields).toEqual({ fc: 'Pilot mia' });
+    const nobody = await inbox.alert(account('alice'), 'A', { title: 'Hostiles' });
+    expect(nobody.fields).toBeUndefined();
+  });
+
+  it('lets FCs ping whatever their role, and alone with admins under "FCs and admins"', async () => {
+    const { inbox } = setup({ A: { send: 'fc' } }, ['bob']);
+    const ping = (who: string) => inbox.alert(account(who), 'A', { title: 'x' });
+    // Bob only views the map, but he is one of its FCs.
+    await expect(ping('bob')).resolves.toMatchObject({ fields: { fc: 'Pilot bob' } });
+    await expect(ping('mia')).rejects.toMatchObject({ message: 'Only FCs and admins may ping this map' });
+    await expect(ping('ada')).resolves.toBeTruthy();
+  });
+
+  it('lets its sender alone take a ping back, only within the undo window', async () => {
+    const { inbox, clock, notifications } = setup();
+    const sent = await inbox.alert(account('alice'), 'A', { title: 'Form up' });
+    // Someone else may not, though they may ping the map too.
+    await expect(inbox.retract(account('mia'), 'A', sent.id)).rejects.toMatchObject({
+      code: 'forbidden',
+      message: 'Only who sent a ping may take it back',
+    });
+    clock.advance(PING_UNDO_MS);
+    await inbox.retract(account('alice'), 'A', sent.id);
+    expect(notifications.rows).toEqual([]);
+    expect((await inbox.list(account('bob'))).notifications).toEqual([]);
+    // Too late.
+    const late = await inbox.alert(account('alice'), 'A', { title: 'Hostiles' });
+    clock.advance(PING_UNDO_MS + 1);
+    await expect(inbox.retract(account('alice'), 'A', late.id)).rejects.toMatchObject({
+      code: 'conflict',
+      message: 'Too late to take this ping back',
+    });
+    // Not through another map, and nothing the server raised.
+    await expect(inbox.retract(account('alice'), 'B', late.id)).rejects.toMatchObject({ code: 'not_found' });
+  });
+
+  it("takes notifications out of one account's bell for good, unread count with them, and back", async () => {
+    const { inbox, clock } = setup();
+    const ping = await inbox.alert(account('alice'), 'A', { title: 'Hostiles', level: 'strategic' });
+    clock.advance(10);
+    const other = await inbox.alert(account('alice'), 'A', { title: 'Form up' });
+    expect((await inbox.list(account('bob'))).unread).toBe(2);
+    await inbox.dismiss(account('bob'), [ping.id]);
+    const bob = await inbox.list(account('bob'));
+    expect(bob.notifications.map((n) => n.title)).toEqual(['Form up']);
+    expect(bob.unread).toBe(1);
+    // Only Bob's bell: Alice still has both.
+    expect((await inbox.list(account('alice'))).notifications).toHaveLength(2);
+    // Clear all, then its Undo.
+    await inbox.dismiss(account('bob'), [other.id]);
+    expect((await inbox.list(account('bob'))).notifications).toEqual([]);
+    await inbox.restore(account('bob'), [ping.id, other.id]);
+    expect((await inbox.list(account('bob'))).notifications).toHaveLength(2);
+    // A notification of a map Carol may not see is not hers to dismiss.
+    await inbox.dismiss(account('carol'), [ping.id]);
   });
 });

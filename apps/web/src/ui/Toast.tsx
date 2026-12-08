@@ -16,6 +16,8 @@ export interface ToastInput {
   duration?: number;
   /** One button under the text (e.g. Reload); pressing it closes the toast. */
   action?: { label: string; onClick(): void };
+  /** Said loud: its tone as a wash and a bar (a strategic ping just sent), not only its icon. */
+  strong?: boolean;
 }
 
 interface ToastItem extends ToastInput {
@@ -53,6 +55,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               key={t.id}
               className={styles.toast}
               data-tone={tone}
+              data-strong={t.strong || undefined}
               open={t.open}
               duration={t.duration ?? (tone === 'danger' ? 8000 : 4000)}
               type={tone === 'danger' ? 'foreground' : 'background'}

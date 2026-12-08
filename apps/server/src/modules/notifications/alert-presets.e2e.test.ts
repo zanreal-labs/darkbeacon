@@ -120,6 +120,12 @@ class Browser {
 
   constructor(private readonly base: string) {}
 
+  /** Another device of the same account (its session). */
+  withCookies(other: Browser): this {
+    for (const [k, v] of other.cookies) this.cookies.set(k, v);
+    return this;
+  }
+
   async request(path: string, init: { method?: string; json?: unknown } = {}) {
     const response = await fetch(`http://${this.base}${path}`, {
       method: init.method ?? 'GET',
@@ -231,6 +237,62 @@ describeEachDialect('who may ping a map, over HTTP', (t) => {
         error: expect.objectContaining({ message: expect.stringMatching(/^Too many pings: wait \d+ s/) }),
       },
     });
+
+    // Its sender takes a ping back (Undo); nobody else may.
+    const sent = (await ada
+      .request(`${m}/notifications`, { method: 'POST', json: { title: 'Oops' } })
+      .catch(() => null)) ?? { status: 0, body: null };
+    // Ada is over her five a minute by now: Mia's ping is the one taken back.
+    expect(sent.status).toBe(429);
+    const mine = await mia.request(`${m}/notifications`, { method: 'POST', json: { title: 'Wrong map' } });
+    expect(mine.status).toBe(201);
+    const id = (mine.body as { id: string }).id;
+    expect((await ada.request(`${m}/notifications/${id}`, { method: 'DELETE' })).status).toBe(403);
+    expect((await mia.request(`${m}/notifications/${id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await mia.request(`${m}/notifications/${id}`, { method: 'DELETE' })).status).toBe(404);
+
+    // Each takes notifications out of their own bell, on every device; the others keep them.
+    const kept = (await mia.request(`${m}/notifications`, { method: 'POST', json: { title: 'Keep me' } }))
+      .body as { id: string };
+    const titles = async (b: Browser) =>
+      ((await b.request('/api/notifications')).body as NotificationsDto).notifications.map((n) => n.title);
+    expect(await titles(tom)).toContain('Keep me');
+    expect(
+      (await tom.request('/api/notifications/dismiss', { method: 'POST', json: { ids: [kept.id] } })).status,
+    ).toBe(204);
+    expect(await titles(tom)).not.toContain('Keep me');
+    expect(await titles(new Browser(base).withCookies(tom))).not.toContain('Keep me');
+    expect(await titles(mia)).toContain('Keep me');
+    expect(
+      (await tom.request('/api/notifications/restore', { method: 'POST', json: { ids: [kept.id] } })).status,
+    ).toBe(204);
+    expect(await titles(tom)).toContain('Keep me');
+
+    // FCs and admins: an FC the admins named pings, a manager who is none does not.
+    await ada.request(m, { method: 'PATCH', json: { settings: { pings: { send: 'fc' } } } });
+    expect(
+      (
+        await mia.request(`${m}/fcs`, {
+          method: 'POST',
+          json: { subjectKind: 'account', subjectId: tomId, name: 'Tom' },
+        })
+      ).status,
+    ).toBe(403);
+    const named = await ada.request(`${m}/fcs`, {
+      method: 'POST',
+      json: { subjectKind: 'account', subjectId: tomId, name: 'Tom' },
+    });
+    expect(named.status).toBe(201);
+    expect(((await tom.request(`${m}/fcs`)).body as Array<{ name: string }>).map((f) => f.name)).toEqual([
+      'Tom',
+    ]);
+    expect((await ping(tom)).status).toBe(201);
+    expect(await ping(mia)).toEqual({
+      status: 403,
+      body: { error: expect.objectContaining({ message: 'Only FCs and admins may ping this map' }) },
+    });
+    expect((await ada.request(`${m}/fcs/account/${tomId}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await ping(tom)).status).toBe(403);
 
     // Back to every member: the setting goes.
     const back = await ada.request(m, { method: 'PATCH', json: { settings: { pings: { send: 'member' } } } });

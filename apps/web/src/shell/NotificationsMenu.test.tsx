@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 import {
@@ -14,6 +14,7 @@ import { mapsKey } from '../lib/session-keys';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../test/setup';
 import { ToastProvider, TooltipProvider } from '../ui';
 import { AlertButton } from '../map/alerts/AlertComposer';
+import { PingBanners } from '../map/alerts/PingBanners';
 import { OPEN_ALERT_EVENT } from '../map/alerts/api';
 import { NotificationsMenu } from './NotificationsMenu';
 
@@ -36,9 +37,14 @@ const notice = (over: Partial<NotificationDto> = {}): NotificationDto => ({
 
 // Radix measures controls with ResizeObserver, which jsdom lacks.
 installFlowMocks();
+// Toasts follow a swipe with pointer capture, which jsdom lacks.
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.releasePointerCapture ??= () => {};
 
 let inbox: NotificationsDto = { notifications: [], unread: 0 };
 let seen = 0;
+let dismissed: string[][] = [];
+let restored: string[][] = [];
 
 setupMockServer(
   http.get(routes.notifications.list.path, () => HttpResponse.json(inbox)),
@@ -47,12 +53,24 @@ setupMockServer(
     return new HttpResponse(null, { status: 204 });
   }),
   http.get(routes.notifications.presets.path, () => HttpResponse.json([])),
+  http.post(routes.notifications.dismiss.path, async ({ request }) => {
+    dismissed.push(((await request.json()) as { ids: string[] }).ids);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.post(routes.notifications.restore.path, async ({ request }) => {
+    restored.push(((await request.json()) as { ids: string[] }).ids);
+    return new HttpResponse(null, { status: 204 });
+  }),
 );
 
 function open(
   path: string,
   role: MapSummaryDto['role'] = 'member',
-  { pings, composer = false }: { pings?: MapDto['settings']['pings']; composer?: boolean } = {},
+  {
+    pings,
+    composer = false,
+    banners = false,
+  }: { pings?: MapDto['settings']['pings']; composer?: boolean; banners?: boolean } = {},
 ) {
   window.history.replaceState(null, '', path);
   const view = renderWithProviders(
@@ -61,6 +79,7 @@ function open(
         <NotificationsMenu />
         {/* The map's top bar, with the composer the bell opens. */}
         {composer && <AlertButton mapId={MAP.id} mapName={MAP.name} systems={[]} selected={null} />}
+        {banners && <PingBanners mapId={MAP.id} systemName={() => null} onSelectSystem={() => {}} />}
       </ToastProvider>
     </TooltipProvider>,
   );
@@ -77,6 +96,8 @@ function open(
 afterEach(() => {
   inbox = { notifications: [], unread: 0 };
   seen = 0;
+  dismissed = [];
+  restored = [];
   window.history.replaceState(null, '', '/');
 });
 
@@ -176,12 +197,13 @@ describe('the notifications bell', () => {
     expect(screen.queryByRole('button', { name: 'Ping' })).toBeNull();
   });
 
-  it('shows a ping with details: the set ones in order, then who sent it and when, in EVE time', async () => {
+  it('shows a ping simply: its title, its message, one line of only what is set', async () => {
     const user = userEvent.setup();
     const at = Date.UTC(2026, 11, 8, 13, 1);
     inbox = {
       notifications: [
         notice({
+          id: 'a1',
           kind: 'alert',
           severity: 'danger',
           level: 'strategic',
@@ -191,22 +213,98 @@ describe('the notifications bell', () => {
           fields: { fc: 'Sonreir', comms: 'Op 1 https://gnf.lt/dYehZh9.html', doctrine: 'Harpy fleet' },
           createdAt: at,
         }),
+        notice({
+          id: 'a2',
+          kind: 'alert',
+          severity: 'info',
+          level: 'peacetime',
+          title: 'Rolling the static',
+          body: '',
+          author: 'Asha Naskingar',
+          createdAt: at - 60_000,
+        }),
       ],
-      unread: 1,
+      unread: 2,
     };
     open('/');
-    await user.click(await screen.findByRole('button', { name: 'Notifications, 1 new' }));
-    const terms = await screen.findAllByRole('term');
-    expect(terms.map((t) => t.textContent)).toEqual(['FC', 'Type', 'Comms', 'Doctrine']);
-    expect(screen.getByRole('link', { name: 'https://gnf.lt/dYehZh9.html' }).getAttribute('href')).toBe(
-      'https://gnf.lt/dYehZh9.html',
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 2 new' }));
+    const [first, second] = screen.getAllByRole('listitem');
+    // No chip, no grid: the title, the message, and one line.
+    expect(within(first!).queryAllByRole('term')).toEqual([]);
+    expect(first!.textContent).not.toMatch(/Type|Peacetime/);
+    expect(first!.textContent).toMatch(
+      /^Hostiles in C-J6MTStrategic pingCleanup crew needed\.FC Sonreir · Harpy fleet · Op 1 https:\/\/gnf\.lt\/dYehZh9\.html · .*13:01 EVE · Home chain/,
     );
-    expect(screen.getByText(/Sent by conrad jacobi/).textContent).toMatch(
-      /Sent by conrad jacobi · .*13:01 EVE/,
-    );
+    expect(
+      within(first!).getByRole('link', { name: 'https://gnf.lt/dYehZh9.html' }).getAttribute('href'),
+    ).toBe('https://gnf.lt/dYehZh9.html');
+    // A ping without an FC says who sent it, and nothing it does not have.
+    expect(second!.textContent).toMatch(/^Rolling the staticby Asha Naskingar · .*13:00 EVE · Home chain$/);
     // The item still leads to its map.
     expect(screen.getByRole('link', { name: 'Hostiles in C-J6MT' }).getAttribute('href')).toBe(
       '/m/home-chain',
     );
+  });
+
+  it('takes one notification out with its X, in one tap, and the badge counts what is left unread', async () => {
+    const user = userEvent.setup();
+    inbox = {
+      notifications: [
+        notice({ id: 'n1', title: 'Fuel low' }),
+        notice({ id: 'n2', title: 'Armor timer', createdAt: Date.now() - 1000 }),
+      ],
+      unread: 2,
+    };
+    open('/');
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 2 new' }));
+    const row = screen.getByText('Fuel low').closest('li')!;
+    await user.click(within(row).getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText('Fuel low')).toBeNull();
+    await waitFor(() => expect(dismissed).toEqual([['n1']]));
+    expect(screen.getByRole('button', { name: 'Notifications, 1 new' })).toBeTruthy();
+  });
+
+  it('clears the whole list in one tap, with Undo', async () => {
+    const user = userEvent.setup();
+    inbox = {
+      notifications: [notice({ id: 'n1', title: 'Fuel low' }), notice({ id: 'n2', title: 'Armor timer' })],
+      unread: 2,
+    };
+    open('/');
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 2 new' }));
+    await user.click(screen.getByRole('button', { name: 'Clear all' }));
+    await waitFor(() => expect(dismissed).toEqual([['n1', 'n2']]));
+    expect(screen.queryByText('Fuel low')).toBeNull();
+    expect(await screen.findByText(/Nothing yet/)).toBeTruthy();
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(restored).toEqual([['n1', 'n2']]));
+  });
+
+  it('takes a strategic ping off the map too when it is dismissed in the bell', async () => {
+    const user = userEvent.setup();
+    inbox = {
+      notifications: [
+        notice({
+          id: 'p1',
+          kind: 'alert',
+          severity: 'danger',
+          level: 'strategic',
+          title: 'Hostiles in J130256',
+          author: 'Sonreir',
+          createdAt: Date.now() - 1000,
+        }),
+      ],
+      unread: 1,
+    };
+    open('/m/home-chain', 'member', { banners: true });
+    const banners = await screen.findByRole('region', { name: 'Strategic pings' });
+    expect(within(banners).getByText('Hostiles in J130256')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Notifications, 1 new' }));
+    const row = within(screen.getByRole('dialog', { name: 'Notifications' }))
+      .getByText('Hostiles in J130256')
+      .closest('li')!;
+    await user.click(within(row).getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Strategic pings' })).toBeNull());
+    expect(dismissed).toEqual([['p1']]);
   });
 });

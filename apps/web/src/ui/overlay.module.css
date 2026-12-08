@@ -339,6 +339,20 @@
   color: var(--dbk-color-success);
 }
 
+.toast[data-strong][data-tone='danger'] {
+  border-color: color-mix(in oklab, var(--dbk-color-danger) 50%, var(--dbk-color-border));
+  background:
+    linear-gradient(var(--dbk-color-danger-subtle), var(--dbk-color-danger-subtle)),
+    var(--dbk-color-surface-raised);
+  box-shadow:
+    inset 3px 0 0 var(--dbk-color-danger),
+    var(--dbk-shadow-medium);
+}
+
+.toast[data-strong][data-tone='danger'] .toastTitle {
+  color: var(--dbk-color-danger);
+}
+
 .toast[data-tone='danger'] .toastIcon {
   color: var(--dbk-color-danger);
 }

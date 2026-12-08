@@ -219,6 +219,50 @@
   gap: var(--dbk-space-2);
 }
 
+/* The review's system: the one chosen (how the map names it, its EVE name, Copy), Pick on map, and
+   the list for systems off screen. */
+.systemField {
+  display: grid;
+  gap: var(--dbk-space-2);
+}
+
+.systemChosen {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dbk-space-2);
+  min-width: 0;
+}
+
+.systemName {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.systemName > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--dbk-color-text-muted);
+}
+
+.systemName > span:not([class]) {
+  color: var(--dbk-color-text-muted);
+}
+
+.systemNone {
+  color: var(--dbk-color-text-muted);
+}
+
+.pickError {
+  margin: 0;
+  padding: var(--dbk-space-2) var(--dbk-space-3) 0;
+  color: var(--dbk-color-danger);
+  font-size: var(--dbk-font-size-small);
+}
+
 .sendError {
   margin: 0;
   color: var(--dbk-color-danger);
@@ -376,27 +420,6 @@
   font-size: var(--dbk-font-size-small);
 }
 
-.bannerSystem {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.bannerSystem > button {
-  padding: 0 4px;
-  border: 1px solid var(--dbk-color-border-strong);
-  border-radius: var(--dbk-radius-small);
-  background: var(--dbk-color-surface);
-  color: var(--dbk-color-text);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.bannerSystem > button:hover {
-  border-color: var(--dbk-color-accent);
-}
-
 .bannerMore {
   justify-self: center;
   margin: 0;
@@ -410,77 +433,104 @@
 }
 
 /*
- * A ping's details (the map's card, the bell): label and value in two columns, labels quiet and
- * aligned, values as they were typed; Formup a system chip, Comms links in the accent colour.
+ * A ping's one line of what is set (the bell, a strategic ping on the map): its system as a name
+ * that centres the map, Copy beside it only on hover, focus or a long press, then FC, doctrine,
+ * comms and the time, separated by dots.
  */
-.fields {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 2px var(--dbk-space-3);
-  margin: var(--dbk-space-1) 0 0;
-  font-size: var(--dbk-font-size-small);
-}
-
-.fields dt,
-.fields dd {
-  line-height: 20px;
-}
-
-.fields dt {
-  color: var(--dbk-color-text-muted);
-}
-
-.fields dd {
-  min-width: 0;
-  margin: 0;
+.meta {
   overflow-wrap: anywhere;
 }
 
-.fields dd[data-level='strategic'] {
-  color: var(--dbk-color-danger);
+.metaSystem {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.metaSystem > button,
+.metaSystem > b {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dbk-color-text);
+  font: inherit;
   font-weight: 600;
 }
 
-.fieldLink {
+.metaSystem > button {
+  cursor: pointer;
+}
+
+.metaSystem > button:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.metaCopy {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 100%;
+  display: none;
+  transform: translateY(-50%);
+}
+
+.metaCopy button {
+  width: 22px;
+  height: 22px;
+  background: var(--dbk-color-surface-raised);
+}
+
+.metaSystem:hover .metaCopy,
+.metaSystem:focus-within .metaCopy,
+.metaSystem[data-copy] .metaCopy {
+  display: inline-flex;
+}
+
+.metaLink {
   color: var(--dbk-color-accent);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
-.fieldSystem {
-  display: inline-flex;
+/* Picking a ping's system on the map: a slim bar under the top bar, the map free below it. */
+.pickBar {
+  position: absolute;
+  z-index: 9;
+  top: calc(var(--dbk-space-3) + 48px);
+  left: 50%;
+  display: flex;
   align-items: center;
-  gap: 2px;
-  height: 20px;
-  vertical-align: top;
-}
-
-/* The system and its copy button keep to the row's height. */
-.fieldSystem button {
-  height: 20px;
-  line-height: 18px;
-}
-
-.fieldSystem > span button {
-  width: 20px;
-}
-
-.fieldSystem > button {
-  padding: 0 4px;
-  border: 1px solid var(--dbk-color-border-strong);
-  border-radius: var(--dbk-radius-small);
-  background: var(--dbk-color-surface);
-  color: var(--dbk-color-text);
-  font: inherit;
+  gap: var(--dbk-space-2);
+  padding: var(--dbk-space-1) var(--dbk-space-1) var(--dbk-space-1) var(--dbk-space-3);
+  border: 1px solid var(--dbk-color-accent);
+  border-radius: var(--dbk-radius-large);
+  background: var(--dbk-color-surface-raised);
+  box-shadow: var(--dbk-shadow-medium);
   font-weight: 600;
-  cursor: pointer;
+  white-space: nowrap;
+  transform: translateX(-50%);
 }
 
-.fieldSystem > button:hover {
-  border-color: var(--dbk-color-accent);
+.pickBar > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--dbk-color-accent);
 }
 
 @media (max-width: 760px) {
+  .pickBar {
+    top: calc(var(--dbk-space-3) + 52px);
+    left: var(--dbk-space-3);
+    right: var(--dbk-space-3);
+    transform: none;
+  }
+
+  .pickBar > span {
+    flex: 1;
+  }
+
   .banners {
     /* The map area starts below the header, which already keeps clear of the notch. */
     top: calc(var(--dbk-space-3) + 52px);

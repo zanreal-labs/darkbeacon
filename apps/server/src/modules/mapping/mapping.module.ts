@@ -53,6 +53,8 @@ import { DirectoryAuthors } from '../../adapters/mapping/author-directory.js';
 import { KyselyCommentRepository, KyselyStructureRepository } from '../../adapters/mapping/kysely-intel.js';
 import { KyselyPilotDirectory } from '../../adapters/mapping/pilot-directory.js';
 import { KyselyPingRepository } from '../../adapters/mapping/kysely-pings.js';
+import { charactersOfAccount, KyselyMapFcRepository } from '../../adapters/notifications/kysely-map-fcs.js';
+import { MapFcs } from '@darkbeacon/notifications';
 import { MappingMapOwnership } from '../../adapters/mapping/map-ownership.js';
 import { KyselyShareRepository } from '../../adapters/sharing/kysely-sharing.js';
 import { isEventOfType, LOCAL_INSTANCE } from '@darkbeacon/shared';
@@ -153,6 +155,12 @@ const useCase = <T>(type: new (ports: MappingPorts) => T) => ({
         directory: new InstanceMapDirectory(accounts, settings, rules),
         pings: new KyselyPingRepository(database),
         pingAuthors: directory,
+        pingFcs: new MapFcs({
+          fcs: new KyselyMapFcRepository(database),
+          access,
+          clock,
+          charactersOf: charactersOfAccount(database),
+        }),
       }),
       inject: [
         Database,

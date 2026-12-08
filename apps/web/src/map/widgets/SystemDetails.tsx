@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { Lock, Map as MapIcon, Orbit, Pencil, Skull, Telescope } from 'lucide-react';
+import { Lock, Map as MapIcon, Megaphone, Orbit, Pencil, Skull, Telescope } from 'lucide-react';
 import {
   WORMHOLE_DESTINATION_LABEL,
   WORMHOLE_EFFECTS,
@@ -319,6 +319,7 @@ export function SystemInfoWidget({
   systemLabels,
   canEdit,
   onEdit,
+  onPing,
   note,
   chain,
   exit,
@@ -330,6 +331,8 @@ export function SystemInfoWidget({
   systemLabels: readonly SystemLabelDto[];
   canEdit: boolean;
   onEdit?(): void;
+  /** Ping about the system: the ping dialog with it chosen. */
+  onPing?(): void;
   /** One quiet line (where a merged system comes from). */
   note?: ReactNode;
   /** Where the system stands in the chain from home; absent: not shown. */
@@ -358,6 +361,15 @@ export function SystemInfoWidget({
         <>
           {info && <CopySystemName name={info.name} tooltipSide="left" />}
           {info && <SystemLinks info={info} />}
+          {onPing && (
+            <IconButton
+              size="sm"
+              label="Ping about this system…"
+              tooltipSide="left"
+              icon={<Megaphone />}
+              onClick={onPing}
+            />
+          )}
           {canEdit && onEdit && (
             <IconButton size="sm" label="Edit system" tooltipSide="left" icon={<Pencil />} onClick={onEdit} />
           )}

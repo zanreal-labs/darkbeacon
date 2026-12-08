@@ -163,6 +163,16 @@ export class Store {
       .execute();
   }
 
+  /** Drops a message of the map not yet posted, by its key (a ping its sender took back). */
+  async cancel(mapId: string, dedupKey: string): Promise<void> {
+    await this.db
+      .deleteFrom('discord_notify_outbox')
+      .where('map_id', '=', mapId)
+      .where('dedup_key', '=', dedupKey)
+      .where('status', '=', 'pending')
+      .execute();
+  }
+
   /** Pending messages of every map, oldest first. */
   async pending(now: number, limit = 200): Promise<OutboxRow[]> {
     const rows = await this.db

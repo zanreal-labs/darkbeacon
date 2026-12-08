@@ -155,23 +155,6 @@ a.link:hover,
   width: 100%;
 }
 
-/* A ping: its marker before the title; a strategic one pinned at the top in the danger colour. */
-.ping {
-  justify-self: start;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--dbk-color-surface-active);
-  color: var(--dbk-color-text-muted);
-  font-size: var(--dbk-font-size-xs);
-  font-weight: 600;
-  line-height: 18px;
-}
-
-.ping[data-level='strategic'] {
-  background: var(--dbk-color-danger-subtle);
-  color: var(--dbk-color-danger);
-}
-
 .item[data-pinned] .link {
   background: var(--dbk-color-danger-subtle);
   box-shadow: inset 3px 0 0 var(--dbk-color-danger);
@@ -197,7 +180,49 @@ a.link:hover,
   border-radius: inherit;
 }
 
-.link[data-card] :is(dd button, dd a) {
+.link[data-card] :is(.meta button, .meta a) {
   position: relative;
   z-index: 1;
+}
+
+.headActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dbk-space-1);
+}
+
+/* An item's X: one tap takes it out of my bell, on every device. */
+.item {
+  position: relative;
+}
+
+.item .link {
+  padding-right: 36px;
+}
+
+.item > button.dismiss {
+  position: absolute;
+  z-index: 2;
+  top: var(--dbk-space-1);
+  right: var(--dbk-space-1);
+}
+
+@media (pointer: coarse) {
+  .item .link {
+    padding-right: 48px;
+  }
+
+  .item > button.dismiss {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* A ping's level as its dot's colour: strategic red, peacetime quiet. */
+.dot[data-level='peacetime'] {
+  background: var(--dbk-color-text-subtle);
+}
+
+.dot[data-level='strategic'] {
+  background: var(--dbk-color-danger);
 }

@@ -8,7 +8,7 @@ export interface PingMenuContext {
   solarSystemId: number;
   /** May change the map (a rally kept from before is cancelled by whoever may). */
   canEdit: boolean;
-  /** May ping the map (every member unless its admins chose managers or admins). */
+  /** May ping the map (every member unless its admins chose otherwise; its FCs whatever their role). */
   canPing: boolean;
   /** Opens the map's alert composer with this system chosen. */
   onPing(): void;

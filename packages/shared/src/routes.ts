@@ -1549,6 +1549,48 @@ export const routes = {
       auth: 'account',
       scope: { resource: 'account', action: 'write' },
     }),
+    /** The map's FCs (everyone on it sees who they are). */
+    fcs: route({
+      method: 'GET',
+      path: '/api/maps/:mapId/fcs',
+      auth: 'account',
+      scope: { resource: 'maps', action: 'read' },
+      mapRole: 'viewer',
+      response: z.array(dto.MapFcDto),
+    }),
+    /** Names an FC of the map (admin): a character or an account. */
+    addFc: route({
+      method: 'POST',
+      path: '/api/maps/:mapId/fcs',
+      auth: 'account',
+      scope: { resource: 'maps', action: 'manage' },
+      mapRole: 'admin',
+      body: dto.AddMapFcRequest,
+      response: dto.MapFcDto,
+    }),
+    removeFc: route({
+      method: 'DELETE',
+      path: '/api/maps/:mapId/fcs/:subjectKind/:subjectId',
+      auth: 'account',
+      scope: { resource: 'maps', action: 'manage' },
+      mapRole: 'admin',
+    }),
+    /** Takes notifications out of my bell, on every device (the X, Clear all). */
+    dismiss: route({
+      method: 'POST',
+      path: '/api/notifications/dismiss',
+      auth: 'account',
+      scope: { resource: 'account', action: 'write' },
+      body: dto.DismissNotificationsRequest,
+    }),
+    /** Puts dismissed notifications back in my bell (Clear all's Undo). */
+    restore: route({
+      method: 'POST',
+      path: '/api/notifications/restore',
+      auth: 'account',
+      scope: { resource: 'account', action: 'write' },
+      body: dto.DismissNotificationsRequest,
+    }),
     /**
      * A ping to everyone on the map: member+, or the stricter role the map's admins set in
      * `settings.pings` (403 says who may). 429 past `PINGS_PER_MINUTE` a minute per account and
@@ -1562,6 +1604,17 @@ export const routes = {
       mapRole: 'member',
       body: dto.SendAlertRequest,
       response: dto.NotificationDto,
+    }),
+    /**
+     * Takes a ping back (its Undo): only its sender, only for `PING_UNDO_MS` after it went out.
+     * It leaves every bell and map at once (`alert.retracted`).
+     */
+    retract: route({
+      method: 'DELETE',
+      path: '/api/maps/:mapId/notifications/:notificationId',
+      auth: 'account',
+      scope: { resource: 'systems', action: 'write' },
+      mapRole: 'member',
     }),
     /**
      * The map's ping presets, for whoever may ping it (see `send`). A map starts with

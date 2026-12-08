@@ -317,48 +317,60 @@ screens, a bottom sheet on phones (`DialogPanel`). Its steps stay inside it, eac
 Back where there is a way back, and Close; Escape and a press outside close it, and the focus goes
 back to what opened it (the bell's button for the bell, the system for its menu).
 
-- Its first step is one list of rows of one kind (a bordered row: a marker or icon, a title, a
-  line under it): the map's presets (title, message, urgency as a dot, a pin when it needs a
-  system), then "Custom message" (a pencil, "Write your own") last. "Edit presets" sits alone
-  under the list; in it every preset is the same row with edit and a remove that asks first, and
-  "New preset" is the list's last row. One tap picks a preset, a second sends it from a short
-  review: the alert as it will read, the system when the preset needs one, its details, the
-  level, and who gets it. Icon, preset, Send: three taps.
-- A preset that needs a system starts with the selected one (or the system whose menu asked) and
-  puts its real EVE name where the title or message says `{system}`, else after the title
-  ("Form up: J123456"). Without a system to pick, Send waits.
+- As few clicks as can be. A preset goes out on its tap: megaphone, preset (2 clicks). A preset
+  that needs a system uses the one selected on the map (or the one whose menu asked: "Ping about
+  this system…" in the context menu or System info, then the preset, 2 clicks from the menu);
+  with none, the dialog steps aside for a slim bar "Click a system on the map" with Cancel (the
+  map pans and zooms, nothing else on it answers, a system under the pointer is outlined) and the
+  click on a system sends it (3 clicks). Escape or Cancel goes back to the presets. A strategic
+  preset goes in one click too. A signature's "Ping about this signature…" opens the same dialog
+  on Custom message, written and about its system: Enter sends it (2 clicks from the menu).
+- Sent, the dialog closes and a toast says so for 5 seconds with Undo: "Ping sent: <title>", or
+  in red "Strategic ping sent to everyone". Undo takes it back for everyone (the bell, the map);
+  only its sender may, for 10 seconds (`PING_UNDO_MS`). Discord does not post it unless it went
+  out already; a push already shown on a device stays.
+- Its list is one kind of row (a bordered row: a marker or icon, a title, a line under it): the
+  map's presets (title, message, urgency as a dot, a pin when it needs a system), each with a
+  pencil, "Edit before sending", then "Custom message" ("Write your own", a short form sent with
+  Enter) last. "Edit presets" sits alone under the list. The review behind the pencil has the
+  system (as the map names it, its EVE name, Copy; Pick on map, or the list for systems off
+  screen), the details, the level and who gets it.
+- A preset puts the system's real EVE name where its title or message says `{system}`, else after
+  the title ("Form up: J123456").
 - Details, all optional, in two columns as a compact form in the review, the custom message and
-  the preset editor: FC (empty: the sender's main character once anything else is set), Formup
-  (a system of the map), Comms (text, an https link or both) and Doctrine; Type is the level. A
-  preset fills in its own, editable before it goes.
+  the preset editor: FC, Formup (a system of the map), Comms (text, an https link or both) and
+  Doctrine. Not every ping has an FC: left empty it is the sender only when they are one of the
+  map's FCs. A preset fills in its own, editable before it goes.
 - Every map starts with three presets (Hostiles in {system}, Form up in {system}, Rolling the
   static), added the first time its presets are read; removed ones stay removed. A map whose
   presets were all removed shows them again as examples, in the same rows, each sendable at once
   and with + to keep it.
-- Who may ping is the map's: every member unless its admins chose managers or admins (Map
-  settings, Access, Pings), with a stricter role for strategic pings if they like. Those below it
-  see no megaphone, no bell "Ping" and no "Ping about this system…"; presets are kept by the
-  same people who may ping. One account pings one map at most 5 times a minute, 2 of them
-  strategic; a refusal is said in the composer, above Send.
-- Two levels, peacetime first. A preset keeps the level it goes at; the review and the custom
-  message switch it (for someone who may not send strategic pings there is no choice). Strategic
-  is said where it is chosen ("opens on every viewer's map") and sent with a danger button.
-- A ping reads in one order everywhere: its title and message, its details as label and value in
-  two columns (FC, Formup, Type, Comms, Doctrine; only those set, Type only with others), then
-  "Sent by <character> · 13:01 EVE". Formup is the system's EVE name: a click centres the map on
-  it, Copy system name beside it; Comms links open in a new tab.
+- Who may ping is the map's: every member unless its admins chose managers, "FCs and admins" or
+  admins (Map settings, Access, Pings), with a stricter choice for strategic pings if they like.
+  The map's FCs (named there by character or person) ping whatever their role, unless pings are
+  for admins only. Those who may not see no megaphone, no bell "Ping" and no "Ping about this
+  system…"; presets are kept by the same people who may ping. One account pings one map at most 5
+  times a minute, 2 of them strategic; a refusal is said in the dialog.
+- Two levels, peacetime first. A preset keeps its level; the review and the custom message switch
+  it (for someone who may not send strategic pings there is no choice, and it goes as peacetime).
+- A ping reads simply everywhere: its title (the level as its dot's colour, strategic red), its
+  message, and one line of only what is set: its system (Formup, else the system it is about; a
+  click centres the map, Copy on hover or a long press), "FC <name>" (or "by <sender>" without
+  one), doctrine, comms (links open) and the time, "20:03 EVE"; in the bell the map's name ends it
+  off that map. No chip, no grid, no Type.
+- In the bell every notification has an X: one tap takes it out of my bell on every device;
+  "Clear all" takes them all, with Undo. Unread ones are tinted and the badge counts them.
 - A strategic ping opens on every viewer's map for 5 minutes, under the top bar between the
-  widgets (on phones under the top bar, full width), with the system it is about after "Sent by"
-  when that is not its Formup. Newest on top, three at most, then "+N more in the bell". Its X
-  closes it for good in this browser. For those 5 minutes it is also first in the bell, marked
-  "Strategic ping"; then it takes its place by time. Its colour is the danger token as a calm
-  wash and a bar, nothing moves. A peacetime ping is a notification like any other, marked
-  "Ping". The app has no sound setting, so pings make none.
+  widgets (on phones under the top bar, full width): the same title, message and line, larger.
+  Newest on top, three at most, then "+N more in the bell". Its X closes it for good in this
+  browser; dismissing it in the bell takes it off the map too. For those 5 minutes it is also
+  first in the bell; then it takes its place by time. Its colour is the danger token as a calm
+  wash and a bar, nothing moves. The app has no sound setting, so pings make none.
 - Sending is the map alert the bell always had (`POST /api/maps/:mapId/notifications`): the bell
   and Web Push (strategic as urgent), and everyone on the map hears it at once on the map's
   stream (`alert.sent`). Discord does not post alerts yet; when it does, strategic is its urgent
-  kind and peacetime its normal one, as one embed in the same order (`PingFields` in
-  `packages/shared/src/dto/notifications.ts`).
+  kind and peacetime its normal one, as one embed (`PingFields` in
+  `packages/shared/src/dto/notifications.ts`), its level as the embed's colour.
 - Rallies are gone from the screen (no "Call a rally here", no rally card, no striped ring). A
   rally kept by the API, MCP or a Wanderer import still holds its system on the map; that system's
   menu offers "Cancel the old rally".
