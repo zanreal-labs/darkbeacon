@@ -36,19 +36,24 @@ jobs:
   check:
     name: Lint, typecheck, test
     runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON('["self-hosted","linux","darkbeacon"]') }}
-    timeout-minutes: 30
+    # 45, not 30: on mothership the suite has 2 CPUs for Postgres where GitHub's runner gave it 4.
+    timeout-minutes: 45
     steps:
-      # On mothership the containers run outside the runner service's limits, so they get their own.
+      # On mothership the containers run outside the runner service's limits, so they get their own:
+      # 2 CPUs each (the suite is bound by Postgres) and a low CPU weight, so production comes first
+      # whenever the host is busy.
       - name: Container limits
         run: |
           cat > "$RUNNER_TEMP/ci-limits.yml" <<'YAML'
           services:
             dev:
               cpus: 2
+              cpu_shares: 128
               mem_limit: 6g
             postgres:
-              cpus: 1
-              mem_limit: 1g
+              cpus: 2
+              cpu_shares: 128
+              mem_limit: 2g
           YAML
       - uses: actions/checkout@v4
       # The same containers as local development (docker-compose.dev.yml): Node 26 and Postgres 17,
