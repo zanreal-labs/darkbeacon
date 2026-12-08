@@ -19,15 +19,20 @@ export interface TooltipProps {
   children: ReactElement;
   side?: 'top' | 'right' | 'bottom' | 'left';
   align?: 'start' | 'center' | 'end';
+  /**
+   * Shown or not, decided by the caller (no open delay): for marks that name themselves the
+   * moment the pointer is on them. Absent: on hover and focus, after the shared delay.
+   */
+  open?: boolean;
 }
 
 /**
  * A short hint on hover and keyboard focus. Touch screens never show it (overlay.module.css), so it
  * is never the only place essential information lives.
  */
-export function Tooltip({ content, children, side = 'top', align = 'center' }: TooltipProps) {
+export function Tooltip({ content, children, side = 'top', align = 'center', open }: TooltipProps) {
   return (
-    <T.Root>
+    <T.Root {...(open === undefined ? {} : { open })}>
       <T.Trigger asChild>{children}</T.Trigger>
       <T.Portal>
         <T.Content className={styles.tooltip} side={side} align={align} sideOffset={6} collisionPadding={8}>

@@ -3,6 +3,7 @@
 import { useState, type CSSProperties, type MouseEvent } from 'react';
 import type { RouteStepDto } from '@darkbeacon/shared';
 import { readableTextOn } from '@darkbeacon/theme-sdk';
+import { Tooltip } from '../../ui';
 import { SECURITY_COLORS, shownSecurity } from '../nodeFacts';
 import styles from './routes.module.css';
 
@@ -125,14 +126,13 @@ interface Props {
 /**
  * A route as a row of small marks, one per system after the start, as Wanderer draws it: 8 px
  * marks 2 px apart, wrapping, shaped and coloured by the kind of space (see `stepLook`). Hovering
- * one names it - its security or class in that colour, and its name, nothing else - and fades
- * the others.
+ * one names it at once - its security or class in that colour, and its name, nothing else - and
+ * fades the others. The name is the shared tooltip: in a portal, so the widget's scrolling list
+ * and its tab bar never cover it, and below the mark where there is no room above (the first row).
  */
 export function RouteStrip({ steps, onSelect, onMenu }: Props) {
-  const [hover, setHover] = useState<{ i: number; left: number; top: number } | null>(null);
+  const [hover, setHover] = useState<number | null>(null);
   const shown = steps.slice(1);
-  const current = hover === null ? null : shown[hover.i];
-  const point = (i: number, el: HTMLElement) => setHover({ i, left: el.offsetLeft + 4, top: el.offsetTop });
   return (
     <span
       className={styles.strip}
@@ -141,38 +141,43 @@ export function RouteStrip({ steps, onSelect, onMenu }: Props) {
     >
       {shown.map((step, i) => {
         const look = stepLook(step);
+        const color = stepClassColor(step);
         return (
-          <button
+          <Tooltip
             key={`${i}-${step.solarSystemId}`}
-            type="button"
-            className={styles.step}
-            data-shape={look.shape}
-            data-active={hover?.i === i || undefined}
-            style={{ '--step-color': look.color } as CSSProperties}
-            aria-label={`${stepClass(step)} ${step.name}`}
-            onPointerEnter={(e) => point(i, e.currentTarget)}
-            onFocus={(e) => point(i, e.currentTarget)}
-            onBlur={() => setHover(null)}
-            onClick={() => onSelect?.(step)}
-            onContextMenu={(e: MouseEvent) => {
-              if (!onMenu) return;
-              e.preventDefault();
-              onMenu(step, { x: e.clientX, y: e.clientY });
-            }}
-          />
+            open={hover === i}
+            content={
+              <span className={styles.stepTip}>
+                <span
+                  className={styles.stepTipClass}
+                  style={{ background: color, color: readableTextOn(color) }}
+                >
+                  {stepClass(step)}
+                </span>
+                <span className={styles.stepTipName}>{step.name}</span>
+              </span>
+            }
+          >
+            <button
+              type="button"
+              className={styles.step}
+              data-shape={look.shape}
+              data-active={hover === i || undefined}
+              style={{ '--step-color': look.color } as CSSProperties}
+              aria-label={`${stepClass(step)} ${step.name}`}
+              onPointerEnter={() => setHover(i)}
+              onFocus={() => setHover(i)}
+              onBlur={() => setHover(null)}
+              onClick={() => onSelect?.(step)}
+              onContextMenu={(e: MouseEvent) => {
+                if (!onMenu) return;
+                e.preventDefault();
+                onMenu(step, { x: e.clientX, y: e.clientY });
+              }}
+            />
+          </Tooltip>
         );
       })}
-      {current && (
-        <span className={styles.stepTip} role="tooltip" style={{ left: hover!.left, top: hover!.top }}>
-          <span
-            className={styles.stepTipClass}
-            style={{ background: stepClassColor(current), color: readableTextOn(stepClassColor(current)) }}
-          >
-            {stepClass(current)}
-          </span>
-          <span className={styles.stepTipName}>{current.name}</span>
-        </span>
-      )}
     </span>
   );
 }

@@ -23,6 +23,12 @@ export interface RouteOptions {
   bridges: boolean;
   /** Flying a capital: no jump bridge at all. */
   capital: boolean;
+  /**
+   * The map's wormhole connections. Off: the way from a system on its own, as if the chain were
+   * not there (an exit's way to the hubs); EVE-Scout's holes and the bridges still follow the
+   * other options.
+   */
+  chain: boolean;
 }
 
 export const DEFAULT_ROUTE_OPTIONS: RouteOptions = {
@@ -32,6 +38,7 @@ export const DEFAULT_ROUTE_OPTIONS: RouteOptions = {
   thera: true,
   bridges: true,
   capital: false,
+  chain: true,
 };
 
 /** Options from a query, defaults for what it leaves out. */
@@ -42,6 +49,7 @@ export function routeOptions(query: {
   thera?: boolean | undefined;
   bridges?: boolean | undefined;
   capital?: boolean | undefined;
+  chain?: boolean | undefined;
 }): RouteOptions {
   return {
     skip: query.skip ?? [],
@@ -50,6 +58,7 @@ export function routeOptions(query: {
     thera: query.thera ?? true,
     bridges: query.bridges ?? true,
     capital: query.capital ?? false,
+    chain: query.chain ?? true,
   };
 }
 
@@ -78,6 +87,8 @@ export function usableEdge(edge: RoutedEdge, options: RouteOptions, foreign: (ed
   const { skip } = options;
   const wormhole = edge.via === 'wormhole';
   if (wormhole && options.avoidSpace.includes('wormholes')) return false;
+  // Every wormhole edge but EVE-Scout's holes is a connection on the map.
+  if (wormhole && !options.chain && edge.origin !== 'eve-scout') return false;
   if (edge.origin === 'eve-scout' && !options.thera) return false;
   if (edge.via === 'bridge') {
     if (!options.bridges || options.capital) return false;
@@ -100,6 +111,7 @@ export function edgeKey(options: RouteOptions, pilot: BridgePilot): string {
     options.avoidSpace.includes('wormholes') ? 'w' : '',
     options.thera ? 't' : '',
     options.bridges && !options.capital ? `b${who}` : '',
+    options.chain ? '' : 'c',
   ].join('|');
 }
 

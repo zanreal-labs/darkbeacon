@@ -77,8 +77,8 @@ const THERA = 31000005;
 const TURNUR = 30002086;
 
 /**
- * Options of the exits every viewer sees (`routes.exits_changed`, node badges): the chain, the
- * map's bridges and the stargates. EVE-Scout's holes come and go by the minute, so they stay out.
+ * Options of the exits every viewer sees (`routes.exits_changed`, node badges): the map's bridges
+ * and the stargates. EVE-Scout's holes come and go by the minute, so they stay out.
  */
 const SHARED_OPTIONS: RouteOptions = { ...DEFAULT_ROUTE_OPTIONS, thera: false };
 
@@ -340,9 +340,10 @@ export class RouteQueries {
   }
 
   /**
-   * The chain's exits. A connected exit's hubs come from the very search the Routes widget runs
-   * from that system (`hubRoutes`: one `routesFrom` over the same graph, policy and tie-break),
-   * so the jumps on an exit's chip are the jumps the widget shows for that hub from that exit.
+   * The chain's exits. A connected exit's hubs are the ways from that system on its own: the
+   * route options' policy, bridges and EVE-Scout holes, but none of the map's wormholes. Through
+   * the chain an exit would only borrow another exit's way out (Z19-B8 showed Rens 6j, back
+   * through the chain and out of Gyng, while Rens is 27 gates from it).
    */
   private async exitsOf(
     mapId: string,
@@ -352,7 +353,7 @@ export class RouteQueries {
     pilot: BridgePilot,
   ): Promise<MapExitDto[]> {
     const chain = await this.deps.router.chain(mapId);
-    const graph = await this.deps.router.graphFor(mapId, options, pilot);
+    const graph = await this.deps.router.graphFor(mapId, { ...options, chain: false }, pilot);
     if (!chain || !graph) throw new NotFoundError('Map');
     const { universe } = this.deps;
     const connected: MapExitDto[] = [];

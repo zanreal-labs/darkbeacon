@@ -50,8 +50,9 @@ export interface SystemNodeData extends Record<string, unknown> {
   /** For an exit to known space: the nearest hub, from the routing API (shown below the node). */
   hub?: NearestHub | null;
   /**
-   * For an exit to known space: how far each system I pinned is from here (gates, Thera and
-   * Turnur holes as my route options allow), next to the nearest hub.
+   * For an exit to known space: how far each system I pinned is from here on its own (gates,
+   * Thera and Turnur holes as my route options allow, never back through the chain), next to the
+   * nearest hub.
    */
   pinnedWays?: readonly PinnedWay[];
   /** One of the viewer's own characters is here: the pilot count is in the accent colour. */

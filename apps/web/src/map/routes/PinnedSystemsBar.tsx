@@ -147,7 +147,6 @@ export function PinnedSystemsBar({
                 target={{ solarSystemId: id, name }}
                 info={info}
                 preferences={routing.preferences}
-                onMap={onMap}
                 onSelect={select}
                 onUnpin={() => marks.togglePinnedRoute(id)}
               />
@@ -224,15 +223,14 @@ export function noAnsiblex(without: number | null | undefined, withThem: number 
 }
 
 /**
- * What a pinned chip opens: the system, and how many jumps it is from each exit of the chain (as
- * the Routes widget counts them), with Ansiblex bridges and, when longer, without them.
+ * What a pinned chip opens: the system, and how many jumps it is from each exit of the chain on
+ * its own (as the Exits tab counts them), with Ansiblex bridges and, when longer, without them.
  */
 function PinnedCard({
   mapId,
   target,
   info,
   preferences,
-  onMap,
   onSelect,
   onUnpin,
 }: {
@@ -240,13 +238,12 @@ function PinnedCard({
   target: { solarSystemId: number; name: string };
   info: UniverseSystemDto | undefined;
   preferences: RoutePreferencesDto;
-  onMap: ReadonlySet<number>;
   onSelect(id: number): void;
   onUnpin(): void;
 }) {
   const to = target.solarSystemId;
-  const { connected, ways, waiting } = useWaysTo(mapId, null, to, preferences, onMap);
-  const plain = useWaysTo(mapId, null, to, { ...preferences, bridges: false }, onMap);
+  const { connected, ways, waiting } = useWaysTo(mapId, null, to, preferences);
+  const plain = useWaysTo(mapId, null, to, { ...preferences, bridges: false });
   const plainJumps = new Map(plain.ways.map((w) => [w.exit.solarSystemId, w.route.jumps]));
   const cls = info ? systemClass(info) : null;
   return (

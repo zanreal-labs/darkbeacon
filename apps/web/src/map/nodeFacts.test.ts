@@ -117,7 +117,7 @@ describe('exit hubs', () => {
     const chip = exitChips(viewer, shared, false).get(30002537)!;
     expect(chip).toMatchObject({ name: 'Dodixie', jumps: 19, rules: 'viewer' });
     expect(nearestHubTitle(chip, 'Amamake')).toBe(
-      'Nearest hub: Dodixie, 19 jumps from Amamake, through mixed space; with your route options, as the Routes widget routes from here',
+      'Nearest hub: Dodixie, 19 jumps from Amamake, through mixed space; its own way, not back through the chain, with your route options',
     );
     // Until the viewer's own exits load, no chip rather than one the widget would contradict.
     expect(exitChips(undefined, shared, false).size).toBe(0);

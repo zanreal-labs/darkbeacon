@@ -194,10 +194,11 @@ export function destinationPill(destination: WormholeDestination): Exclude<Class
 }
 
 /**
- * Nearest hub under an exit, as the routing API answers it: "Jita 4j" and the route's space.
- * `rules` says how it was routed: `viewer` with the viewer's own route options, exactly as their
- * Routes widget routes from that exit; `shared` the map-wide fallback (shortest, stargates, the
- * chain and bridges, no EVE-Scout holes), shown only when the viewer's own could not be loaded.
+ * Nearest hub under an exit, as the routing API answers it: "Jita 4j" and the route's space. The
+ * way is the exit's own: never back through the chain's wormholes (to another exit nearer the
+ * hub). `rules` says how it was routed: `viewer` with the viewer's own route options; `shared` the
+ * map-wide fallback (shortest, stargates and bridges, no EVE-Scout holes), shown only when the
+ * viewer's own could not be loaded.
  */
 export interface NearestHub {
   name: string;
@@ -246,10 +247,10 @@ export function exitHubs(
 }
 
 /**
- * The nearest-hub chips of the exits: the viewer's own exits (routed with their route options,
- * exactly as their Routes widget routes from each exit) once loaded. The map-wide ones stand in
- * only when the viewer's cannot be had (`fallback`: a public view, a failed request); while the
- * viewer's load, no chip, rather than a number the Routes widget would contradict.
+ * The nearest-hub chips of the exits: the viewer's own exits (each exit's own way, routed with
+ * their route options) once loaded. The map-wide ones stand in only when the viewer's cannot be
+ * had (`fallback`: a public view, a failed request); while the viewer's load, no chip, rather
+ * than a number their route options would contradict.
  */
 export function exitChips(
   viewer: readonly MapExitDto[] | undefined,
@@ -266,7 +267,7 @@ export function nearestHubTitle(hub: NearestHub, from: string): string {
   const space = hub.space ? `, ${ROUTE_SPACE_TEXT[hub.space]}` : '';
   const how =
     hub.rules === 'viewer'
-      ? 'with your route options, as the Routes widget routes from here'
+      ? 'with your route options'
       : 'shortest way, without Thera and Turnur holes (your route options did not load)';
-  return `Nearest hub: ${hub.name}, ${jumps}${space}; ${how}`;
+  return `Nearest hub: ${hub.name}, ${jumps}${space}; its own way, not back through the chain, ${how}`;
 }

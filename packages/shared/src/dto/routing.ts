@@ -249,7 +249,10 @@ export const MapExitDto = z.object({
   chainSystemId: EveId.nullable(),
   /** `static`: the static types that lead to known space and where to. */
   statics: z.array(z.object({ code: z.string(), destination: WormholeDestination })),
-  /** Nearest hub by jumps (trade, staging, map and the viewer's own hubs). */
+  /**
+   * Nearest hub by jumps (trade, staging, map and the viewer's own hubs), routed from the exit on
+   * its own: never back through the map's wormholes.
+   */
   nearest: HubDistanceDto.nullable(),
   /** Jumps to every hub, nearest first. */
   hubs: z.array(HubDistanceDto),

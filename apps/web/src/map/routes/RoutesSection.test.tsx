@@ -211,8 +211,10 @@ describe('routes section', () => {
         HttpResponse.json({ mode: 'shortest', exits: [exit(30002813, 'Tama'), exit(30002053, 'Hek')] }),
       ),
       http.get(routes.routing.route.path, ({ request }) => {
-        const from = new URL(request.url).searchParams.get('from');
-        asked.push(`${from}>${new URL(request.url).searchParams.get('to')}`);
+        const params = new URL(request.url).searchParams;
+        const from = params.get('from');
+        const chain = params.get('chain');
+        asked.push(`${from}>${params.get('to')}${chain ? ` chain=${chain}` : ''}`);
         if (from === '30002813')
           return HttpResponse.json(
             way(tama, step(30000001, 'Nonni', 0.4), step(30000002, 'Kedama', 0.4), TURNUR),
@@ -237,7 +239,10 @@ describe('routes section', () => {
           .map((r) => r.textContent),
       ).toEqual(['Hek1', 'Tama3']),
     );
+    // The best way from here goes through the chain; each exit's way is its own, without it.
     expect(asked).toContain('31000001>30002086');
+    expect(asked).toContain('30002813>30002086 chain=false');
+    expect(asked).toContain('30002053>30002086 chain=false');
     expect(window.localStorage.getItem('dbk-routes-tab')).toBe('"exits"');
   });
 
@@ -254,9 +259,11 @@ describe('routes section', () => {
     fireEvent.pointerEnter(marks[0]!);
     // The tooltip is the system: its security filled with the client's colour, in text that reads
     // on it, and its name, nothing else.
-    const tip = within(rows[0]!).getByRole('tooltip');
+    // In a portal (never clipped by the list or covered by the tab bar), named at once.
+    const tip = await screen.findByRole('tooltip');
+    expect(rows[0]!.contains(tip)).toBe(false);
     expect(tip.textContent).toBe('0.3Tama');
-    const security = tip.firstElementChild as HTMLElement;
+    const security = tip.firstElementChild!.firstElementChild as HTMLElement;
     expect(security.style.background).toBe(hexToRgb(SECURITY_COLORS['0.3']!));
     expect(security.style.color).toBe('rgb(255, 255, 255)');
     // A click on a system on the map selects it; one off the map does nothing.

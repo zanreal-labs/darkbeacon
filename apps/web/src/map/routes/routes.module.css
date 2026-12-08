@@ -243,24 +243,12 @@
   outline-offset: 1px;
 }
 
-/* The system's security (or class) in its colour, then its name: nothing else. */
+/* Inside the shared tooltip: the system's security (or class) in its colour, then its name. */
 .stepTip {
-  position: absolute;
-  z-index: 4;
   display: flex;
   gap: 4px;
   align-items: baseline;
-  min-width: max-content;
-  padding: 3px 6px;
-  border: 1px solid var(--dbk-color-border);
-  border-radius: var(--dbk-radius);
-  background: var(--dbk-color-surface-raised);
-  box-shadow: var(--dbk-shadow-medium);
-  color: var(--dbk-color-text);
-  font-size: var(--dbk-font-size-small);
   white-space: nowrap;
-  pointer-events: none;
-  transform: translate(-50%, calc(-100% - 6px));
 }
 
 /* The class or security filled with its colour, as on the node's pill, its text whichever reads. */

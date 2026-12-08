@@ -523,19 +523,11 @@ async function searchTargets(text: string) {
   };
 }
 
-/** A way goes back into the chain's wormhole space (so it is another exit's way, not this one's). */
-export function backIntoChain(route: RouteDto, onMap: ReadonlySet<number>): boolean {
-  return route.steps
-    .slice(1)
-    .some((s) => onMap.has(s.solarSystemId) && isWormholeClass(s.whClass) && s.whClass !== 12);
-}
-
 /**
  * The Exits tab: the ways to one system (Turnur until another is picked, kept between visits).
  * First the best way from the selected system, then every exit of the chain by how many jumps it
- * is from there, as the viewer's route options allow (Thera and Turnur holes, bridges, skips); an
- * exit whose best way goes back into the chain is left out, as another exit's way. Asked again
- * every two minutes.
+ * is from there on its own, as the viewer's route options allow (Thera and Turnur holes, bridges,
+ * skips) but without the map's wormholes. Asked again every two minutes.
  */
 function BestExits({ mapId, solarSystemId, preferences, onMap, onSelect, onMenu, onStepMenu }: WaysProps) {
   const [target, setTargetState] = useState<WayTarget>(() =>
@@ -606,8 +598,8 @@ interface WaysProps {
 
 /**
  * The ways to one system: the best from the selected system, then the chain's exits by how many
- * jumps it is from each (an exit whose best way goes back into the chain is left out, as another
- * exit's way). Asked again every two minutes. The Exits tab and a pinned system's card show it.
+ * jumps it is from each on its own (never back through the chain). Asked again every two minutes.
+ * The Exits tab and a pinned system's card show it.
  */
 export function WaysTo({
   mapId,
@@ -620,7 +612,7 @@ export function WaysTo({
   target,
 }: WaysProps & { target: WayTarget }) {
   const to = target.solarSystemId;
-  const { best, connected, ways, waiting } = useWaysTo(mapId, solarSystemId, to, preferences, onMap);
+  const { best, connected, ways, waiting } = useWaysTo(mapId, solarSystemId, to, preferences);
   const here = best.data?.steps[0]?.name ?? null;
   const menu = (t: { solarSystemId: number; name: string }) => (e: MouseEvent) => {
     if (onMenu) onMenu(t, e);
@@ -677,16 +669,15 @@ export function WaysTo({
 }
 
 /**
- * The ways to one system: the best from `from`, and the chain's exits by jumps to it (an exit
- * whose best way goes back into the chain is left out, as another exit's way), asked again every
- * two minutes.
+ * The ways to one system: the best from `from` (through the chain), and the chain's exits by
+ * jumps to it, each exit's way its own: without the map's wormholes, so an exit never borrows
+ * another exit's way out back through the chain. Asked again every two minutes.
  */
 export function useWaysTo(
   mapId: string,
   from: number | null,
   to: number,
   preferences: ReturnType<typeof useRoutePreferences>['preferences'],
-  onMap: ReadonlySet<number>,
 ) {
   const exits = useViewerExits(mapId);
   const connected = [
@@ -704,7 +695,7 @@ export function useWaysTo(
   });
   const byExit = useQueries({
     queries: connected.map((e) => ({
-      ...routeQuery(mapId, e.solarSystemId, to, preferences),
+      ...routeQuery(mapId, e.solarSystemId, to, preferences, true),
       refetchInterval: WAYS_AGAIN_MS,
       retry: false,
     })),
@@ -713,7 +704,7 @@ export function useWaysTo(
   const ways = connected
     .flatMap((exit, k) => {
       const route = byExit[k]?.data;
-      return route && route.jumps !== null && !backIntoChain(route, onMap) ? [{ exit, route }] : [];
+      return route && route.jumps !== null ? [{ exit, route }] : [];
     })
     .sort((a, b) => a.route.jumps! - b.route.jumps! || a.exit.name.localeCompare(b.exit.name));
   return { best, connected, ways, waiting };

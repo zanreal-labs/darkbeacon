@@ -125,6 +125,14 @@ describe('route options', () => {
     expect(ok(edge(), {}, true)).toBe(true);
   });
 
+  it("leaves the map's wormholes out without the chain, keeping EVE-Scout holes and bridges", () => {
+    expect(ok(edge(), { chain: false })).toBe(false);
+    expect(ok(edge({ origin: 'eve-scout' }), { chain: false })).toBe(true);
+    expect(ok(edge({ origin: 'eve-scout' }), { chain: false, thera: false })).toBe(false);
+    expect(ok(edge({ via: 'bridge' }), { chain: false })).toBe(true);
+    expect(ok(edge({ via: 'bridge', origin: 'ansiblex' }), { chain: false })).toBe(true);
+  });
+
   it('keys graphs by what changes their edges', () => {
     expect(edgeKey(DEFAULT_ROUTE_OPTIONS, null)).toBe(
       edgeKey({ ...DEFAULT_ROUTE_OPTIONS, avoid: [1] }, null),
@@ -134,6 +142,9 @@ describe('route options', () => {
     );
     // A pilot in no alliance is not the same as no pilot known.
     expect(edgeKey(DEFAULT_ROUTE_OPTIONS, { allianceId: null })).not.toBe(
+      edgeKey(DEFAULT_ROUTE_OPTIONS, null),
+    );
+    expect(edgeKey({ ...DEFAULT_ROUTE_OPTIONS, chain: false }, null)).not.toBe(
       edgeKey(DEFAULT_ROUTE_OPTIONS, null),
     );
     expect(edgeKey({ ...DEFAULT_ROUTE_OPTIONS, capital: true }, { allianceId: 1 })).toBe(

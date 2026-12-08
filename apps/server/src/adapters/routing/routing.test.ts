@@ -61,6 +61,24 @@ describe('route engine on the real universe', () => {
     expect(jumps(S.jita, S.jita)).toBe(0);
   });
 
+  it('counts Gyng two jumps from Rens and four from Hek, as ESI does', () => {
+    // GET https://esi.evetech.net/latest/route/30002529/30002510/?flag=shortest answers Gyng, Frarn,
+    // Rens, and to 30002053 Gyng, Onga, Pator, Eystur, Hek (2026-12-08). The owner doubted the
+    // Routes widget's 2 and 4 from Gyng: they are the stargates' own counts.
+    const gyng = 30002529;
+    expect(path(gyng, S.rens, 'shortest').map((s) => s.name)).toEqual(['Gyng', 'Frarn', 'Rens']);
+    expect(path(gyng, S.hek, 'shortest').map((s) => s.name)).toEqual([
+      'Gyng',
+      'Onga',
+      'Pator',
+      'Eystur',
+      'Hek',
+    ]);
+    // All high-sec, so the safer and high-sec modes take the same ways.
+    expect(jumps(gyng, S.rens, 'safer')).toBe(2);
+    expect(jumps(gyng, S.hek, 'highsec')).toBe(4);
+  });
+
   it('never routes through Zarzakh, although ESI routes do', () => {
     // GET https://esi.evetech.net/route/30002086/30003841/ answers Turnur, Zarzakh, Alsavoinon
     // (2026-10-12), but a ship entering Zarzakh by gate may only leave by that gate for 6 hours.
@@ -449,6 +467,93 @@ describeEachDialect('routing over a map', (t) => {
     const alone = await queries.hubRoutes(bob, shck.id, { from: C.home, hubs: 'map', mode: 'shortest' });
     expect(alone.routes.map((r) => r.jumps)).toEqual([null, null, null, null, null]);
     expect(alone.unreachable).toBe('isolated');
+  });
+
+  it('gives each exit its own way to the hubs, never back through the chain to another exit', async () => {
+    // The report, on the map "Dziewicze Dziury" (2026-12-08): under the exit Z19-B8 (The Spire,
+    // null-sec) the chip said "Rens 6j". That way went back into the chain: Z19-B8, the home C3
+    // J164751, J154642, J132048 and out of Gyng, two gates from Rens. By stargates Rens is 27
+    // jumps from Z19-B8; the chain is the same as on the map then.
+    const C = {
+      home: 31001269, // J164751, C3
+      c3: 31000966, // J154642, C3
+      c2: 31000634, // J132048, C2
+      z19: 30001582, // Z19-B8, null-sec, The Spire
+      gyng: 30002529, // Gyng, high-sec, Heimatar
+      harroule: 30003793,
+      aldranette: 30003837,
+      seshala: 30003898,
+    };
+    const dd = await new MapUseCases(env.ports).create(alice, { name: 'Dziewicze Dziury' });
+    env.access.grant('bob', dd.id, 'viewer');
+    for (const id of Object.values(C)) await systems.add(alice, dd.id, { solarSystemId: id });
+    for (const [a, b] of [
+      [C.home, C.z19],
+      [C.home, C.aldranette],
+      [C.home, C.c3],
+      [C.c3, C.harroule],
+      [C.c3, C.c2],
+      [C.c2, C.gyng],
+      [C.c2, C.seshala],
+    ] as const)
+      await connections.add(alice, dd.id, { source: a, target: b });
+    await hubs.setMapHubs(alice, dd.id, [S.jita, S.amarr, S.dodixie, S.rens, S.hek]);
+    router.invalidate(dd.id);
+
+    // Stargates only, on the same universe data, with nothing of the map.
+    const gates = new RouteGraph(router.base);
+    const gateJumps = (from: number, to: number) => {
+      const steps = findRoute(gates, from, to, policyFor('shortest'));
+      return steps ? steps.length - 1 : null;
+    };
+    expect(gateJumps(C.z19, S.rens)).toBe(27);
+    expect(gateJumps(C.z19, S.hek)).toBe(24);
+    expect(gateJumps(C.gyng, S.rens)).toBe(2);
+
+    const exits = new Map(
+      (await queries.exits(bob, dd.id, { mode: 'shortest' })).exits.map((e) => [e.name, e]),
+    );
+    const z19 = exits.get('Z19-B8')!;
+    const gyng = exits.get('Gyng')!;
+    expect(z19.hubs.find((h) => h.name === 'Rens')!.jumps).toBe(27);
+    expect(z19.nearest).toMatchObject({ name: 'Hek', jumps: 24 });
+    expect(gyng.nearest).toMatchObject({ name: 'Rens', jumps: 2 });
+    // Every exit, every hub: the jumps of the stargates alone from that exit.
+    for (const exit of exits.values()) {
+      if (exit.kind !== 'connected') continue;
+      for (const hub of exit.hubs)
+        expect(hub.jumps, `${exit.name} > ${hub.name}`).toBe(
+          gateJumps(exit.solarSystemId, hub.solarSystemId),
+        );
+    }
+    // The map-wide exits (snapshots, public views, the MCP) too.
+    const shared = (await queries.sharedExits(dd.id)).find((e) => e.solarSystemId === C.z19)!;
+    expect(shared.nearest).toMatchObject({ name: 'Hek', jumps: 24 });
+    expect(shared.hubs.find((h) => h.name === 'Rens')!.jumps).toBe(27);
+
+    // The Routes widget from a selected system still goes through the chain: that is its job.
+    const widget = await queries.hubRoutes(bob, dd.id, { from: C.z19, hubs: 'map', mode: 'shortest' });
+    expect(widget.routes.find((r) => r.solarSystemId === S.rens)!.jumps).toBe(6);
+    // From Gyng the widget counts what the stargates count: the chain is no shorter there.
+    const fromGyng = await queries.hubRoutes(bob, dd.id, { from: C.gyng, hubs: 'map', mode: 'shortest' });
+    const at = (id: number) => fromGyng.routes.find((r) => r.solarSystemId === id)!;
+    expect([at(S.rens).jumps, at(S.hek).jumps]).toEqual([2, 4]);
+    expect(at(S.rens).steps.every((s) => s.via !== 'wormhole')).toBe(true);
+    // One route asks for the exit's own way with `chain: false` (the pinned systems under exits,
+    // the Exits tab), and keeps the chain without it.
+    const through = await queries.route(bob, dd.id, { from: C.z19, to: S.rens, mode: 'shortest' });
+    expect(through.steps.map((s) => s.name)).toEqual([
+      'Z19-B8',
+      'J164751',
+      'J154642',
+      'J132048',
+      'Gyng',
+      expect.any(String) as string,
+      'Rens',
+    ]);
+    const own = await queries.route(bob, dd.id, { from: C.z19, to: S.rens, mode: 'shortest', chain: false });
+    expect(own.jumps).toBe(27);
+    expect(own.steps.every((s) => s.via !== 'wormhole')).toBe(true);
   });
 
   it("routes a pilot over their own alliance's bridges and ownerless ones, never another alliance's", async () => {

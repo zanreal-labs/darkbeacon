@@ -81,9 +81,10 @@ export function useRouteRefresh(mapId: string) {
 }
 
 /**
- * The chain's exits as this viewer's Routes widget would route from each of them: the same mode,
- * EVE-Scout holes, bridges, skips and avoid lists (`routeParams`), so an exit's nearest-hub chip
- * and the widget agree. Reloaded (debounced) after the same map events as the routes.
+ * The chain's exits with each one's hubs routed from that system on its own, with this viewer's
+ * route options (`routeParams`: mode, EVE-Scout holes, bridges, skips, avoid lists) but none of
+ * the map's wormholes, as `ownWay` routes from an exit. Reloaded (debounced) after the same map
+ * events as the routes.
  */
 export function useViewerExits(mapId: string, enabled = true) {
   const client = useQueryClient();
@@ -204,12 +205,21 @@ export function useRoute(
 /**
  * The query of one route between two systems with the viewer's options: key, fetch and freshness,
  * shared by the rally card and the planner's trips over gates and wormholes (one cache).
+ * `ownWay`: the way from `from` on its own, without the map's wormholes (an exit's way out, which
+ * must not go back through the chain to another exit).
  */
-export function routeQuery(mapId: string, from: number, to: number, preferences: RoutePreferencesDto) {
+export function routeQuery(
+  mapId: string,
+  from: number,
+  to: number,
+  preferences: RoutePreferencesDto,
+  ownWay = false,
+) {
   const params = new URLSearchParams({
     from: String(from),
     to: String(to),
     ...routeParams(preferences),
+    ...(ownWay ? { chain: 'false' } : {}),
   }).toString();
   return {
     queryKey: [...routeKeys.all(mapId), 'route', params] as const,

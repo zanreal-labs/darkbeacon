@@ -285,7 +285,8 @@ export function MapCanvas({
   const standings = useStandings(!readOnly);
   const routeHubs = useRouteHubs(mapId, !readOnly);
   const shared = useSharedSystems(mapId, !readOnly);
-  // An exit's nearest-hub chip routes as the viewer's Routes widget does from that exit.
+  // An exit's nearest-hub chip: its own way out with the viewer's route options, never back
+  // through the chain.
   const viewerExits = useViewerExits(mapId, !readOnly);
   // How far the systems I pinned (Turnur...) are from each exit to known space.
   const exitIds = useMemo(

@@ -46,4 +46,9 @@ export const RouteOptionsQuery = {
   bridges: QueryFlag.optional(),
   /** Flying a capital: no jump bridge at all. */
   capital: QueryFlag.optional(),
+  /**
+   * The map's wormhole connections (default on). Off: the way from a system on its own, as if
+   * the chain were not there, as an exit's chips and the Exits tab route from each exit.
+   */
+  chain: QueryFlag.optional(),
 };
