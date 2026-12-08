@@ -27,6 +27,7 @@ import {
   CircleDashed,
   CircleDot,
   ClipboardPaste,
+  Copy,
   EyeOff,
   Hourglass,
   LocateFixed,
@@ -49,6 +50,7 @@ import {
   Weight,
 } from 'lucide-react';
 import type { MenuItem } from '../components/ContextMenu';
+import { copyText } from '../lib/clipboard';
 import { atLeast, type MapPermissions } from '../lib/roles';
 import { lockView, mapNames } from './sharing/chain';
 import { SlotItem } from '../plugins/PluginSlot';
@@ -355,15 +357,23 @@ export function systemMenu(ctx: SystemMenuContext): MenuItem[] {
     ...hubMenu(ctx.routes, { solarSystemId: id, name: ctx.name }),
     ...hide,
   ];
+  // The name for the game (search, chat, bookmarks): the real one, whatever the map calls it.
+  const copy = (text: string) => () =>
+    void copyText(text).then((ok) =>
+      ctx.notify?.(
+        ok
+          ? { title: `Copied ${text}`, tone: 'success', duration: 2000 }
+          : { title: 'Could not copy to the clipboard', tone: 'warning' },
+      ),
+    );
+  const copyName: MenuItem[] = ctx.info
+    ? [{ kind: 'action', label: 'Copy system name', icon: <Copy />, onSelect: copy(ctx.info.name) }]
+    : [];
   const links = linksMenu({
     info: ctx.info,
     name: ctx.name,
     dotlan: ctx.dotlan ?? 'system',
-    onCopyName: () =>
-      void navigator.clipboard
-        ?.writeText(ctx.name)
-        .then(() => ctx.notify?.({ title: `Copied ${ctx.name}`, tone: 'success', duration: 2000 }))
-        .catch(() => {}),
+    onCopyName: copy(ctx.name),
   });
   // Other maps this system is on belong with the links out.
   const linked = ctx.linked ? linkedMapItems(ctx.linked.maps, ctx.linked.open) : [];
@@ -376,6 +386,7 @@ export function systemMenu(ctx: SystemMenuContext): MenuItem[] {
       ? [{ kind: 'submenu' as const, label: 'Route', icon: <Route />, items: routeItems }]
       : []),
     ...(ctx.holder ? [holderStandingMenu(ctx.holder)] : []),
+    ...copyName,
     ...(links.length > 0 ? linkMenu : linked),
   ];
   go.push(...more(ctx.plugins, (close) => ({ mapId: ctx.mapId, solarSystemId: id, close })));

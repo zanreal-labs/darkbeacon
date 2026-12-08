@@ -514,10 +514,11 @@ describe('system menu links and rally', () => {
   };
   const HOLE = { ...JITA, id: 31000005, name: 'J123456', regionName: 'A-R00001', whClass: 3 };
 
-  it('links Dotlan where the viewer asked, Anoikis for wormholes, and keeps Copy name', () => {
+  it('links Dotlan where the viewer asked, Anoikis for wormholes, and copies the custom name there', () => {
     const open = vi.fn();
     vi.stubGlobal('window', { open });
     const kspace = system('viewer', {}, { info: JITA, dotlan: 'sov' }).items;
+    // The map calls it J123456 here: Links copies that, the menu's own item the real name.
     expect(rows(sub(kspace, 'Links'))).toEqual(['zKillboard', 'Dotlan', '—', 'Copy name']);
     pick(sub(kspace, 'Links'), 'Dotlan');
     expect(open).toHaveBeenLastCalledWith(
@@ -526,7 +527,7 @@ describe('system menu links and rally', () => {
       'noopener,noreferrer',
     );
     const wormhole = system('viewer', {}, { info: HOLE, dotlan: 'sov' }).items;
-    expect(rows(sub(wormhole, 'Links'))).toEqual(['zKillboard', 'Dotlan', 'Anoikis', '—', 'Copy name']);
+    expect(rows(sub(wormhole, 'Links'))).toEqual(['zKillboard', 'Dotlan', 'Anoikis']);
     pick(sub(wormhole, 'Links'), 'Dotlan');
     expect(open).toHaveBeenLastCalledWith(
       'https://evemaps.dotlan.net/system/J123456',
@@ -538,7 +539,19 @@ describe('system menu links and rally', () => {
 
   it('sets no destination in wormhole space, where EVE routes nowhere', () => {
     const items = system('viewer', {}, { info: HOLE, characters: [pilot(1, 'Ayla Vex')] }).items;
-    expect(rows(items)).toEqual(['Links']);
+    expect(rows(items)).toEqual(['Copy system name', 'Links']);
+  });
+
+  it('copies the real system name, not the one the map shows', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const notify = vi.fn();
+    const items = system('viewer', { customName: 'Farm' }, { info: HOLE, name: 'Farm', notify }).items;
+    pick(items, 'Copy system name');
+    await vi.waitFor(() => expect(notify).toHaveBeenCalled());
+    expect(writeText).toHaveBeenCalledWith('J123456');
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'Copied J123456' }));
+    vi.unstubAllGlobals();
   });
 
   it('calls a rally, moves it, cancels it, and keeps a pinged system on the map', () => {

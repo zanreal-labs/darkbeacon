@@ -254,6 +254,11 @@ unless the template places `{tempName}` itself. The chain is walked from the hom
 - Context menus are short lists (at most about eight items, one line each with an icon and a key
   hint) with submenus for choices (`Status ▸`, `Labels ▸`, `Tags ▸`, `Mass ▸`, `Time ▸`...), never settings
   panels with chips or switches.
+- Copy system name: the system's real name (`J123456`, never a custom name), for the game's search,
+  chat or a bookmark. It is the system menu's own item, an icon button in System info's title bar
+  and on every site check result; the buttons say "Copied" beside themselves for a moment, the menu
+  with a toast. Links ▸ Copy name copies the name the map shows, and is there only when that is
+  another name. The Clipboard API where the page may use it, else a hidden text field.
 - Other people's arrow cursors show only while they change something (move or link systems, edit,
   paste a scan), with their name and what they do (`moving`, `editing J014348`) in their colour and
   what they change outlined; they fade 2.5 s after. Moving the mouse or selecting shows nothing. The

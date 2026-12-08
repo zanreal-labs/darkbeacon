@@ -28,6 +28,7 @@ import { WidgetWindow } from './WidgetWindow';
 import { withExit } from '../exitTag';
 import { lockedText } from '../sharing/chain';
 import styles from './widgets.module.css';
+import { CopySystemName } from '../copy/CopySystemName';
 
 /** Wormhole space as Anoikis lists it: classes 1-6, Thera, the shattered C13s and drifter holes. */
 export function isWormholeSpace(info: Pick<UniverseSystemDto, 'whClass'> | undefined): boolean {
@@ -356,6 +357,7 @@ export function SystemInfoWidget({
       }
       actions={
         <>
+          {info && <CopySystemName name={info.name} tooltipSide="left" />}
           {info && <SystemLinks info={info} />}
           {canEdit && onEdit && (
             <IconButton size="sm" label="Edit system" tooltipSide="left" icon={<Pencil />} onClick={onEdit} />

@@ -1,0 +1,39 @@
+.copy {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.copy button[data-copied] {
+  color: var(--dbk-color-success);
+}
+
+/* "Copied" floats left of the button for a moment, so nothing around it moves. */
+.confirm {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 4px);
+  padding: 1px 6px;
+  border: 1px solid var(--dbk-color-border);
+  border-radius: var(--dbk-radius-small);
+  background: var(--dbk-color-surface-raised);
+  box-shadow: var(--dbk-shadow-small);
+  color: var(--dbk-color-text);
+  font-size: var(--dbk-font-size-small);
+  line-height: 18px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity var(--dbk-motion-fast) var(--dbk-motion-easing);
+}
+
+.confirm[data-state='copied'],
+.confirm[data-state='failed'] {
+  opacity: 1;
+}
+
+.confirm:empty {
+  visibility: hidden;
+}
