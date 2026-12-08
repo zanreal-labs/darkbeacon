@@ -86,8 +86,9 @@
 }
 
 .rowMain {
-  display: block;
+  display: flex;
   flex: 1;
+  align-items: center;
   min-width: 0;
   padding: var(--dbk-space-2);
   border: 0;
@@ -108,6 +109,18 @@
   outline-offset: -2px;
 }
 
+/* On touch every row, and every action on it, is at least a finger tall. */
+@media (pointer: coarse) {
+  .rowMain {
+    min-height: 44px;
+  }
+
+  .row .rowActions button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 .rowActions {
   display: inline-flex;
   flex: none;
@@ -117,6 +130,7 @@
 
 .rowText {
   display: flex;
+  flex: 1;
   align-items: flex-start;
   gap: var(--dbk-space-2);
   min-width: 0;
@@ -460,7 +474,8 @@
 
 @media (max-width: 760px) {
   .banners {
-    top: calc(env(safe-area-inset-top, 0px) + var(--dbk-space-3) + 52px);
+    /* The map area starts below the header, which already keeps clear of the notch. */
+    top: calc(var(--dbk-space-3) + 52px);
     left: var(--dbk-space-3);
     right: var(--dbk-space-3);
     width: auto;
