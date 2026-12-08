@@ -30,9 +30,14 @@ export const MASS_MODULE_GROUPS = {
   rigAnchor: 1308,
   /** Zero-Point Mass Entangler. */
   massEntangler: 2008,
+  /** Armour plates (`armorReinforcerMassAdd`: their `massAddition` is always on). */
+  armorPlate: 329,
 } as const;
 
-/** The SDE inventory category of subsystems (strategic cruisers add their mass). */
+/**
+ * The SDE inventory category of subsystems. Their own `mass` is the item's, not the ship's: no
+ * dogma effect adds it (a strategic cruiser weighs its hull); one changes what plates add.
+ */
 export const SUBSYSTEM_CATEGORY_ID = 32;
 
 /** Strategic cruisers take their slots from subsystems, so the hull lists no mid slots. */
@@ -45,6 +50,7 @@ export const MASS_ATTRIBUTES = {
   rigSize: 1547, // rigSize: 1 small, 2 medium, 3 large, 4 capital
   massAddition: 796, // massAddition: "adding mass to a ship via an afterburner or MWD"
   massBonusPercentage: 1131, // massBonusPercentage, applied to `mass` as a post-percent modifier
+  subsystemBonusMassAddition: 3328, // subsystemBonusMassAddition: % on the armour plates' massAddition
 } as const;
 
 /** `canFitShipGroup01`..`20` and `canFitShipType1`..`12`: where a restricted module fits. */
@@ -260,19 +266,21 @@ export function buildWormholes(input: WormholeInput): WormholeData {
 type Dogma = Map<number, Map<number, number>>;
 
 /**
- * Published modules with a `massAddition` or a `massBonusPercentage`, and subsystems with their
- * own mass: what a pasted fit needs to weigh the ship. Sorted by name.
+ * Published modules with a `massAddition` or a `massBonusPercentage` (plates marked as such), and
+ * the subsystems that change what plates add: what a pasted fit needs to weigh the ship. Sorted
+ * by name.
  */
 function fitItemFacts(input: WormholeInput, groups: Map<number, RawGroup>, dogma: Dogma): FitItemData[] {
   const items: FitItemData[] = [];
   for (const type of input.types) {
     if (!type.published || !type.name.en) continue;
     const group = groups.get(type.groupID);
+    const attrs = dogma.get(type._key);
     if (group?.categoryID === SUBSYSTEM_CATEGORY_ID) {
-      if (type.mass) items.push({ name: type.name.en, add: type.mass });
+      const plates = attrs?.get(MASS_ATTRIBUTES.subsystemBonusMassAddition) ?? 0;
+      if (plates) items.push({ name: type.name.en, plates });
       continue;
     }
-    const attrs = dogma.get(type._key);
     const add = attrs?.get(MASS_ATTRIBUTES.massAddition) ?? 0;
     const percent = attrs?.get(MASS_ATTRIBUTES.massBonusPercentage) ?? 0;
     if (!add && !percent) continue;
@@ -281,6 +289,7 @@ function fitItemFacts(input: WormholeInput, groups: Map<number, RawGroup>, dogma
       ...(add ? { add } : {}),
       ...(percent ? { percent } : {}),
       ...(type.groupID === MASS_MODULE_GROUPS.propulsion ? { prop: true as const } : {}),
+      ...(type.groupID === MASS_MODULE_GROUPS.armorPlate ? { plate: true as const } : {}),
     });
   }
   return items.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));

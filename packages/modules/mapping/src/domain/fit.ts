@@ -3,11 +3,15 @@ import type { FitMassDto, ShipTypeDto } from '@darkbeacon/shared';
 /** An item that changes a fitted ship's mass (see the SDE dataset's `fitItems`). */
 export interface FitItem {
   name: string;
-  /** kg added (plates, subsystems; prop modules only while they run). */
+  /** kg added (plates; prop modules only while they run). */
   add?: number;
   /** `massBonusPercentage`: Higgs Anchor +100, mass entangler -80. */
   percent?: number;
   prop?: true;
+  /** An armour plate: what it adds follows `plates`. */
+  plate?: true;
+  /** % on what the plates add (Proteus Defensive - Augmented Plating: -37.5). */
+  plates?: number;
 }
 
 export interface ParsedFit {
@@ -41,16 +45,20 @@ export function parseFit(text: string): ParsedFit | null {
 }
 
 /**
- * The jump mass of a fitted ship, as dogma has it: hull plus every always-on addition (plates,
- * subsystems), scaled by the rigs that change mass (Higgs Anchor); hot adds the largest prop
- * module (only one runs). A mass entangler is an active module, on only when someone switches it
- * on, so it is left out here (the rolling planner and "Log a jump" offer it separately).
+ * The jump mass of a fitted ship, as dogma has it: hull plus the plates (`massAddition`, scaled
+ * by a subsystem that changes it), times the rigs that change mass (Higgs Anchor); hot adds the
+ * largest prop module (only one runs). Subsystems weigh nothing on the ship: a strategic cruiser
+ * weighs its hull. A mass entangler is an active module, on only when someone switches it on, so
+ * it is left out here (the rolling planner and "Log a jump" offer it separately). The pilot's
+ * Armor Layering and a hull's plate bonus are not known from the fit: plates count in full.
  */
 export function weighFit(
   ship: Pick<ShipTypeDto, 'mass'>,
   items: readonly FitItem[],
 ): { cold: number; hot: number; prop: string | null } {
-  let base = ship.mass;
+  let plates = 0;
+  let others = 0;
+  let plateFactor = 1;
   let factor = 1;
   let prop: FitItem | null = null;
   for (const item of items) {
@@ -58,9 +66,12 @@ export function weighFit(
       if (!prop || (item.add ?? 0) > (prop.add ?? 0)) prop = item;
       continue;
     }
-    base += item.add ?? 0;
+    if (item.plate) plates += item.add ?? 0;
+    else others += item.add ?? 0;
+    if (item.plates) plateFactor *= 1 + item.plates / 100;
     if (item.percent && item.percent > 0) factor *= 1 + item.percent / 100;
   }
+  const base = ship.mass + plates * plateFactor + others;
   return {
     cold: Math.round(base * factor),
     hot: Math.round((base + (prop?.add ?? 0)) * factor),

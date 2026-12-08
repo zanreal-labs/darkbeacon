@@ -21,6 +21,9 @@ const input: WormholeInput = {
     { _key: 46, categoryID: 7, name: { en: 'Propulsion Module' } },
     { _key: 1308, categoryID: 7, name: { en: 'Rig Anchor' } },
     { _key: 2008, categoryID: 7, name: { en: 'Mass Entanglers' } },
+    { _key: 329, categoryID: 7, name: { en: 'Armor Plate' } },
+    { _key: 954, categoryID: 32, name: { en: 'Defensive Systems' } },
+    { _key: 958, categoryID: 32, name: { en: 'Core Systems' } },
   ],
   types: [
     { _key: 30695, groupID: 988, name: { en: 'Wormhole D845' } },
@@ -55,6 +58,21 @@ const input: WormholeInput = {
     { _key: 34306, groupID: 1308, name: { en: 'Large Higgs Anchor I' }, published: true },
     { _key: 34266, groupID: 1308, name: { en: 'Small Higgs Anchor I' }, published: true },
     { _key: 49099, groupID: 2008, name: { en: 'Zero-Point Mass Entangler' }, published: true },
+    { _key: 20353, groupID: 329, name: { en: '1600mm Steel Plates II' }, published: true },
+    {
+      _key: 45626,
+      groupID: 958,
+      name: { en: 'Tengu Core - Augmented Graviton Reactor' },
+      mass: 1_200_000,
+      published: true,
+    },
+    {
+      _key: 45593,
+      groupID: 954,
+      name: { en: 'Proteus Defensive - Augmented Plating' },
+      mass: 1_400_000,
+      published: true,
+    },
     { _key: 30575, groupID: 995, name: { en: 'Black Hole' } },
     { _key: 30845, groupID: 920, name: { en: 'Class 1 Black Hole Effects' } },
     { _key: 30849, groupID: 920, name: { en: 'Class 1 Wolf Rayet Effects' } },
@@ -83,6 +101,8 @@ const input: WormholeInput = {
       ] as const
     ).map(([key, value]) => ({ _key: key, dogmaAttributes: [{ attributeID: M.massAddition, value }] })),
     { _key: 34306, dogmaAttributes: [{ attributeID: M.massBonusPercentage, value: 100 }] },
+    { _key: 20353, dogmaAttributes: [{ attributeID: M.massAddition, value: 3_750_000 }] },
+    { _key: 45593, dogmaAttributes: [{ attributeID: M.subsystemBonusMassAddition, value: -37.5 }] },
     { _key: 34266, dogmaAttributes: [{ attributeID: M.massBonusPercentage, value: 100 }] },
     {
       _key: 49099,
@@ -182,6 +202,13 @@ describe('buildWormholes', () => {
     expect(data.fitItems).toContainEqual({ name: 'Large Higgs Anchor I', percent: 100 });
     expect(data.fitItems).toContainEqual({ name: 'Zero-Point Mass Entangler', percent: -80 });
     expect(data.fitItems?.some((i) => i.name.includes('Abyssal'))).toBe(false);
+    expect(data.fitItems).toContainEqual({ name: '1600mm Steel Plates II', add: 3_750_000, plate: true });
+  });
+
+  it('puts no subsystem mass on the ship; one changes what plates add', () => {
+    // A subsystem's own `mass` is the item's: no dogma effect adds it to the strategic cruiser.
+    expect(data.fitItems?.some((i) => i.name.startsWith('Tengu Core'))).toBe(false);
+    expect(data.fitItems).toContainEqual({ name: 'Proteus Defensive - Augmented Plating', plates: -37.5 });
   });
 
   it('refuses prop modules of one size that add different masses', () => {
@@ -284,8 +311,12 @@ describe('committed wormhole dataset', () => {
     expect(item('1600mm Rolled Tungsten Compact Plates')).toEqual({
       name: '1600mm Rolled Tungsten Compact Plates',
       add: 3_500_000,
+      plate: true,
     });
-    expect(item('Tengu Defensive - Covert Reconfiguration')?.add).toBe(1_400_000);
+    // Subsystems weigh nothing on the ship (they did: 1 200 to 1 400 t each, wrongly).
+    expect(wormholes.fitItems?.filter((i) => /^(Legion|Loki|Proteus|Tengu) /.test(i.name))).toEqual([
+      { name: 'Proteus Defensive - Augmented Plating', plates: -37.5 },
+    ]);
     expect(wormholes.massModifiers).toEqual({
       prop: { small: 500_000, medium: 5_000_000, large: 50_000_000, capital: 500_000_000 },
       higgsPercent: 100,
