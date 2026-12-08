@@ -111,8 +111,8 @@ describe('the notifications bell', () => {
     window.addEventListener(OPEN_ALERT_EVENT, listen);
     open('/m/home-chain');
     await user.click(await screen.findByRole('button', { name: 'Notifications' }));
-    await user.click(await screen.findByRole('button', { name: 'Ping everyone…' }));
-    expect(opened).toEqual([{}]);
+    await user.click(await screen.findByRole('button', { name: 'Ping' }));
+    expect(opened).toEqual([{ returnFocus: screen.getByRole('button', { name: 'Notifications' }) }]);
     await waitFor(() => expect(screen.queryByText(/Nothing yet/)).toBeNull());
     window.removeEventListener(OPEN_ALERT_EVENT, listen);
   });
@@ -125,18 +125,47 @@ describe('the notifications bell', () => {
     expect(screen.queryByRole('button', { name: /Alert everyone/ })).toBeNull();
   });
 
-  it('opens the composer from "Ping everyone…" and leaves it open as the bell closes', async () => {
+  it('opens the ping dialog from "Ping", keeps it open as the bell closes, and gives the focus back to the bell', async () => {
     const user = userEvent.setup();
     open('/m/home-chain', 'member', { composer: true });
-    await user.click(await screen.findByRole('button', { name: 'Notifications' }));
-    await user.click(await screen.findByRole('button', { name: 'Ping everyone…' }));
-    const composer = await screen.findByRole('dialog', { name: 'Alert the map' });
-    // The bell gave the focus back to nobody: the composer keeps it, and stays.
+    const bell = await screen.findByRole('button', { name: 'Notifications' });
+    await user.click(bell);
+    await user.click(await screen.findByRole('button', { name: 'Ping' }));
+    const composer = await screen.findByRole('dialog', { name: 'Ping Home chain' });
+    // The bell gave the focus back to nobody: the dialog keeps it, and stays.
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(composer.isConnected).toBe(true);
-    expect(screen.getByRole('dialog', { name: 'Alert the map' })).toBe(composer);
+    expect(screen.getByRole('dialog', { name: 'Ping Home chain' })).toBe(composer);
     expect(composer.contains(document.activeElement)).toBe(true);
     expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull();
+    // Closed, the focus is back on the bell, which opened it.
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ping Home chain' })).toBeNull());
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Notifications' })),
+    );
+  });
+
+  it("opens the same dialog from the top bar's megaphone and gives the focus back to it", async () => {
+    const user = userEvent.setup();
+    open('/m/home-chain', 'member', { composer: true });
+    const megaphone = await screen.findByRole('button', { name: 'Alert the map (A)' });
+    await user.click(megaphone);
+    expect(await screen.findByRole('dialog', { name: 'Ping Home chain' })).toBeTruthy();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ping Home chain' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(megaphone));
+  });
+
+  it('shares one filled look between the bell\'s "Ping" and the megaphone', async () => {
+    const user = userEvent.setup();
+    open('/m/home-chain', 'member', { composer: true });
+    const megaphone = await screen.findByRole('button', { name: 'Alert the map (A)' });
+    await user.click(screen.getByRole('button', { name: 'Notifications' }));
+    const ping = await screen.findByRole('button', { name: 'Ping' });
+    const inverse = [...megaphone.classList].filter((c) => /inverse/.test(c));
+    expect(inverse).toHaveLength(1);
+    expect(ping.classList.contains(inverse[0]!)).toBe(true);
   });
 
   it('offers no ping to a member when the map keeps pings for managers', async () => {
@@ -144,7 +173,7 @@ describe('the notifications bell', () => {
     open('/m/home-chain', 'member', { pings: { send: 'manager' } });
     await user.click(await screen.findByRole('button', { name: 'Notifications' }));
     await screen.findByText(/Nothing yet/);
-    expect(screen.queryByRole('button', { name: 'Ping everyone…' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ping' })).toBeNull();
   });
 
   it('shows a ping with details: the set ones in order, then who sent it and when, in EVE time', async () => {

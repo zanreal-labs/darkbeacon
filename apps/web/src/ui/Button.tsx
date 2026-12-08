@@ -6,7 +6,8 @@ import { cx } from './cx';
 import { Tooltip } from './Tooltip';
 import styles from './button.module.css';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-ghost' | 'discord';
+export type ButtonVariant =
+  'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-ghost' | 'discord' | 'inverse';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 const VARIANT: Record<ButtonVariant, string | undefined> = {
@@ -16,6 +17,7 @@ const VARIANT: Record<ButtonVariant, string | undefined> = {
   danger: styles.danger,
   'danger-ghost': styles.dangerGhost,
   discord: styles.discord,
+  inverse: styles.inverse,
 };
 const SIZE: Record<ButtonSize, string | undefined> = { sm: styles.sm, md: undefined, lg: styles.lg };
 

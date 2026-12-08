@@ -85,10 +85,14 @@ export const OPEN_ALERT_EVENT = 'dbk:alert-map';
 
 /** What opens the composer: the system it is about, and a message of one's own to start from. */
 export interface AlertComposerRequest {
+  /** The system it is about (a system's or a signature's "Ping about this…"). */
   solarSystemId?: number;
   /** Opens "Custom message" with these filled in (a signature's ping). */
   message?: { title: string; body?: string };
+  /** Where the focus goes back when it closes, when what opened it is gone by then (the bell). */
+  returnFocus?: HTMLElement | null;
 }
+export type OpenAlertDetail = AlertComposerRequest;
 
 export function openAlertComposer(detail: AlertComposerRequest = {}): void {
   window.dispatchEvent(new CustomEvent(OPEN_ALERT_EVENT, { detail }));

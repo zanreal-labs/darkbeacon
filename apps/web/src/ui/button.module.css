@@ -101,6 +101,18 @@
   --button-border-hover: transparent;
 }
 
+/*
+ * Filled with the text colour, the page colour on it: inverted in every theme, so the one action it
+ * marks (pinging the map) is found at a glance among the bar's outlined buttons.
+ */
+.inverse {
+  --button-bg: var(--dbk-color-text);
+  --button-bg-hover: color-mix(in oklab, var(--dbk-color-text) 86%, var(--dbk-color-bg));
+  --button-fg: var(--dbk-color-bg);
+  --button-border: transparent;
+  --button-border-hover: transparent;
+}
+
 .sm {
   height: var(--dbk-control-height-small);
   padding: 0 var(--dbk-space-2);

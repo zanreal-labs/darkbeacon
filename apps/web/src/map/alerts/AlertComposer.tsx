@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowLeft, MapPin, Megaphone, Pencil, PencilLine, Plus, Settings2, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { ArrowLeft, MapPin, Megaphone, Pencil, PencilLine, Plus, Settings2, Trash2, X } from 'lucide-react';
 import {
   ALERT_LEVEL_SEVERITY,
   ALERT_PRESET_SYSTEM,
@@ -27,12 +27,13 @@ import {
   Button,
   Checkbox,
   ConfirmDialog,
+  Dialog,
+  DialogClose,
+  DialogPanel,
+  DialogTitle,
   Field,
   IconButton,
   Input,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
   Segmented,
   Select,
   SkeletonRows,
@@ -44,7 +45,7 @@ import {
   useAlertPresetCommands,
   useAlertPresets,
   useSendAlert,
-  type AlertComposerRequest,
+  type OpenAlertDetail,
 } from './api';
 import styles from './alerts.module.css';
 
@@ -95,29 +96,47 @@ interface Props {
  * second picks one, a third sends it from a short review with its details (FC, Formup, Comms,
  * Doctrine) and who it reaches at which level; a preset that needs a system starts with the
  * selected one (or the one whose menu asked) and puts its real name in. A custom message is the
- * list's last row, and the presets are kept from the same place. The bell's "Ping everyone" and a
- * system's "Ping about this system" open it too.
+ * list's last row, and the presets are kept from the same place. The bell's "Ping" and a system's
+ * "Ping about this system" open it too: always the same modal, centred on wider screens and a
+ * bottom sheet on phones, the focus inside it while it is open and back where it came from after.
  */
 export function AlertButton({ mapId, mapName, systems, selected, canStrategic = true, className }: Props) {
   const [open, setOpen] = useState(false);
   const [asked, setAsked] = useState<number | null>(null);
-  const [message, setMessage] = useState<AlertComposerRequest['message'] | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const isOpen = useRef(false);
+  useEffect(() => {
+    isOpen.current = open;
+  }, [open]);
+  // What opened it, to give the focus back to: the element itself if it is still there (the
+  // megaphone), else the one the opener named (the bell's button), else the system asked about.
+  const opener = useRef<{ from: Element | null; returnFocus: HTMLElement | null; system: number | null }>({
+    from: null,
+    returnFocus: null,
+    system: null,
+  });
 
   useEffect(() => {
     const onOpen = (e: Event) => {
-      const detail = (e as CustomEvent<AlertComposerRequest>).detail;
-      setAsked(detail?.solarSystemId ?? null);
-      setMessage(detail?.message ?? null);
+      const detail = (e as CustomEvent<OpenAlertDetail>).detail ?? {};
+      opener.current = {
+        from: document.activeElement,
+        returnFocus: detail.returnFocus ?? null,
+        system: detail.solarSystemId ?? null,
+      };
+      setAsked(detail.solarSystemId ?? null);
       setOpen(true);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== 'a') return;
       const el = e.target as HTMLElement | null;
       if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return;
+      // Open, the dialog has the keys; A only opens it.
+      if (isOpen.current) return;
       e.preventDefault();
+      opener.current = { from: document.activeElement, returnFocus: null, system: null };
       setAsked(null);
-      setMessage(null);
-      setOpen((o) => !o);
+      setOpen(true);
     };
     window.addEventListener(OPEN_ALERT_EVENT, onOpen);
     window.addEventListener('keydown', onKey);
@@ -127,47 +146,67 @@ export function AlertButton({ mapId, mapName, systems, selected, canStrategic = 
     };
   }, []);
 
+  const giveFocusBack = (e: Event) => {
+    e.preventDefault();
+    const { from, returnFocus, system } = opener.current;
+    const usable = (el: Element | null | undefined): el is HTMLElement =>
+      el instanceof HTMLElement && el.isConnected && el !== document.body;
+    const node = system === null ? null : document.querySelector(`.react-flow__node[data-id="${system}"]`);
+    const target = [from, returnFocus, node, button.current].find(usable);
+    target?.focus({ preventScroll: true });
+  };
+
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) {
+    <>
+      <IconButton
+        ref={button}
+        variant="inverse"
+        className={className}
+        label="Alert the map (A)"
+        tooltipSide="bottom"
+        icon={<Megaphone />}
+        aria-haspopup="dialog"
+        onClick={() => {
+          opener.current = { from: button.current, returnFocus: null, system: null };
           setAsked(null);
-          setMessage(null);
-        }
-      }}
-    >
-      <PopoverTrigger asChild>
-        <IconButton
-          variant="secondary"
-          className={[className, styles.trigger].filter(Boolean).join(' ')}
-          label="Alert the map (A)"
-          tooltipSide="bottom"
-          icon={<Megaphone />}
-          data-open={open || undefined}
-        />
-      </PopoverTrigger>
-      <PopoverContent
-        width={360}
-        side="bottom"
-        align="end"
-        className={styles.panel}
-        aria-label="Alert the map"
+          setOpen(true);
+        }}
+      />
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setAsked(null);
+        }}
       >
-        {open && (
-          <AlertComposer
-            mapId={mapId}
-            mapName={mapName}
-            systems={systems}
-            initialSystem={asked ?? selected}
-            initialMessage={message ?? undefined}
-            canStrategic={canStrategic}
-            onDone={() => setOpen(false)}
-          />
-        )}
-      </PopoverContent>
-    </Popover>
+        <DialogPanel
+          width={440}
+          className={styles.panel}
+          aria-describedby={undefined}
+          // The map's own keys (F, C, L, /) stay with the map while the dialog has the focus.
+          onKeyDown={(e) => e.stopPropagation()}
+          onOpenAutoFocus={(e) => {
+            // On touch screens the dialog itself: no focus ring greets a tap, no keyboard pops up.
+            if (window.matchMedia?.('(pointer: coarse)').matches) {
+              e.preventDefault();
+              (e.currentTarget as HTMLElement | null)?.focus();
+            }
+          }}
+          onCloseAutoFocus={giveFocusBack}
+        >
+          {open && (
+            <AlertComposer
+              mapId={mapId}
+              mapName={mapName}
+              systems={systems}
+              initialSystem={asked ?? selected}
+              canStrategic={canStrategic}
+              onDone={() => setOpen(false)}
+            />
+          )}
+        </DialogPanel>
+      </Dialog>
+    </>
   );
 }
 
@@ -176,7 +215,6 @@ export function AlertComposer({
   mapName,
   systems,
   initialSystem,
-  initialMessage,
   canStrategic = true,
   onDone,
 }: {
@@ -184,8 +222,6 @@ export function AlertComposer({
   mapName: string;
   systems: readonly AlertSystem[];
   initialSystem: number | null;
-  /** Starts on "Custom message" with this written (a signature's ping), about `initialSystem`. */
-  initialMessage?: AlertComposerRequest['message'];
   canStrategic?: boolean;
   onDone(): void;
 }) {
@@ -193,7 +229,7 @@ export function AlertComposer({
   const presets = useAlertPresets(mapId);
   const commands = useAlertPresetCommands(mapId);
   const send = useSendAlert(mapId);
-  const [step, setStep] = useState<Step>(initialMessage ? { kind: 'custom' } : { kind: 'pick' });
+  const [step, setStep] = useState<Step>({ kind: 'pick' });
   const [error, setError] = useState<string | null>(null);
   const [system, setSystem] = useState<number | null>(
     initialSystem !== null && systems.some((s) => s.solarSystemId === initialSystem) ? initialSystem : null,
@@ -243,8 +279,6 @@ export function AlertComposer({
         <CustomAlert
           mapName={mapName}
           systems={systems}
-          initial={initialMessage}
-          solarSystemId={initialMessage ? (chosen?.solarSystemId ?? null) : null}
           canStrategic={canStrategic}
           busy={send.isPending}
           error={error}
@@ -380,13 +414,16 @@ export function AlertComposer({
 
 const EMPTY: SaveAlertPresetInput = { title: '', message: '', level: 'peacetime' };
 
-/** A step of the composer: a title (with Back when there is a way back) and its content. */
+/** A step of the composer: Back when there is a way back, its title, Close, and its content. */
 function Panel({ title, onBack, children }: { title: string; onBack?(): void; children: ReactNode }) {
   return (
     <div className={styles.step}>
       <header className={styles.head}>
         {onBack && <IconButton size="sm" label="Back" icon={<ArrowLeft />} onClick={onBack} />}
-        <h2>{title}</h2>
+        <DialogTitle className={styles.title}>{title}</DialogTitle>
+        <DialogClose asChild>
+          <IconButton size="sm" label="Close" icon={<X />} tooltip={false} className={styles.close} />
+        </DialogClose>
       </header>
       {children}
     </div>
@@ -680,8 +717,6 @@ function Confirm({
 function CustomAlert({
   mapName,
   systems,
-  initial,
-  solarSystemId = null,
   canStrategic,
   busy,
   error,
@@ -690,18 +725,14 @@ function CustomAlert({
 }: {
   mapName: string;
   systems: readonly AlertSystem[];
-  /** Written already (a signature's ping); still the pilot's to change. */
-  initial?: AlertComposerRequest['message'];
-  /** The system the message is about (sent with it, so it opens there). */
-  solarSystemId?: number | null;
   canStrategic: boolean;
   busy: boolean;
   error: string | null;
   onBack(): void;
   onSend(alert: SendAlertRequest): void;
 }) {
-  const [title, setTitle] = useState(initial?.title ?? '');
-  const [body, setBody] = useState(initial?.body ?? '');
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
   const [level, setLevel] = useState<AlertLevel>('peacetime');
   const [details, setDetails] = useState(() => detailsOf(undefined));
   const submit = (e: FormEvent) => {
@@ -713,7 +744,6 @@ function CustomAlert({
       body: body.trim(),
       level,
       severity: ALERT_LEVEL_SEVERITY[level],
-      ...(solarSystemId !== null ? { solarSystemId } : {}),
       ...(fields ? { fields } : {}),
     });
   };

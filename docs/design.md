@@ -310,9 +310,12 @@ unless the template places `{tempName}` itself. The chain is walked from the hom
 
 ### Alerting the map
 
-One action tells everyone on the map: the top bar's megaphone (A on the map), the bell's primary
-"Ping everyone…" (a large button at the bottom of the bell) and a system's "Ping about this
-system…" all open the same composer, titled "Ping <map>".
+One action tells everyone on the map: the top bar's megaphone (A on the map), the bell's "Ping"
+(a large button at the bottom of the bell, filled like the megaphone: the `inverse` button) and a
+system's "Ping about this system…" all open the same modal, titled "Ping <map>": centred on wider
+screens, a bottom sheet on phones (`DialogPanel`). Its steps stay inside it, each with its title,
+Back where there is a way back, and Close; Escape and a press outside close it, and the focus goes
+back to what opened it (the bell's button for the bell, the system for its menu).
 
 - Its first step is one list of rows of one kind (a bordered row: a marker or icon, a title, a
   line under it): the map's presets (title, message, urgency as a dot, a pin when it needs a
@@ -334,7 +337,7 @@ system…" all open the same composer, titled "Ping <map>".
   and with + to keep it.
 - Who may ping is the map's: every member unless its admins chose managers or admins (Map
   settings, Access, Pings), with a stricter role for strategic pings if they like. Those below it
-  see no megaphone, no "Ping everyone…" and no "Ping about this system…"; presets are kept by the
+  see no megaphone, no bell "Ping" and no "Ping about this system…"; presets are kept by the
   same people who may ping. One account pings one map at most 5 times a minute, 2 of them
   strategic; a refusal is said in the composer, above Send.
 - Two levels, peacetime first. A preset keeps the level it goes at; the review and the custom

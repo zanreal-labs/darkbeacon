@@ -91,6 +91,32 @@ export function DialogSheet({ width, height, className, children, ...props }: Di
   );
 }
 
+export interface DialogPanelProps extends Omit<ComponentProps<typeof D.Content>, 'asChild' | 'style'> {
+  /** Max width in px on wider screens (default 480). */
+  width?: number;
+}
+
+/**
+ * A modal whose inside the caller lays out, as tall as its content: centred on wider screens, on
+ * phones a bottom sheet like the context menu's (full width, rounded top, a grabber). Escape, a
+ * click outside and `DialogClose` close it. It needs a `DialogTitle`.
+ */
+export function DialogPanel({ width, className, children, ...props }: DialogPanelProps) {
+  return (
+    <D.Portal>
+      <D.Overlay className={styles.overlay} />
+      <D.Content
+        className={cx(styles.dialog, styles.bottomSheet, className)}
+        style={width ? ({ '--dialog-width': `${width}px` } as CSSProperties) : undefined}
+        {...props}
+      >
+        <span className={styles.grabber} aria-hidden />
+        {children}
+      </D.Content>
+    </D.Portal>
+  );
+}
+
 export interface ConfirmDialogProps {
   open: boolean;
   onOpenChange(open: boolean): void;

@@ -10,7 +10,7 @@ import {
   type SaveAlertPresetInput,
 } from '@darkbeacon/shared';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../../test/setup';
-import { ToastProvider, TooltipProvider } from '../../ui';
+import { Dialog, DialogPanel, ToastProvider, TooltipProvider } from '../../ui';
 import { AlertComposer, type AlertSystem } from './AlertComposer';
 
 const MAP_ID = 'map-1';
@@ -81,14 +81,19 @@ function compose(initialSystem: number | null = null, canStrategic = true) {
   renderWithProviders(
     <TooltipProvider>
       <ToastProvider>
-        <AlertComposer
-          mapId={MAP_ID}
-          mapName="Home chain"
-          systems={SYSTEMS}
-          initialSystem={initialSystem}
-          canStrategic={canStrategic}
-          onDone={onDone}
-        />
+        {/* As the megaphone shows it: in its dialog. */}
+        <Dialog open>
+          <DialogPanel aria-describedby={undefined}>
+            <AlertComposer
+              mapId={MAP_ID}
+              mapName="Home chain"
+              systems={SYSTEMS}
+              initialSystem={initialSystem}
+              canStrategic={canStrategic}
+              onDone={onDone}
+            />
+          </DialogPanel>
+        </Dialog>
       </ToastProvider>
     </TooltipProvider>,
   );

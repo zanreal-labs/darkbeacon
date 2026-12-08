@@ -4,35 +4,43 @@
  */
 
 .panel {
-  display: flex;
-  flex-direction: column;
-  max-height: min(600px, calc(100dvh - 96px));
-  padding: 0;
   overflow: hidden;
 }
 
 .step {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
 }
 
 .head {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--dbk-space-2);
-  min-height: 44px;
-  padding: var(--dbk-space-2) var(--dbk-space-3);
+  min-height: 52px;
+  padding: var(--dbk-space-2) var(--dbk-space-3) var(--dbk-space-2) var(--dbk-space-4);
   border-bottom: 1px solid var(--dbk-color-border);
 }
 
-.head h2 {
+.head > :first-child:not(.title) {
+  margin-left: calc(-1 * var(--dbk-space-2));
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
   margin: 0;
   overflow: hidden;
-  font-size: var(--dbk-font-size);
+  font-size: var(--dbk-font-size-large);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.close {
+  flex: none;
 }
 
 .body {
@@ -481,23 +489,4 @@
     width: auto;
     transform: none;
   }
-}
-
-/*
- * The ping trigger in the map's top bar: the one filled button there, so it is found at a glance.
- * The text colour is its fill and the page colour its icon, so it inverts in every theme. `button`
- * in the selectors puts these above the shared button's own variables and the bar's open state.
- */
-button.trigger {
-  --button-bg: var(--dbk-color-text);
-  --button-bg-hover: color-mix(in oklab, var(--dbk-color-text) 86%, var(--dbk-color-bg));
-  --button-fg: var(--dbk-color-bg);
-  --button-border: transparent;
-  --button-border-hover: transparent;
-}
-
-/* Open (the composer showing): as hovered, still filled. */
-button.trigger:is([aria-expanded='true'], [data-open]) {
-  border-color: var(--button-border-hover);
-  background: var(--button-bg-hover);
 }

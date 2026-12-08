@@ -250,6 +250,37 @@
   }
 }
 
+/* A dialog laid out by its caller (DialogPanel): on phones a bottom sheet, its grabber on top. */
+.grabber {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .bottomSheet {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    width: 100vw;
+    max-height: calc(var(--dbk-app-height, 100dvh) - 48px - env(safe-area-inset-top, 0px));
+    margin-top: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-width: 1px 0 0;
+    border-radius: var(--dbk-radius-large) var(--dbk-radius-large) 0 0;
+    transform: none;
+    animation: sheetIn var(--dbk-motion-normal) var(--dbk-motion-easing);
+  }
+
+  .bottomSheet .grabber {
+    display: block;
+    flex: none;
+    width: 36px;
+    height: 4px;
+    margin: var(--dbk-space-2) auto 0;
+    border-radius: 999px;
+    background: var(--dbk-color-border-strong);
+  }
+}
+
 /* Two classes: the button's own `position: relative` must not win, whichever stylesheet loads last. */
 .dialog .close {
   position: absolute;

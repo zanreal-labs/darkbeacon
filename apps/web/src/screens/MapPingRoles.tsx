@@ -15,7 +15,7 @@ const ROLES: Array<{ value: PingRole; label: string }> = [
 const SAME = 'same';
 
 /**
- * Who may ping the map (the megaphone, the bell's "Ping everyone…", a system's "Ping about this
+ * Who may ping the map (the megaphone, the bell's "Ping", a system's "Ping about this
  * system…", the API) and keep its presets, and who may send strategic pings. Admins set it; it
  * applies at once.
  */

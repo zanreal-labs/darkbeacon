@@ -73,8 +73,10 @@ export function NotificationsMenu({ placement = 'rail' }: { placement?: 'rail' |
   const [open, setOpen] = useState(false);
   // Set while the bell hands over to the ping composer: the focus must not go back to the bell's
   // button as the bell closes, or the composer, opened that moment, takes it as a focus outside
-  // itself and closes again (the bell's "Ping everyone…" did nothing).
+  // itself and closes again (the bell's ping button did nothing).
   const handingOver = useRef(false);
+  // The bell's own button: where the focus goes back once the ping dialog it opened closes.
+  const trigger = useRef<HTMLButtonElement>(null);
   const list = useQuery({
     queryKey: notificationsKey,
     queryFn: () => api<NotificationsDto>(routes.notifications.list.path),
@@ -122,13 +124,13 @@ export function NotificationsMenu({ placement = 'rail' }: { placement?: 'rail' |
       <span className={placement === 'rail' ? shell.railHelp : shell.topbarHelp}>
         {placement === 'rail' ? (
           <Tooltip content={label} side="right">
-            <PopoverTrigger className={shell.railLink} aria-label={label}>
+            <PopoverTrigger ref={trigger} className={shell.railLink} aria-label={label}>
               {icon}
             </PopoverTrigger>
           </Tooltip>
         ) : (
           <PopoverTrigger asChild>
-            <IconButton label={label} icon={icon} tooltip={false} />
+            <IconButton ref={trigger} label={label} icon={icon} tooltip={false} />
           </PopoverTrigger>
         )}
         {unread > 0 && (
@@ -159,6 +161,7 @@ export function NotificationsMenu({ placement = 'rail' }: { placement?: 'rail' |
             handingOver.current = true;
             onOpenChange(false);
           }}
+          returnFocus={() => trigger.current}
         />
       </PopoverContent>
     </Popover>
@@ -272,24 +275,25 @@ function NotificationItem({ n, now, onNavigate }: { n: NotificationDto; now: num
 }
 
 /**
- * The way to alert the map open now: a clear primary action at the bottom of the bell, which
- * opens the map's alert composer (its presets, a custom message, a review that says who gets it).
+ * The way to ping the map open now: at the bottom of the bell, large and filled like the top bar's
+ * megaphone (the same `inverse` button), opening the same ping dialog.
  */
-function SendAlertButton({ onClick }: { onClick(): void }) {
+function SendAlertButton({ onClick, returnFocus }: { onClick(): void; returnFocus(): HTMLElement | null }) {
   const map = useAlertableMap();
   if (!map) return null;
   return (
     <footer className={styles.foot}>
       <Button
-        variant="primary"
+        variant="inverse"
         size="lg"
+        block
         icon={<Megaphone />}
         onClick={() => {
           onClick();
-          openAlertComposer();
+          openAlertComposer({ returnFocus: returnFocus() });
         }}
       >
-        Ping everyone…
+        Ping
       </Button>
     </footer>
   );
