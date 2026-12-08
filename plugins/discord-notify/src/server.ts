@@ -295,15 +295,17 @@ export class DiscordNotify {
     const installUrl =
       bot && map ? await discord.installUrl?.({ mapSlug: map.slug, mentions }).catch(() => null) : null;
     // Whether the bot may mention @here and @everyone where each ping level goes.
-    let mentionEveryone: boolean | null = null;
+    let mentionEveryone: DiscordNotifyStateDto['mentionEveryone'] = null;
     if (config && target?.kind === 'channel' && discord.canMentionEveryone) {
-      const channels = [...new Set(PING_KINDS.map((k) => targetOf(config, k)))].flatMap((t) =>
-        t.kind === 'channel' ? [t] : [],
+      const [strategic, peacetime] = await Promise.all(
+        PING_KINDS.map((k) => {
+          const t = targetOf(config, k);
+          return t.kind === 'channel'
+            ? discord.canMentionEveryone!(t.guildId, t.channelId).catch(() => null)
+            : null;
+        }),
       );
-      const answers = await Promise.all(
-        channels.map((t) => discord.canMentionEveryone!(t.guildId, t.channelId).catch(() => null)),
-      );
-      mentionEveryone = answers.includes(false) ? false : answers.includes(null) ? null : true;
+      mentionEveryone = { strategic: strategic ?? null, peacetime: peacetime ?? null };
     }
     return {
       ...settings,

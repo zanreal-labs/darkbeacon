@@ -906,7 +906,10 @@ describeEachDialect('discord-notify plugin', (t) => {
     const saved = await s.call('PUT', '', { mentions: mix, kinds: { strategic: true, peacetime: true } });
     expect(saved.status).toBe(200);
     expect((saved.body as DiscordNotifyStateDto).mentions).toEqual(mix);
-    expect((saved.body as DiscordNotifyStateDto).mentionEveryone).toBe(true);
+    expect((saved.body as DiscordNotifyStateDto).mentionEveryone).toEqual({
+      strategic: true,
+      peacetime: true,
+    });
     // Saving other things later needs no check for roles already chosen.
     expect(
       (await s.call('PUT', '', { mentions: mix, enabled: true }, 'admin', { accountId: 'c' })).status,
@@ -941,6 +944,6 @@ describeEachDialect('discord-notify plugin', (t) => {
 
     // Pings going to a channel where the bot lacks Mention Everyone: the settings say so.
     await s.call('PUT', '', { channels: { peacetime: '602' } });
-    expect((await s.state()).mentionEveryone).toBe(false);
+    expect((await s.state()).mentionEveryone).toEqual({ strategic: true, peacetime: false });
   });
 });

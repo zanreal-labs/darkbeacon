@@ -172,10 +172,14 @@ export const DiscordNotifyStateDto = DiscordNotifySettings.extend({
    */
   installUrl: z.string().nullable().optional(),
   /**
-   * Whether the bot may mention @here and @everyone in every channel pings go to (its Mention
-   * Everyone permission there); null when not known (a webhook, a host before SDK 1.4).
+   * Per ping level, whether the bot may mention @here and @everyone in the channel that level
+   * goes to (its Mention Everyone permission there); null when not known (a webhook, a host
+   * before SDK 1.4).
    */
-  mentionEveryone: z.boolean().nullable().optional(),
+  mentionEveryone: z
+    .object({ strategic: z.boolean().nullable(), peacetime: z.boolean().nullable() })
+    .nullable()
+    .optional(),
   status: z.object({
     lastSentAt: Timestamp.nullable(),
     lastError: z.string().nullable(),

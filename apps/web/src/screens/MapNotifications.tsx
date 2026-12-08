@@ -579,7 +579,7 @@ function PingLevel({
   ];
   const everyone = set.here || set.everyone;
   const unmentionable = known.filter((r) => set.roles.includes(r.id) && !r.mentionable);
-  const lacking = state.mentionEveryone === false && (everyone || unmentionable.length > 0);
+  const lacking = state.mentionEveryone?.[level] === false && (everyone || unmentionable.length > 0);
   return (
     <div className={styles.pingLevel}>
       <Switch
@@ -597,7 +597,7 @@ function PingLevel({
               ? 'Connect your Discord account to pick roles.'
               : roles.isError
                 ? errorText(roles.error, 'Roles could not be read.')
-                : level === 'peacetime'
+                : level === 'peacetime' && !everyone && set.roles.length === 0
                   ? 'Nobody unless you pick someone.'
                   : undefined
         }
