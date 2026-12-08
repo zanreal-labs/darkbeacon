@@ -20,6 +20,7 @@ import { chainPresenceText, type ChainPresence } from '../../lib/chain-presence'
 import { citadelSummary, structureLabel, useKnownStructures } from '../../lib/known-structures';
 import { IconButton, Tooltip } from '../../ui';
 import { classPill, shownSecurity, STATUS_LABEL } from '../nodeFacts';
+import { isHomeTag } from '../SystemNode';
 import node from '../SystemNode.module.css';
 import { destinationToken } from '../WormholeFacts';
 import { SystemIntel } from './ActivitySection';
@@ -190,6 +191,7 @@ export function SystemChips({
             <li
               key={t.id}
               className={`${node.label} ${styles.chip}`}
+              data-home={isHomeTag(t) || undefined}
               style={{ '--label-color': t.color } as CSSProperties}
               title={t.description ? `${t.name}: ${t.description}` : t.name}
             >

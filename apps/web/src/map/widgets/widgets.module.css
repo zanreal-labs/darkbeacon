@@ -1020,6 +1020,14 @@
   cursor: default;
 }
 
+/* The Home tag filled as on the node (its fill, text and weight), at the widget's size. */
+.chips .chip[data-home] {
+  height: 18px;
+  padding: 0 6px;
+  border-width: 1.5px;
+  font-size: 11px;
+}
+
 .tempName {
   color: var(--dbk-color-text-muted);
   font-size: 11px;
