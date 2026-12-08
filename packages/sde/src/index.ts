@@ -115,14 +115,18 @@ export interface MassModifierData {
 
 /**
  * A fitted item that changes a ship's jump mass, by its name as fits (EFT) write it: armour plates
- * and prop modules add `add` kg (`massAddition`; a prop module only while it runs, `prop`),
- * subsystems add their own mass, Higgs Anchors and the mass entangler scale it by `percent`.
+ * (`plate`) and prop modules add `add` kg (`massAddition`; a prop module only while it runs,
+ * `prop`), Higgs Anchors and the mass entangler scale it by `percent`, and a subsystem may change
+ * what the plates add by `plates` percent (`subsystemBonusMassAddition`). A subsystem's own mass
+ * adds nothing: no dogma effect puts it on the ship.
  */
 export interface FitItemData {
   name: string;
   add?: number;
   percent?: number;
   prop?: true;
+  plate?: true;
+  plates?: number;
 }
 
 /**

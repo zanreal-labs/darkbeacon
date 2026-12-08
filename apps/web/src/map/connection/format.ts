@@ -101,17 +101,22 @@ export function jumpsUntil(
   ship: { cold: number; hot: number },
   maxJumpMass: number | null,
 ): JumpsUntil[] {
-  const targets: Array<[JumpsUntil['target'], number]> = [
-    ['half', total === null ? 0 : 0.5 * total],
-    ['critical', total === null ? 0 : 0.1 * total],
-    ['collapse', 0],
+  // A hole shows half (critical) below 50 % (10 %) of its real total, which is the type's ±10 %:
+  // the mark lies anywhere between those shares of the lightest and the heaviest total.
+  const mark = (share: number) =>
+    total === null ? { low: 0, high: 0 } : { low: share * total * 0.9, high: share * total * 1.1 };
+  const targets: Array<[JumpsUntil['target'], { low: number; high: number }]> = [
+    ['half', mark(0.5)],
+    ['critical', mark(0.1)],
+    ['collapse', { low: 0, high: 0 }],
   ];
-  const count = (mass: number) => (target: number) => {
+  const count = (mass: number) => (target: { low: number; high: number }) => {
     if (mass <= 0 || (maxJumpMass !== null && mass > maxJumpMass)) return null;
-    // Collapse needs the mass to reach what is left; the others to go under the mark.
+    // Collapse needs the mass to reach what is left; the others to go under the mark. The fewest
+    // jumps: the least left down to the highest mark; the most: the most left to the lowest.
     return {
-      min: Math.ceil(Math.max(remaining.min - target, 0) / mass),
-      max: Math.ceil(Math.max(remaining.max - target, 0) / mass),
+      min: Math.ceil(Math.max(remaining.min - target.high, 0) / mass),
+      max: Math.ceil(Math.max(remaining.max - target.low, 0) / mass),
     };
   };
   return (total === null ? targets.slice(2) : targets).map(([target, mark]) => ({

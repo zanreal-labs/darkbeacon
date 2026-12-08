@@ -416,7 +416,15 @@ describe('jumps until', () => {
       375_000_000,
     );
     expect(rows.map((r) => r.target)).toEqual(['half', 'critical', 'collapse']);
-    expect(rows[0]).toEqual({ target: 'half', cold: { min: 0, max: 13 }, hot: { min: 0, max: 9 } });
+    // Half shows below 50 % of a real total of 1.8 to 2.2 billion kg: anywhere from 900 to 1 100
+    // million kg left. At most 2 200 - 900 million kg to go: 14 jumps cold (13.2), 9 hot (8.8).
+    expect(rows[0]).toEqual({ target: 'half', cold: { min: 0, max: 14 }, hot: { min: 0, max: 9 } });
+    // Critical below 10 %: 180 to 220 million kg left.
+    expect(rows[1]).toEqual({
+      target: 'critical',
+      cold: { min: 7, max: 21 },
+      hot: { min: 5, max: 14 },
+    });
     expect(rows[2]!.hot).toEqual({ min: 7, max: 15 });
     expect(
       jumpsUntil({ min: 0, max: 1 }, null, { cold: 400_000_000, hot: 450_000_000 }, 375_000_000),
