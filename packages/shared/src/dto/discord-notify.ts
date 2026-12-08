@@ -16,9 +16,16 @@ export const DiscordNotifyKind = z.enum([
   'danger',
   /** Kills in a system on the map (from zKillboard). */
   'kills',
-  /** Rally pings. */
+  /**
+   * Rally pings from before pings replaced them. Kept so settings saved before still read: its
+   * saved value became `strategic` and `peacetime`, and rallies still made through the API are
+   * posted as peacetime pings.
+   */
   'pings',
-  /** A summary of the exits to known space when they change (at most every 15 minutes). */
+  /**
+   * The way home from each hub (jumps, the exit used, whether the route keeps to one security
+   * band), once the chain has been quiet for 10 minutes after it changed.
+   */
   'wayHome',
   /** Tracked characters entering the chain from outside it. */
   'arrivals',
@@ -27,10 +34,7 @@ export const DiscordNotifyKind = z.enum([
    * `routes` now, through the bell.
    */
   'routeWatches',
-  /**
-   * Alerts sent to the map (pings from presets). A strategic one is urgent (mentions, posted in
-   * quiet hours); a peacetime one is not.
-   */
+  /** Kept so settings saved before still read; alerts are posted as `strategic` or `peacetime`. */
   'alerts',
   /** The map's structures as EVE reads them: fuel running low, timers, unanchoring. */
   'structures',
@@ -39,10 +43,14 @@ export const DiscordNotifyKind = z.enum([
    * for that member alone, who is mentioned. Posted in quiet hours too, without the mention.
    */
   'routes',
+  /** Strategic pings: urgent, posted in quiet hours too (without mentions). */
+  'strategic',
+  /** Peacetime pings, and alerts without a level: they wait out quiet hours. */
+  'peacetime',
 ]);
 export type DiscordNotifyKind = z.infer<typeof DiscordNotifyKind>;
 
-/** Kinds that may mention @here or a role. */
+/** Kinds posted in quiet hours too (without mentions); the others wait them out. */
 export const DISCORD_URGENT_KINDS = [
   'eol',
   'danger',
@@ -50,7 +58,12 @@ export const DISCORD_URGENT_KINDS = [
   'pings',
   'alerts',
   'structures',
+  'strategic',
 ] as const satisfies readonly DiscordNotifyKind[];
+
+/** The ping levels, each with its own switch and its own mentions. */
+export const DISCORD_PING_KINDS = ['strategic', 'peacetime'] as const satisfies readonly DiscordNotifyKind[];
+export type DiscordPingKind = (typeof DISCORD_PING_KINDS)[number];
 
 const Snowflake = z.string().regex(/^\d{1,20}$/, 'must be a Discord id');
 
@@ -91,6 +104,10 @@ export const QuietHours = z.object({
 });
 export type QuietHours = z.infer<typeof QuietHours>;
 
+/**
+ * The one mention of settings saved before mentions per level: read once into `mentions` (its
+ * pings and alerts became the strategic set), never written again.
+ */
 export const DiscordMention = z.object({
   kind: z.enum(['none', 'here', 'role']),
   /** With `role`: the role to mention (picked from the bot's list). */
@@ -100,10 +117,35 @@ export const DiscordMention = z.object({
 });
 export type DiscordMention = z.infer<typeof DiscordMention>;
 
+/** Most roles one ping level may mention. */
+export const DISCORD_MENTION_ROLES_MAX = 10;
+
+/**
+ * Who a ping of one level mentions: @here, @everyone, roles of the connected server, or a mix
+ * ("@here + @FC + @Logi"); nothing chosen mentions nobody. The message's `allowed_mentions` names
+ * exactly these, so nothing in a ping's own text ever pings. @here and @everyone need the bot's
+ * Mention Everyone permission in the channel (a webhook has it).
+ */
+export const DiscordMentionSet = z.object({
+  here: z.boolean(),
+  everyone: z.boolean(),
+  roles: z.array(Snowflake).max(DISCORD_MENTION_ROLES_MAX),
+});
+export type DiscordMentionSet = z.infer<typeof DiscordMentionSet>;
+
+/** Mentions per ping level; peacetime mentions nobody unless chosen. */
+export const DiscordPingMentions = z.object({
+  strategic: DiscordMentionSet,
+  peacetime: DiscordMentionSet,
+});
+export type DiscordPingMentions = z.infer<typeof DiscordPingMentions>;
+
 export const DiscordNotifySettings = z.object({
   enabled: z.boolean(),
   kinds: z.record(DiscordNotifyKind, z.boolean()),
-  mention: DiscordMention,
+  mentions: DiscordPingMentions,
+  /** Settings saved before `mentions`: read, never written. */
+  mention: DiscordMention.optional(),
   quietHours: QuietHours,
   /**
    * A channel per kind, on the connected server (bot only); a kind left out posts to the
@@ -129,6 +171,11 @@ export const DiscordNotifyStateDto = DiscordNotifySettings.extend({
    * Null without a bot.
    */
   installUrl: z.string().nullable().optional(),
+  /**
+   * Whether the bot may mention @here and @everyone in every channel pings go to (its Mention
+   * Everyone permission there); null when not known (a webhook, a host before SDK 1.4).
+   */
+  mentionEveryone: z.boolean().nullable().optional(),
   status: z.object({
     lastSentAt: Timestamp.nullable(),
     lastError: z.string().nullable(),
@@ -155,6 +202,31 @@ export const UpdateDiscordNotifyRequest = DiscordNotifySettings.partial().extend
   channels: z.partialRecord(DiscordNotifyKind, Snowflake.nullable()).optional(),
 });
 export type UpdateDiscordNotifyRequest = z.infer<typeof UpdateDiscordNotifyRequest>;
+
+/** A role of the connected server that pings may mention. */
+export const DiscordMentionRoleDto = z.object({
+  id: Snowflake,
+  name: z.string(),
+  /** #rrggbb, or null for roles without a colour. */
+  color: z.string().nullable(),
+  /**
+   * Anyone may mention it. One that is not needs the bot's Mention Everyone permission, or
+   * Discord shows the name without pinging anyone.
+   */
+  mentionable: z.boolean(),
+});
+export type DiscordMentionRoleDto = z.infer<typeof DiscordMentionRoleDto>;
+
+/**
+ * GET .../maps/:mapId/roles: the connected server's roles, only to someone whose own Discord user
+ * may configure the connected channel (the check connecting it asks). `linked` false: the caller
+ * has no Discord account connected.
+ */
+export const DiscordNotifyRolesDto = z.object({
+  linked: z.boolean(),
+  roles: z.array(DiscordMentionRoleDto),
+});
+export type DiscordNotifyRolesDto = z.infer<typeof DiscordNotifyRolesDto>;
 
 /** A server the caller may connect this map to: all of it (Manage Server) or some channels. */
 export const DiscordBindableGuildDto = z.object({

@@ -186,6 +186,11 @@ export const NotificationRaisedDto = z.object({
   accountId: Id.nullable().optional(),
   /** What it is about (a route alert: `{ alertId, destinationSystemId, exitSystemId, jumps, from }`). */
   data: z.record(z.string(), z.unknown()).nullable().optional(),
+  /**
+   * A ping's details (FC, Formup, Comms, Doctrine) for the Discord embed; null or absent for a
+   * plain message and for what the server raised.
+   */
+  fields: PingFields.nullable().optional(),
   createdAt: Timestamp,
 });
 export type NotificationRaisedDto = z.infer<typeof NotificationRaisedDto>;

@@ -123,7 +123,29 @@ export interface DiscordBotPort {
    * settings with that server picked; `mentions` asks for Mention Everyone too. Null without a bot.
    */
   installUrl?(input: { mapSlug: string; mentions: boolean }): Promise<string | null>;
+  /**
+   * SDK 1.4: the server's roles, for whoever may bind the channel (the same check as `checkBind`,
+   * from the last minute's answers); null when the account has no Discord linked.
+   */
+  bindableRoles?(accountId: string, guildId: string, channelId: string): Promise<DiscordRolesResult | null>;
+  /**
+   * SDK 1.4: whether the bot has Mention Everyone in the channel (needed for @here, @everyone
+   * and roles nobody may mention); null when it cannot tell.
+   */
+  canMentionEveryone?(guildId: string, channelId: string): Promise<boolean | null>;
 }
+
+/** A role of a server, as pings may mention it. */
+export interface DiscordMentionRole {
+  id: string;
+  name: string;
+  color: string | null;
+  mentionable: boolean;
+}
+
+export type DiscordRolesResult =
+  | { ok: true; roles: DiscordMentionRole[] }
+  | { ok: false; reason: Exclude<DiscordBindCheck, { ok: true }>['reason']; message: string };
 
 /** A Discord server someone may bind: all of it (Manage Server) or some of its channels. */
 export interface DiscordBindableGuild {

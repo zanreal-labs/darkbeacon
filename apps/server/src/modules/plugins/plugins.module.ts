@@ -181,6 +181,24 @@ export class PluginsLifecycle implements OnModuleInit, OnApplicationBootstrap, O
       },
       guildPresent: (guildId) => this.bot.guildPresent(guildId),
       installUrl: ({ mapSlug, mentions }) => this.bot.installUrl({ state: mapSlug, mentions }),
+      // Roles only to whoever may bind the channel, as servers and channels.
+      bindableRoles: async (accountId, guildId, channelId) => {
+        const discordId = (await this.accounts.find(accountId))?.discordId;
+        if (!discordId) return null;
+        const result = await this.bot.bindableRoles(guildId, channelId, discordId);
+        return result.ok
+          ? {
+              ok: true,
+              roles: result.roles.map(({ id, name, color, mentionable }) => ({
+                id,
+                name,
+                color,
+                mentionable,
+              })),
+            }
+          : result;
+      },
+      canMentionEveryone: (guildId, channelId) => this.bot.canMentionEveryone(guildId, channelId),
     };
   }
 

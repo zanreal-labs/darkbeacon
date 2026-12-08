@@ -72,7 +72,7 @@ describeEachDialect('Discord notifications of a map', (t) => {
     const path = `/api/plugins/discord-notify/maps/${map.id}`;
     const saved = await owner.json<DiscordNotifyStateDto>(path, {
       method: 'PUT',
-      json: { target: { kind: 'webhook', url: HOOK } },
+      json: { target: { kind: 'webhook', url: HOOK }, kinds: { connections: true } },
     });
     expect(saved.target).toMatchObject({ kind: 'webhook', label: 'Webhook “Alerts”' });
 
@@ -104,6 +104,104 @@ describeEachDialect('Discord notifications of a map', (t) => {
     await other.json('/api/auth/dev', { method: 'POST', json: { name: 'other' } });
     expect((await other.request(path)).status).toBe(404);
   });
+
+  it('posts a ping sent on the map with its details, mentioning only what the map chose', async () => {
+    const posted: Array<Record<string, unknown>> = [];
+    vi.stubGlobal('fetch', async (url: string | URL | Request, init?: RequestInit) => {
+      const target = String(url);
+      if (target === HOOK) return new Response(JSON.stringify({ name: 'Alerts' }), { status: 200 });
+      if (target === `${HOOK}?wait=true`) {
+        posted.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return new Response(JSON.stringify({ id: 'm' }), { status: 200 });
+      }
+      if (target.startsWith('https://')) return new Response('{}', { status: 404 });
+      return realFetch(url, init);
+    });
+    const config = {
+      ...parseEnv({
+        NODE_ENV: 'test',
+        DATA_DIR: tempDir('dbk-notify-'),
+        DEMO_MODE: 'true',
+        PUBLIC_URL: 'https://beacon.example',
+      }),
+      secretKey: 'x'.repeat(32),
+    };
+    app = await createApp(config, { database: t.db, logger: false });
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    const owner = new Browser(`127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`);
+    await owner.json('/api/auth/dev', { method: 'POST', json: { name: 'owner' } });
+    await owner.json('/api/admin/plugins', { method: 'POST', json: { source: 'catalog:discord-notify' } });
+    await owner.json(`/api/admin/plugins/discord-notify/enabled`, { method: 'PUT', json: { enabled: true } });
+    const map = await owner.json<MapDto>('/api/maps', { method: 'POST', json: { name: 'Home chain' } });
+    const path = `/api/plugins/discord-notify/maps/${map.id}`;
+    const saved = await owner.json<DiscordNotifyStateDto>(path, {
+      method: 'PUT',
+      json: {
+        target: { kind: 'webhook', url: HOOK },
+        mentions: {
+          strategic: { here: true, everyone: false, roles: [] },
+          peacetime: { here: false, everyone: false, roles: [] },
+        },
+      },
+    });
+    // A new channel posts pings and nothing else until chosen.
+    expect(
+      Object.entries(saved.kinds)
+        .filter(([, on]) => on)
+        .map(([k]) => k)
+        .sort(),
+    ).toEqual(['peacetime', 'strategic']);
+    await owner.json<MapSystemDto>(`/api/maps/${map.id}/systems`, {
+      method: 'POST',
+      json: { solarSystemId: 31002238 },
+    });
+    await owner.json(`/api/maps/${map.id}/notifications`, {
+      method: 'POST',
+      json: {
+        title: 'Hostiles @everyone',
+        body: 'Form up <@&123> now',
+        level: 'strategic',
+        fields: {
+          fc: 'Ayla Vex',
+          formup: 31002238,
+          comms: 'Op 1 https://discord.gg/op1',
+          doctrine: 'Ferox fleet',
+        },
+      },
+    });
+    await vi.waitFor(async () => {
+      await app.get(EventConsumers).wake();
+      expect((await owner.json<DiscordNotifyStateDto>(path)).status.pending).toBe(1);
+    });
+    await vi.waitFor(
+      async () => {
+        await app.get(EventConsumers).wake();
+        expect(posted).toHaveLength(1);
+      },
+      { timeout: 20_000, interval: 500 },
+    );
+    const body = posted[0]!;
+    expect(body.content).toBe('@here');
+    expect(body.allowed_mentions).toEqual({ parse: ['everyone'] });
+    const embed = (body.embeds as Array<Record<string, unknown>>)[0]!;
+    expect(embed).toMatchObject({
+      author: { name: 'Home chain' },
+      title: 'Strategic: Hostiles @everyone',
+      description: 'Form up <@&123> now',
+      fields: [
+        {
+          name: 'Formup',
+          value: expect.stringMatching(
+            /^\[J\d+ \(C\d+\)\]\(https:\/\/beacon\.example\/m\/.+\?system=31002238\)$/,
+          ),
+        },
+        { name: 'FC', value: 'Ayla Vex' },
+        { name: 'Comms', value: '[Op 1](https://discord.gg/op1)' },
+        { name: 'Doctrine', value: 'Ferox fleet' },
+      ],
+      footer: { text: expect.stringMatching(/^Sent by .+ · \d\d:\d\d EVE$/) },
+    });
+  }, 40_000);
   it('lets a map admin bind only Discord servers and channels their own Discord user manages', async () => {
     const network = new FakeNetwork();
     const config = {
@@ -274,7 +372,7 @@ describeEachDialect('Discord notifications of a map', (t) => {
     const path = `/api/plugins/discord-notify/maps/${map.id}`;
     await owner.json(path, {
       method: 'PUT',
-      json: { target: { kind: 'channel', guildId: '500', channelId: '601' } },
+      json: { target: { kind: 'channel', guildId: '500', channelId: '601' }, kinds: { routes: true } },
     });
     const hook = await owner.json<{ id: string }>(`/api/maps/${map.id}/webhooks`, {
       method: 'POST',
@@ -318,7 +416,7 @@ describeEachDialect('Discord notifications of a map', (t) => {
 
     // Discord got both; the route alert mentions the owner's Discord user.
     expect(await outbox()).toEqual([
-      { kind: 'alerts', mention_user: null },
+      { kind: 'peacetime', mention_user: null },
       { kind: 'routes', mention_user: '3001' },
     ]);
     // The map's stream (what browsers and the events API read) has only the alert for everyone.

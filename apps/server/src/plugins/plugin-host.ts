@@ -445,6 +445,10 @@ export class PluginHost {
             : { ok: false, reason: 'no-bot', message: 'No Discord bot on this server' },
         guildPresent: async (guildId) => (await providers.discord?.guildPresent?.(guildId)) ?? false,
         installUrl: async (input) => (await providers.discord?.installUrl?.(input)) ?? null,
+        bindableRoles: async (accountId, guildId, channelId) =>
+          (await providers.discord?.bindableRoles?.(accountId, guildId, channelId)) ?? null,
+        canMentionEveryone: async (guildId, channelId) =>
+          (await providers.discord?.canMentionEveryone?.(guildId, channelId)) ?? null,
       }),
       presence: () => this.presenceReader(loaded),
     };

@@ -62,7 +62,14 @@ export class FakeNetwork {
   readonly botGuilds: Array<{ id: string; name: string; icon: string | null }> = [];
   readonly botRoles = new Map<
     string,
-    Array<{ id: string; name: string; color: number; managed: boolean; position: number }>
+    Array<{
+      id: string;
+      name: string;
+      color: number;
+      managed: boolean;
+      position: number;
+      mentionable?: boolean;
+    }>
   >();
   readonly botChannels = new Map<
     string,

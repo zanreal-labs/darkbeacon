@@ -4,21 +4,23 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BellOff, Bot, Hash, Link2, Megaphone, Plus, Route, Send } from 'lucide-react';
+import { BellOff, Bot, Hash, Link2, ListPlus, Megaphone, Plus, Route, Send } from 'lucide-react';
 import {
   buildPath,
-  DISCORD_URGENT_KINDS,
+  DISCORD_PING_KINDS,
   DiscordNotifyKind,
   routes,
   type DiscordChannelDto,
+  type DiscordMentionSet,
   type DiscordNotifyGuildsDto,
+  type DiscordNotifyRolesDto,
   type DiscordNotifySettings,
   type DiscordNotifyStateDto,
   type DiscordNotifyTestDto,
+  type DiscordPingKind,
   type MapDto,
   type UpdateDiscordNotifyRequest,
 } from '@darkbeacon/shared';
-import { RoleSelect } from '../components/pickers';
 import { api, ApiError } from '../lib/api';
 import { isInstanceAdmin, useMe, useProviders } from '../lib/session';
 import { relativeTime } from '../lib/time';
@@ -33,54 +35,84 @@ import {
   Checkbox,
   ChoiceGroup,
   ConfirmDialog,
+  Disclosure,
   EmptyState,
   ErrorState,
   Field,
   Input,
+  MultiCombobox,
   Select,
   Skeleton,
   Switch,
   useToast,
+  type ComboOption,
 } from '../ui';
 import styles from './settings.module.css';
 
 const errorText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
-/** The kinds in the words the settings use; urgent ones may mention. */
+/** The kinds in the words the settings use. */
 const KINDS: Record<DiscordNotifyKind, { label: string; hint: string }> = {
-  connections: { label: 'New connections', hint: 'Called out louder when one opens a way to known space' },
-  eol: { label: 'End of life or critical', hint: 'A connection is marked EOL or critical mass' },
-  danger: { label: 'Danger', hint: 'A connection is marked dangerous or bubbled, a system hostile' },
-  kills: { label: 'Kills in the chain', hint: 'From zKillboard, for every system on the map' },
-  pings: { label: 'Rally pings', hint: 'Pings set on the map' },
-  wayHome: {
-    label: 'Way home',
-    hint: 'From each map hub: jumps and the mouth into the chain, after 10 quiet minutes',
+  strategic: {
+    label: 'Strategic pings',
+    hint: 'The urgent ones. Posted in quiet hours too, without mentions.',
   },
-  arrivals: { label: 'Characters entering the chain', hint: 'Tracked pilots jumping in from outside' },
-  // Settings from before route alerts came through the bell; not shown.
-  routeWatches: { label: 'Way-home watches', hint: '' },
-  alerts: {
-    label: 'Alerts',
-    hint: 'Pings sent to the map; strategic ones mention and come through quiet hours',
+  peacetime: { label: 'Peacetime pings', hint: 'Everything else sent from the map. Waits out quiet hours.' },
+  connections: {
+    label: 'New connections',
+    hint: 'A hole added to the chain. A new exit posts the way home through it.',
   },
-  structures: {
-    label: 'Structures',
-    hint: 'Fuel running low, reinforcement timers, unanchoring; attacks mention',
-  },
+  eol: { label: 'End of life or critical', hint: 'A connection marked EOL or at critical mass.' },
+  danger: { label: 'Danger', hint: 'A connection marked dangerous or bubbled, a system marked hostile.' },
+  structures: { label: 'Structures', hint: 'Your structures here: low fuel, reinforced, unanchoring.' },
+  kills: { label: 'Kills in the chain', hint: 'Every kill zKillboard reports in a system on the map.' },
   routes: {
     label: 'Route alerts',
-    hint: 'A route a member asked to be told about opened; only that member is mentioned',
+    hint: 'A route a member asked about opened. Only that member is mentioned.',
   },
+  wayHome: {
+    label: 'Way home from the hubs',
+    hint: 'Jumps from home to each hub and the exit to take, once the chain is quiet for 10 minutes.',
+  },
+  arrivals: { label: 'Pilots entering the chain', hint: 'Tracked pilots jumping in from outside.' },
+  // Settings from before pings had levels and route alerts came through the bell; not shown.
+  pings: { label: 'Rally pings', hint: '' },
+  alerts: { label: 'Alerts', hint: '' },
+  routeWatches: { label: 'Way-home watches', hint: '' },
 };
 
-/** The kinds the settings show. */
-const SHOWN_KINDS = DiscordNotifyKind.options.filter((kind) => kind !== 'routeWatches');
+/** Everything that is not a ping, folded away under "More events". */
+const EVENT_GROUPS: ReadonlyArray<{ title: string; kinds: readonly DiscordNotifyKind[] }> = [
+  { title: 'Chain', kinds: ['connections', 'eol', 'danger', 'structures'] },
+  { title: 'Kills', kinds: ['kills'] },
+  { title: 'Routes', kinds: ['routes', 'wayHome'] },
+  { title: 'Pilots', kinds: ['arrivals'] },
+];
+
+/** The kinds the settings show, pings first. */
+const SHOWN_KINDS: readonly DiscordNotifyKind[] = [
+  ...DISCORD_PING_KINDS,
+  ...EVENT_GROUPS.flatMap((g) => g.kinds),
+];
 
 /** A kind without a channel of its own posts to the connected one. */
 const DEFAULT_CHANNEL = 'default';
 
-const URGENT: readonly DiscordNotifyKind[] = DISCORD_URGENT_KINDS;
+const HERE = 'here';
+const EVERYONE = 'everyone';
+const role = (id: string) => `role:${id}`;
+
+/** A mention set as the picker's keys, and back. */
+const mentionKeys = (set: DiscordMentionSet): string[] => [
+  ...(set.here ? [HERE] : []),
+  ...(set.everyone ? [EVERYONE] : []),
+  ...set.roles.map(role),
+];
+const mentionSet = (keys: readonly string[]): DiscordMentionSet => ({
+  here: keys.includes(HERE),
+  everyone: keys.includes(EVERYONE),
+  roles: keys.filter((k) => k.startsWith('role:')).map((k) => k.slice(5)),
+});
 
 /** EVE runs on UTC; a few common zones, plus the browser's own. */
 function timeZones(current: string): string[] {
@@ -105,6 +137,7 @@ const notifyKey = (mapId: string) => ['discord-notify', mapId] as const;
 const guildsKey = (mapId: string, hint: string | null) =>
   ['discord-notify-guilds', mapId, hint ?? ''] as const;
 const channelsKey = (mapId: string, guildId: string) => ['discord-notify-channels', mapId, guildId] as const;
+const rolesKey = (mapId: string, guildId: string) => ['discord-notify-roles', mapId, guildId] as const;
 
 /**
  * Servers the signed-in person's own Discord user may connect this map to (the bot is public:
@@ -129,6 +162,20 @@ function useBindableChannels(mapId: string, guildId: string | null) {
       api<DiscordChannelDto[]>(buildPath(routes.discordNotify.channels.path, { mapId, guildId: guildId! })),
     enabled: guildId !== null,
     staleTime: 30_000,
+  });
+}
+
+/**
+ * The connected server's roles pings may mention. The server lists them only to someone whose
+ * own Discord user may configure the connected channel.
+ */
+function useMentionRoles(mapId: string, guildId: string | null) {
+  return useQuery({
+    queryKey: rolesKey(mapId, guildId ?? ''),
+    queryFn: () => api<DiscordNotifyRolesDto>(buildPath(routes.discordNotify.roles.path, { mapId })),
+    enabled: guildId !== null,
+    staleTime: 30_000,
+    retry: false,
   });
 }
 
@@ -336,19 +383,42 @@ function DiscordSettings({ map, state }: { map: MapDto; state: DiscordNotifyStat
           {state.target && (
             <>
               <fieldset className={styles.fieldset}>
-                <legend className={styles.legend}>What to post</legend>
-                <div className={styles.eventPicker}>
-                  {SHOWN_KINDS.map((kind) => (
-                    <Checkbox
-                      key={kind}
-                      checked={settings.kinds[kind]}
-                      onCheckedChange={(on) => change({ kinds: { ...settings.kinds, [kind]: on } })}
-                      label={KINDS[kind].label}
-                      description={KINDS[kind].hint}
-                    />
+                <legend className={styles.legend}>Pings</legend>
+                <p className={styles.legendHint}>
+                  What members send from the map. Each level has its own mentions.
+                </p>
+                {DISCORD_PING_KINDS.map((level) => (
+                  <PingLevel
+                    key={level}
+                    map={map}
+                    level={level}
+                    state={state}
+                    settings={settings}
+                    onChange={change}
+                  />
+                ))}
+              </fieldset>
+
+              <Disclosure icon={<ListPlus aria-hidden />} title="More events" summary={moreSummary(settings)}>
+                <div className={styles.formStack}>
+                  {EVENT_GROUPS.map((group) => (
+                    <fieldset key={group.title} className={styles.fieldset}>
+                      <legend className={styles.legend}>{group.title}</legend>
+                      <div className={styles.eventPicker}>
+                        {group.kinds.map((kind) => (
+                          <Checkbox
+                            key={kind}
+                            checked={settings.kinds[kind] ?? false}
+                            onCheckedChange={(on) => change({ kinds: { ...settings.kinds, [kind]: on } })}
+                            label={KINDS[kind].label}
+                            description={KINDS[kind].hint}
+                          />
+                        ))}
+                      </div>
+                    </fieldset>
                   ))}
                 </div>
-              </fieldset>
+              </Disclosure>
 
               {state.target.kind === 'channel' && state.target.guildId && (
                 <KindChannels
@@ -362,74 +432,12 @@ function DiscordSettings({ map, state }: { map: MapDto; state: DiscordNotifyStat
               )}
 
               <fieldset className={styles.fieldset}>
-                <legend className={styles.legend}>Mentions</legend>
-                <div className={styles.grid}>
-                  <Field
-                    className={styles.narrow}
-                    label="Mention"
-                    hint="Only for the urgent kinds ticked below."
-                  >
-                    <Select
-                      value={settings.mention.kind}
-                      options={[
-                        { value: 'none', label: 'Nobody' },
-                        { value: 'here', label: '@here' },
-                        ...(state.target.kind === 'channel' ? [{ value: 'role', label: 'A role' }] : []),
-                      ]}
-                      onValueChange={(kind) =>
-                        change({
-                          mention: {
-                            ...settings.mention,
-                            kind: kind as 'none' | 'here' | 'role',
-                            roleId: kind === 'role' ? settings.mention.roleId : null,
-                          },
-                        })
-                      }
-                    />
-                  </Field>
-                  {settings.mention.kind === 'role' && state.target.kind === 'channel' && (
-                    <Field className={styles.narrow} label="Role">
-                      <RoleSelect
-                        guildId={state.target.guildId}
-                        value={settings.mention.roleId}
-                        onChange={(roleId) => change({ mention: { ...settings.mention, roleId } })}
-                      />
-                    </Field>
-                  )}
-                </div>
-                {settings.mention.kind !== 'none' && (
-                  <div className={styles.eventPicker}>
-                    {URGENT.map((kind) => (
-                      <Checkbox
-                        key={kind}
-                        checked={settings.mention.kinds.includes(
-                          kind as (typeof DISCORD_URGENT_KINDS)[number],
-                        )}
-                        disabled={!settings.kinds[kind]}
-                        onCheckedChange={(on) =>
-                          change({
-                            mention: {
-                              ...settings.mention,
-                              kinds: on
-                                ? [...settings.mention.kinds, kind as (typeof DISCORD_URGENT_KINDS)[number]]
-                                : settings.mention.kinds.filter((k) => k !== kind),
-                            },
-                          })
-                        }
-                        label={`Mention on ${KINDS[kind].label.toLowerCase()}`}
-                      />
-                    ))}
-                  </div>
-                )}
-              </fieldset>
-
-              <fieldset className={styles.fieldset}>
                 <legend className={styles.legend}>Quiet hours</legend>
                 <Switch
                   checked={settings.quietHours.enabled}
                   onCheckedChange={(enabled) => change({ quietHours: { ...settings.quietHours, enabled } })}
                   label="Keep quiet at night"
-                  description="Only urgent kinds and route alerts are posted then, and without mentions."
+                  description="Only strategic pings, urgent events and route alerts are posted then, without mentions."
                 />
                 {settings.quietHours.enabled && (
                   <div className={styles.grid}>
@@ -491,7 +499,7 @@ function DiscordSettings({ map, state }: { map: MapDto; state: DiscordNotifyStat
             loading={save.isPending}
             disabled={!draft}
             onClick={() => {
-              const { kinds, mention, quietHours } = settings;
+              const { kinds, mentions, quietHours } = settings;
               const channels =
                 state.target?.kind === 'channel'
                   ? Object.fromEntries(
@@ -499,7 +507,7 @@ function DiscordSettings({ map, state }: { map: MapDto; state: DiscordNotifyStat
                     )
                   : undefined;
               save.mutate(
-                { kinds, mention, quietHours, ...(channels ? { channels } : {}) },
+                { kinds, mentions, quietHours, ...(channels ? { channels } : {}) },
                 { onSuccess: () => toast({ title: 'Discord notifications saved', tone: 'success' }) },
               );
             }}
@@ -518,6 +526,103 @@ function DiscordSettings({ map, state }: { map: MapDto; state: DiscordNotifyStat
         onConfirm={() => save.mutateAsync({ target: null })}
       />
     </Card>
+  );
+}
+
+/** "3 on" when some of the folded events are on, "All off" otherwise. */
+function moreSummary(settings: DiscordNotifySettings): string {
+  const on = EVENT_GROUPS.flatMap((g) => g.kinds).filter((k) => settings.kinds[k]).length;
+  return on === 0 ? 'All off' : `${on} on`;
+}
+
+/**
+ * One ping level: its switch, and who it mentions (@here, @everyone, roles of the connected
+ * server, any mix). @here and @everyone need the bot's Mention Everyone permission where the
+ * pings go, and so do roles nobody may mention; the settings say when it is missing.
+ */
+function PingLevel({
+  map,
+  level,
+  state,
+  settings,
+  onChange,
+}: {
+  map: MapDto;
+  level: DiscordPingKind;
+  state: DiscordNotifyStateDto;
+  settings: DiscordNotifySettings;
+  onChange(patch: Partial<DiscordNotifySettings>): void;
+}) {
+  const bot = state.target?.kind === 'channel' ? state.target.guildId : null;
+  const roles = useMentionRoles(map.id, bot);
+  const on = settings.kinds[level] ?? false;
+  const set = settings.mentions[level];
+  const known = roles.data?.roles ?? [];
+  const options: ComboOption[] = [
+    { key: HERE, label: '@here', description: 'Everyone online who can see the channel' },
+    { key: EVERYONE, label: '@everyone', description: 'Everyone who can see the channel' },
+    ...known.map((r) => ({
+      key: role(r.id),
+      label: `@${r.name}`,
+      leading: (
+        <span
+          aria-hidden
+          className={styles.roleDot}
+          style={{ background: r.color ?? 'var(--dbk-color-text-muted)' }}
+        />
+      ),
+    })),
+    // Chosen roles the list does not have (not loaded, or gone from the server) stay visible.
+    ...set.roles
+      .filter((id) => !known.some((r) => r.id === id))
+      .map((id) => ({ key: role(id), label: roles.isPending ? 'Role…' : 'A removed role' })),
+  ];
+  const everyone = set.here || set.everyone;
+  const unmentionable = known.filter((r) => set.roles.includes(r.id) && !r.mentionable);
+  const lacking = state.mentionEveryone === false && (everyone || unmentionable.length > 0);
+  return (
+    <div className={styles.pingLevel}>
+      <Switch
+        checked={on}
+        onCheckedChange={(next) => onChange({ kinds: { ...settings.kinds, [level]: next } })}
+        label={KINDS[level].label}
+        description={KINDS[level].hint}
+      />
+      <Field
+        label="Mention"
+        hint={
+          !bot
+            ? 'Roles need a channel connected through the Darkbeacon bot.'
+            : roles.data && !roles.data.linked
+              ? 'Connect your Discord account to pick roles.'
+              : roles.isError
+                ? errorText(roles.error, 'Roles could not be read.')
+                : level === 'peacetime'
+                  ? 'Nobody unless you pick someone.'
+                  : undefined
+        }
+      >
+        <MultiCombobox
+          aria-label={`Who ${KINDS[level].label.toLowerCase()} mention`}
+          options={options}
+          value={mentionKeys(set)}
+          disabled={!on}
+          placeholder={set.here || set.everyone || set.roles.length ? 'Add…' : 'Nobody'}
+          empty="No role by that name"
+          onChange={(keys) => onChange({ mentions: { ...settings.mentions, [level]: mentionSet(keys) } })}
+        />
+      </Field>
+      {on && lacking && (
+        <Callout tone="warning" title="The bot cannot mention everyone there">
+          {everyone
+            ? 'Without the Mention Everyone permission in that channel, @here and @everyone show as plain text'
+            : `Without the Mention Everyone permission in that channel, ${unmentionable
+                .map((r) => `@${r.name}`)
+                .join(', ')} cannot be pinged`}
+          . Give Darkbeacon&apos;s role Mention Everyone in the channel settings.
+        </Callout>
+      )}
+    </div>
   );
 }
 

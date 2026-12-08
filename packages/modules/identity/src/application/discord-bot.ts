@@ -3,7 +3,9 @@ import type { DiscordBotDto, DiscordChannelDto, DiscordGuildDto, DiscordRoleDto 
 import {
   canManageChannel,
   canViewChannel,
+  channelPermissions,
   DISCORD_MANAGE_GUILD,
+  DISCORD_MENTION_EVERYONE,
   guildPermissions,
   has,
   type PermissionMember,
@@ -235,6 +237,55 @@ export class DiscordBotService {
       params.set('state', input.state);
     }
     return `https://discord.com/oauth2/authorize?${params}`;
+  }
+
+  /**
+   * The server's roles for pings to mention, only to someone who may bind the channel (the
+   * check `checkBind` asks, from the last minute's answers): another server's roles stay unseen.
+   */
+  async bindableRoles(
+    guildId: string,
+    channelId: string,
+    discordUserId: string,
+  ): Promise<
+    | { ok: true; roles: Array<DiscordRoleDto & { mentionable: boolean }> }
+    | Exclude<DiscordBindCheck, { ok: true }>
+  > {
+    const check = await this.checkBind(guildId, channelId, discordUserId, false);
+    if (!check.ok) return check;
+    const roles = await this.cached(`roles:${guildId}`, (token) => this.deps.api.roles(token, guildId));
+    return {
+      ok: true,
+      roles: [...roles]
+        .filter((r) => r.id !== guildId && !r.managed) // @everyone shares the guild's id; bots' roles
+        .sort((a, b) => b.position - a.position)
+        .map(({ id, name, color, managed, mentionable }) => ({
+          id,
+          name,
+          color,
+          managed,
+          mentionable: mentionable === true,
+        })),
+    };
+  }
+
+  /**
+   * Whether the bot has Mention Everyone in the channel (for @here, @everyone and roles nobody
+   * may mention): its own member, the server's roles and the channel's overwrites. Null when the
+   * bot is not on the server or Discord does not answer.
+   */
+  async canMentionEveryone(guildId: string, channelId: string): Promise<boolean | null> {
+    const bot = await this.deps.store.load();
+    if (!bot) return null;
+    try {
+      const guild = await this.guildDetails(guildId, false);
+      const member = guild ? await this.memberOf(guildId, bot.user.id, false) : null;
+      const channel = (await this.rawChannels(guildId, false)).find((c) => c.id === channelId);
+      if (!guild || !member || !channel) return null;
+      return has(channelPermissions(guild, member, channel.overwrites ?? []), DISCORD_MENTION_EVERYONE);
+    } catch {
+      return null;
+    }
   }
 
   async roles(guildId: string): Promise<DiscordRoleDto[]> {

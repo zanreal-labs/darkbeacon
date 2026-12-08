@@ -64,6 +64,35 @@ In a map's settings, under **Discord**, a map admin picks **A channel, through t
 - A channel webhook needs no bot and no Discord account: whoever can copy a channel's webhook URL already
   controls that channel.
 
+## What is posted
+
+A newly connected channel posts **pings** only: Strategic and Peacetime, each with its own switch. Everything
+else is under **More events**, off until chosen: Chain (new connections, end of life or critical, danger,
+structures), Kills, Routes (route alerts, the way home from the hubs) and Pilots (arrivals).
+
+A ping is one embed: the map as its author, the title ("Strategic: " in front of a strategic one), the message,
+then only the details that are set, in the order Formup, FC, Comms (https links as masked links) and Doctrine,
+and "Sent by <character> · <EVE time> EVE" as its footer. Strategic pings are urgent: they are posted in quiet
+hours too, without mentions. Peacetime pings wait quiet hours out.
+
+A new exit to known space is posted as the way home through it: "Way home to <home>", the new exits on top
+("New exit: B-VIP9 (NS) via WH3"), then one line per hub with its jumps from home, the exit system, and "high
+sec only" or "low/null only" when the whole gate route keeps to one band. Hubs within 10 jumps come first, in
+bold; the others are listed plain under "Beyond 10 jumps". Exits opened within one batch window are posted
+together. The way home after 10 quiet minutes uses the same layout.
+
+## Mentions
+
+Each ping level mentions its own mix: @here, @everyone and any roles of the connected server ("@here + @FC +
+@Logi"). Peacetime mentions nobody unless chosen. Roles are listed only to someone whose own Discord user may
+configure the connected channel, the same check as connecting it, and a newly chosen role is checked again
+when the settings are saved. Every message sends `allowed_mentions` naming exactly the chosen set
+(`parse: ['everyone']` only for @here or @everyone, `roles` for the roles), so text inside a ping never
+mentions anyone. @here, @everyone and roles that nobody may mention need the bot's **Mention Everyone**
+permission in the channel; the settings warn when it is missing. Quiet hours drop the mentions.
+
+## Checking the binding
+
 After that the binding is checked again every 10 minutes, every minute while it is failing, and on every
 **Send test**. Two things are checked: the bot is still on the server, and whoever connected the channel may
 still configure it. While either is not so, nothing is posted, the waiting messages are dropped, and the tab

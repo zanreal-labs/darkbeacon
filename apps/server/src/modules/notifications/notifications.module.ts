@@ -328,6 +328,7 @@ function every(ms: number, work: () => Promise<unknown>, logger: Logger): () => 
                     solarSystemId: n.solarSystemId ?? null,
                     accountId: n.accountId ?? null,
                     data: n.data ?? null,
+                    fields: n.fields ?? null,
                     createdAt: n.createdAt,
                   },
                   occurredAt: n.createdAt,

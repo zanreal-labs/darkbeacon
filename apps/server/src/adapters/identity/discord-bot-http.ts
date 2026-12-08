@@ -106,6 +106,7 @@ export class DiscordBotHttp implements DiscordBotApi {
       color: number;
       managed: boolean;
       position: number;
+      mentionable?: boolean;
     }>;
     return roles.map((r) => ({
       id: r.id,
@@ -113,6 +114,7 @@ export class DiscordBotHttp implements DiscordBotApi {
       color: r.color ? `#${r.color.toString(16).padStart(6, '0')}` : null,
       managed: r.managed,
       position: r.position,
+      mentionable: r.mentionable === true,
     }));
   }
 

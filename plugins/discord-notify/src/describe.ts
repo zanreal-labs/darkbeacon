@@ -7,6 +7,7 @@ import type {
   MapSystemDto,
   NotificationRaisedDto,
   PingDto,
+  PingFields,
   UniverseSystemDto,
   WayHomeDto,
 } from '@darkbeacon/plugin-sdk';
@@ -35,6 +36,8 @@ export const COLORS = {
 } as const;
 
 export interface Embed {
+  /** Who it is from: the map, linked (pings and the way home). */
+  author?: { name: string; url?: string };
   title: string;
   description?: string;
   url?: string;
@@ -114,16 +117,22 @@ function footer(view: MapView): { text: string } {
 
 const when = (at: number) => new Date(at).toISOString();
 
+/**
+ * The known-space side of a new wormhole out of the chain and the chain system it opens from;
+ * null for anything else (a hole between two wormholes, a gate, Thera).
+ */
+export function exitOf(view: MapView, c: ConnectionDto): { exit: number; inside: number } | null {
+  if (c.type !== 'wormhole') return null;
+  const [a, b] = [view.universe(c.source), view.universe(c.target)];
+  if (isKnownSpace(b?.whClass) && !isKnownSpace(a?.whClass)) return { exit: c.target, inside: c.source };
+  if (isKnownSpace(a?.whClass) && !isKnownSpace(b?.whClass)) return { exit: c.source, inside: c.target };
+  return null;
+}
+
 /** A new connection; louder when it opens a way out to known space. */
 export function connectionAdded(view: MapView, c: ConnectionDto, at: number): Note {
-  const [a, b] = [view.universe(c.source), view.universe(c.target)];
-  const exitSide =
-    isKnownSpace(b?.whClass) && !isKnownSpace(a?.whClass)
-      ? c.target
-      : isKnownSpace(a?.whClass) && !isKnownSpace(b?.whClass)
-        ? c.source
-        : null;
-  const exit = exitSide !== null && c.type === 'wormhole';
+  const exitSide = exitOf(view, c)?.exit ?? null;
+  const exit = exitSide !== null;
   return {
     kind: 'connections',
     embed: {
@@ -213,18 +222,101 @@ export function systemMarkedHostile(view: MapView, s: MapSystemDto, at: number):
   };
 }
 
-export function rallyPing(view: MapView, ping: PingDto, at: number): Note {
+/** What a ping is: an alert sent to the map, or a rally made through the API. */
+export interface PingInput {
+  level: 'strategic' | 'peacetime' | null | undefined;
+  title: string;
+  body: string;
+  /** The character who sent it; null for what the server raised. */
+  author: string | null;
+  fields?: PingFields | null;
+  solarSystemId?: number | null;
+  createdAt: number;
+}
+
+/** A time in EVE time (UTC): `13:01`, with the date (`2026-12-08 13:01`) when not today's. */
+export function eveTime(at: number, now: number = at): string {
+  const iso = new Date(at).toISOString();
+  const day = iso.slice(0, 10);
+  const time = iso.slice(11, 16);
+  return day === new Date(now).toISOString().slice(0, 10) ? time : `${day} ${time}`;
+}
+
+/** Text safe inside a masked link's label: no brackets, no markdown. */
+const linkLabel = (text: string) => text.replace(/[[\]\\*_~`|]/g, '').trim();
+/** A link safe inside a masked link's parentheses. */
+const linkTarget = (url: string) => url.replace(/\(/g, '%28').replace(/\)/g, '%29');
+/** `discord.gg/fleet` for `https://discord.gg/fleet/`. */
+const shortUrl = (url: string) => url.replace(/^https:\/\//, '').replace(/\/+$/, '');
+
+/**
+ * Comms as Discord shows them: each https link a masked link, labelled with the text around it
+ * ("Op 1 https://discord.gg/x" is `[Op 1](https://discord.gg/x)`) or with the link itself
+ * without its scheme. Only https links become links; text without one stays text.
+ */
+export function commsValue(comms: string): string {
+  const links = [...comms.matchAll(/https:\/\/\S+/g)].map((m) => m[0]).filter((l) => URL.canParse(l));
+  if (links.length === 0) return comms.slice(0, 1024);
+  const text = linkLabel(comms.replace(/[a-z][a-z0-9+.-]*:\/\/\S*/gi, ' ').replace(/\s+/g, ' '));
+  if (links.length === 1) return `[${text || linkLabel(shortUrl(links[0]!))}](${linkTarget(links[0]!)})`;
+  const masked = links.map((l) => `[${linkLabel(shortUrl(l))}](${linkTarget(l)})`).join(' · ');
+  return (text ? `${text} · ${masked}` : masked).slice(0, 1024);
+}
+
+/**
+ * A ping as one embed: the map as its author, the title ("Strategic: " in front of a strategic
+ * one's), the message as the description, then only the details that are set, in the order
+ * Formup, FC, Comms (masked https links), Doctrine, and "Sent by <character> · <EVE time> EVE"
+ * as the footer. Strategic is urgent (it mentions, and goes out in quiet hours without them);
+ * peacetime waits quiet hours out. Mentions are never taken from the text: the message's
+ * `allowed_mentions` names only the map's chosen ones, and nothing in an embed pings.
+ */
+export function pingNote(view: MapView, p: PingInput, key?: string, now?: number): Note {
+  const strategic = p.level === 'strategic';
+  const f = p.fields ?? {};
+  const fields: NonNullable<Embed['fields']> = [];
+  if (f.formup)
+    fields.push({
+      name: 'Formup',
+      value: `[${linkLabel(systemLabel(view, f.formup))}](${mapLink(view, f.formup)})`,
+      inline: true,
+    });
+  if (f.fc) fields.push({ name: 'FC', value: f.fc.slice(0, 100), inline: true });
+  if (f.comms) fields.push({ name: 'Comms', value: commsValue(f.comms), inline: true });
+  if (f.doctrine) fields.push({ name: 'Doctrine', value: f.doctrine.slice(0, 200), inline: true });
+  const time = `${eveTime(p.createdAt, now ?? p.createdAt)} EVE`;
+  const system = f.formup ?? p.solarSystemId ?? undefined;
   return {
-    kind: 'pings',
+    kind: strategic ? 'strategic' : 'peacetime',
+    urgent: strategic,
+    ...(key ? { key } : {}),
     embed: {
-      title: `Ping in ${systemLabel(view, ping.solarSystemId)}`,
-      description: ping.message.slice(0, 1000) || undefined,
-      url: mapLink(view, ping.solarSystemId),
-      color: COLORS.ping,
-      footer: footer(view),
-      timestamp: when(at),
+      author: { name: view.map.name.slice(0, 256), url: mapLink(view) },
+      title: `${strategic ? 'Strategic: ' : ''}${p.title}`.slice(0, 256),
+      ...(p.body ? { description: p.body.slice(0, 4000) } : {}),
+      url: mapLink(view, system),
+      color: strategic ? COLORS.critical : COLORS.connection,
+      ...(fields.length > 0 ? { fields } : {}),
+      footer: { text: p.author ? `Sent by ${p.author.slice(0, 100)} · ${time}` : time },
     },
   };
+}
+
+/** A rally made through the API (pings replaced rallies in the app): a peacetime ping. */
+export function rallyPing(view: MapView, ping: PingDto, at: number): Note {
+  const by = ping as PingDto & { characterName?: string | null; createdByName?: string | null };
+  return pingNote(
+    view,
+    {
+      level: 'peacetime',
+      title: `Ping in ${systemLabel(view, ping.solarSystemId)}`,
+      body: ping.message.slice(0, 1000),
+      author: by.characterName ?? by.createdByName ?? null,
+      solarSystemId: ping.solarSystemId,
+      createdAt: at,
+    },
+    `ping:${ping.id}`,
+  );
 }
 
 const NOTIFICATION_KIND: Record<NotificationRaisedDto['kind'], DiscordNotifyKind> = {
@@ -247,7 +339,23 @@ const SEVERITY_COLOR: Record<NotificationRaisedDto['severity'], number> = {
  * without the mention. The routing words it ("Route to Jita: 3 jumps, high-sec only", "3 jumps
  * from the exit Nourvukaiken (0.8)."), whether the jumps count from Home or from the chain.
  */
-export function notificationNote(view: MapView, n: NotificationRaisedDto): Note {
+export function notificationNote(view: MapView, n: NotificationRaisedDto, now?: number): Note {
+  // Alerts are pings: a level of their own (none is peacetime), the ping's embed.
+  if (n.kind === 'alert')
+    return pingNote(
+      view,
+      {
+        level: n.level ?? null,
+        title: n.title,
+        body: n.body,
+        author: n.author,
+        fields: n.fields ?? null,
+        solarSystemId: n.solarSystemId ?? null,
+        createdAt: n.createdAt,
+      },
+      `notification:${n.id}`,
+      now,
+    );
   const route = n.kind === 'route';
   const exit = route && typeof n.data?.exitSystemId === 'number' ? n.data.exitSystemId : undefined;
   const system = n.solarSystemId ?? exit;
@@ -257,14 +365,13 @@ export function notificationNote(view: MapView, n: NotificationRaisedDto): Note 
       : []),
     ...(n.author ? [{ name: 'From', value: n.author.slice(0, 100), inline: true }] : []),
   ];
-  const label = n.kind === 'alert' && n.level === 'strategic' ? 'Strategic: ' : '';
   return {
     kind: NOTIFICATION_KIND[n.kind],
-    ...(route ? {} : { urgent: n.level ? n.level === 'strategic' : n.severity === 'danger' }),
+    ...(route ? {} : { urgent: n.severity === 'danger' }),
     ...(route && n.accountId ? { ping: { accountId: n.accountId } } : {}),
     key: `notification:${n.id}`,
     embed: {
-      title: `${label}${n.title}`.slice(0, 256),
+      title: n.title.slice(0, 256),
       ...(n.body ? { description: n.body.slice(0, 2000) } : {}),
       url: mapLink(view, system),
       color: route ? COLORS.exit : SEVERITY_COLOR[n.severity],
@@ -332,36 +439,86 @@ export function killInChain(view: MapView, kill: KillSummary): Note {
   };
 }
 
-/** At most this many hubs in the way home. */
-export const WAY_HOME_ROUTES = 5;
+/** Hubs this near home (in jumps, from home) lead the way home, in bold. */
+export const WAY_HOME_NEAR_JUMPS = 10;
+/** At most this many hubs are listed one per line; the rest are counted in one line. */
+export const WAY_HOME_LINES = 8;
 
-const SPACE: Record<WayHomeDto['routes'][number]['space'], string> = {
-  high: ' (high-sec only)',
-  low: ' (low/null only)',
-  mixed: '',
+/** The tag of a route whose known-space part keeps to one security band. */
+const SPACE: Record<WayHomeDto['routes'][number]['space'], string | null> = {
+  high: 'high sec only',
+  low: 'low/null only',
+  mixed: null,
 };
 
+/** "J164751 «Whatever Bay»": the system's name, with the map's own name for it. */
+function namedSystem(view: MapView, id: number): string {
+  const name = view.universe(id)?.name ?? `System ${id}`;
+  const placed = view.systems.get(id);
+  const alias = placed?.customName ?? placed?.temporaryName;
+  return alias && alias !== name ? `${name} «${alias}»` : name;
+}
+
+/** The name the map knows a chain system by ("WH3", "Static"), else its own. */
+function shortName(view: MapView, id: number): string {
+  const placed = view.systems.get(id);
+  return placed?.temporaryName ?? placed?.customName ?? view.universe(id)?.name ?? `System ${id}`;
+}
+
+/** A new way out of the chain: the known-space system, and the chain system it opens from. */
+export interface NewExit {
+  exit: number;
+  inside: number;
+}
+
 /**
- * The way home: from each hub of the map, how many jumps and through which mouth the trip
- * leaves known space into the chain, nearest first ("Jita: 7J via Tama (low/null only)").
+ * The way home: from each hub, how many jumps from home and through which exit the trip leaves
+ * known space, nearest first, as the Routes widget routes it. One line per hub ("**Rens** ·
+ * **6J** via Gyng · high sec only"), the tag only when the whole gate route keeps to one security
+ * band; hubs within 10 jumps in bold first, the farther ones plain under "Beyond 10 jumps", and
+ * past eight lines counted as "+3 more". New exits that just opened are named on top. The map is
+ * the author; Discord shows the time under it.
  */
-export function wayHomeNote(view: MapView, wayHome: WayHomeDto, at: number): Note | null {
+export function wayHomeNote(
+  view: MapView,
+  wayHome: WayHomeDto,
+  at: number,
+  newExits: readonly NewExit[] = [],
+): Note | null {
   if (!wayHome.home) return null;
   const home = wayHome.home.solarSystemId;
-  const routes = wayHome.routes.slice(0, WAY_HOME_ROUTES);
-  const lines = routes.map(
-    (r) =>
-      `**${r.hub.name}**: ${r.jumps}J via [${r.mouth.name}](${mapLink(view, r.mouth.solarSystemId)})${SPACE[r.space]}${r.viaEveScout ? ' · through Thera/Turnur' : ''}`,
-  );
+  const line = (r: WayHomeDto['routes'][number], near: boolean) => {
+    const tags = [SPACE[r.space], r.viaEveScout ? 'through Thera/Turnur' : null].filter(Boolean);
+    const hub = near ? `**${r.hub.name}**` : r.hub.name;
+    const jumps = near ? `**${r.jumps}J**` : `${r.jumps}J`;
+    return [`${hub} · ${jumps} via ${r.mouth.name}`, ...tags].join(' · ');
+  };
+  const shown = wayHome.routes.slice(0, WAY_HOME_LINES);
+  const hidden = wayHome.routes.slice(WAY_HOME_LINES);
+  const near = shown.filter((r) => r.jumps <= WAY_HOME_NEAR_JUMPS);
+  const far = shown.filter((r) => r.jumps > WAY_HOME_NEAR_JUMPS);
+  const lines: string[] = [];
+  if (newExits.length > 0) {
+    const named = newExits.map(
+      (e) => `${systemLabel(view, e.exit).replace(/ «[^»]*»/, '')} via ${shortName(view, e.inside)}`,
+    );
+    lines.push(`${newExits.length > 1 ? 'New exits' : 'New exit'}: ${named.join(', ')}`, '');
+  }
+  if (shown.length === 0) lines.push('No hub of the map has a way into the chain right now.');
+  lines.push(...near.map((r) => line(r, true)));
+  if (far.length > 0) {
+    if (near.length > 0) lines.push('');
+    lines.push(`*Beyond ${WAY_HOME_NEAR_JUMPS} jumps*`, ...far.map((r) => line(r, false)));
+  }
+  if (hidden.length > 0) lines.push(`+${hidden.length} more, ${hidden[0]!.jumps}J or farther`);
   return {
-    kind: 'wayHome',
+    kind: newExits.length > 0 ? 'connections' : 'wayHome',
     embed: {
-      title: `Way home to ${systemLabel(view, home)}`,
-      description:
-        routes.length > 0 ? lines.join('\n') : 'No hub of the map has a way into the chain right now.',
+      author: { name: view.map.name.slice(0, 256), url: mapLink(view) },
+      title: `Way home to ${namedSystem(view, home)}`.slice(0, 256),
+      description: lines.join('\n').slice(0, 4000),
       url: mapLink(view, home),
       color: COLORS.exit,
-      footer: footer(view),
       timestamp: when(at),
     },
   };

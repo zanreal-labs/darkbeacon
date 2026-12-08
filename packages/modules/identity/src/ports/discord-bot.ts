@@ -23,6 +23,8 @@ export interface DiscordRole {
   color: string | null;
   managed: boolean;
   position: number;
+  /** Anyone may mention it (without Mention Everyone). */
+  mentionable?: boolean;
 }
 
 export interface DiscordChannel {

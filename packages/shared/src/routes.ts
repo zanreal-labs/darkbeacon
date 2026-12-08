@@ -362,6 +362,15 @@ export const routes = {
       mapRole: 'admin',
       response: z.array(dto.DiscordChannelDto),
     }),
+    /** Roles of the connected server pings may mention (the same check as connecting a channel). */
+    roles: route({
+      method: 'GET',
+      path: '/api/plugins/discord-notify/maps/:mapId/roles',
+      auth: 'account',
+      scope: 'session',
+      mapRole: 'admin',
+      response: dto.DiscordNotifyRolesDto,
+    }),
     /** Whether way-home watches of the map are posted to Discord (members, who set them). */
     routeWatches: route({
       method: 'GET',

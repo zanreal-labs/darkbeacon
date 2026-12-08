@@ -2,9 +2,12 @@
 // requests are checked by hand here (the shared zod schemas describe the same shapes).
 import type {
   DiscordMention,
+  DiscordMentionSet,
   DiscordNotifyKind,
   DiscordNotifySettings,
   DiscordNotifyTargetInput,
+  DiscordPingKind,
+  DiscordPingMentions,
   QuietHours,
   UpdateDiscordNotifyRequest,
 } from '@darkbeacon/plugin-sdk';
@@ -21,11 +24,17 @@ export const KINDS: readonly DiscordNotifyKind[] = [
   'alerts',
   'structures',
   'routes',
+  'strategic',
+  'peacetime',
 ];
+/** The ping levels: each has its own switch and its own mentions. */
+export const PING_KINDS: readonly DiscordPingKind[] = ['strategic', 'peacetime'];
+export const isPingKind = (kind: DiscordNotifyKind): kind is DiscordPingKind =>
+  (PING_KINDS as readonly DiscordNotifyKind[]).includes(kind);
+
 /**
- * Kinds that may mention and are posted in quiet hours. For alerts and structures it depends on
- * the note: a strategic alert or a structure under attack is urgent, a peacetime alert or fuel
- * for under a week is not (`Note.urgent`).
+ * Kinds posted in quiet hours (without mentions). For structures it depends on the note: one
+ * under attack is urgent, fuel for under a week is not (`Note.urgent`).
  */
 export const URGENT_KINDS: readonly DiscordNotifyKind[] = [
   'eol',
@@ -34,6 +43,7 @@ export const URGENT_KINDS: readonly DiscordNotifyKind[] = [
   'pings',
   'alerts',
   'structures',
+  'strategic',
 ];
 /**
  * Kinds posted in quiet hours too (without mentions): the urgent ones, and route alerts, which
@@ -41,26 +51,28 @@ export const URGENT_KINDS: readonly DiscordNotifyKind[] = [
  */
 export const QUIET_HOURS_KINDS: readonly DiscordNotifyKind[] = [...URGENT_KINDS, 'routes'];
 
-/** What a map starts with: the things a fleet acts on, quiet about the chatty ones. */
+export const NO_MENTIONS: DiscordMentionSet = { here: false, everyone: false, roles: [] };
+
+/** What a newly connected channel starts with: the pings, and nothing else until chosen. */
 export const DEFAULT_SETTINGS: DiscordNotifySettings = {
   enabled: true,
   kinds: {
-    connections: true,
-    eol: true,
-    danger: true,
-    // Opt-in: busy chains near null-sec would post all day.
+    strategic: true,
+    peacetime: true,
+    connections: false,
+    eol: false,
+    danger: false,
     kills: false,
-    pings: true,
+    structures: false,
     wayHome: false,
+    routes: false,
     arrivals: false,
-    // Kept for settings saved before route alerts came through the bell as `routes`; unused.
-    routeWatches: true,
-    // What the bell says: someone alerted the map, a structure is in trouble, a route alert.
-    alerts: true,
-    structures: true,
-    routes: true,
+    // Settings saved before pings (rally pings, alerts) and route alerts through the bell; unused.
+    pings: false,
+    alerts: false,
+    routeWatches: false,
   },
-  mention: { kind: 'none', roleId: null, kinds: ['pings', 'alerts'] },
+  mentions: { strategic: NO_MENTIONS, peacetime: NO_MENTIONS },
   quietHours: { enabled: false, start: '23:00', end: '07:00', timeZone: 'UTC' },
   channels: {},
 };
@@ -111,7 +123,9 @@ export function parseUpdate(body: unknown): UpdateDiscordNotifyRequest {
     }
     update.channels = channels;
   }
-  if (body.mention !== undefined) update.mention = parseMention(body.mention);
+  if (body.mentions !== undefined) update.mentions = parseMentions(body.mentions);
+  // A page from before mentions per level: its one mention becomes the strategic set.
+  else if (body.mention !== undefined) update.mentions = legacyMentions(parseMention(body.mention));
   if (body.quietHours !== undefined) update.quietHours = parseQuietHours(body.quietHours);
   if (body.target !== undefined) update.target = body.target === null ? null : parseTarget(body.target);
   return update;
@@ -134,6 +148,56 @@ function parseMention(value: unknown): DiscordMention {
     throw new RequestError('mention.kinds lists what may mention');
   }
   return { kind, roleId, kinds: [...new Set(value.kinds)] as DiscordMention['kinds'] };
+}
+
+function parseMentions(value: unknown): DiscordPingMentions {
+  if (!isObject(value)) throw new RequestError('mentions must be an object');
+  return {
+    strategic: parseMentionSet(value.strategic ?? NO_MENTIONS, 'strategic'),
+    peacetime: parseMentionSet(value.peacetime ?? NO_MENTIONS, 'peacetime'),
+  };
+}
+
+/** Most roles one level may mention (`DISCORD_MENTION_ROLES_MAX`). */
+const MENTION_ROLES_MAX = 10;
+
+function parseMentionSet(value: unknown, level: string): DiscordMentionSet {
+  if (!isObject(value)) throw new RequestError(`mentions.${level} must be an object`);
+  const { here = false, everyone = false, roles = [] } = value;
+  if (typeof here !== 'boolean') throw new RequestError(`mentions.${level}.here must be true or false`);
+  if (typeof everyone !== 'boolean')
+    throw new RequestError(`mentions.${level}.everyone must be true or false`);
+  if (!Array.isArray(roles) || roles.some((r) => typeof r !== 'string' || !SNOWFLAKE.test(r)))
+    throw new RequestError(`mentions.${level}.roles must be Discord roles`);
+  const unique = [...new Set(roles as string[])];
+  if (unique.length > MENTION_ROLES_MAX)
+    throw new RequestError(`At most ${MENTION_ROLES_MAX} roles per ping level`);
+  return { here, everyone, roles: unique };
+}
+
+/** The one mention of settings from before levels: its pings and alerts are the strategic set. */
+export function legacyMentions(mention: DiscordMention | undefined): DiscordPingMentions {
+  const pings = mention?.kinds.some((k) => k === 'pings' || k === 'alerts') ?? false;
+  const strategic: DiscordMentionSet =
+    !pings || !mention || mention.kind === 'none'
+      ? NO_MENTIONS
+      : mention.kind === 'here'
+        ? { here: true, everyone: false, roles: [] }
+        : { here: false, everyone: false, roles: mention.roleId ? [mention.roleId] : [] };
+  return { strategic, peacetime: NO_MENTIONS };
+}
+
+/** Nothing chosen: the level mentions nobody. */
+export const mentionsNobody = (set: DiscordMentionSet | null | undefined): boolean =>
+  !set || (!set.here && !set.everyone && set.roles.length === 0);
+
+/** Several sets as one (a message carrying pings of both levels mentions both). */
+export function unionMentions(sets: ReadonlyArray<DiscordMentionSet>): DiscordMentionSet {
+  return {
+    here: sets.some((s) => s.here),
+    everyone: sets.some((s) => s.everyone),
+    roles: [...new Set(sets.flatMap((s) => s.roles))],
+  };
 }
 
 function parseQuietHours(value: unknown): QuietHours {
@@ -201,19 +265,34 @@ export function inQuietHours(quiet: QuietHours, at: number): boolean {
   return start < end ? now >= start && now < end : now >= start || now < end;
 }
 
-/** Stored settings over the defaults (new kinds added later start with their default). */
+/**
+ * Stored settings over the defaults. Settings saved before pings had levels read as they meant:
+ * the rally pings switch (else the alerts one) is both ping switches, the one mention is the
+ * strategic set when it was on for pings or alerts, and kinds added since start off.
+ */
 export function withDefaults(stored: Partial<DiscordNotifySettings> | null): DiscordNotifySettings {
+  if (!stored) return DEFAULT_SETTINGS;
+  const saved: Partial<Record<DiscordNotifyKind, boolean>> = { ...stored.kinds };
+  const legacy = saved.pings ?? saved.alerts;
+  const kinds = { ...DEFAULT_SETTINGS.kinds, ...saved };
+  if (saved.strategic === undefined && legacy !== undefined) kinds.strategic = legacy;
+  if (saved.peacetime === undefined && legacy !== undefined) kinds.peacetime = legacy;
+  const { mention, ...rest } = stored;
+  const mentions = stored.mentions ?? legacyMentions(mention);
   return {
     ...DEFAULT_SETTINGS,
-    ...stored,
-    kinds: { ...DEFAULT_SETTINGS.kinds, ...stored?.kinds },
-    mention: { ...DEFAULT_SETTINGS.mention, ...stored?.mention },
-    quietHours: { ...DEFAULT_SETTINGS.quietHours, ...stored?.quietHours },
-    channels: { ...stored?.channels },
+    ...rest,
+    kinds,
+    mentions: {
+      strategic: { ...NO_MENTIONS, ...mentions.strategic },
+      peacetime: { ...NO_MENTIONS, ...mentions.peacetime },
+    },
+    quietHours: { ...DEFAULT_SETTINGS.quietHours, ...stored.quietHours },
+    channels: { ...stored.channels },
   };
 }
 
-/** Whether a note may mention and go out in quiet hours: an urgent kind, and urgent itself. */
+/** Whether a note goes out in quiet hours (without mentions): an urgent kind, and urgent itself. */
 export function isUrgent(note: { kind: DiscordNotifyKind; urgent?: boolean }): boolean {
   return URGENT_KINDS.includes(note.kind) && note.urgent !== false;
 }

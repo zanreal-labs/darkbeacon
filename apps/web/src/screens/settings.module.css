@@ -486,6 +486,20 @@ ul.chips {
   font-size: var(--dbk-font-size-small);
 }
 
+/* Discord: a ping level's switch, with who it mentions under it. */
+.pingLevel {
+  display: grid;
+  gap: var(--dbk-space-2);
+}
+
+.roleDot {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
 /* Discord: a channel per kind, the kind on the left and its channel on the right. */
 .kindChannels {
   display: grid;

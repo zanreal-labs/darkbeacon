@@ -1,4 +1,4 @@
-import type { DiscordBotPort, DiscordMention } from '@darkbeacon/plugin-sdk';
+import type { DiscordBotPort, DiscordMentionSet } from '@darkbeacon/plugin-sdk';
 import type { Embed } from './describe.js';
 import type { Target } from './store.js';
 
@@ -9,29 +9,35 @@ export type SendResult =
 
 export interface Message {
   embeds: Embed[];
-  mention: Pick<DiscordMention, 'kind' | 'roleId'> | null;
-  /** Discord users to mention by name (the members whose way-home watch opened). */
+  /** Who the message mentions (the map's choice for the pings in it); null mentions nobody. */
+  mention: DiscordMentionSet | null;
+  /** Discord users to mention by name (the members whose route alert opened). */
   users?: readonly string[];
 }
 
 const SNOWFLAKE = /^\d{1,20}$/;
 
 /**
- * Discord's Create Message / Execute Webhook body: embeds and the mentions asked for, with
- * `allowed_mentions` naming exactly those, so nothing else in the message pings.
+ * Discord's Create Message / Execute Webhook body: embeds, and as `content` only the mentions
+ * asked for, with `allowed_mentions` naming exactly those: `parse: ['everyone']` only for @here
+ * or @everyone, the roles and users by id. Text in embeds never pings, and nothing in a ping's
+ * own text reaches `content`, so a ping that says "@everyone" or `<@&role>` mentions nobody.
  */
 export function messageBody(message: Message, username: string | null): Record<string, unknown> {
   const mention = message.mention;
   const users = [...new Set(message.users ?? [])].filter((id) => SNOWFLAKE.test(id)).slice(0, 100);
+  const roles = [...new Set(mention?.roles ?? [])].filter((id) => SNOWFLAKE.test(id)).slice(0, 100);
+  const everyone = mention?.here === true || mention?.everyone === true;
   const parts = [
-    mention?.kind === 'here' ? '@here' : null,
-    mention?.kind === 'role' && mention.roleId ? `<@&${mention.roleId}>` : null,
+    mention?.here ? '@here' : null,
+    mention?.everyone ? '@everyone' : null,
+    ...roles.map((id) => `<@&${id}>`),
     ...users.map((id) => `<@${id}>`),
   ].filter((part): part is string => part !== null);
   const content = parts.length > 0 ? parts.join(' ') : undefined;
   const allowed = {
-    parse: mention?.kind === 'here' ? ['everyone'] : [],
-    ...(mention?.kind === 'role' && mention.roleId ? { roles: [mention.roleId] } : {}),
+    parse: everyone ? ['everyone'] : [],
+    ...(roles.length > 0 ? { roles } : {}),
     ...(users.length > 0 ? { users } : {}),
   };
   return {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DISCORD_MANAGE_CHANNELS,
   DISCORD_MANAGE_GUILD,
+  DISCORD_MENTION_EVERYONE,
   DISCORD_VIEW_CHANNEL,
 } from '../domain/discord-permissions.js';
 import type {
@@ -33,6 +34,8 @@ function world() {
           { id: '500', permissions: VIEW },
           { id: '510', permissions: String(DISCORD_MANAGE_GUILD) },
           { id: '520', permissions: String(DISCORD_MANAGE_CHANNELS) },
+          // The bot's own role: it may mention everyone, except where a channel says no.
+          { id: '530', permissions: String(DISCORD_MENTION_EVERYONE | DISCORD_VIEW_CHANNEL) },
         ],
       },
     ],
@@ -58,8 +61,11 @@ function world() {
           kind: 'text',
           category: null,
           position: 1,
-          // Channel keepers may not manage this one.
-          overwrites: [{ id: '520', type: 0, allow: '0', deny: String(DISCORD_MANAGE_CHANNELS) }],
+          // Channel keepers may not manage this one, and the bot may not mention everyone here.
+          overwrites: [
+            { id: '520', type: 0, allow: '0', deny: String(DISCORD_MANAGE_CHANNELS) },
+            { id: '530', type: 0, allow: '0', deny: String(DISCORD_MENTION_EVERYONE) },
+          ],
         },
       ],
     ],
@@ -69,6 +75,19 @@ function world() {
     ['500:3001', ['520']], // channel keeper on Hard Knocks
     ['500:3002', ['510']], // officer on Hard Knocks
     ['700:3001', []], // a plain member of the other alliance
+    ['500:7001', ['530']], // the bot itself
+  ]);
+  const roles = new Map([
+    [
+      '500',
+      [
+        { id: '500', name: '@everyone', color: null, managed: false, position: 0, mentionable: false },
+        { id: '510', name: 'Officer', color: '#e67e22', managed: false, position: 3, mentionable: false },
+        { id: '520', name: 'Keeper', color: null, managed: false, position: 2, mentionable: true },
+        { id: '530', name: 'Beacon', color: null, managed: true, position: 4, mentionable: false },
+      ],
+    ],
+    ['700', [{ id: '710', name: 'Other FC', color: null, managed: false, position: 1, mentionable: true }]],
   ]);
   const calls: string[] = [];
   const api: DiscordBotApi = {
@@ -77,7 +96,10 @@ function world() {
       calls.push('guilds');
       return guilds;
     },
-    roles: async () => [],
+    roles: async (_t, guildId) => {
+      calls.push(`roles:${guildId}`);
+      return roles.get(guildId) ?? [];
+    },
     channels: async (_t, guildId) => {
       calls.push(`channels:${guildId}`);
       return channels.get(guildId) ?? [];
@@ -122,6 +144,46 @@ describe('the public Discord bot', () => {
     expect(await w.service.bindableGuilds('3999')).toEqual([]);
     // Membership alone lists the server for role pickers, not for binding.
     expect((await w.service.memberGuilds('3001')).map((g) => g.id)).toEqual(['500', '700']);
+  });
+
+  it("lists a server's roles only to whoever may bind the channel", async () => {
+    const w = world();
+    // The channel keeper on the channel they manage: the server's own roles, not @everyone nor
+    // the bot's managed role, highest first.
+    expect(await w.service.bindableRoles('500', '601', '3001')).toEqual({
+      ok: true,
+      roles: [
+        { id: '510', name: 'Officer', color: '#e67e22', managed: false, mentionable: false },
+        { id: '520', name: 'Keeper', color: null, managed: false, mentionable: true },
+      ],
+    });
+    // Not on a channel they may not manage, not on another alliance's server, not as a stranger.
+    expect(await w.service.bindableRoles('500', '602', '3001')).toMatchObject({
+      ok: false,
+      reason: 'forbidden',
+    });
+    expect(await w.service.bindableRoles('700', '701', '3001')).toMatchObject({
+      ok: false,
+      reason: 'forbidden',
+    });
+    expect(await w.service.bindableRoles('500', '601', '3999')).toMatchObject({
+      ok: false,
+      reason: 'not-member',
+    });
+    expect(await w.service.bindableRoles('900', '901', '3001')).toMatchObject({
+      ok: false,
+      reason: 'bot-not-in-guild',
+    });
+    // Refused callers never made the bot read the other server's roles.
+    expect(w.calls).not.toContain('roles:700');
+  });
+
+  it('knows where the bot may mention everyone', async () => {
+    const w = world();
+    expect(await w.service.canMentionEveryone('500', '601')).toBe(true);
+    expect(await w.service.canMentionEveryone('500', '602')).toBe(false);
+    // Not on the server's member list as far as Discord says: unknown.
+    expect(await w.service.canMentionEveryone('700', '701')).toBeNull();
   });
 
   it('offers and allows only the channels the person may manage', async () => {

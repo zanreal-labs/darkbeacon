@@ -31,12 +31,16 @@ const ALL = {
   alerts: true,
   structures: true,
   routes: true,
+  strategic: true,
+  peacetime: true,
 };
+const NOBODY = { here: false, everyone: false, roles: [] as string[] };
 
 const UNIVERSE: Record<number, Partial<UniverseSystemDto>> = {
   31000001: { name: 'J100001', whClass: 3 },
   31000002: { name: 'J100002', whClass: 5 },
   30002537: { name: 'Amamake', whClass: 8 },
+  30000142: { name: 'Jita', whClass: 7 },
 };
 const universe = (id: number) => (UNIVERSE[id] ? ({ id, ...UNIVERSE[id] } as UniverseSystemDto) : null);
 
@@ -93,6 +97,12 @@ describeEachDialect('discord-notify plugin', (t) => {
         ['603', 'staff'],
       ]),
       linked: new Set(['a']),
+      roles: [
+        { id: '42', name: 'FC', color: '#e67e22', mentionable: true },
+        { id: '43', name: 'Logi', color: null, mentionable: false },
+      ],
+      /** Channels where the bot has Mention Everyone. */
+      mentionEveryone: new Set(['601']),
     };
     let answer = () => new Response(JSON.stringify({ id: 'm' }), { status: 200 });
     const fetchFn = async (url: string, init?: RequestInit) => {
@@ -166,6 +176,14 @@ describeEachDialect('discord-notify plugin', (t) => {
           },
           installUrl: async ({ mapSlug }: { mapSlug: string }) =>
             `https://discord.com/oauth2/authorize?client_id=7001&state=${mapSlug}`,
+          bindableRoles: async (accountId: string, guildId: string, channelId: string) => {
+            if (!discordSide.linked.has(accountId)) return null;
+            if (!discordSide.allowed.has(`${accountId}:${guildId}:${channelId}`))
+              return { ok: false, reason: 'forbidden', message: 'You need Manage Channels there' };
+            return { ok: true, roles: discordSide.roles };
+          },
+          canMentionEveryone: async (_guildId: string, channelId: string) =>
+            discordSide.mentionEveryone.has(channelId),
         },
         clock: { now: () => now },
       },
@@ -275,14 +293,14 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect((await s.state()).status.lastSentAt).toBe(s.now());
   });
 
-  it('turns map events into batched embeds, with mentions only for urgent kinds', async () => {
+  it('turns map events into batched embeds, with mentions only for pings', async () => {
     const s = await setup();
     // Nothing is kept before a channel is connected.
     await s.emit('connection.added', connection('c0', 31000001, 31000002));
     await s.call('PUT', '', {
       target: { kind: 'webhook', url: HOOK },
       kinds: ALL,
-      mention: { kind: 'here', roleId: null, kinds: ['eol'] },
+      mentions: { strategic: { here: true, everyone: false, roles: [] }, peacetime: NOBODY },
     });
     expect((await s.state()).status.pending).toBe(0);
 
@@ -308,11 +326,10 @@ describeEachDialect('discord-notify plugin', (t) => {
     await s.app.flush();
     expect(s.posts).toHaveLength(1);
     const [post] = s.posts;
-    expect(post).toMatchObject({
-      username: 'Darkbeacon',
-      content: '@here',
-      allowed_mentions: { parse: ['everyone'] },
-    });
+    // End of life is urgent but no ping: it mentions nobody.
+    expect(post).toMatchObject({ username: 'Darkbeacon', allowed_mentions: { parse: [] } });
+    expect(post).not.toHaveProperty('content');
+    // Without a way home known yet, a new exit is told as a new connection.
     expect((post!.embeds as Array<{ title: string; url: string }>).map((e) => e.title)).toEqual([
       'New exit to Amamake (LS)',
       'End of life: J100001 (C3) ↔ Amamake (LS)',
@@ -322,6 +339,36 @@ describeEachDialect('discord-notify plugin', (t) => {
       'https://beacon.example/m/home-chain?system=30002537',
     );
     expect(await s.state()).toMatchObject({ status: { pending: 0, lastSentAt: s.now(), lastError: null } });
+
+    // A strategic ping mentions the strategic set; a rally made through the API is a peacetime
+    // ping, which mentions nobody by default.
+    await s.emit('notification.raised', {
+      id: 'n1',
+      mapId: 'm1',
+      kind: 'alert',
+      severity: 'danger',
+      title: 'Form up',
+      body: '',
+      url: null,
+      author: 'Ayla Vex',
+      level: 'strategic',
+      createdAt: s.now(),
+    });
+    await s.emit('ping.created', {
+      id: 'p9',
+      solarSystemId: 31000001,
+      message: 'Here',
+      createdBy: 'a',
+      createdByName: 'Ayla',
+      characterName: 'Ayla Vex',
+      createdAt: s.now(),
+    });
+    s.advance(10_000);
+    await s.app.flush();
+    expect(s.posts[1]).toMatchObject({ content: '@here', allowed_mentions: { parse: ['everyone'] } });
+    expect(
+      (s.posts[1]!.embeds as Array<{ title: string; footer: { text: string } }>).map((e) => e.title),
+    ).toEqual(['Strategic: Form up', 'Ping in J100001 (C3)']);
   });
 
   it('retries failed posts, waits out rate limits and reports the last error', async () => {
@@ -357,22 +404,35 @@ describeEachDialect('discord-notify plugin', (t) => {
     await s.call('PUT', '', {
       target: { kind: 'webhook', url: HOOK },
       kinds: ALL,
-      mention: { kind: 'here', roleId: null, kinds: ['pings'] },
+      mentions: {
+        strategic: { here: true, everyone: true, roles: [] },
+        peacetime: { here: true, everyone: false, roles: [] },
+      },
       quietHours: { enabled: true, start: '11:00', end: '13:00', timeZone: 'UTC' },
     });
     await s.emit('connection.added', connection('c3', 31000001, 31000002));
-    await s.emit('ping.created', {
-      id: 'p',
-      solarSystemId: 31000001,
-      message: 'Form up',
-      createdBy: 'a',
-      createdAt: 0,
+    const alert = (level: string, title: string) => ({
+      id: `n-${level}`,
+      mapId: 'm1',
+      kind: 'alert',
+      severity: 'danger',
+      title,
+      body: '',
+      url: null,
+      author: 'Ayla Vex',
+      level,
+      createdAt: s.now(),
     });
+    await s.emit('notification.raised', alert('peacetime', 'Ratting'));
+    await s.emit('notification.raised', alert('strategic', 'Form up'));
     s.advance(10_000);
     await s.app.flush();
     expect(s.posts).toHaveLength(1);
     expect(s.posts[0]).not.toHaveProperty('content');
-    expect((s.posts[0]!.embeds as unknown[]).length).toBe(1);
+    expect(s.posts[0]!.allowed_mentions).toEqual({ parse: [] });
+    expect((s.posts[0]!.embeds as Array<{ title: string }>).map((e) => e.title)).toEqual([
+      'Strategic: Form up',
+    ]);
   });
 
   it('posts a route alert once, through the bell, mentioning only the member who set it', async () => {
@@ -383,7 +443,7 @@ describeEachDialect('discord-notify plugin', (t) => {
     await s.call('PUT', '', {
       target: { kind: 'webhook', url: HOOK },
       kinds: ALL,
-      mention: { kind: 'here', roleId: null, kinds: ['pings'] },
+      mentions: { strategic: { here: true, everyone: false, roles: [] }, peacetime: NOBODY },
     });
     expect((await s.call('GET', '/route-watches', undefined, 'member')).body).toEqual({ posting: true });
 
@@ -497,8 +557,9 @@ describeEachDialect('discord-notify plugin', (t) => {
     s.advance(10_000);
     await s.app.flush();
     expect((s.posts[0]!.embeds as Array<{ title: string; description: string }>)[0]).toMatchObject({
-      title: 'Way home to J100001 (C3)',
-      description: expect.stringMatching(/^\*\*Jita\*\*: 7J via \[Amamake\]\(.+\) \(low\/null only\)$/),
+      author: { name: 'Home chain' },
+      title: 'Way home to J100001',
+      description: '**Jita** · **7J** via Amamake · low/null only',
     });
     // The same way home again: nothing new to say.
     await s.emit('routes.way_home_changed', wayHome(7));
@@ -511,6 +572,71 @@ describeEachDialect('discord-notify plugin', (t) => {
 
     await s.emit('map.removed', { id: 'm1' });
     expect(await s.state()).toMatchObject({ target: null, status: { lastSentAt: null } });
+  });
+
+  it('tells new exits as the way home through them, one list for exits opened together', async () => {
+    const s = await setup();
+    await s.call('PUT', '', {
+      target: { kind: 'webhook', url: HOOK },
+      kinds: { connections: true, wayHome: true },
+    });
+    const hub = (name: string, id: number) => ({
+      solarSystemId: id,
+      name,
+      security: 0.9,
+      kind: 'map',
+      near: null,
+    });
+    const amamake = { solarSystemId: 30002537, name: 'Amamake', security: 0.4 };
+    const wayHome = (routes: Array<{ name: string; jumps: number; space: string }>) => ({
+      home: { solarSystemId: 31000001, name: 'J100001' },
+      routes: routes.map((r, i) => ({
+        hub: hub(r.name, i + 1),
+        jumps: r.jumps,
+        mouth: amamake,
+        space: r.space,
+        viaEveScout: false,
+      })),
+    });
+    await s.emit('routes.way_home_changed', wayHome([{ name: 'Rens', jumps: 14, space: 'mixed' }]));
+    s.advance(60_000);
+
+    // Two exits within the batch window, then the way home routed through them.
+    s.systems.push(system(30000142));
+    await s.emit('connection.added', connection('c8', 31000002, 30002537));
+    s.advance(3_000);
+    await s.emit('connection.added', connection('c9', 31000001, 30000142));
+    await s.emit(
+      'routes.way_home_changed',
+      wayHome([
+        { name: 'Hek', jumps: 6, space: 'high' },
+        { name: 'Rens', jumps: 12, space: 'low' },
+      ]),
+    );
+    // Inner connections are not exits.
+    await s.emit('connection.added', connection('c10', 31000001, 31000002));
+    s.advance(8_000);
+    await s.app.flush();
+    s.advance(10_000);
+    await s.app.flush();
+    expect(s.posts).toHaveLength(1);
+    const embeds = s.posts[0]!.embeds as Array<{ title: string; description: string }>;
+    expect(embeds.map((e) => e.title)).toEqual([
+      'New connection: J100001 (C3) ↔ J100002 (C5)',
+      'Way home to J100001',
+    ]);
+    expect(embeds[1]!.description.split('\n')).toEqual([
+      'New exits: Amamake (LS) via J100002, Jita (HS) via J100001',
+      '',
+      '**Hek** · **6J** via Amamake · high sec only',
+      '',
+      '*Beyond 10 jumps*',
+      'Rens · 12J via Amamake · low/null only',
+    ]);
+    // The quiet-period way home does not post the same list again.
+    s.advance(11 * 60_000);
+    await s.app.digests();
+    expect((await s.state()).status.pending).toBe(0);
   });
   it("binds only servers and channels the caller's own Discord user may configure", async () => {
     const s = await setup();
@@ -599,13 +725,15 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect(state.status.pending).toBe(0);
   });
 
-  it('posts what the bell keeps: strategic alerts urgent, peacetime ones not', async () => {
+  it('posts what the bell keeps: strategic pings urgent, peacetime ones not', async () => {
     const s = await setup();
+    // A page from before levels: its role for alerts becomes the strategic set.
     await s.call('PUT', '', {
       target: { kind: 'channel', guildId: '500', channelId: '601' },
       kinds: ALL,
       mention: { kind: 'role', roleId: '42', kinds: ['alerts', 'structures'] },
     });
+    expect((await s.state()).mentions.strategic).toEqual({ here: false, everyone: false, roles: ['42'] });
     const raised = (over: Record<string, unknown>) => ({
       id: `n${Math.random()}`,
       mapId: 'm1',
@@ -623,11 +751,18 @@ describeEachDialect('discord-notify plugin', (t) => {
     s.advance(10_000);
     await s.app.flush();
     expect(s.botPosts).toHaveLength(1);
-    expect(s.botPosts[0]!.body).toMatchObject({
+    expect(s.botPosts[0]!.body).toEqual({
       content: '<@&42>',
       allowed_mentions: { parse: [], roles: ['42'] },
       embeds: [
-        { title: 'Strategic: Form up', fields: [{ name: 'System' }, { name: 'From', value: 'Ayla Vex' }] },
+        {
+          author: { name: 'Home chain', url: 'https://beacon.example/m/home-chain' },
+          title: 'Strategic: Form up',
+          description: 'Loki on the hole',
+          url: 'https://beacon.example/m/home-chain?system=31000001',
+          color: 0xe05a5a,
+          footer: { text: 'Sent by Ayla Vex · 12:00 EVE' },
+        },
       ],
     });
 
@@ -640,7 +775,7 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect(s.botPosts).toHaveLength(2);
     expect(s.botPosts[1]!.body.content).toBeUndefined();
 
-    // Structures: an attack mentions, fuel for under a week does not.
+    // Structures never mention (only pings do); both go out.
     await s.emit(
       'notification.raised',
       raised({ kind: 'structure', title: 'Fortizar: Reinforced', author: null }),
@@ -658,9 +793,10 @@ describeEachDialect('discord-notify plugin', (t) => {
     await s.app.flush();
     expect(s.botPosts).toHaveLength(3);
     expect(s.botPosts[2]!.body).toMatchObject({
-      content: '<@&42>',
+      allowed_mentions: { parse: [] },
       embeds: [{ title: 'Fortizar: Reinforced' }, { title: 'Fortizar: Fuel for under a week' }],
     });
+    expect(s.botPosts[2]!.body.content).toBeUndefined();
 
     // Quiet hours: the strategic one comes through without a mention, the peacetime one waits.
     await s.call('PUT', '', { quietHours: { enabled: true, start: '00:00', end: '23:59', timeZone: 'UTC' } });
@@ -690,12 +826,12 @@ describeEachDialect('discord-notify plugin', (t) => {
 
     // A channel per kind is checked like the connected one; the connected one itself is no change.
     expect((await s.call('PUT', '', { channels: { kills: '603' } })).status).toBe(400);
-    const saved = await s.call('PUT', '', { channels: { kills: '602', pings: '601' } });
+    const saved = await s.call('PUT', '', { channels: { kills: '602', strategic: '601' } });
     expect(saved.body).toMatchObject({
       channels: { kills: '602' },
       channelLabels: { kills: '#kills on Hard Knocks' },
     });
-    expect((saved.body as DiscordNotifyStateDto).channels).not.toHaveProperty('pings');
+    expect((saved.body as DiscordNotifyStateDto).channels).not.toHaveProperty('strategic');
 
     const kill = {
       id: 1234,
@@ -736,5 +872,75 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect((await s.state()).channels).toEqual({});
     await s.call('PUT', '', { target: { kind: 'webhook', url: HOOK } });
     expect((await s.call('PUT', '', { channels: { kills: '602' } })).status).toBe(400);
+  });
+
+  it("lists the connected server's roles only to who may configure its channel, and mentions mixes of them", async () => {
+    const s = await setup();
+    // No channel through the bot: no roles.
+    expect((await s.call('GET', '/roles')).status).toBe(400);
+    await s.call('PUT', '', { target: { kind: 'channel', guildId: '500', channelId: '601' } });
+
+    // Members are not map admins; an admin without Discord, or without Manage Channels there,
+    // sees no roles and cannot pick any.
+    expect((await s.call('GET', '/roles', undefined, 'member')).status).toBe(403);
+    expect((await s.call('GET', '/roles', undefined, 'admin', { accountId: 'b' })).body).toEqual({
+      linked: false,
+      roles: [],
+    });
+    s.discordSide.linked.add('c');
+    s.discordSide.members.add('c:500');
+    const outsider = await s.call('GET', '/roles', undefined, 'admin', { accountId: 'c' });
+    expect(outsider.status).toBe(400);
+    expect(JSON.stringify(outsider.body)).not.toContain('Logi');
+    const mix = {
+      strategic: { here: true, everyone: false, roles: ['42', '43'] },
+      peacetime: { here: false, everyone: false, roles: ['43'] },
+    };
+    expect((await s.call('PUT', '', { mentions: mix }, 'admin', { accountId: 'c' })).status).toBe(400);
+    // A role of another server is refused.
+    expect(
+      (await s.call('PUT', '', { mentions: { ...mix, peacetime: { ...NOBODY, roles: ['999'] } } })).status,
+    ).toBe(400);
+
+    expect((await s.call('GET', '/roles')).body).toEqual({ linked: true, roles: s.discordSide.roles });
+    const saved = await s.call('PUT', '', { mentions: mix, kinds: { strategic: true, peacetime: true } });
+    expect(saved.status).toBe(200);
+    expect((saved.body as DiscordNotifyStateDto).mentions).toEqual(mix);
+    expect((saved.body as DiscordNotifyStateDto).mentionEveryone).toBe(true);
+    // Saving other things later needs no check for roles already chosen.
+    expect(
+      (await s.call('PUT', '', { mentions: mix, enabled: true }, 'admin', { accountId: 'c' })).status,
+    ).toBe(200);
+
+    const alert = (id: string, level: string) => ({
+      id,
+      mapId: 'm1',
+      kind: 'alert',
+      severity: 'danger',
+      title: '@everyone <@&99> form up',
+      body: '@here',
+      url: null,
+      author: 'Ayla Vex',
+      level,
+      createdAt: s.now(),
+    });
+    await s.emit('notification.raised', alert('n1', 'strategic'));
+    s.advance(10_000);
+    await s.app.flush();
+    expect(s.botPosts[0]!.body).toMatchObject({
+      content: '@here <@&42> <@&43>',
+      allowed_mentions: { parse: ['everyone'], roles: ['42', '43'] },
+    });
+    await s.emit('notification.raised', alert('n2', 'peacetime'));
+    s.advance(10_000);
+    await s.app.flush();
+    expect(s.botPosts[1]!.body).toMatchObject({
+      content: '<@&43>',
+      allowed_mentions: { parse: [], roles: ['43'] },
+    });
+
+    // Pings going to a channel where the bot lacks Mention Everyone: the settings say so.
+    await s.call('PUT', '', { channels: { peacetime: '602' } });
+    expect((await s.state()).mentionEveryone).toBe(false);
   });
 });
