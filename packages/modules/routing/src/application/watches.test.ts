@@ -104,7 +104,7 @@ const VIEWER = account('viewer');
 const ROLES: Record<string, MapRole> = { pilot: 'member', other: 'member', admin: 'admin', viewer: 'viewer' };
 const MIN = 60_000;
 
-function setup() {
+function setup({ unconnected = [] as number[] } = {}) {
   const connections: ConnectionDto[] = [
     hole('c1', HOME, MOUTH_LS),
     hole('c2', HOME, W2),
@@ -115,7 +115,7 @@ function setup() {
     universe,
     chains: {
       chain: async () => ({
-        systems: [HOME, W2, MOUTH_HS, MOUTH_LS, J_ELSEWHERE].map((id) => ({
+        systems: [HOME, W2, MOUTH_HS, MOUTH_LS, J_ELSEWHERE, ...unconnected].map((id) => ({
           solarSystemId: id,
           visible: true,
           ...(id === home ? { status: 'home' as const } : {}),
@@ -335,6 +335,14 @@ describe('way-home watches', () => {
     await service.create(PILOT, 'm', { solarSystemId: AMARR, maxJumps: 1, mode: 'highsec', from: 'chain' });
     await service.evaluate('m');
     expect(raised).toHaveLength(2);
+  });
+
+  it('counts from the chain only through systems joined to it, not one connected to nothing', async () => {
+    // Ashab is on the map, one gate from Amarr, but no hole leads to it.
+    const { service, raised } = setup({ unconnected: [HS1] });
+    await service.create(PILOT, 'm', { solarSystemId: AMARR, maxJumps: 3, mode: 'highsec', from: 'chain' });
+    await service.evaluate('m');
+    expect(raised.map((n) => [n.data.exitSystemId, n.data.jumps])).toEqual([[MOUTH_HS, 2]]);
   });
 
   it('tells the pilot once per new route: not on every look, again when the exit changes', async () => {

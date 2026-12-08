@@ -67,7 +67,7 @@ function left(expiresAt: number, now: number): string {
 
 /**
  * The route alerts as one quiet line of chips: where to, the limit and rule, and the route while
- * one is open ("Amarr ≤10 HS · open via Irnin, 9"). × removes one; a map admin also sees others'.
+ * one is open ("Amarr ≤10 HS · 9j via Irnin"). × removes one; a map admin also sees others'.
  */
 export function WatchChips({
   mapId,
@@ -99,7 +99,8 @@ export function WatchChips({
             <span className={styles.watchText}>
               {watch.target.name} ≤{watch.maxJumps}
               {RULE_SHORT[watch.mode]}
-              {route ? ` · open via ${route.mouth.name}, ${route.jumps}` : ''}
+              {/* The jumps before the exit, so a narrow column cuts the exit's name, not the count. */}
+              {route ? ` · ${route.jumps}j via ${route.mouth.name}` : ''}
               {mine ? '' : ` · ${watch.ownerName}`}
             </span>
             <button

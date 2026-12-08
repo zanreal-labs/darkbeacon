@@ -30,6 +30,7 @@ import { isWormholeSpace, watchPolicy } from '../domain/modes.js';
 import { DEFAULT_ROUTE_OPTIONS, type RouteOptions } from '../domain/options.js';
 import {
   chainTrip,
+  connectedChain,
   shortestTrip,
   stepWatch,
   WAITING,
@@ -257,7 +258,12 @@ export class RouteWatches {
     if (!chain) return;
     const homeId = chain.systems.find((s) => s.status === 'home')?.solarSystemId;
     const homeSystem = homeId === undefined ? null : this.deps.universe.getSystem(homeId);
-    const chainIds = chain.systems.map((s) => s.solarSystemId);
+    // Counted from the chain: the systems joined to Home (or to anything) through its connections.
+    const chainIds = connectedChain(
+      chain.systems.map((s) => s.solarSystemId),
+      chain.connections,
+      homeId,
+    );
     // The route as the Discord digest has it: no end-of-life holes, Thera where the map allows.
     const thera = (await this.deps.settings?.mapSettings(mapId))?.thera ?? true;
     const options: RouteOptions = { ...DEFAULT_ROUTE_OPTIONS, skip: ['eol'], thera };

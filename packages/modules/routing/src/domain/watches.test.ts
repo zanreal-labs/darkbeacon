@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { watchPolicy } from './modes.js';
 import {
   chainTrip,
+  connectedChain,
   shortestTrip,
   stepWatch,
   WAITING,
@@ -119,5 +120,22 @@ describe('route alert rules and routes counted from the chain', () => {
       ]),
     ).toMatchObject({ jumps: 1, mouthId: 3 });
     expect(shortestTrip([null, null])).toBeNull();
+  });
+});
+
+describe('the chain a route alert counts from', () => {
+  const c = (source: number, target: number) => ({ source, target });
+
+  it('is the systems joined to Home, not one on the map connected to nothing', () => {
+    expect(connectedChain([1, 2, 3, 4, 5], [c(1, 2), c(2, 3), c(4, 5)], 1)).toEqual([1, 2, 3]);
+    expect(connectedChain([1, 2, 9], [c(1, 2)], 1)).toEqual([1, 2]);
+  });
+
+  it('without a Home, every system with a connection', () => {
+    expect(connectedChain([1, 2, 3, 9], [c(1, 2), c(2, 3)], undefined)).toEqual([1, 2, 3]);
+  });
+
+  it('leaves out connections to systems not on the map', () => {
+    expect(connectedChain([1, 2], [c(1, 2), c(2, 7), c(7, 8)], 1)).toEqual([1, 2]);
   });
 });

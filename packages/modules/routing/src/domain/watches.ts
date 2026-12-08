@@ -55,6 +55,35 @@ export function chainTrip(
   return { jumps, gates: jumps, wormholeJumps: 0, mouthId: nodes[0]!.id };
 }
 
+/**
+ * The systems a route alert counts "from the chain" from: those joined to Home through the map's
+ * connections, or, on a map without a Home, every system with a connection. A system put on the
+ * map and connected to nothing is not part of the chain, whatever it is next to in space.
+ */
+export function connectedChain(
+  systemIds: readonly number[],
+  connections: ReadonlyArray<{ source: number; target: number }>,
+  homeId: number | undefined,
+): number[] {
+  const onMap = new Set(systemIds);
+  const next = new Map<number, number[]>();
+  for (const c of connections) {
+    if (!onMap.has(c.source) || !onMap.has(c.target) || c.source === c.target) continue;
+    next.set(c.source, [...(next.get(c.source) ?? []), c.target]);
+    next.set(c.target, [...(next.get(c.target) ?? []), c.source]);
+  }
+  if (homeId === undefined || !onMap.has(homeId)) return systemIds.filter((id) => next.has(id));
+  const reached = new Set([homeId]);
+  const queue = [homeId];
+  for (let at = queue.shift(); at !== undefined; at = queue.shift())
+    for (const n of next.get(at) ?? []) {
+      if (reached.has(n)) continue;
+      reached.add(n);
+      queue.push(n);
+    }
+  return systemIds.filter((id) => reached.has(id));
+}
+
 /** The shortest of several trips (fewest jumps; of equal ones the first). */
 export function shortestTrip(trips: ReadonlyArray<WatchTrip | null>): WatchTrip | null {
   let best: WatchTrip | null = null;
