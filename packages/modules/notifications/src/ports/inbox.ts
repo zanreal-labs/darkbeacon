@@ -2,8 +2,11 @@ import type { MapNotification, PushSubscription } from '../domain/inbox.js';
 
 export interface NotificationRepository {
   insert(notification: MapNotification): Promise<void>;
-  /** The newest notifications of these maps, newest first. */
-  listForMaps(mapIds: readonly string[], limit: number): Promise<MapNotification[]>;
+  /**
+   * The newest notifications of these maps, newest first: those for everyone, and those for
+   * `accountId` alone.
+   */
+  listForMaps(mapIds: readonly string[], limit: number, accountId: string): Promise<MapNotification[]>;
   /** When the account last opened the list (null: never). */
   seenAt(accountId: string): Promise<number | null>;
   markSeen(accountId: string, at: number): Promise<void>;

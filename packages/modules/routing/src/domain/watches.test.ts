@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { watchPolicy } from './modes.js';
 import {
+  chainTrip,
+  shortestTrip,
   stepWatch,
   WAITING,
   WATCH_CLOSE_AFTER_MS,
@@ -81,5 +84,40 @@ describe('a watch over time', () => {
 
   it('a never-opened watch with no way stays quiet', () => {
     expect(stepWatch(WAITING, null, t0)).toEqual({ state: WAITING, change: null });
+  });
+});
+
+describe('route alert rules and routes counted from the chain', () => {
+  const node = (security: number, whClass: number | null) => ({ id: 1, security, whClass });
+
+  it('keeps to high- and low-sec without null-sec: no null-sec, no Pochven, wormholes to get out', () => {
+    const rule = watchPolicy('nonull');
+    expect(rule.allows(node(0.9, 7))).toBe(true);
+    expect(rule.allows(node(0.3, 8))).toBe(true);
+    expect(rule.allows(node(0.02, 8))).toBe(true);
+    expect(rule.allows(node(-1, 3))).toBe(true);
+    expect(rule.allows(node(0, 9))).toBe(false);
+    expect(rule.allows(node(-0.4, 9))).toBe(false);
+    expect(rule.allows(node(-1, 25))).toBe(false);
+    expect(watchPolicy('highsec').allows(node(0.3, 8))).toBe(false);
+    expect(watchPolicy('shortest').allows(node(-0.4, 9))).toBe(true);
+  });
+
+  it('counts the gates from the exit it leaves, within the limit, and takes the shortest', () => {
+    // From the exit (3), two gates to the destination (1).
+    expect(chainTrip([k(3), k(2), k(1)], 2)).toEqual({ jumps: 2, gates: 2, wormholeJumps: 0, mouthId: 3 });
+    expect(chainTrip([k(3), k(2), k(1)], 1)).toBeNull();
+    expect(chainTrip(null, 10)).toBeNull();
+    // The chain opens into the destination itself.
+    expect(chainTrip([k(1)], 10)).toMatchObject({ jumps: 0, mouthId: 1 });
+    expect(
+      shortestTrip([
+        null,
+        chainTrip([k(4), k(5), k(1)], 9),
+        chainTrip([k(3), k(1)], 9),
+        chainTrip([k(6), k(1)], 9),
+      ]),
+    ).toMatchObject({ jumps: 1, mouthId: 3 });
+    expect(shortestTrip([null, null])).toBeNull();
   });
 });

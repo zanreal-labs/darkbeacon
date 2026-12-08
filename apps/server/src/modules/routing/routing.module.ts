@@ -928,8 +928,10 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
         events: EventLog,
         uow: UnitOfWork,
         clock: Clock,
+        inbox: Inbox,
       ) =>
         new RouteWatches({
+          raise: (notice) => inbox.raise(notice),
           watches,
           router,
           universe,
@@ -954,6 +956,7 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
         EVENT_LOG,
         UNIT_OF_WORK,
         CLOCK,
+        Inbox,
       ],
     },
     {

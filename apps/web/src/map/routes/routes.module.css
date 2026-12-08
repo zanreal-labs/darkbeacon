@@ -370,9 +370,43 @@
 
 .watchForm {
   display: grid;
-  gap: 6px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--dbk-color-border);
+  gap: 8px;
+}
+
+/* The trade hubs as one-click destinations of a route alert; the picked one filled. */
+.watchHubs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.watchHub {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--dbk-color-border);
+  border-radius: var(--dbk-radius);
+  background: none;
+  color: var(--dbk-color-text);
+  font: inherit;
+  font-size: var(--dbk-font-size-small);
+  cursor: pointer;
+}
+
+.watchHub:hover {
+  border-color: var(--dbk-color-border-strong);
+  background: var(--dbk-color-surface-hover);
+}
+
+.watchHub[aria-pressed='true'] {
+  border-color: var(--dbk-color-accent);
+  background: var(--dbk-color-accent-subtle);
+  color: var(--dbk-color-accent-text);
+  font-weight: 600;
+}
+
+.watchHub:focus-visible {
+  outline: 2px solid var(--dbk-color-focus);
+  outline-offset: 1px;
 }
 
 .watchFields {
@@ -380,6 +414,13 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
+}
+
+/* Selects share a row with what is beside them and wrap, whole, when it runs out. */
+.watchFields .watchSelect {
+  flex: 1 1 8rem;
+  width: auto;
+  min-width: 0;
 }
 
 .watchJumps {

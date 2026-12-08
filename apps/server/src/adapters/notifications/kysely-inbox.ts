@@ -28,6 +28,9 @@ interface InboxTables {
     solar_system_id: number | string | null;
     /** JSON (`PingFields`); null for a plain message. */
     fields: string | null;
+    /** For one account only (notifications/0005); null: everyone on the map. */
+    account_id: string | null;
+    data: string | null;
     created_at: number;
   };
   notification_seen: { account_id: string; seen_at: number };
@@ -64,17 +67,20 @@ export class KyselyNotificationRepository implements NotificationRepository {
         level: n.level ?? null,
         solar_system_id: n.solarSystemId ?? null,
         fields: hasPingFields(n.fields) ? json.encode(n.fields) : null,
+        account_id: n.accountId ?? null,
+        data: n.data ? json.encode(n.data) : null,
         created_at: n.createdAt,
       })
       .execute();
   }
 
-  async listForMaps(mapIds: readonly string[], limit: number): Promise<MapNotification[]> {
+  async listForMaps(mapIds: readonly string[], limit: number, accountId: string): Promise<MapNotification[]> {
     if (mapIds.length === 0) return [];
     const rows = await this.db
       .selectFrom('notification')
       .selectAll()
       .where('map_id', 'in', [...mapIds])
+      .where((eb) => eb.or([eb('account_id', 'is', null), eb('account_id', '=', accountId)]))
       .orderBy('created_at', 'desc')
       .orderBy('id', 'desc')
       .limit(limit)
@@ -91,6 +97,8 @@ export class KyselyNotificationRepository implements NotificationRepository {
       level: (r.level as AlertLevel | null) ?? null,
       solarSystemId: r.solar_system_id == null ? null : Number(r.solar_system_id),
       fields: json.decode<PingFields>(r.fields),
+      accountId: r.account_id,
+      data: json.decode<Record<string, unknown>>(r.data),
       createdAt: Number(r.created_at),
     }));
   }

@@ -79,7 +79,7 @@ describeEachDialect('ping presets in the database', (t) => {
       createdAt: 1,
     });
     await repo.insert({ ...base, id: 'n2', createdAt: 2 });
-    const rows = await repo.listForMaps(['m1'], 10);
+    const rows = await repo.listForMaps(['m1'], 10, 'alice');
     expect(rows.map((r) => [r.id, r.fields])).toEqual([
       ['n2', null],
       ['n1', { fc: 'Sonreir', doctrine: 'Harpy fleet' }],

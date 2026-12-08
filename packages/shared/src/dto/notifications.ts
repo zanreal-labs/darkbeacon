@@ -46,9 +46,10 @@ export type NotificationSeverity = z.infer<typeof NotificationSeverity>;
 
 /**
  * What raised a notification: `alert` someone sent it to the map; `structure` one of the map's
- * structures as EVE reads it for its corporation (fuel running low, a timer, unanchoring).
+ * structures as EVE reads it for its corporation (fuel running low, a timer, unanchoring); `route`
+ * a route alert of the viewer's opened (only they get it).
  */
-export const NotificationKind = z.enum(['alert', 'structure']);
+export const NotificationKind = z.enum(['alert', 'structure', 'route']);
 export type NotificationKind = z.infer<typeof NotificationKind>;
 
 /**
@@ -185,6 +186,11 @@ export const NotificationDto = z.object({
   solarSystemId: EveId.nullable().optional(),
   /** A ping's details (FC, Formup, Comms, Doctrine); absent for a plain message. */
   fields: PingFields.optional(),
+  /**
+   * What it is about, for whatever passes it on; a route alert: `{ alertId, destinationSystemId,
+   * exitSystemId, jumps, from }`. Optional: a server from before it leaves it out.
+   */
+  data: z.record(z.string(), z.unknown()).nullable().optional(),
   createdAt: Timestamp,
   /** Not yet seen by this viewer (newer than the last time they opened the list). */
   unread: z.boolean(),

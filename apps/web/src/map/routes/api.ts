@@ -8,7 +8,7 @@ import {
   routeOptionsParams,
   routes,
   type CharacterDto,
-  type CreateRouteWatchRequest,
+  type CreateRouteWatchInput,
   type DiscordRouteWatchesDto,
   type HubDto,
   type HubRoutesDto,
@@ -369,12 +369,18 @@ const WATCH_EVENTS = new Set([
   'routes.watch_closed',
 ]);
 
-/** The viewer's way-home watches on the map (a map admin's: everyone's), with the map's Home. */
+/** The bell's list (shell/NotificationsMenu), asked again when a route alert of the viewer opens. */
+const NOTIFICATIONS_KEY = ['notifications'] as const;
+
+/** The viewer's route alerts on the map (a map admin's: everyone's), with the map's Home. */
 export function useRouteWatches(mapId: string, enabled = true) {
   const client = useQueryClient();
   useStream(enabled ? `map:${mapId}` : null, (message) => {
-    if (message.op !== 'event' || !WATCH_EVENTS.has((message.event as TypedEvent).type)) return;
+    if (message.op !== 'event') return;
+    const type = (message.event as TypedEvent).type;
+    if (!WATCH_EVENTS.has(type)) return;
     void client.invalidateQueries({ queryKey: routeKeys.watches(mapId) });
+    if (type === 'routes.watch_opened') void client.invalidateQueries({ queryKey: NOTIFICATIONS_KEY });
   });
   return useQuery({
     queryKey: routeKeys.watches(mapId),
@@ -407,12 +413,12 @@ export function useWatchPosting(mapId: string, enabled = true) {
   });
 }
 
-/** Sets and removes way-home watches, with a toast for each. */
+/** Sets and removes route alerts, with a toast for each. */
 export function useRouteWatchActions(mapId: string, notify?: (toast: ToastInput) => void) {
   const client = useQueryClient();
   const refresh = () => client.invalidateQueries({ queryKey: routeKeys.watches(mapId) });
   const create = useMutation({
-    mutationFn: (request: CreateRouteWatchRequest & { name: string }) => {
+    mutationFn: (request: CreateRouteWatchInput & { name: string }) => {
       const { name: _, ...body } = request;
       return api<RouteWatchDto>(buildPath(routes.routeWatches.create.path, { mapId }), {
         method: 'POST',
@@ -421,11 +427,11 @@ export function useRouteWatchActions(mapId: string, notify?: (toast: ToastInput)
     },
     onSuccess: (watch) => {
       void refresh();
-      notify?.({ title: `Watching the way home from ${watch.target.name}`, tone: 'success', duration: 2500 });
+      notify?.({ title: `Route alert for ${watch.target.name} saved`, tone: 'success', duration: 2500 });
     },
     onError: (error) =>
       notify?.({
-        title: 'The watch was not set',
+        title: 'The route alert was not saved',
         description: error instanceof ApiError ? error.message : 'Network error',
         tone: 'danger',
       }),
@@ -436,7 +442,7 @@ export function useRouteWatchActions(mapId: string, notify?: (toast: ToastInput)
     onSuccess: () => void refresh(),
     onError: (error) =>
       notify?.({
-        title: 'The watch is still there',
+        title: 'The route alert is still there',
         description: error instanceof ApiError ? error.message : 'Network error',
         tone: 'danger',
       }),

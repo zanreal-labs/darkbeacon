@@ -384,6 +384,22 @@ for them every time they open the map.
   result, changes or clears it.
 - Loading shows skeleton rows; the times wait for the intel as skeletons.
 
+### Route alerts
+
+"Tell me when there is a way to Amarr under 10 jumps, high-sec only." In the Routes window's Alerts
+tab (its count in the tab), set from a route's menu too ("Alert me when a route opens to here…").
+
+- An alert: where to (the trade hubs as one-click buttons, or any known-space system), at most how
+  many jumps, the rule (high-sec only, no null-sec, any route), whether the jumps count from any
+  exit of the chain (default) or from home (the whole trip through the chain), and how long (until
+  removed, the default, or 1 hour to 3 days). Each member keeps up to five per map.
+- With none yet the tab is the form; with some it is their chips above "New route alert". A chip
+  reads `Amarr ≤10 HS`, and `· open via Irnin, 9` while a route stands; × removes it.
+- When the chain changes the alerts are looked at again; a new route (one opened, or one through
+  another exit) lands in the bell of the one who set it, and only theirs, with Web Push: "Route to
+  Amarr: 6 jumps, high-sec only" and "6 jumps from the exit Irnin (0.7)." A route that stands, comes
+  back within five minutes, or returns through the same exit within 15 minutes says nothing again.
+
 ## The jump planner
 
 The one place Darkbeacon goes further than Wanderer: `/jump` (the rail's orbit icon, under the map)

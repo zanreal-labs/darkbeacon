@@ -15,16 +15,27 @@ import {
   type UnitOfWork,
 } from '@darkbeacon/core';
 import {
+  ROUTE_WATCH_KEPT_UNTIL,
   ROUTE_WATCH_LIMIT,
   type CreateRouteWatchRequest,
   type RouteWatchDto,
+  type RouteWatchFrom,
   type RouteWatchListDto,
+  type RouteWatchMode,
   type RouteWatchRouteDto,
 } from '@darkbeacon/shared';
-import { findRoute } from '../domain/graph.js';
-import { isWormholeSpace, policyFor } from '../domain/modes.js';
+import { findRoute, routesFrom, type RouteGraph } from '../domain/graph.js';
+import { isWormholeSpace, watchPolicy } from '../domain/modes.js';
 import { DEFAULT_ROUTE_OPTIONS, type RouteOptions } from '../domain/options.js';
-import { stepWatch, WAITING, watchTrip, type WatchTrip } from '../domain/watches.js';
+import {
+  chainTrip,
+  shortestTrip,
+  stepWatch,
+  WAITING,
+  watchTrip,
+  type WatchChange,
+  type WatchTrip,
+} from '../domain/watches.js';
 import type {
   AccountNames,
   RouteWatchRecord,
@@ -34,7 +45,44 @@ import type {
 } from '../ports/index.js';
 import { yieldTurn, type Router } from './router.js';
 
+/** A route alert that opened, for the one who set it, in the shape the bell takes. */
+export interface RouteNotice {
+  mapId: string;
+  kind: 'route';
+  severity: 'info';
+  title: string;
+  body: string;
+  url: null;
+  author: null;
+  /** Only the one who set the alert gets it. */
+  accountId: string;
+  data: {
+    alertId: string;
+    destinationSystemId: number;
+    exitSystemId: number;
+    jumps: number;
+    from: RouteWatchFrom;
+  };
+}
+
+/** What `create` takes: the request, `from` and `hours` as their defaults when left out. */
+export type NewRouteWatch = Omit<CreateRouteWatchRequest, 'from' | 'hours'> & {
+  from?: RouteWatchFrom;
+  hours?: number | null;
+};
+
+const RULE: Record<RouteWatchMode, string> = {
+  highsec: 'high-sec only',
+  nonull: 'no null-sec',
+  shortest: 'any route',
+};
+
 export interface RouteWatchDeps {
+  /**
+   * Puts an opened route in the notifications of the one who set it (the bell, Web Push, and
+   * whatever passes the bell on). Only for a new route: opened, or moved to another exit.
+   */
+  raise?(notice: RouteNotice): Promise<unknown>;
   watches: RouteWatchRepository;
   router: Router;
   universe: RoutingUniverse;
@@ -52,11 +100,13 @@ const HOUR_MS = 60 * 60_000;
 const ROUTING: Actor = { kind: 'system', id: 'routing' };
 
 /**
- * Way-home watches: a member waiting in known space asks to be told when a way from there to the
- * map's Home opens within so many jumps (the whole trip), in high-sec and wormholes only or any
- * way. `evaluate` looks at a map's watches after its chain changed and every minute (expiry, a way
- * gone for five minutes) and publishes `routes.watch_opened` / `routes.watch_closed`, which the
- * Discord notifier posts with a ping for the one who set it. Watches end when they expire.
+ * Route alerts (way-home watches): a member asks to be told when the chain opens a route to a
+ * known-space system within so many jumps, counted from the map's Home (the whole trip) or from
+ * any system in the chain (the jumps from the exit), high-sec only, without null-sec, or any way.
+ * `evaluate` looks at a map's alerts after its chain changed and every minute (expiry, a route
+ * gone for five minutes) and publishes `routes.watch_opened` / `routes.watch_closed`; a new route
+ * (opened, or through another exit) also lands in the notifications of the one who set it, once:
+ * looking again at a route that stands says nothing. Alerts end when they expire, or when removed.
  */
 export class RouteWatches {
   /** One look at a map at a time, so a change and the minute timer never both announce. */
@@ -79,14 +129,15 @@ export class RouteWatches {
    * Sets a watch for the caller (members). A second watch from the same system replaces the first
    * (new limits, waiting again); at most `ROUTE_WATCH_LIMIT` per account and map.
    */
-  async create(actor: Actor | null, mapId: string, request: CreateRouteWatchRequest): Promise<RouteWatchDto> {
+  async create(actor: Actor | null, mapId: string, request: NewRouteWatch): Promise<RouteWatchDto> {
     await requireMapRole(this.deps.access, actor, mapId, 'member');
     const account = requireAccount(actor);
     const system = this.deps.universe.getSystem(request.solarSystemId);
     if (!system) throw new ValidationError(`Unknown solar system ${request.solarSystemId}`);
     if (isWormholeSpace(system))
-      throw new ValidationError('Pick a known-space system: a watch waits for a way home from k-space');
+      throw new ValidationError('Pick a known-space system: a route alert leads to known space');
     const now = this.deps.clock.now();
+    const hours = request.hours === undefined ? 24 : request.hours;
     const record: RouteWatchRecord = {
       id: this.deps.newId(),
       mapId,
@@ -94,7 +145,8 @@ export class RouteWatches {
       targetSystemId: system.id,
       maxJumps: request.maxJumps,
       mode: request.mode,
-      expiresAt: now + request.hours * HOUR_MS,
+      from: request.from ?? 'home',
+      expiresAt: hours === null ? ROUTE_WATCH_KEPT_UNTIL : now + hours * HOUR_MS,
       createdAt: now,
       state: WAITING,
       route: null,
@@ -106,7 +158,7 @@ export class RouteWatches {
       const replaced = own.find((w) => w.targetSystemId === system.id);
       if (!replaced && own.length >= ROUTE_WATCH_LIMIT)
         throw new ValidationError(
-          `You already watch ${ROUTE_WATCH_LIMIT} ways home on this map; remove one first`,
+          `You already have ${ROUTE_WATCH_LIMIT} route alerts on this map; remove one first`,
         );
       const events: NewEvent[] = [];
       if (replaced) {
@@ -187,18 +239,24 @@ export class RouteWatches {
     if (!chain) return;
     const homeId = chain.systems.find((s) => s.status === 'home')?.solarSystemId;
     const homeSystem = homeId === undefined ? null : this.deps.universe.getSystem(homeId);
-    // The way home as the Discord digest has it: no end-of-life holes, Thera where the map allows.
+    const chainIds = chain.systems.map((s) => s.solarSystemId);
+    // The route as the Discord digest has it: no end-of-life holes, Thera where the map allows.
     const thera = (await this.deps.settings?.mapSettings(mapId))?.thera ?? true;
     const options: RouteOptions = { ...DEFAULT_ROUTE_OPTIONS, skip: ['eol'], thera };
-    const graph = homeSystem ? await this.deps.router.graphFor(mapId, options, null) : null;
+    const needed = homeSystem || (live.some((w) => w.from === 'chain') && chainIds.length > 0);
+    const graph = needed ? await this.deps.router.graphFor(mapId, options, null) : null;
 
     for (const watch of live) {
       let trip: WatchTrip | null = null;
-      if (graph && homeSystem) {
+      if (graph) {
         // A search over the universe per watch: let requests through between them.
         await yieldTurn();
-        const steps = findRoute(graph, watch.targetSystemId, homeSystem.id, policyFor(watch.mode));
-        trip = watchTrip(steps?.flatMap((s) => graph.node(s.id) ?? []) ?? null, watch.maxJumps);
+        trip =
+          watch.from === 'chain'
+            ? fromChain(graph, watch.targetSystemId, chainIds, watch.mode, watch.maxJumps)
+            : homeSystem
+              ? toHome(graph, watch.targetSystemId, homeSystem.id, watch.mode, watch.maxJumps)
+              : null;
       }
       const step = stepWatch(watch.state, trip && { mouthId: trip.mouthId }, now);
       const route = step.state.open ? (trip ? this.routeDto(trip) : watch.route) : null;
@@ -236,7 +294,41 @@ export class RouteWatches {
               });
         await this.deps.events.append([event]);
       });
+      if (isNewRoute(step.change) && route) await this.notify(next, route);
     }
+  }
+
+  /** A new route of an alert, in the notifications of the one who set it. */
+  private async notify(watch: RouteWatchRecord, route: RouteWatchRouteDto): Promise<void> {
+    if (!this.deps.raise) return;
+    const target = this.system(watch.targetSystemId);
+    const exit = `${route.mouth.name} (${securityText(route.mouth.security)})`;
+    const jumps = plural(route.jumps, 'jump');
+    const body =
+      watch.from === 'chain'
+        ? route.jumps === 0
+          ? `The chain opens into ${target.name}.`
+          : `${jumps} from the exit ${exit}.`
+        : route.wormholeJumps === 0
+          ? `${jumps} from home, the hole is in ${exit}.`
+          : `${jumps} from home: ${plural(route.wormholeJumps, 'wormhole jump')} to the exit ${exit}, then ${plural(route.gates, 'gate')}.`;
+    await this.deps.raise({
+      mapId: watch.mapId,
+      kind: 'route',
+      severity: 'info',
+      title: `Route to ${target.name}: ${jumps}, ${RULE[watch.mode]}`,
+      body,
+      url: null,
+      author: null,
+      accountId: watch.accountId,
+      data: {
+        alertId: watch.id,
+        destinationSystemId: watch.targetSystemId,
+        exitSystemId: route.mouth.solarSystemId,
+        jumps: route.jumps,
+        from: watch.from,
+      },
+    });
   }
 
   private async removedEvent(
@@ -275,7 +367,9 @@ export class RouteWatches {
         target: this.system(w.targetSystemId),
         maxJumps: w.maxJumps,
         mode: w.mode,
+        from: w.from,
         expiresAt: w.expiresAt,
+        kept: w.expiresAt >= ROUTE_WATCH_KEPT_UNTIL,
         createdAt: w.createdAt,
         route: w.route,
       }))
@@ -295,4 +389,50 @@ export class RouteWatches {
     const system = this.deps.universe.getSystem(solarSystemId);
     return { solarSystemId, name: system?.name ?? String(solarSystemId), security: system?.security ?? 0 };
   }
+}
+
+/** A route that is new to the pilot: it opened, or now leaves through another exit. */
+function isNewRoute(change: WatchChange | null): boolean {
+  return change === 'opened' || change === 'moved';
+}
+
+/** The whole trip from the destination to Home, through the chain. */
+function toHome(
+  graph: RouteGraph,
+  targetId: number,
+  homeId: number,
+  mode: RouteWatchMode,
+  maxJumps: number,
+): WatchTrip | null {
+  const steps = findRoute(graph, targetId, homeId, watchPolicy(mode));
+  return watchTrip(steps?.flatMap((s) => graph.node(s.id) ?? []) ?? null, maxJumps);
+}
+
+/**
+ * The shortest route from any system of the chain to the destination: one search out of the
+ * destination, then the nearest chain system it reaches (an exit, unless the chain opens into the
+ * destination itself).
+ */
+function fromChain(
+  graph: RouteGraph,
+  targetId: number,
+  chainIds: readonly number[],
+  mode: RouteWatchMode,
+  maxJumps: number,
+): WatchTrip | null {
+  const tree = routesFrom(graph, targetId, watchPolicy(mode));
+  return shortestTrip(
+    chainIds.map((id) => {
+      const steps = tree.to(id);
+      // The search ran from the destination: the trip starts in the chain.
+      return chainTrip(steps ? [...steps].reverse() : null, maxJumps);
+    }),
+  );
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** Security as the game shows it: one decimal, 0.0 < s < 0.05 as 0.1. */
+function securityText(security: number): string {
+  return (security > 0 && security < 0.05 ? 0.1 : Math.round(security * 10) / 10).toFixed(1);
 }

@@ -1,4 +1,4 @@
-import type { RouteMode } from '@darkbeacon/shared';
+import type { RouteMode, RouteWatchMode } from '@darkbeacon/shared';
 import { displaySecurity, FACTION_POLICE_THRESHOLDS, isHighSec } from './security.js';
 
 /** What the route engine knows about a system. */
@@ -77,6 +77,21 @@ export function policyFor(mode: RouteMode, closed = 0): RoutePolicy {
       return { key: `pilot:${levels.length}`, mode, allows: (node) => !forbidden(node), cost: () => 1 };
     }
   }
+}
+
+/**
+ * The policy of a route alert's rule: high-sec only and any way as the jump planner has them, and
+ * `nonull`, which keeps to high- and low-sec known space (and the chain's wormholes to get out):
+ * no null-sec, no Pochven.
+ */
+export function watchPolicy(mode: RouteWatchMode): RoutePolicy {
+  if (mode !== 'nonull') return policyFor(mode);
+  return {
+    key: mode,
+    mode: 'shortest',
+    allows: (node) => isWormholeSpace(node) || (node.whClass !== 25 && node.security > 0),
+    cost: () => 1,
+  };
 }
 
 /**

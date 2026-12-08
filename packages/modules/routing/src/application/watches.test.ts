@@ -12,7 +12,7 @@ import type { ConnectionDto, RouteWatchOpenedEvent, UniverseSystemDto } from '@d
 import { WATCH_CLOSE_AFTER_MS } from '../domain/watches.js';
 import type { RouteWatchRecord, RouteWatchRepository, RoutingUniverse } from '../ports/index.js';
 import { Router } from './router.js';
-import { RouteWatches } from './watches.js';
+import { RouteWatches, type RouteNotice } from './watches.js';
 
 const system = (id: number, name: string, security: number, whClass: number): UniverseSystemDto => ({
   id,
@@ -128,7 +128,9 @@ function setup() {
   const events: NewEvent[] = [];
   const clock = new ManualClock(Date.UTC(2026, 10, 21, 12));
   let next = 0;
+  const raised: RouteNotice[] = [];
   const service = new RouteWatches({
+    raise: async (notice) => raised.push(notice),
     watches,
     router,
     universe,
@@ -156,6 +158,7 @@ function setup() {
   const typed = (type: string) => events.filter((e) => e.type === type);
   return {
     service,
+    raised,
     watches,
     events,
     typed,
@@ -307,5 +310,77 @@ describe('way-home watches', () => {
       service.create(PILOT, 'm', { solarSystemId: 6, maxJumps: 10, mode: 'highsec', hours: 24 }),
     ).rejects.toThrow(/remove one first/);
     SYSTEMS.splice(-2);
+  });
+
+  it('counts from the chain: the nearest exit within the limit, by the rule', async () => {
+    const { service, raised } = setup();
+    // From the chain Amarr is one gate from Kehour (low-sec) and two from Niarja (high-sec).
+    await service.create(PILOT, 'm', { solarSystemId: AMARR, maxJumps: 2, mode: 'highsec', from: 'chain' });
+    await service.create(OTHER, 'm', { solarSystemId: AMARR, maxJumps: 2, mode: 'nonull', from: 'chain' });
+    await service.evaluate('m');
+    expect(raised.map((n) => [n.accountId, n.data.exitSystemId, n.data.jumps, n.data.from])).toEqual([
+      ['pilot', MOUTH_HS, 2, 'chain'],
+      ['other', MOUTH_LS, 1, 'chain'],
+    ]);
+    expect(raised[0]).toMatchObject({
+      mapId: 'm',
+      kind: 'route',
+      title: 'Route to Amarr: 2 jumps, high-sec only',
+      body: '2 jumps from the exit Niarja (0.7).',
+      data: { alertId: 'w1', destinationSystemId: AMARR },
+    });
+    // One jump fewer: no high-sec exit is that close.
+    await service.create(PILOT, 'm', { solarSystemId: AMARR, maxJumps: 1, mode: 'highsec', from: 'chain' });
+    await service.evaluate('m');
+    expect(raised).toHaveLength(2);
+  });
+
+  it('tells the pilot once per new route: not on every look, again when the exit changes', async () => {
+    const { service, raised, connections, change, clock } = setup();
+    const alert = await service.create(PILOT, 'm', {
+      solarSystemId: AMARR,
+      maxJumps: 10,
+      mode: 'shortest',
+      hours: null,
+    });
+    expect(alert.kept).toBe(true);
+    await service.evaluate('m');
+    expect(raised.map((n) => [n.title, n.body])).toEqual([
+      [
+        'Route to Amarr: 2 jumps, any route',
+        '2 jumps from home: 1 wormhole jump to the exit Kehour (0.3), then 1 gate.',
+      ],
+    ]);
+    // Looking again, the minute timer, an unrelated hole: the same route, nothing new.
+    await service.evaluate('m');
+    await service.tick();
+    await change(() => connections.push(hole('c9', HOME, J_ELSEWHERE)));
+    expect(raised).toHaveLength(1);
+
+    // The hole to Kehour closes: the route now leaves through Niarja, a new route.
+    await change(() => connections.splice(0, 1));
+    expect(raised.map((n) => [n.data.exitSystemId, n.data.jumps])).toEqual([
+      [MOUTH_LS, 2],
+      [MOUTH_HS, 4],
+    ]);
+
+    // Its hole re-mapped within five minutes is the same route.
+    const toNiarja = () => connections.findIndex((c) => c.target === MOUTH_HS);
+    await change(() => connections.splice(toNiarja(), 1));
+    clock.advance(MIN);
+    await change(() => connections.push(hole('c4', W2, MOUTH_HS)));
+    expect(raised).toHaveLength(2);
+    // Gone for good, then back through the same exit within 15 minutes: still the same route.
+    await change(() => connections.splice(toNiarja(), 1));
+    clock.advance(WATCH_CLOSE_AFTER_MS);
+    await service.tick();
+    clock.advance(MIN);
+    await change(() => connections.push(hole('c5', W2, MOUTH_HS)));
+    expect(raised).toHaveLength(2);
+
+    // Kept until removed: still there a month later.
+    clock.advance(30 * 24 * 60 * MIN);
+    await service.tick();
+    expect((await service.list(PILOT, 'm')).watches).toHaveLength(1);
   });
 });

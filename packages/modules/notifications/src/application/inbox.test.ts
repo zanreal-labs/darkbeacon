@@ -11,9 +11,9 @@ class MemoryNotifications implements NotificationRepository {
   async insert(n: MapNotification) {
     this.rows.push(n);
   }
-  async listForMaps(mapIds: readonly string[], limit: number) {
+  async listForMaps(mapIds: readonly string[], limit: number, accountId: string) {
     return this.rows
-      .filter((r) => mapIds.includes(r.mapId))
+      .filter((r) => mapIds.includes(r.mapId) && (r.accountId == null || r.accountId === accountId))
       .sort((a, b) => b.createdAt - a.createdAt)
       .slice(0, limit);
   }
@@ -162,6 +162,35 @@ describe('the bell', () => {
       ['Fab: fuel for under a week', 'Map B', false],
     ]);
     expect(list.unread).toBe(1);
+  });
+
+  it('keeps a notification for one account to that account, in the list and on its devices', async () => {
+    const { inbox, pushed } = setup();
+    await inbox.subscribe(account('alice'), {
+      endpoint: 'https://push.test/alice',
+      keys: { p256dh: 'p', auth: 'a' },
+    });
+    await inbox.subscribe(account('bob'), {
+      endpoint: 'https://push.test/bob',
+      keys: { p256dh: 'p', auth: 'a' },
+    });
+    await inbox.raise({
+      mapId: 'A',
+      kind: 'route',
+      severity: 'info',
+      title: 'Route to Amarr: 6 jumps',
+      body: 'Exit Niarja',
+      url: null,
+      author: null,
+      accountId: 'alice',
+      data: { exitSystemId: 3, jumps: 6 },
+    });
+    expect(pushed.map(([endpoint]) => endpoint)).toEqual(['https://push.test/alice']);
+    const alice = await inbox.list(account('alice'));
+    expect(alice.notifications).toMatchObject([
+      { kind: 'route', title: 'Route to Amarr: 6 jumps', data: { exitSystemId: 3, jumps: 6 } },
+    ]);
+    expect((await inbox.list(account('bob'))).notifications).toEqual([]);
   });
 
   it('keeps notifications from the registry for their map, and none without one', async () => {

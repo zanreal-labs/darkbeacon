@@ -1,6 +1,6 @@
 import { json, type Database } from '@darkbeacon/db';
 import type { RouteWatchRecord, RouteWatchRepository } from '@darkbeacon/routing';
-import type { RouteWatchMode, RouteWatchRouteDto } from '@darkbeacon/shared';
+import type { RouteWatchFrom, RouteWatchMode, RouteWatchRouteDto } from '@darkbeacon/shared';
 
 interface RouteWatchRow {
   id: string;
@@ -9,6 +9,8 @@ interface RouteWatchRow {
   target_system_id: number;
   max_jumps: number;
   mode: string;
+  /** `chain`, or null for Home (rows from before routing/0012). */
+  count_from: string | null;
   expires_at: number;
   /** `open` while a way home is announced, else `waiting`. */
   state: string;
@@ -33,7 +35,8 @@ const toRecord = (r: RouteWatchRow): RouteWatchRecord => ({
   accountId: r.account_id,
   targetSystemId: Number(r.target_system_id),
   maxJumps: Number(r.max_jumps),
-  mode: (r.mode === 'shortest' ? 'shortest' : 'highsec') satisfies RouteWatchMode,
+  mode: (r.mode === 'shortest' || r.mode === 'nonull' ? r.mode : 'highsec') satisfies RouteWatchMode,
+  from: (r.count_from === 'chain' ? 'chain' : 'home') satisfies RouteWatchFrom,
   expiresAt: Number(r.expires_at),
   createdAt: Number(r.created_at),
   state: {
@@ -95,6 +98,7 @@ export class KyselyRouteWatchRepository implements RouteWatchRepository {
         target_system_id: w.targetSystemId,
         max_jumps: w.maxJumps,
         mode: w.mode,
+        count_from: w.from === 'chain' ? 'chain' : null,
         expires_at: w.expiresAt,
         created_at: w.createdAt,
         ...stateColumns(w),

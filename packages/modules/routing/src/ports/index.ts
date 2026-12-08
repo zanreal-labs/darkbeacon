@@ -3,6 +3,7 @@ import type {
   MapRoutingSettingsDto,
   MapSystemDto,
   RoutePreferencesDto,
+  RouteWatchFrom,
   RouteWatchMode,
   RouteWatchRouteDto,
   StationDto,
@@ -332,6 +333,9 @@ export interface RouteWatchRecord {
   targetSystemId: number;
   maxJumps: number;
   mode: RouteWatchMode;
+  /** Where the jumps count from: Home (the whole trip) or the nearest system of the chain. */
+  from: RouteWatchFrom;
+  /** `ROUTE_WATCH_KEPT_UNTIL` for one kept until removed. */
   expiresAt: number;
   createdAt: number;
   state: WatchState;

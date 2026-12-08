@@ -59,8 +59,9 @@ export type RaisedNotification = Omit<MapNotification, 'id' | 'createdAt'>;
 
 /**
  * The bell: notifications of a map are kept for it, every account that may view the map sees
- * them (no list of recipients: what an account sees follows its access), and each of its devices
- * that subscribed gets them through Web Push. A notifier like the others, so plugins and the
+ * them (no list of recipients: what an account sees follows its access) unless one is for a single
+ * account (`accountId`, still only while it may view the map), and each of their devices that
+ * subscribed gets them through Web Push. A notifier like the others, so plugins and the
  * server raise them through the registry.
  */
 export class Inbox implements Notifier {
@@ -151,7 +152,7 @@ export class Inbox implements Notifier {
     const maps = (await this.deps.access.mapsFor(account)).map((m) => m.mapId);
     if (maps.length === 0) return { notifications: [], unread: 0 };
     const [rows, seenAt] = await Promise.all([
-      this.deps.notifications.listForMaps(maps, NOTIFICATIONS_SHOWN),
+      this.deps.notifications.listForMaps(maps, NOTIFICATIONS_SHOWN, account.id),
       this.deps.notifications.seenAt(account.id),
     ]);
     const names = await this.deps.maps.namesOf([...new Set(rows.map((r) => r.mapId))]);
@@ -209,8 +210,10 @@ export class Inbox implements Notifier {
       }
       return answer;
     };
+    const recipient = notification.accountId ?? null;
     await Promise.all(
       subscriptions.map(async (subscription) => {
+        if (recipient !== null && subscription.accountId !== recipient) return;
         if (!(await allowed(subscription.accountId))) return;
         try {
           if ((await push.send(subscription, payload)) === 'gone')
@@ -242,6 +245,7 @@ function toDto(
     ...(n.level ? { level: n.level } : {}),
     ...(n.solarSystemId ? { solarSystemId: n.solarSystemId } : {}),
     ...(hasPingFields(n.fields) ? { fields: n.fields } : {}),
+    data: n.data ?? null,
     createdAt: n.createdAt,
     unread: !seen && (seenAt === null || n.createdAt > seenAt),
   };

@@ -3,20 +3,21 @@
 import { useState } from 'react';
 import { Bell, X } from 'lucide-react';
 import {
-  ROUTE_WATCH_DEFAULT_HOURS,
   ROUTE_WATCH_MAX_JUMPS,
   routes,
+  type HubDto,
   type RouteWatchDto,
+  type RouteWatchFrom,
   type RouteWatchListDto,
+  type RouteWatchMode,
   type UniverseSystemDto,
 } from '@darkbeacon/shared';
 import { api } from '../../lib/api';
-import { useMe } from '../../lib/session';
-import { Button, Checkbox, Input, SearchPicker, Select, type PickerOption, useToast } from '../../ui';
-import { useRouteWatchActions, useWatchPosting } from './api';
+import { Button, Input, SearchPicker, Select, type PickerOption, useToast } from '../../ui';
+import { useRouteWatchActions } from './api';
 import styles from './routes.module.css';
 
-/** A system a watch can wait in, as the picker shows it. */
+/** A system a route alert leads to, as the picker shows it. */
 export interface WatchTarget {
   solarSystemId: number;
   name: string;
@@ -26,27 +27,47 @@ interface SystemOption extends PickerOption {
   target: WatchTarget;
 }
 
-const HOURS: ReadonlyArray<{ value: string; label: string }> = [
-  { value: '1', label: 'for 1 hour' },
-  { value: '4', label: 'for 4 hours' },
-  { value: '12', label: 'for 12 hours' },
-  { value: '24', label: 'for 24 hours' },
-  { value: '48', label: 'for 2 days' },
-  { value: '72', label: 'for 3 days' },
+const RULES: ReadonlyArray<{ value: RouteWatchMode; label: string }> = [
+  { value: 'highsec', label: 'High-sec only' },
+  { value: 'nonull', label: 'No null-sec' },
+  { value: 'shortest', label: 'Any route' },
 ];
 
-/** Wormhole space (C1-C6, Thera, shattered, Drifter): no watch waits there. */
+/** The rule in a chip: "HS", "no NS", nothing for any route. */
+const RULE_SHORT: Record<RouteWatchMode, string> = { highsec: ' HS', nonull: ' no NS', shortest: '' };
+
+const RULE_TEXT: Record<RouteWatchMode, string> = {
+  highsec: 'through high-sec only',
+  nonull: 'without null-sec',
+  shortest: 'any way',
+};
+
+const FROM: ReadonlyArray<{ value: RouteWatchFrom; label: string }> = [
+  { value: 'chain', label: 'From any exit' },
+  { value: 'home', label: 'From home' },
+];
+
+const HOURS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'kept', label: 'Until I remove it' },
+  { value: '1', label: 'For 1 hour' },
+  { value: '4', label: 'For 4 hours' },
+  { value: '12', label: 'For 12 hours' },
+  { value: '24', label: 'For 24 hours' },
+  { value: '72', label: 'For 3 days' },
+];
+
+/** Wormhole space (C1-C6, Thera, shattered, Drifter): no route alert leads there. */
 const isWormholeClass = (c: number | null) => c !== null && ((c >= 1 && c <= 6) || (c >= 12 && c <= 18));
 
-/** "in 23 h", "in 40 min": how long a watch has left. */
+/** "in 23 h", "in 40 min": how long an alert has left. */
 function left(expiresAt: number, now: number): string {
   const minutes = Math.max(1, Math.round((expiresAt - now) / 60_000));
   return minutes >= 90 ? `${Math.round(minutes / 60)} h` : `${minutes} min`;
 }
 
 /**
- * The way-home watches as one quiet line of chips: where from, the limit, and the way while one
- * is open ("Amarr ≤10 HS · open via Irnin, 9"). × removes one; a map admin also sees others'.
+ * The route alerts as one quiet line of chips: where to, the limit and rule, and the route while
+ * one is open ("Amarr ≤10 HS · open via Irnin, 9"). × removes one; a map admin also sees others'.
  */
 export function WatchChips({
   mapId,
@@ -63,7 +84,7 @@ export function WatchChips({
   const [now] = useState(() => Date.now());
   if (list.watches.length === 0) return null;
   return (
-    <ul className={styles.watches} aria-label="Way-home watches">
+    <ul className={styles.watches} aria-label="Route alerts">
       {list.watches.map((watch) => {
         const mine = watch.accountId === myAccountId;
         const route = watch.route;
@@ -77,14 +98,14 @@ export function WatchChips({
             <Bell aria-hidden className={styles.watchIcon} />
             <span className={styles.watchText}>
               {watch.target.name} ≤{watch.maxJumps}
-              {watch.mode === 'highsec' ? ' HS' : ''}
+              {RULE_SHORT[watch.mode]}
               {route ? ` · open via ${route.mouth.name}, ${route.jumps}` : ''}
               {mine ? '' : ` · ${watch.ownerName}`}
             </span>
             <button
               type="button"
               className={styles.watchRemove}
-              aria-label={`Stop watching the way home from ${watch.target.name}`}
+              aria-label={`Remove the route alert for ${watch.target.name}`}
               disabled={remove.isPending}
               onClick={() => remove.mutate(watch)}
             >
@@ -98,50 +119,54 @@ export function WatchChips({
 }
 
 function watchTitle(watch: RouteWatchDto, mine: boolean, now: number): string {
-  const who = mine ? 'You are' : `${watch.ownerName} is`;
-  const how = watch.mode === 'highsec' ? 'through high-sec and wormholes' : 'any way';
-  const state = watch.route
-    ? `Open: ${watch.route.jumps} jumps, ${watch.route.gates} gates to ${watch.route.mouth.name}, then ${watch.route.wormholeJumps} wormhole jumps.`
-    : 'No way home within the limit yet.';
-  return `${who} waiting for a way home from ${watch.target.name} in at most ${watch.maxJumps} jumps, ${how}. ${state} Ends in ${left(watch.expiresAt, now)}.`;
+  const who = mine ? 'Your' : `${watch.ownerName}'s`;
+  const chain = watch.from === 'chain';
+  const limit = chain
+    ? `at most ${watch.maxJumps} jumps from an exit of the chain`
+    : `at most ${watch.maxJumps} jumps from home, the whole trip`;
+  const route = watch.route;
+  const state = route
+    ? chain
+      ? `Open: ${route.jumps} jumps from ${route.mouth.name}.`
+      : `Open: ${route.jumps} jumps, ${route.wormholeJumps} wormhole jumps to ${route.mouth.name}, then ${route.gates} gates.`
+    : 'No route within the limit yet.';
+  const end = watch.kept ? 'Kept until removed.' : `Ends in ${left(watch.expiresAt, now)}.`;
+  return `${who} route alert: ${watch.target.name} in ${limit}, ${RULE_TEXT[watch.mode]}. ${state} ${end}`;
 }
 
 /**
- * "Notify me when a way home opens…": the system the pilot waits in, how many jumps the whole
- * trip may take, high-sec only, for how long. Says up front what would keep the ping from
- * arriving: no Home on the map, no Discord channel for the map, no Discord on the account.
+ * A new route alert: where to (a trade hub in one click, or any known-space system), at most how
+ * many jumps, the rule, whether the jumps count from any exit of the chain or from home, and for
+ * how long. A route that opens lands in the pilot's notifications.
  */
 export function WatchForm({
   mapId,
   initial,
   home,
+  hubs,
   onDone,
+  cancellable = true,
 }: {
   mapId: string;
   initial: WatchTarget | null;
   home: RouteWatchListDto['home'] | undefined;
+  /** The trade hubs, offered as one-click destinations. */
+  hubs: readonly HubDto[];
+  /** Closes the form, after saving or on Cancel. */
   onDone(): void;
+  /** Offer Cancel (not while the form is the only thing to show). */
+  cancellable?: boolean;
 }) {
   const toast = useToast();
-  const me = useMe();
-  const posting = useWatchPosting(mapId);
   const { create } = useRouteWatchActions(mapId, toast);
   const [target, setTarget] = useState<SystemOption | null>(initial ? option(initial) : null);
   const [jumps, setJumps] = useState('10');
-  const [highsec, setHighsec] = useState(true);
-  const [hours, setHours] = useState(String(ROUTE_WATCH_DEFAULT_HOURS));
+  const [mode, setMode] = useState<RouteWatchMode>('highsec');
+  const [from, setFrom] = useState<RouteWatchFrom>('chain');
+  const [hours, setHours] = useState('kept');
   const maxJumps = Number(jumps);
   const valid =
     target !== null && Number.isInteger(maxJumps) && maxJumps >= 1 && maxJumps <= ROUTE_WATCH_MAX_JUMPS;
-
-  const warnings: string[] = [];
-  if (home === null) warnings.push('The map has no Home yet: mark one, or no way home can be found.');
-  if (posting.data === false)
-    warnings.push(
-      'This map posts nothing about watches to Discord: a map admin sets that up in Notifications.',
-    );
-  if (me.data && !me.data.account.discordId)
-    warnings.push('Your account has no Discord linked, so the message cannot mention you.');
 
   const submit = () => {
     if (!valid) return;
@@ -150,25 +175,46 @@ export function WatchForm({
         solarSystemId: target.target.solarSystemId,
         name: target.target.name,
         maxJumps,
-        mode: highsec ? 'highsec' : 'shortest',
-        hours: Number(hours),
+        mode,
+        from,
+        hours: hours === 'kept' ? null : Number(hours),
       },
-      { onSuccess: onDone },
+      {
+        onSuccess: () => {
+          setTarget(null);
+          onDone();
+        },
+      },
     );
   };
 
   return (
     <form
       className={styles.watchForm}
-      aria-label="Notify me when a way home opens"
+      aria-label="New route alert"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
     >
+      {hubs.length > 0 && (
+        <div className={styles.watchHubs} role="group" aria-label="Trade hubs">
+          {hubs.map((hub) => (
+            <button
+              key={hub.solarSystemId}
+              type="button"
+              className={styles.watchHub}
+              aria-pressed={target?.target.solarSystemId === hub.solarSystemId}
+              onClick={() => setTarget(option({ solarSystemId: hub.solarSystemId, name: hub.name }))}
+            >
+              {hub.name}
+            </button>
+          ))}
+        </div>
+      )}
       <SearchPicker<SystemOption>
-        aria-label="Waiting in"
-        placeholder="Waiting in… (system name)"
+        aria-label="Destination"
+        placeholder="Or any system…"
         minLength={2}
         value={target}
         cacheKey={['watch-search']}
@@ -195,23 +241,47 @@ export function WatchForm({
             min={1}
             max={ROUTE_WATCH_MAX_JUMPS}
             value={jumps}
-            aria-label="Most jumps, the whole trip home"
+            aria-label="Most jumps"
             onChange={(e) => setJumps(e.target.value)}
           />
-          <span>jumps home</span>
+          <span>jumps</span>
         </label>
-        <Checkbox checked={highsec} onCheckedChange={(on) => setHighsec(on === true)} label="High-sec only" />
-        <Select size="sm" aria-label="How long" value={hours} options={HOURS} onValueChange={setHours} />
+        <Select
+          size="sm"
+          className={styles.watchSelect}
+          aria-label="Route rule"
+          value={mode}
+          options={RULES}
+          onValueChange={(v) => setMode(v as RouteWatchMode)}
+        />
       </div>
-      {warnings.map((w) => (
-        <p key={w} className={styles.hint}>
-          {w}
-        </p>
-      ))}
+      <div className={styles.watchFields}>
+        <Select
+          size="sm"
+          className={styles.watchSelect}
+          aria-label="Count the jumps"
+          value={from}
+          options={FROM}
+          onValueChange={(v) => setFrom(v as RouteWatchFrom)}
+        />
+        <Select
+          size="sm"
+          className={styles.watchSelect}
+          aria-label="How long"
+          value={hours}
+          options={HOURS}
+          onValueChange={setHours}
+        />
+      </div>
+      {from === 'home' && home === null && (
+        <p className={styles.hint}>The map has no Home yet: mark one, or count from the chain.</p>
+      )}
       <div className={styles.watchActions}>
-        <Button size="sm" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
+        {cancellable && (
+          <Button size="sm" variant="ghost" onClick={onDone}>
+            Cancel
+          </Button>
+        )}
         <Button
           size="sm"
           variant="primary"
@@ -220,7 +290,7 @@ export function WatchForm({
           disabled={!valid}
           loading={create.isPending}
         >
-          Notify me
+          Save alert
         </Button>
       </div>
     </form>

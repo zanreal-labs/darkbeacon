@@ -50,9 +50,10 @@ import { RouteStrip } from './RouteStrip';
 import { WatchChips, WatchForm, type WatchTarget } from './RouteWatches';
 import styles from './routes.module.css';
 
-type Tab = 'map' | 'personal' | 'by' | 'exits';
+type Tab = 'map' | 'personal' | 'by' | 'exits' | 'alerts';
 const TAB_KEY = 'dbk-routes-tab';
-const isTab = (v: unknown): v is Tab => v === 'map' || v === 'personal' || v === 'by' || v === 'exits';
+const isTab = (v: unknown): v is Tab =>
+  v === 'map' || v === 'personal' || v === 'by' || v === 'exits' || v === 'alerts';
 
 /** The system the Exits tab looks for ways to, kept between visits; Turnur until another is picked. */
 export interface WayTarget {
@@ -86,7 +87,7 @@ interface MenuTarget {
   y: number;
   /** Stations already known (Routes By); otherwise they are loaded. */
   stations?: RoutesByEntryDto['stations'];
-  /** A known-space system: a way-home watch can wait there. */
+  /** A known-space system: a route alert can lead there. */
   known: boolean;
 }
 
@@ -115,7 +116,7 @@ export function RoutesWidget(props: Props) {
     typeof window === 'undefined' ? 'map' : (readStored(TAB_KEY, isTab) ?? 'map'),
   );
   const [adding, setAdding] = useState(false);
-  /** The way-home watch form is open, for this system when one was picked from a row. */
+  /** The route alert form is open (Alerts), for this system when one was picked from a row. */
   const [watching, setWatching] = useState<{ target: WatchTarget | null } | null>(null);
   const setTab = (next: Tab) => {
     setTabState(next);
@@ -123,7 +124,12 @@ export function RoutesWidget(props: Props) {
     writeStored(TAB_KEY, next);
   };
   const hubs = useHubs(mapId);
-  const counts = { map: hubs.data?.map.length ?? 0, personal: hubs.data?.personal.length ?? 0 };
+  const watches = useRouteWatches(mapId, can.edit);
+  const counts = {
+    map: hubs.data?.map.length ?? 0,
+    personal: hubs.data?.personal.length ?? 0,
+    alerts: watches.data?.watches.length ?? 0,
+  };
   const canAdd = tab === 'personal' || (tab === 'map' && can.edit);
   useEffect(() => {
     track('panel_opened', { panel: 'routes' });
@@ -143,21 +149,14 @@ export function RoutesWidget(props: Props) {
             { value: 'personal', label: <TabLabel name="Mine" count={counts.personal} /> },
             { value: 'by', label: 'Nearest' },
             { value: 'exits', label: 'Exits' },
+            ...(can.edit
+              ? [{ value: 'alerts', label: <TabLabel name="Alerts" count={counts.alerts} /> }]
+              : []),
           ]}
         />
       }
       actions={
         <>
-          {can.edit && (
-            <IconButton
-              size="sm"
-              label="Notify me when a way home opens…"
-              tooltipSide="left"
-              icon={<Bell />}
-              aria-pressed={watching !== null}
-              onClick={() => setWatching((open) => (open ? null : { target: null }))}
-            />
-          )}
           {canAdd && (
             <IconButton
               size="sm"
@@ -183,7 +182,10 @@ export function RoutesWidget(props: Props) {
         adding={adding && canAdd}
         onAddDone={() => setAdding(false)}
         watching={can.edit ? watching : null}
-        onWatch={(target) => setWatching({ target })}
+        onWatch={(target) => {
+          setTab('alerts');
+          setWatching({ target });
+        }}
         onWatchDone={() => setWatching(null)}
         preferences={prefs.preferences}
       />
@@ -221,9 +223,9 @@ function RoutesBody({
   /** The hub search is open (the title bar's + button). */
   adding: boolean;
   onAddDone(): void;
-  /** The way-home watch form is open (the title bar's bell, or a row's menu). */
+  /** The route alert form is open for a system picked from a row's menu. */
   watching: { target: WatchTarget | null } | null;
-  onWatch(target: WatchTarget): void;
+  onWatch(target: WatchTarget | null): void;
   onWatchDone(): void;
 }) {
   const toast = useToast();
@@ -264,19 +266,30 @@ function RoutesBody({
 
   return (
     <div className={styles.routes}>
-      {watching && (
-        <WatchForm
-          key={watching.target?.solarSystemId ?? 'any'}
-          mapId={mapId}
-          initial={watching.target}
-          home={watches.data?.home}
-          onDone={onWatchDone}
-        />
-      )}
       {watches.data && (
         <WatchChips mapId={mapId} list={watches.data} myAccountId={me.data?.account.id ?? null} />
       )}
-      {tab === 'exits' ? (
+      {tab === 'alerts' ? (
+        watches.isPending ? (
+          <p className={styles.hint}>Loading…</p>
+        ) : watching || (watches.data?.watches.length ?? 0) === 0 ? (
+          <WatchForm
+            key={watching?.target?.solarSystemId ?? 'any'}
+            mapId={mapId}
+            initial={watching?.target ?? null}
+            home={watches.data?.home}
+            hubs={hubs.data?.trade ?? []}
+            onDone={onWatchDone}
+            cancellable={(watches.data?.watches.length ?? 0) > 0}
+          />
+        ) : (
+          <div>
+            <Button size="sm" variant="secondary" icon={<Plus />} onClick={() => onWatch(null)}>
+              New route alert
+            </Button>
+          </div>
+        )
+      ) : tab === 'exits' ? (
         <BestExits
           mapId={mapId}
           solarSystemId={solarSystemId}
@@ -399,7 +412,7 @@ function RoutesBody({
   );
 }
 
-/** Wormhole space (C1-C6, Thera, shattered, Drifter): no way-home watch waits there. */
+/** Wormhole space (C1-C6, Thera, shattered, Drifter): no route alert leads there. */
 const isWormholeClass = (c: number | null) => c !== null && ((c >= 1 && c <= 6) || (c >= 12 && c <= 18));
 
 /** Why no hub can be reached from the selected system, as one line. */
@@ -822,7 +835,7 @@ function SystemRouteMenu({
   onMap: boolean;
   onShow(): void;
   onToggleHub(list: 'map' | 'personal', on: boolean): void;
-  /** Opens the way-home watch form for this system. */
+  /** Opens the route alert form for this system. */
   onWatch(): void;
   onClose(): void;
 }) {
@@ -852,7 +865,7 @@ function SystemRouteMenu({
   if (canEdit && target.known)
     items.push(
       { kind: 'separator' },
-      { kind: 'action', label: 'Notify me of a way home from here…', icon: <Bell />, onSelect: onWatch },
+      { kind: 'action', label: 'Alert me when a route opens to here…', icon: <Bell />, onSelect: onWatch },
     );
   if (onMap)
     items.push({ kind: 'separator' }, { kind: 'action', label: 'Show on the map', onSelect: onShow });

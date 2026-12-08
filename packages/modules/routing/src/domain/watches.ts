@@ -40,6 +40,28 @@ export function watchTrip(
   return { jumps, gates: mouth, wormholeJumps: jumps - mouth, mouthId: nodes[mouth]!.id };
 }
 
+/**
+ * Measures a route counted from the chain: the systems from the chain system it leaves to the
+ * destination, in that order. All its jumps are gates (and bridges, Thera) after the chain, so
+ * the mouth is where it starts. Null when there is no route or it is too long.
+ */
+export function chainTrip(
+  nodes: ReadonlyArray<Pick<RouteNode, 'id'>> | null,
+  maxJumps: number,
+): WatchTrip | null {
+  if (!nodes || nodes.length === 0) return null;
+  const jumps = nodes.length - 1;
+  if (jumps > maxJumps) return null;
+  return { jumps, gates: jumps, wormholeJumps: 0, mouthId: nodes[0]!.id };
+}
+
+/** The shortest of several trips (fewest jumps; of equal ones the first). */
+export function shortestTrip(trips: ReadonlyArray<WatchTrip | null>): WatchTrip | null {
+  let best: WatchTrip | null = null;
+  for (const trip of trips) if (trip && (!best || trip.jumps < best.jumps)) best = trip;
+  return best;
+}
+
 /** What a watch remembers between looks (persisted, so a restart does not ping again). */
 export interface WatchState {
   /** A way home was announced and is not called closed yet. */

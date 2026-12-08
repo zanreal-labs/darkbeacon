@@ -1,6 +1,9 @@
 import type { AlertLevel, NotificationKind, NotificationSeverity, PingFields } from '@darkbeacon/shared';
 
-/** A notification kept for a map: its members see it in the bell and get it on their devices. */
+/**
+ * A notification kept for a map: its members see it in the bell and get it on their devices, or
+ * only the one account it is for (a route alert someone set for themselves).
+ */
 export interface MapNotification {
   id: string;
   mapId: string;
@@ -18,6 +21,10 @@ export interface MapNotification {
   solarSystemId?: number | null;
   /** A ping's details (FC, Formup, Comms, Doctrine); null or absent for a plain message. */
   fields?: PingFields | null;
+  /** The one account it is for; null or absent: everyone who may view the map. */
+  accountId?: string | null;
+  /** What it is about, for whatever passes it on (a route alert: the exit and the jumps). */
+  data?: Record<string, unknown> | null;
   createdAt: number;
 }
 
