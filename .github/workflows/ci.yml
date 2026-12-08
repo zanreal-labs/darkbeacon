@@ -7,10 +7,11 @@
 # Each architecture builds on its own native runner (no emulation: better-sqlite3 compiles natively);
 # the two images are then joined into one multi-architecture tag.
 #
-# Runners: the repository's own runner on mothership (label darkbeacon) for everything on x86_64; its
-# service is capped at 2 CPUs and 6 GB, and the Docker work it starts gets the same cap. arm64 stays
-# on GitHub's ubuntu-24.04-arm (mothership is x86_64 and the image is built natively). A pull request
-# from a fork never reaches mothership: its x86_64 jobs run on GitHub's ubuntu-24.04 instead.
+# Runners: the amd64 image and the publish job run on the repository's own runner on mothership
+# (label darkbeacon), whose service is capped at 2 CPUs and 6 GB; its BuildKit builder gets the same
+# cap. The checks stay on GitHub's ubuntu-24.04 (see the job) and arm64 on ubuntu-24.04-arm
+# (mothership is x86_64 and the image is built natively). A pull request from a fork never reaches
+# mothership: its amd64 image builds on GitHub's ubuntu-24.04 instead.
 name: CI
 
 on:
@@ -35,46 +36,22 @@ env:
 jobs:
   check:
     name: Lint, typecheck, test
-    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON('["self-hosted","linux","darkbeacon"]') }}
-    # 45, not 30: on mothership the suite has 2 CPUs for Postgres where GitHub's runner gave it 4.
-    timeout-minutes: 45
+    # GitHub's runner, not mothership: the suite is bound by Postgres, and under mothership's CPU caps
+    # it ran 38 minutes and timed out (13 minutes here). The repository is public, so this costs
+    # no minutes.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      # On mothership the containers run outside the runner service's limits, so they get their own:
-      # 2 CPUs each (the suite is bound by Postgres) and a low CPU weight, so production comes first
-      # whenever the host is busy.
-      - name: Container limits
-        run: |
-          cat > "$RUNNER_TEMP/ci-limits.yml" <<'YAML'
-          services:
-            dev:
-              cpus: 2
-              cpu_shares: 128
-              mem_limit: 6g
-            postgres:
-              cpus: 2
-              cpu_shares: 128
-              mem_limit: 2g
-          YAML
       - uses: actions/checkout@v4
       # The same containers as local development (docker-compose.dev.yml): Node 26 and Postgres 17,
-      # so every test runs against SQLite and Postgres. Three test workers, as on GitHub's 4-CPU
-      # runner: under the 2-CPU cap Vitest would pick one, and the suite waits on Postgres, not CPU.
+      # so every test runs against SQLite and Postgres.
       - name: Install, lint, typecheck and test
         run: >
-          docker compose -p darkbeacon-ci -f docker-compose.dev.yml -f "$RUNNER_TEMP/ci-limits.yml" run --rm dev sh -c
-          "pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm test --maxWorkers=3"
-      # --remove-orphans: a cancelled run leaves its `run` container going, which plain `down` keeps.
-      # The dev container runs as root, so its files in the checkout (dist/, nested node_modules) go
-      # back to the runner's user afterwards, or the next checkout on the self-hosted runner cannot
-      # clean them.
-      - name: Stop the containers
+          docker compose -p ci -f docker-compose.dev.yml run --rm dev sh -c
+          "pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm test"
+      - name: Stop Postgres
         if: always()
-        run: |
-          [ -f docker-compose.dev.yml ] || exit 0
-          status=0
-          docker compose -p darkbeacon-ci -f docker-compose.dev.yml -f "$RUNNER_TEMP/ci-limits.yml" down -v --remove-orphans || status=$?
-          docker run --rm --entrypoint chown -v "$GITHUB_WORKSPACE:/w" node:26-bookworm -R "$(id -u):$(id -g)" /w
-          exit "$status"
+        run: docker compose -p ci -f docker-compose.dev.yml down -v
 
   image:
     name: Image (${{ matrix.arch }})
