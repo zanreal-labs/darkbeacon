@@ -186,7 +186,8 @@ Signatures keep only `signal-strength` of their saturation (light 75 %, dark 60 
   dark pill text (4.5:1 and up, tested), the map's anchor; the signature labels (Labels and the
   bookmark code) inverted, node text as the fill; the custom label in a neutral frame; then the
   descriptive Tags (`Exit`, `Sites`, `Staging`) quiet: a hairline frame, secondary text, 13 px, and a
-  dot of the tag's colour.
+  dot of the tag's colour. System info's chips are the same, the Home tag filled there too, at the
+  widget's size.
 - Below the node, on the right: who holds the system, a chip like the others: the alliance ticker
   `[CONDI]` in monospace, the chip filled with the exact game colour of the viewer's standing
   towards it in white text (plain when neutral), or the faction's short name in NPC null-sec
@@ -270,6 +271,18 @@ unless the template places `{tempName}` itself. The chain is walked from the hom
 - Signatures are a table (id, group, type or name with where a wormhole leads, age), edited in
   place. Ctrl+V anywhere outside a text field pastes probe scanner results into the selected
   system; a toast says "3 new / 1 updated".
+- A signature row has the map's context menu (`ContextMenu`, the system menu's look): right click,
+  a long press on touch (half a second held still; a move scrolls the list), or the menu key or
+  Shift+F10 on the selected row. Titled with the id and what it is, it sets what the editor sets,
+  a pick each: Group ▸ (unknown, wormhole and the five site groups), then for a site Site ▸ (the
+  names of that group seen on the map, those in systems of this class first, or one typed), for a
+  wormhole Type ▸ (the class's statics, Wandering ▸, not known), Leads to ▸ (the connections it
+  fits, Unlink), End of life and Mass stability ▸. Then "Track <Gas> within 3 jumps" and, with a
+  site name, "Track <name> within 3 jumps": one Site check each, or "Tracked: …" with its jumps,
+  which opens the Site checks. Then "Ping about this signature…" (the composer's custom message,
+  "ABC-123 in J014348" and what it is, about that system), Copy ID, Edit… and Remove, undone from
+  the removal bar like Delete. The app has no static list of site names, so the names come from
+  the map's own scans.
 - Local lists the tracked characters in the system (portrait, name, ship), yours first and
   highlighted; tracking your characters is the section's action.
 - The top bar holds the search and pinned systems on the left, and the map's own controls at its
@@ -405,7 +418,7 @@ tab (its count in the tab), set from a route's menu too ("Alert me when a route 
   exit of the chain (default) or from home (the whole trip through the chain), and how long (until
   removed, the default, or 1 hour to 3 days). Each member keeps up to five per map.
 - With none yet the tab is the form; with some it is their chips above "New route alert". A chip
-  reads `Amarr ≤10 HS`, and `· open via Irnin, 9` while a route stands; × removes it.
+  reads `Amarr ≤10 HS`, and `· 9j via Irnin` while a route stands; × removes it.
 - When the chain changes the alerts are looked at again; a new route (one opened, or one through
   another exit) lands in the bell of the one who set it, and only theirs, with Web Push: "Route to
   Amarr: 6 jumps, high-sec only" and "6 jumps from the exit Irnin (0.7)." A route that stands, comes

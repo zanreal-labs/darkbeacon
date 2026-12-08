@@ -11,6 +11,7 @@ import {
   type MouseEvent,
   type ReactElement,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowDown,
@@ -29,17 +30,27 @@ import {
 import {
   buildPath,
   routes,
+  SITE_CHECKS_MAX,
   type ConnectionDto,
   type ConnectionIntelDto,
   type PasteSignaturesResult,
   type SignatureDto,
+  type SignatureGroup,
+  type SiteCheckDto,
   type UniverseSystemDto,
   type UpdateSignatureRequest,
 } from '@darkbeacon/shared';
+import { ContextMenu } from '../../components/ContextMenu';
 import { api } from '../../lib/api';
+import { copyText } from '../../lib/clipboard';
 import type { MapPermissions } from '../../lib/roles';
 import { Button, Checkbox, CharacterAvatar, IconButton, Kbd, Skeleton, Tooltip, useToast } from '../../ui';
+import { openAlertComposer } from '../alerts/api';
+import { openSiteChecks } from '../checks/useSiteChecks';
 import { seedSignatures } from '../mapState';
+import { useMapPreferences } from '../useMapPreferences';
+import { useLongPress } from '../signatures/longPress';
+import { signatureMenu } from '../signatures/SignatureMenu';
 import { TypeLabel } from '../signatures/catalog';
 import { TypeReferenceButton } from '../../reference/WormholeReferenceHost';
 import { ageLabel, freshness, GROUP_LABEL, targetOf, visibleSignatures } from '../signatures/facts';
@@ -228,7 +239,39 @@ interface Props {
    * bar has the button, so it shows only while the table is empty; phones always have it.
    */
   pasteField?: 'always' | 'empty';
+  /** Every signature on the map: a row's menu offers the site names seen on it. */
+  mapSignatures?: ReadonlyMap<string, SignatureDto>;
+  /** May ping the map ("Ping about this signature…"). */
+  canPing?: boolean;
 }
+
+/**
+ * Site names of a group seen on the map, most seen first: those in systems of `whClass` before the
+ * others (a C3's gas sites are not a C5's).
+ */
+export function siteNamesSeen(
+  signatures: Iterable<SignatureDto>,
+  group: SignatureGroup,
+  classOf: (solarSystemId: number) => number | null | undefined,
+  whClass: number | null | undefined,
+): string[] {
+  const same = new Map<string, number>();
+  const other = new Map<string, number>();
+  for (const s of signatures) {
+    if (s.group !== group || !s.name) continue;
+    const into = classOf(s.solarSystemId) === whClass ? same : other;
+    into.set(s.name, (into.get(s.name) ?? 0) + 1);
+  }
+  const sorted = (m: Map<string, number>) =>
+    [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => name);
+  const near = sorted(same);
+  return [...near, ...sorted(other).filter((n) => !near.includes(n))].slice(0, 12);
+}
+
+const newCheckId = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID().slice(0, 8)
+    : Math.random().toString(36).slice(2, 10);
 
 /**
  * The signatures of the selected system, as in Wanderer's widget: columns and groups to taste,
@@ -249,7 +292,10 @@ export function SignaturesSection({
   onSelectSystem,
   systemName = (id) => universe.get(id)?.name ?? String(id),
   pasteField = 'always',
+  mapSignatures,
+  canPing = false,
 }: Props) {
+  const toast = useToast();
   const listed = useQuery({
     queryKey: ['signatures', mapId, solarSystemId],
     queryFn: () => api<SignatureDto[]>(buildPath(routes.signatures.list.path, { mapId, solarSystemId })),
@@ -274,6 +320,9 @@ export function SignaturesSection({
   }, [picked, signatures]);
   const [anchor, setAnchor] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  // A row's menu: right click, a long press on touch, or the menu key on the selected row.
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const { preferences, settled, update: updatePreferences } = useMapPreferences(mapId);
   const rootRef = useRef<HTMLDivElement>(null);
   const focusTable = useCallback(() => rootRef.current?.focus({ preventScroll: true }), []);
 
@@ -332,6 +381,8 @@ export function SignaturesSection({
   const onKeyDown = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement;
     if (target.closest('input, textarea, select, [contenteditable="true"]')) return;
+    // Keys in a row's menu are the menu's (it is rendered in a portal, but React events bubble here).
+    if (target.closest('[role="menu"]')) return;
     // Ctrl/⌘+A as in Wanderer, or just A while the table has the focus. Ctrl+Z is the map's: its
     // one undo stack takes these removals too.
     if (e.key.toLowerCase() === 'a' && !e.altKey && !e.shiftKey) {
@@ -345,8 +396,45 @@ export function SignaturesSection({
       setEditing([...selected][0]!);
     } else if (e.key === 'Escape' && selected.size > 0) {
       setSelected(new Set());
+    } else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+      // The menu key or Shift+F10: the menu of the selected row (the last one picked), at the row.
+      const id = anchor && selected.has(anchor) ? anchor : [...selected][0];
+      const row = id ? rootRef.current?.querySelector(`tr[data-id="${CSS.escape(id)}"]`) : null;
+      if (!id || !row) return;
+      e.preventDefault();
+      const box = row.getBoundingClientRect();
+      setMenu({ id, x: box.left + 24, y: box.bottom });
     }
   };
+
+  const openMenu = (id: string, x: number, y: number) => {
+    if (!selected.has(id)) {
+      setSelected(new Set([id]));
+      setAnchor(id);
+    }
+    setMenu({ id, x, y });
+  };
+  // Touch has no right click: a press held still opens the row's menu; a move scrolls the list.
+  const longPress = useLongPress(openMenu);
+
+  const checks = settled ? (preferences.siteChecks ?? []) : undefined;
+  const track = async (check: Omit<SiteCheckDto, 'id'>) => {
+    const current = preferences.siteChecks ?? [];
+    if (current.length >= SITE_CHECKS_MAX) {
+      toast({ title: `You already have ${SITE_CHECKS_MAX} site checks on this map`, tone: 'warning' });
+      return;
+    }
+    let id = newCheckId();
+    while (current.some((c) => c.id === id)) id = newCheckId();
+    try {
+      await updatePreferences({ siteChecks: [...current, { id, ...check }] });
+      toast({ title: 'Tracked in Site checks', tone: 'success', duration: 2000 });
+    } catch {
+      toast({ title: 'The check was not saved', tone: 'danger' });
+    }
+  };
+  const menuSignature = menu ? signatures.find((s) => s.id === menu.id) : undefined;
+  const system = universe.get(solarSystemId);
 
   const sortBy = (field: SignatureSortField) => {
     const { sort } = signaturePrefs();
@@ -430,10 +518,22 @@ export function SignaturesSection({
               data-kind={s.kind ?? 'signature'}
               data-scan={scanColor(s) ?? undefined}
               data-wormhole={isIdentifiedWormhole(s) || undefined}
+              data-id={s.id}
               data-selected={isSelected || undefined}
               data-bubbled={s.bubbled || undefined}
               aria-selected={can.edit ? isSelected : undefined}
+              onContextMenu={(e) => {
+                if ((e.target as HTMLElement).closest('a, input')) return;
+                e.preventDefault();
+                // A long press already opened it (Android also fires contextmenu for one).
+                if (longPress.fired() && menu?.id === s.id) return;
+                longPress.cancel();
+                openMenu(s.id, e.clientX, e.clientY);
+              }}
+              {...longPress.handlers(s.id)}
               onClick={(e) => {
+                // The click that ends a long press does not also select the row.
+                if (longPress.consume()) return;
                 if ((e.target as HTMLElement).closest('button, a, input')) return;
                 select(e, s.id);
                 (e.currentTarget.closest('[data-signatures]') as HTMLElement | null)?.focus({
@@ -733,6 +833,57 @@ export function SignaturesSection({
         <p className={sig.hiddenNote}>{hidden} hidden by the filters (signature settings)</p>
       )}
 
+      {/* On the page, not in the window: a phone's sheet stays above the widget bar. */}
+      {menu &&
+        menuSignature &&
+        createPortal(
+          <ContextMenu
+            x={menu.x}
+            y={menu.y}
+            title={menuSignature.eveId}
+            note={[GROUP_LABEL[menuSignature.group], menuSignature.type ?? menuSignature.name]
+              .filter(Boolean)
+              .join(' · ')}
+            items={signatureMenu({
+              signature: menuSignature,
+              system,
+              connections,
+              universe,
+              systemName,
+              siteNames: (group) =>
+                siteNamesSeen(
+                  (mapSignatures ?? new Map(signatures.map((x) => [x.id, x]))).values(),
+                  group,
+                  (id) => universe.get(id)?.whClass,
+                  system?.whClass,
+                ),
+              canEdit: can.edit,
+              canPing,
+              checks,
+              update: (patch) => void update(menuSignature.id, patch),
+              onEdit: () => setEditing(menuSignature.id),
+              onRemove: () => removeSelected([menuSignature.id]),
+              onCopy: () =>
+                void copyText(menuSignature.eveId).then((ok) =>
+                  toast(
+                    ok
+                      ? { title: `Copied ${menuSignature.eveId}`, tone: 'success', duration: 2000 }
+                      : { title: 'Could not copy to the clipboard', tone: 'warning' },
+                  ),
+                ),
+              onPing: () =>
+                openAlertComposer({
+                  solarSystemId,
+                  message: signaturePing(menuSignature, systemName(solarSystemId), systemName, connections),
+                }),
+              onTrack: (check) => void track(check),
+              onOpenChecks: openSiteChecks,
+            })}
+            onClose={() => setMenu(null)}
+          />,
+          document.body,
+        )}
+
       {editingSig && (
         <SignatureEditor
           signature={editingSig}
@@ -749,6 +900,26 @@ export function SignaturesSection({
       )}
     </div>
   );
+}
+
+/**
+ * A ping about a signature, as the composer starts it: "ABC-123 in J014348" and what it is
+ * ("Gas: Sizeable Perimeter Reservoir", "Wormhole K162 to J100001").
+ */
+export function signaturePing(
+  s: SignatureDto,
+  where: string,
+  systemName: (solarSystemId: number) => string,
+  connections: Map<string, ConnectionDto>,
+): { title: string; body: string } {
+  const target = targetOf(s, connections);
+  const what =
+    s.group === 'wormhole'
+      ? [GROUP_LABEL.wormhole, s.type, target !== null ? `to ${systemName(target)}` : null]
+          .filter(Boolean)
+          .join(' ')
+      : [GROUP_LABEL[s.group], s.name].filter(Boolean).join(': ');
+  return { title: `${s.eveId} in ${where}`, body: what };
 }
 
 /** A state shown as an icon in a row (end of life, mass, bubble, notes), named on hover and focus. */

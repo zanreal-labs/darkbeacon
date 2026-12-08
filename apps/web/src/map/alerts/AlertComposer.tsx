@@ -39,7 +39,13 @@ import {
   Textarea,
   useToast,
 } from '../../ui';
-import { OPEN_ALERT_EVENT, useAlertPresetCommands, useAlertPresets, useSendAlert } from './api';
+import {
+  OPEN_ALERT_EVENT,
+  useAlertPresetCommands,
+  useAlertPresets,
+  useSendAlert,
+  type AlertComposerRequest,
+} from './api';
 import styles from './alerts.module.css';
 
 /** A system the sender may pick: its id, how the map names it, and its real EVE name. */
@@ -95,10 +101,13 @@ interface Props {
 export function AlertButton({ mapId, mapName, systems, selected, canStrategic = true, className }: Props) {
   const [open, setOpen] = useState(false);
   const [asked, setAsked] = useState<number | null>(null);
+  const [message, setMessage] = useState<AlertComposerRequest['message'] | null>(null);
 
   useEffect(() => {
     const onOpen = (e: Event) => {
-      setAsked((e as CustomEvent<{ solarSystemId?: number }>).detail?.solarSystemId ?? null);
+      const detail = (e as CustomEvent<AlertComposerRequest>).detail;
+      setAsked(detail?.solarSystemId ?? null);
+      setMessage(detail?.message ?? null);
       setOpen(true);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -107,6 +116,7 @@ export function AlertButton({ mapId, mapName, systems, selected, canStrategic = 
       if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return;
       e.preventDefault();
       setAsked(null);
+      setMessage(null);
       setOpen((o) => !o);
     };
     window.addEventListener(OPEN_ALERT_EVENT, onOpen);
@@ -122,7 +132,10 @@ export function AlertButton({ mapId, mapName, systems, selected, canStrategic = 
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (!next) setAsked(null);
+        if (!next) {
+          setAsked(null);
+          setMessage(null);
+        }
       }}
     >
       <PopoverTrigger asChild>
@@ -148,6 +161,7 @@ export function AlertButton({ mapId, mapName, systems, selected, canStrategic = 
             mapName={mapName}
             systems={systems}
             initialSystem={asked ?? selected}
+            initialMessage={message ?? undefined}
             canStrategic={canStrategic}
             onDone={() => setOpen(false)}
           />
@@ -162,6 +176,7 @@ export function AlertComposer({
   mapName,
   systems,
   initialSystem,
+  initialMessage,
   canStrategic = true,
   onDone,
 }: {
@@ -169,6 +184,8 @@ export function AlertComposer({
   mapName: string;
   systems: readonly AlertSystem[];
   initialSystem: number | null;
+  /** Starts on "Custom message" with this written (a signature's ping), about `initialSystem`. */
+  initialMessage?: AlertComposerRequest['message'];
   canStrategic?: boolean;
   onDone(): void;
 }) {
@@ -176,7 +193,7 @@ export function AlertComposer({
   const presets = useAlertPresets(mapId);
   const commands = useAlertPresetCommands(mapId);
   const send = useSendAlert(mapId);
-  const [step, setStep] = useState<Step>({ kind: 'pick' });
+  const [step, setStep] = useState<Step>(initialMessage ? { kind: 'custom' } : { kind: 'pick' });
   const [error, setError] = useState<string | null>(null);
   const [system, setSystem] = useState<number | null>(
     initialSystem !== null && systems.some((s) => s.solarSystemId === initialSystem) ? initialSystem : null,
@@ -226,6 +243,8 @@ export function AlertComposer({
         <CustomAlert
           mapName={mapName}
           systems={systems}
+          initial={initialMessage}
+          solarSystemId={initialMessage ? (chosen?.solarSystemId ?? null) : null}
           canStrategic={canStrategic}
           busy={send.isPending}
           error={error}
@@ -661,6 +680,8 @@ function Confirm({
 function CustomAlert({
   mapName,
   systems,
+  initial,
+  solarSystemId = null,
   canStrategic,
   busy,
   error,
@@ -669,14 +690,18 @@ function CustomAlert({
 }: {
   mapName: string;
   systems: readonly AlertSystem[];
+  /** Written already (a signature's ping); still the pilot's to change. */
+  initial?: AlertComposerRequest['message'];
+  /** The system the message is about (sent with it, so it opens there). */
+  solarSystemId?: number | null;
   canStrategic: boolean;
   busy: boolean;
   error: string | null;
   onBack(): void;
   onSend(alert: SendAlertRequest): void;
 }) {
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
+  const [title, setTitle] = useState(initial?.title ?? '');
+  const [body, setBody] = useState(initial?.body ?? '');
   const [level, setLevel] = useState<AlertLevel>('peacetime');
   const [details, setDetails] = useState(() => detailsOf(undefined));
   const submit = (e: FormEvent) => {
@@ -688,6 +713,7 @@ function CustomAlert({
       body: body.trim(),
       level,
       severity: ALERT_LEVEL_SEVERITY[level],
+      ...(solarSystemId !== null ? { solarSystemId } : {}),
       ...(fields ? { fields } : {}),
     });
   };

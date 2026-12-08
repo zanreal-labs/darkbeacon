@@ -60,6 +60,14 @@
   cursor: default;
 }
 
+/* A long press opens the row's menu: no text selection or callout from the system under it. */
+@media (pointer: coarse) {
+  .table tbody tr {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}
+
 .table tbody tr[data-selected] td {
   background: var(--dbk-color-accent-subtle);
 }

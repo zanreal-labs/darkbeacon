@@ -89,11 +89,11 @@ type Notify = (toast: ToastInput) => void;
 const sep: MenuItem = { kind: 'separator' };
 
 /** Joins groups of items with separators, leaving out the empty ones. */
-function groups(...parts: MenuItem[][]): MenuItem[] {
+export function groups(...parts: MenuItem[][]): MenuItem[] {
   return parts.filter((p) => p.length > 0).flatMap((p, i) => (i === 0 ? p : [sep, ...p]));
 }
 
-function radios<T extends string>(
+export function radios<T extends string>(
   values: readonly T[],
   current: T,
   row: (v: T) => Omit<Extract<MenuItem, { kind: 'radio' }>, 'kind' | 'checked' | 'onSelect'>,
@@ -433,7 +433,7 @@ export interface ConnectionMenuContext {
 }
 
 /** The same colours as the line on the map (edgeStyle). */
-const MASS_COLOR: Record<MassStatus, string> = {
+export const MASS_COLOR: Record<MassStatus, string> = {
   fresh: cssVar('edge-color'),
   reduced: cssVar('edge-mass-reduced'),
   critical: cssVar('edge-mass-critical'),

@@ -83,7 +83,14 @@ export function useSendAlert(mapId: string) {
 /** Opens the map's alert composer from anywhere on the page (the bell, a system's menu). */
 export const OPEN_ALERT_EVENT = 'dbk:alert-map';
 
-export function openAlertComposer(detail: { solarSystemId?: number } = {}): void {
+/** What opens the composer: the system it is about, and a message of one's own to start from. */
+export interface AlertComposerRequest {
+  solarSystemId?: number;
+  /** Opens "Custom message" with these filled in (a signature's ping). */
+  message?: { title: string; body?: string };
+}
+
+export function openAlertComposer(detail: AlertComposerRequest = {}): void {
   window.dispatchEvent(new CustomEvent(OPEN_ALERT_EVENT, { detail }));
 }
 

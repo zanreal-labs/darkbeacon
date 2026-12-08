@@ -951,6 +951,7 @@ export function MapView({
           systemLabels={systemLabels}
           state={state}
           can={widgetSystem ? permissionsFor(can, widgetSystem.provenance, map.kind === 'composite') : can}
+          canPing={canPing}
           connectionCan={(c) => permissionsFor(can, c.provenance)}
           managesSource={managesSource}
           store={store}

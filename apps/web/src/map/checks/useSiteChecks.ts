@@ -8,6 +8,13 @@ import { useMapPreferences } from '../useMapPreferences';
 import { readStored, writeStored } from '../widgets/storage';
 import { connectionExpiry, reachFrom, runCheck, type CheckResult, type Reach } from './compute';
 
+/** Opens the Site checks window from elsewhere (a signature's "Tracked"), shown again if hidden. */
+export const OPEN_SITE_CHECKS_EVENT = 'dbk:open-site-checks';
+
+export function openSiteChecks(): void {
+  window.dispatchEvent(new CustomEvent(OPEN_SITE_CHECKS_EVENT));
+}
+
 /** Maps whose site checks window the viewer hid from the widgets menu (the checks stay saved). */
 export const CHECKS_HIDDEN_KEY = 'dbk-checks-hidden';
 
@@ -107,6 +114,15 @@ export function useSiteChecks({
     return () => window.removeEventListener('storage', onStorage);
   }, []);
   const hidden = hiddenMaps.includes(mapId);
+  useEffect(() => {
+    const onOpen = () => {
+      const next = readHidden().filter((id) => id !== mapId);
+      writeStored(CHECKS_HIDDEN_KEY, next);
+      setHiddenMaps(next);
+    };
+    window.addEventListener(OPEN_SITE_CHECKS_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_SITE_CHECKS_EVENT, onOpen);
+  }, [mapId]);
   const setHidden = useCallback(
     (on: boolean) => {
       const next = readHidden().filter((id) => id !== mapId);

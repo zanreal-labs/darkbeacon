@@ -41,6 +41,7 @@ import type { MapPermissions } from '../../lib/roles';
 import { SlotItem } from '../../plugins/PluginSlot';
 import type { SlotEntry } from '../../plugins/registry';
 import { IconButton } from '../../ui';
+import { OPEN_SITE_CHECKS_EVENT } from '../checks/useSiteChecks';
 import { exitSystems } from '../exitTag';
 import type { MapState } from '../mapState';
 import { RoutesWidget } from '../routes/RoutesSection';
@@ -174,6 +175,8 @@ interface Props {
   state: Pick<MapState, 'signatures' | 'connections' | 'characters' | 'has'> &
     Partial<Pick<MapState, 'systems'>>;
   can: MapPermissions;
+  /** May ping the map (a signature's "Ping about this signature…"). */
+  canPing?: boolean;
   /** On a merged map: what the viewer may do with one connection (it may come from elsewhere). */
   connectionCan?(connection: ConnectionDto): MapPermissions;
   /** On a merged map: whether the viewer manages the map behind a source (lifts its locks). */
@@ -288,6 +291,19 @@ export function MapWidgets(props: Props) {
 
   // A widget hidden while open in the sheet closes it.
   if (open && !visible.includes(open)) setOpen(null);
+
+  // "Tracked" on a signature: the Site checks come up, the phone's sheet or the window in view.
+  useEffect(() => {
+    const onOpen = () => {
+      if (phone) setOpen('checks');
+      else
+        requestAnimationFrame(() =>
+          document.querySelector<HTMLElement>('[data-widget="checks"]')?.scrollIntoView({ block: 'nearest' }),
+        );
+    };
+    window.addEventListener(OPEN_SITE_CHECKS_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_SITE_CHECKS_EVENT, onOpen);
+  }, [phone]);
 
   // On phones a message of the day opens in the sheet the first time this phone sees it (and once
   // more whenever it changes), not at every visit; it stays a tap away in the bar.
@@ -404,6 +420,7 @@ function SystemWidgets({
   systemLabels = [],
   state,
   can,
+  canPing = false,
   connectionCan,
   managesSource,
   store,
@@ -523,6 +540,8 @@ function SystemWidgets({
             onSelectSystem={onSelectSystem}
             systemName={systemName}
             pasteField={phone ? 'always' : 'empty'}
+            mapSignatures={state.signatures}
+            canPing={canPing}
           />
         </WidgetWindow>
       )}
