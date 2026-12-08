@@ -7,7 +7,9 @@ import {
   groupAttackers,
   HOUR,
   isWormholeSpace,
+  killSplitLastHour,
   killsLastHour,
+  tallyKills,
   lastHours,
   latestHour,
   regionHolders,
@@ -76,6 +78,60 @@ describe('hourly activity', () => {
     expect(killsLastHour({ zkill: 3, esi, complete: false })).toBe(8);
     expect(killsLastHour({ zkill: 11, esi, complete: false })).toBe(11);
     expect(killsLastHour({ zkill: 0, esi: null, complete: false })).toBe(0);
+  });
+
+  it('counts the last hour from its first millisecond, never older, split into pods and ships', () => {
+    const now = T0;
+    const since = now - HOUR;
+    const at = (systemId: number, time: number, victimShipTypeId: number | null) => ({
+      systemId,
+      time,
+      victimShipTypeId,
+    });
+    const tally = tallyKills(
+      [
+        at(1, now, 587), // a Rifter, just now
+        at(1, since, 670), // a pod, exactly an hour ago: still in
+        at(1, since - 1, 587), // a millisecond older: out
+        at(1, now - 30 * 60_000, 33328), // a Genolution pod
+        at(1, now - 5 * 60_000, null), // ship unknown: a ship
+        at(2, now - 2 * HOUR, 670), // only older kills: no row
+      ],
+      since,
+    );
+    expect(tally).toEqual(new Map([[1, { count: 4, pods: 2, last: now }]]));
+    expect(tally.has(2)).toBe(false);
+  });
+
+  it('splits pods from the source that gave the total', () => {
+    const esi = { shipKills: 6, podKills: 2 };
+    // Complete zKillboard: its own split, whatever ESI says.
+    expect(killSplitLastHour({ zkill: { count: 3, pods: 1 }, esi, complete: true })).toEqual({
+      total: 3,
+      pods: 1,
+    });
+    // ESI's hour is larger: its pods.
+    expect(killSplitLastHour({ zkill: { count: 3, pods: 1 }, esi, complete: false })).toEqual({
+      total: 8,
+      pods: 2,
+    });
+    // zKillboard is larger: its pods.
+    expect(killSplitLastHour({ zkill: { count: 11, pods: 4 }, esi, complete: false })).toEqual({
+      total: 11,
+      pods: 4,
+    });
+    // ESI without a pod figure: the split is unknown.
+    expect(
+      killSplitLastHour({
+        zkill: { count: 0, pods: 0 },
+        esi: { shipKills: 5, podKills: null },
+        complete: false,
+      }),
+    ).toEqual({ total: 5, pods: null });
+    expect(killSplitLastHour({ zkill: { count: 0, pods: 0 }, esi: null, complete: false })).toEqual({
+      total: 0,
+      pods: 0,
+    });
   });
 });
 

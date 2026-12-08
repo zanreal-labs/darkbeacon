@@ -172,6 +172,13 @@ const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
   'node-tint-standing': ['23%', '40%'],
   // Designation pills: a solid EVE-ish fill with dark bold text, the same in light and dark.
   'node-pill-text': ['#0a0c10', '#0a0c10'],
+  // Icons and live counts in a node: nearer the name than secondary text, so a lock or pilots
+  // read on every tint (6.3:1 and up) and still stay under the name (contrast test).
+  'node-icon': ['#2f3540', '#c9cfd9'],
+  // Kills in the last hour: an orange tag that reads as an alert in both themes, white on the
+  // deeper light orange, near-black on the brighter dark one.
+  'node-kills': ['#c2410c', '#f0883e'],
+  'node-kills-text': ['#ffffff', '#1b0e04'],
   'pill-wormhole': ['#8d9de0', '#8d9de0'],
   'pill-special': ['#b9a3e0', '#b9a3e0'],
   // The scan states' game colours in Signatures keep this much of their saturation: the hues
@@ -285,6 +292,9 @@ export const contrastTheme: Theme = {
     'edge-time-eol': '#c04dff',
     'edge-time-critical': '#ff3fa4',
     'node-pill-text': '#000000',
+    'node-icon': '#f2f2f2',
+    'node-kills': '#ff8c1a',
+    'node-kills-text': '#000000',
     'signal-strength': '100%',
     'edge-mass-reduced': '#ffb000',
     'edge-mass-critical': '#ff3030',

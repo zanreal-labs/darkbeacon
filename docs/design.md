@@ -167,19 +167,22 @@ Signatures keep only `signal-strength` of their saturation (light 75 %, dark 60 
 - Row 2: the statics as plain text, the hole type in the normal text colour (white in dark themes)
   and monospace, the destination (`HS`, `LS`, `NS`, `C1`-`C6`) in its colour right after it:
   `D845 HS`. No chips, no borders. Known space without a custom name shows its region there instead
-  (Pochven: the constellation), muted. The bottom-right corner holds the lock. Last on the row: the kills of the last hour (a skull and
-  the number, muted, only when above zero, amber from 5 and red from 20; hovering lists the
-  killmails), then the pilot count, in the accent colour when I am there. Each count sits in a slot
-  as wide as a two-digit count, there only while the count is, so the node does not change width
-  with every update.
+  (Pochven: the constellation), muted. The bottom-right corner holds the lock. Last on the row: the
+  pilot count, in the accent colour when I am there, in a slot as wide as a two-digit count, there
+  only while the count is, so the node does not change width with every update. The lock, notes,
+  hub and shared marks and the pilot count take `node-icon`: between the name and secondary text,
+  at least 6:1 on every tint and always under the name (tested; thin strokes need more than text).
 - A new kill rings the node once, softly (no badge that stays; none with reduced motion).
 - The same corner marks notes (a speech bubble) and route hubs (a pin, the map's or mine); hovering
   the pilot count lists the pilots and their ships, mine first.
 - Nothing else on the node: notes and the rest are in the tooltip and the side panel.
-- Above the node, left-aligned with its left edge, in this order: the system's Labels (`WH1`, plain
-  bold text in a neutral frame), its custom label (`bait`, the same), the bookmark code (`ABC-123`,
-  grey mono, a click copies it) and its Tags (`Staging`, framed in the tag's muted colour). All are
-  the same 14 px chips; they never widen the node.
+- Above the node, left-aligned with its left edge, in this order: the system's Labels (`WH1`), its
+  custom label (`bait`), the bookmark code (`ABC-123`, mono, a click copies it) and its Tags. They
+  never widen the node, and they read loudest first: the Home tag filled in `status-home` with the
+  dark pill text (4.5:1 and up, tested), the map's anchor; the signature labels (Labels and the
+  bookmark code) inverted, node text as the fill; the custom label in a neutral frame; then the
+  descriptive Tags (`Exit`, `Sites`, `Staging`) quiet: a hairline frame, secondary text, 13 px, and a
+  dot of the tag's colour.
 - Below the node, on the right: who holds the system, a chip like the others: the alliance ticker
   `[CONDI]` in monospace, the chip filled with the exact game colour of the viewer's standing
   towards it in white text (plain when neutral), or the faction's short name in NPC null-sec
@@ -189,6 +192,12 @@ Signatures keep only `signal-strength` of their saturation (light 75 %, dark 60 
   square in the colour of the space the whole route runs through (high-sec green, low-sec orange,
   null-sec red) only when it runs through one kind of space; a mixed route shows no square. The
   numbers come from the routing API (`exits` in the map snapshot and `routes.exits_changed`).
+- First in that row, on any system: the kills of the last hour, a tag filled in `node-kills` (orange,
+  white text in light, near-black in dark, 4.5:1 and up and 3:1 against the canvas, tested) with a
+  skull and the count, only while the count is above zero. It is an alert, so it may stand out.
+  Hovering says the count split into ships and pods when the source split them ("3 kills in the
+  last hour: 2 ships, 1 pod") and lists the killmails. With a kill tag or pinned systems in the row,
+  the holder follows the row instead of standing on the right.
 
 ### Connections
 

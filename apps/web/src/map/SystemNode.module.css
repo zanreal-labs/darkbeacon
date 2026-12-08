@@ -105,7 +105,7 @@
   flex: none;
   align-items: center;
   gap: 3px;
-  color: var(--node-muted);
+  color: var(--dbk-node-icon);
   font-size: var(--map-text-secondary, 13px);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -191,11 +191,14 @@
   }
 }
 
-/* A locked system: a small muted padlock in the bottom-right corner. */
+/*
+ * The marks in the bottom-right corner (notes, shared, route hub, lock): the node's icon colour,
+ * readable on every tint and still under the name.
+ */
 .lock {
   display: inline-flex;
   flex: none;
-  color: var(--node-muted);
+  color: var(--dbk-node-icon);
 }
 
 .lock svg {
@@ -239,9 +242,11 @@
   font-weight: 800;
 }
 
-/* ---- Above and below the box: framed chips, big enough to read at a glance. Above, left-aligned:
-   Labels (WH1) inverted, the custom label in a neutral frame, the bookmark code grey, a Tag framed
-   in its own colour. Below: the hub on the left, the sovereignty holder on the right. */
+/* ---- Above and below the box: chips, big enough to read at a glance. Above, left-aligned, loudest
+   first: the Home tag filled in the home colour (the map's anchor), the signature labels (Labels
+   such as WH1 and the bookmark code) inverted, the custom label in a neutral frame, then the
+   descriptive Tags (Exit, Sites) quiet: a hairline, secondary text and a dot of their colour.
+   Below: the hub on the left, the sovereignty holder on the right. */
 .above {
   position: absolute;
   bottom: calc(100% + 6px);
@@ -300,14 +305,52 @@
   color: var(--dbk-node-text);
 }
 
+/* A descriptive Tag (Exit, bait, Sites): quiet, under the signature labels; its colour is a dot. */
 .label {
-  border-color: color-mix(in oklab, var(--label-color) 70%, var(--dbk-node-border));
+  gap: 5px;
+  height: 22px;
+  padding: 0 7px 0 6px;
+  border-width: 1px;
+  border-color: var(--dbk-node-border);
+  color: var(--node-muted);
+  font-size: calc(var(--map-text-chip, 14px) - 1px);
+  font-weight: 600;
   pointer-events: auto;
   cursor: help;
 }
 
+.label::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--label-color);
+}
+
+/* The Home tag: the map's anchor, filled in the home colour with dark text (4.5:1 and up). */
+.label[data-home] {
+  height: 24px;
+  padding: 0 8px;
+  border-width: 2px;
+  border-color: var(--dbk-status-home);
+  background: var(--dbk-status-home);
+  color: var(--dbk-node-pill-text);
+  font-size: var(--map-text-chip, 14px);
+  font-weight: 800;
+}
+
+.label[data-home]::before {
+  content: none;
+}
+
+/* The bookmark code (KAE-162): a signature label, inverted like WH1. */
 .bookmark {
+  border-color: var(--dbk-node-text);
+  background: var(--dbk-node-text);
+  color: var(--dbk-node-bg);
   font-family: var(--dbk-font-family-mono);
+  font-weight: 800;
   cursor: copy;
   pointer-events: auto;
 }

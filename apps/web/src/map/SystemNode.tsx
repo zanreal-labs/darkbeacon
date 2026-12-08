@@ -173,6 +173,11 @@ export function systemTooltip(
   return lines.join('\n');
 }
 
+/** The Home tag (the default one, or one named Home): the map's anchor, drawn filled. */
+export function isHomeTag(tag: { id: string; name: string }): boolean {
+  return tag.id === 'home' || tag.name.trim().toLowerCase() === 'home';
+}
+
 /** What the shared-system mark says: the other maps the system is on. */
 export function sharedTitle(maps: readonly LinkedMapDto[]): string {
   return `Also on ${maps.map((m) => m.name).join(', ')}`;
@@ -269,16 +274,18 @@ export const SystemNode = memo(function SystemNode({
   } = data;
   const toast = useToast();
   const name = nodeName(system, info);
+  const kills = intel?.kills1h ?? 0;
+  // With pinned systems or a kill tag the row under the node is long: the holder joins it.
+  const sovInRow = pinnedWays.length > 0 || kills > 0;
   const sovereignty = (
     <NodeSovereignty
       intel={intel}
-      className={pinnedWays.length > 0 ? styles.sovInline : styles.sov}
+      className={sovInRow ? styles.sovInline : styles.sov}
       {...(standing != null ? { standing: standingTone(standing) } : {})}
     />
   );
   // A status someone set wins; an unmarked system takes the game colour of the holder's standing.
   const tint = nodeTint(system.status, standing);
-  const kills = intel?.kills1h ?? 0;
 
   const copyBookmark = (e: MouseEvent) => {
     e.stopPropagation();
@@ -350,6 +357,7 @@ export const SystemNode = memo(function SystemNode({
               <li
                 key={t.id}
                 className={styles.label}
+                data-home={isHomeTag(t) || undefined}
                 style={{ '--label-color': t.color } as CSSProperties}
                 title={t.description ? `${t.name}: ${t.description}` : t.name}
               >
@@ -410,17 +418,7 @@ export const SystemNode = memo(function SystemNode({
               <Lock aria-label={lockedText(system)} />
             </span>
           )}
-          {/* Live counts sit in fixed slots, so a count going 3 -> 12 never resizes the node. */}
-          {kills > 0 && (
-            <span className={styles.slot} data-slot="kills">
-              <NodeKills
-                mapId={mapId}
-                solarSystemId={system.solarSystemId}
-                kills={kills}
-                list={withAccount !== false}
-              />
-            </span>
-          )}
+          {/* The live count sits in a fixed slot, so a count going 3 -> 12 never resizes the node. */}
           {characters > 0 && (
             <span className={styles.slot} data-slot="pilots">
               <NodePilots count={characters} mine={!!mine} pilots={pilots} />
@@ -429,8 +427,16 @@ export const SystemNode = memo(function SystemNode({
         </span>
       </div>
 
-      {(hub || pinnedWays.length > 0) && (
+      {(hub || pinnedWays.length > 0 || kills > 0) && (
         <span className={styles.hubs}>
+          <NodeKills
+            mapId={mapId}
+            solarSystemId={system.solarSystemId}
+            kills={kills}
+            pods={intel?.podKills1h}
+            list={withAccount !== false}
+            className={styles.hub}
+          />
           {hub && (
             <span className={styles.hub} title={nearestHubTitle(hub, info?.name ?? name)}>
               {hub.name} {hub.jumps}j
@@ -460,12 +466,12 @@ export const SystemNode = memo(function SystemNode({
               {w.name} {w.jumps === null ? '–' : `${w.jumps}j`}
             </span>
           ))}
-          {/* With pinned systems the row is long: the holder follows it instead of overlapping it. */}
-          {pinnedWays.length > 0 && sovereignty}
+          {/* In a long row the holder follows it instead of overlapping it. */}
+          {sovInRow && sovereignty}
         </span>
       )}
 
-      {pinnedWays.length === 0 && sovereignty}
+      {!sovInRow && sovereignty}
     </div>
   );
 });

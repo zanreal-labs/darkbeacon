@@ -59,6 +59,11 @@ export const SystemIntelDto = z.object({
    * the system's kills are followed live, else the larger of that and ESI's last hourly figure.
    */
   kills1h: z.number().int().nonnegative(),
+  /**
+   * Pods among `kills1h`, from the same source (the rest are ships); null when that source does
+   * not say. Optional: a server from before it leaves it out.
+   */
+  podKills1h: z.number().int().nonnegative().nullable().optional(),
   /** ESI's last hourly figures; null before ESI answered and in wormhole space (ESI has none). */
   npcKills1h: z.number().int().nonnegative().nullable(),
   jumps1h: z.number().int().nonnegative().nullable(),

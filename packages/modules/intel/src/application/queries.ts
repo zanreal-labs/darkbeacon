@@ -18,7 +18,7 @@ import type {
   SystemActivityDto,
   SystemIntelDto,
 } from '@darkbeacon/shared';
-import { activitySeries, DAY, HOUR, killsLastHour, lastHours, latestHour } from '../domain/activity.js';
+import { activitySeries, DAY, HOUR, killSplitLastHour, lastHours, latestHour } from '../domain/activity.js';
 import { activeGroups, type ActiveGroup } from '../domain/groups.js';
 import { killmailIds, type KillParty, type Killmail } from '../domain/killmail.js';
 import {
@@ -218,7 +218,12 @@ export class IntelQueries {
         ? null
         : latestHour(activitySeries(id, rows, answered, hours), now);
       const cover = coverage.get(id);
-      const zkill = counts.get(id)?.count ?? 0;
+      const zkill = counts.get(id) ?? { count: 0, pods: 0 };
+      const kills = killSplitLastHour({
+        zkill,
+        esi: latest,
+        complete: live && cover !== undefined && cover.since <= now - HOUR,
+      });
       return {
         solarSystemId: id,
         sovereignty: sovereigntyDto(shown.get(id) ?? null, book),
@@ -230,11 +235,8 @@ export class IntelQueries {
               total: unheld.get(id)!.total,
             }
           : null,
-        kills1h: killsLastHour({
-          zkill,
-          esi: latest,
-          complete: live && cover !== undefined && cover.since <= now - HOUR,
-        }),
+        kills1h: kills.total,
+        podKills1h: kills.pods,
         npcKills1h: latest?.npcKills ?? null,
         jumps1h: latest?.jumps ?? null,
         lastKillAt: last.get(id) ?? null,

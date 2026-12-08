@@ -1,38 +1,31 @@
-/* Kills of the last hour: a skull and the count, muted; amber when busy, red when very busy. */
-.kills {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 3px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--node-muted, var(--dbk-color-text-muted));
+/*
+ * Kills of the last hour: a tag in the row under the node (framed by the node's chip class), the
+ * theme's kill orange filled, a skull and the count. An alert, so it may stand out. `button.` wins
+ * over the chip frame of the node's own stylesheet, whichever loads first.
+ */
+button.kills {
+  gap: 4px;
+  border-color: var(--dbk-node-kills);
+  background: var(--dbk-node-kills);
+  color: var(--dbk-node-kills-text);
   font: inherit;
-  font-size: var(--map-text-secondary, 13px);
-  font-weight: 700;
+  font-size: var(--map-text-chip, 14px);
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
-  line-height: 20px;
+  line-height: 1;
+  pointer-events: auto;
   cursor: help;
 }
 
 .kills svg {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.25;
 }
 
-.kills[data-heat='hot'] {
-  color: var(--dbk-status-warning);
-}
-
-.kills[data-heat='very-hot'] {
-  color: var(--dbk-status-hostile);
-}
-
-.kills:focus-visible {
+button.kills:focus-visible {
   outline: 2px solid var(--dbk-color-focus);
   outline-offset: 1px;
-  border-radius: 3px;
 }
 
 .killList {

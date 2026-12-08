@@ -5,42 +5,56 @@ import { Skull, Sparkle } from 'lucide-react';
 import { killHeat, type StandingTone, type SystemIntelDto, type WormholeEffect } from '@darkbeacon/shared';
 import { cssVar, type TokenName } from '@darkbeacon/theme-sdk';
 import { ago, formatIsk, groupLabel, groupOf, useMapKills } from '../lib/intel';
-import { Tooltip } from '../ui';
+import { cx, Tooltip } from '../ui';
 import { STANDING_COLOR, STANDING_LABEL } from './nodeFacts';
 import styles from './NodeIntel.module.css';
 
-/** The kills of the last hour on the node, with the killmails behind it on hover. */
+/** "3 kills in the last hour", with ships and pods when the source split them ("2 ships, 1 pod"). */
+export function killsText(kills: number, pods?: number | null): string {
+  const total = `${kills} kill${kills === 1 ? '' : 's'} in the last hour`;
+  if (pods === null || pods === undefined || pods > kills) return total;
+  const ships = kills - pods;
+  return `${total}: ${ships} ship${ships === 1 ? '' : 's'}, ${pods} pod${pods === 1 ? '' : 's'}`;
+}
+
+/**
+ * The kills of the last hour as a tag under the node, in the row of the hub chip: a skull and the
+ * count in the theme's kill orange, there only while the count is above zero. Hovering lists the
+ * killmails behind it (public views show the count alone). `className` frames it like the node's
+ * other chips.
+ */
 export function NodeKills({
   mapId,
   solarSystemId,
   kills,
+  pods,
   list = true,
+  className,
 }: {
   mapId: string;
   solarSystemId: number;
   kills: number;
+  /** Pods among them, when the source split them. */
+  pods?: number | null | undefined;
   /** List the killmails on hover (needs map access; public views show the count alone). */
   list?: boolean;
+  className?: string;
 }) {
   if (kills <= 0) return null;
-  const heat = killHeat(kills);
+  const text = killsText(kills, pods);
   return (
     <Tooltip
       side="bottom"
-      align="end"
+      align="start"
       content={
-        list ? (
-          <NodeKillList mapId={mapId} solarSystemId={solarSystemId} count={kills} />
-        ) : (
-          `${kills} kill${kills === 1 ? '' : 's'} in the last hour`
-        )
+        list ? <NodeKillList mapId={mapId} solarSystemId={solarSystemId} count={kills} title={text} /> : text
       }
     >
       <button
         type="button"
-        className={`${styles.kills} nodrag nopan`}
-        data-heat={heat}
-        aria-label={`${kills} kill${kills === 1 ? '' : 's'} in the last hour`}
+        className={cx(className, styles.kills, 'nodrag nopan')}
+        data-heat={killHeat(kills)}
+        aria-label={text}
         onClick={(e) => e.stopPropagation()}
       >
         <Skull aria-hidden />
@@ -54,18 +68,18 @@ function NodeKillList({
   mapId,
   solarSystemId,
   count,
+  title,
 }: {
   mapId: string;
   solarSystemId: number;
   count: number;
+  title: string;
 }) {
   const kills = useMapKills(mapId, { hours: 1, systems: [solarSystemId], limit: Math.min(count, 10) });
   const list = kills.data?.kills ?? [];
   return (
     <div className={styles.killList}>
-      <p className={styles.killListTitle}>
-        {count} kill{count === 1 ? '' : 's'} in the last hour
-      </p>
+      <p className={styles.killListTitle}>{title}</p>
       {kills.isLoading && <p className={styles.killListMuted}>Loading killmails…</p>}
       {!kills.isLoading && list.length === 0 && (
         <p className={styles.killListMuted}>ESI's hourly count; zKillboard has no killmails for it yet.</p>

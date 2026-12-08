@@ -1,11 +1,13 @@
 import { bool, json, type Database } from '@darkbeacon/db';
 import {
   sameClaim,
+  tallyKills,
   type ActivityHour,
   type ActivityKind,
   type AttackerGroup,
   type IntelRepository,
   type KillParty,
+  type KillTally,
   type Killmail,
   type SovereigntyClaim,
   type StoredName,
@@ -324,20 +326,25 @@ export class KyselyIntelRepository implements IntelRepository {
     return result.sort((a, b) => b.time - a.time || b.id - a.id).slice(0, limit);
   }
 
-  async killCounts(
-    systemIds: readonly number[],
-    since: number,
-  ): Promise<Map<number, { count: number; last: number | null }>> {
-    const result = new Map<number, { count: number; last: number | null }>();
+  async killCounts(systemIds: readonly number[], since: number): Promise<Map<number, KillTally>> {
+    const result = new Map<number, KillTally>();
     for (const ids of chunks([...new Set(systemIds)])) {
+      // The victims too, to tell pods from ships: a busy hour is a few hundred small rows.
       const rows = await this.db
         .selectFrom('intel_kills')
-        .select((eb) => ['system_id', eb.fn.countAll<number>().as('count'), eb.fn.max('time').as('last')])
+        .select(['system_id', 'time', 'victim'])
         .where('system_id', 'in', ids)
         .where('time', '>=', since)
-        .groupBy('system_id')
         .execute();
-      for (const r of rows) result.set(Number(r.system_id), { count: Number(r.count), last: num(r.last) });
+      const tally = tallyKills(
+        rows.map((r) => ({
+          systemId: Number(r.system_id),
+          time: Number(r.time),
+          victimShipTypeId: json.decode<KillParty>(r.victim)?.shipTypeId ?? null,
+        })),
+        since,
+      );
+      for (const [id, row] of tally) result.set(id, row);
     }
     return result;
   }

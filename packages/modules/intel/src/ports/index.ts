@@ -1,5 +1,5 @@
 import type { SystemIntelDto } from '@darkbeacon/shared';
-import type { ActivityHour, ActivityKind } from '../domain/activity.js';
+import type { ActivityHour, ActivityKind, KillTally } from '../domain/activity.js';
 import type { Killmail } from '../domain/killmail.js';
 import type { SovereigntyClaim, SpaceFacts } from '../domain/sovereignty.js';
 import type { Contact } from '../domain/standings.js';
@@ -162,11 +162,8 @@ export interface IntelRepository {
   kills(systemId: number, since: number, limit?: number): Promise<Killmail[]>;
   /** Killmails of several systems from `since` on, newest first. */
   killsIn(systemIds: readonly number[], since: number, limit: number): Promise<Killmail[]>;
-  /** Killmails from `since` on and the newest kill time, per system. */
-  killCounts(
-    systemIds: readonly number[],
-    since: number,
-  ): Promise<Map<number, { count: number; last: number | null }>>;
+  /** Killmails from `since` on, the pods among them and the newest kill time, per system. */
+  killCounts(systemIds: readonly number[], since: number): Promise<Map<number, KillTally>>;
   /** Newest kill time per system, whatever its age. */
   lastKills(systemIds: readonly number[]): Promise<Map<number, number>>;
   pruneKills(before: number): Promise<void>;

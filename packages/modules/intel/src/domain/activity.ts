@@ -84,3 +84,56 @@ export function killsLastHour(input: {
   const esi = (input.esi?.shipKills ?? 0) + (input.esi?.podKills ?? 0);
   return Math.max(esi, input.zkill);
 }
+
+/** Ship types of a pod: the Capsule and the Genolution capsule. */
+export const CAPSULE_TYPE_IDS: ReadonlySet<number> = new Set([670, 33328]);
+
+/** zKillboard's killmails of one system in a window: how many, how many of them pods, the newest. */
+export interface KillTally {
+  count: number;
+  pods: number;
+  last: number | null;
+}
+
+/**
+ * Counts killmails per system from `since` on (`since` itself included, as the store asks): the
+ * last hour's window is `since = now - HOUR`. A victim in a capsule is a pod; one without a known
+ * ship counts as a ship.
+ */
+export function tallyKills(
+  kills: Iterable<{ systemId: number; time: number; victimShipTypeId: number | null }>,
+  since: number,
+): Map<number, KillTally> {
+  const tally = new Map<number, KillTally>();
+  for (const kill of kills) {
+    if (kill.time < since) continue;
+    const row = tally.get(kill.systemId) ?? { count: 0, pods: 0, last: null };
+    row.count += 1;
+    if (kill.victimShipTypeId !== null && CAPSULE_TYPE_IDS.has(kill.victimShipTypeId)) row.pods += 1;
+    if (row.last === null || kill.time > row.last) row.last = kill.time;
+    tally.set(kill.systemId, row);
+  }
+  return tally;
+}
+
+/** Kills of the last hour with the pods among them, as `killsLastHour` picks its source. */
+export interface KillSplit {
+  total: number;
+  /** Pods among them; null when the source that gave the total does not say. */
+  pods: number | null;
+}
+
+/**
+ * `killsLastHour` with the pods split out, from the same source as the total: zKillboard's
+ * killmails when they are complete or the larger count, else ESI's hourly ship and pod figures.
+ */
+export function killSplitLastHour(input: {
+  zkill: { count: number; pods: number };
+  esi: Pick<ActivityHour, 'shipKills' | 'podKills'> | null;
+  complete: boolean;
+}): KillSplit {
+  const total = killsLastHour({ zkill: input.zkill.count, esi: input.esi, complete: input.complete });
+  if (total === 0) return { total: 0, pods: 0 };
+  if (input.complete || total === input.zkill.count) return { total, pods: input.zkill.pods };
+  return { total, pods: input.esi?.podKills ?? null };
+}

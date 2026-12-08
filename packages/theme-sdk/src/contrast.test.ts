@@ -91,6 +91,43 @@ describe('contrast', () => {
   );
 
   it.each(builtInThemes.map((t) => [t.name, t] as const))(
+    'keeps node icons at 3:1 or more on every tint, under the name (%s)',
+    (_, theme) => {
+      const t = (name: TokenName) => theme.tokens[name];
+      const plain = t('node-bg');
+      const backgrounds = [
+        plain,
+        ...(['home', 'friendly', 'empty', 'occupied', 'warning', 'hostile', 'target'] as const).map((s) =>
+          mixHex(t(`status-${s}`), plain, Number.parseFloat(t('node-tint')) / 100),
+        ),
+        ...STANDINGS.map((s) =>
+          mixHex(t(`standing-${s}`), plain, Number.parseFloat(t('node-tint-standing')) / 100),
+        ),
+      ].flatMap((bg) => [bg, mixHex(t('node-text'), bg, 0.06)]);
+      for (const bg of backgrounds) {
+        const icon = contrastRatio(t('node-icon'), bg);
+        expect(icon, bg).toBeGreaterThanOrEqual(3);
+        // Thin strokes need more than text to read: above secondary text...
+        expect(icon, bg).toBeGreaterThan(
+          contrastRatio(mixHex(t('node-text'), t('color-text-muted'), 0.25), bg),
+        );
+        // ...and never louder than the name.
+        expect(icon, bg).toBeLessThan(contrastRatio(t('node-text'), bg));
+      }
+    },
+  );
+
+  it.each(builtInThemes.map((t) => [t.name, t] as const))(
+    'reads the kills tag and the filled Home tag, and sets the kills tag off the canvas (%s)',
+    (_, theme) => {
+      const t = (name: TokenName) => theme.tokens[name];
+      expect(contrastRatio(t('node-kills-text'), t('node-kills'))).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(t('node-kills'), t('color-canvas'))).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(t('node-pill-text'), t('status-home'))).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it.each(builtInThemes.map((t) => [t.name, t] as const))(
     'takes the game standing colours exactly, white text reading on all but neutral (%s)',
     (_, theme) => {
       expect(Object.fromEntries(STANDINGS.map((s) => [s, theme.tokens[`standing-${s}`]]))).toEqual(

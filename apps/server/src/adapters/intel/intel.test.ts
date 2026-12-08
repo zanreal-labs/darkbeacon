@@ -155,7 +155,7 @@ describeEachDialect('intel repository', (ctx) => {
     expect(await repo.kills(S.hole, 0)).toEqual([a, b]);
     expect(await repo.killsIn([S.hole, S.jita], NOW - HOUR, 10)).toEqual([a]);
     expect(await repo.killCounts([S.hole], NOW - HOUR)).toEqual(
-      new Map([[S.hole, { count: 1, last: a.time }]]),
+      new Map([[S.hole, { count: 1, pods: 0, last: a.time }]]),
     );
     expect(await repo.lastKills([S.hole, S.jita])).toEqual(new Map([[S.hole, a.time]]));
     await repo.pruneKills(NOW - HOUR);

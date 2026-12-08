@@ -112,6 +112,12 @@ export const TOKENS = {
       "Share of the holder's standing colour mixed into an unmarked node's background (a percentage)",
   },
   'node-pill-text': { group: 'node', description: 'Text on a filled designation pill (class or security)' },
+  'node-icon': {
+    group: 'node',
+    description: 'Icons and live counts in a node (lock, notes, pilots): between the name and secondary text',
+  },
+  'node-kills': { group: 'node', description: 'Fill of the kills-in-the-last-hour tag under a node' },
+  'node-kills-text': { group: 'node', description: 'Text and skull on the kills tag' },
   'pill-wormhole': { group: 'node', description: 'Designation pill fill of wormhole classes C1-C6' },
   'pill-special': { group: 'node', description: 'Designation pill fill of Thera, C13, Drifter and Pochven' },
   'signal-strength': {

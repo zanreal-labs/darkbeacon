@@ -139,6 +139,12 @@ describe('SystemNode', () => {
     expect(container.querySelector('[data-status] > [class*="line"]')?.textContent).toBe('HSLS');
   });
 
+  it('marks the Home tag to be drawn filled, the other Tags quiet', () => {
+    renderNode({ tags: [tag('home', 'Home'), tag('exit', 'Exit'), tag('x1', ' home ')] });
+    const tags = [...screen.getByRole('list', { name: 'Tags' }).querySelectorAll<HTMLElement>('li')];
+    expect(tags.map((li) => li.dataset.home ?? null)).toEqual(['true', null, 'true']);
+  });
+
   it('shows a custom label alone, without Labels', () => {
     renderNode({ system: systemFixture(31000001, { customLabel: 'scout' }) });
     const labels = screen.getByRole('list', { name: 'Labels' });
@@ -226,19 +232,23 @@ describe('SystemNode', () => {
     effect: null,
   };
 
-  it('shows kills of the last hour before the pilots, coloured only when busy, and nothing without kills', () => {
-    const { unmount } = renderNode({ characters: 2, intel: intel({ kills1h: 3 }) });
-    const quiet = screen.getByRole('button', { name: '3 kills in the last hour' });
-    expect(quiet.textContent).toBe('3');
-    expect(quiet.dataset.heat).toBe('active');
-    // Kills come first, the pilot count stays last on the row.
-    const slot = quiet.closest('[data-slot]')!;
-    expect(slot.nextElementSibling?.firstElementChild?.getAttribute('aria-label')).toBe(
-      '2 tracked pilots here',
-    );
-    expect(slot.nextElementSibling?.nextElementSibling).toBeNull();
+  it('tags the kills of the last hour under the node, split into ships and pods, nothing without kills', () => {
+    const { container, unmount } = renderNode({
+      characters: 2,
+      intel: intel({ kills1h: 3, podKills1h: 1 }),
+      hub: { name: 'Dodixie', jumps: 7, space: 'mixed', rules: 'viewer' },
+    });
+    const tag = screen.getByRole('button', { name: '3 kills in the last hour: 2 ships, 1 pod' });
+    expect(tag.textContent).toBe('3');
+    expect(tag.dataset.heat).toBe('active');
+    // In the row under the node, before the hub chip; not on the node's own rows.
+    expect(tag.nextElementSibling).toBe(screen.getByText('Dodixie 7j'));
+    expect(tag.parentElement!.parentElement).toBe(box(container));
+    const line = box(container).querySelector(':scope > [class*="line"]')!;
+    expect(line.querySelector('svg.lucide-skull')).toBeNull();
     unmount();
-    const busy = renderNode({ intel: intel({ kills1h: 7 }) });
+    // A count whose source has no split says the total alone.
+    const busy = renderNode({ intel: intel({ kills1h: 7, podKills1h: null }) });
     expect(screen.getByRole('button', { name: '7 kills in the last hour' }).dataset.heat).toBe('hot');
     expect(busy.container.querySelector('[data-status]')!.getAttribute('title')).toContain(
       'Kills in the last hour: 7',
@@ -304,7 +314,7 @@ describe('SystemNode', () => {
     expect(screen.queryByText(/^\[/)).toBeNull();
   });
 
-  it('sizes to its own content and keeps live counts in fixed slots on the second row', () => {
+  it('sizes to its own content and keeps the pilot count in a fixed slot on the second row', () => {
     const { container, unmount } = renderNode({ intel: intel({ kills1h: 12 }), characters: 1 });
     const node = box(container);
     // No invisible sizers: nothing in the node is hidden from assistive technology.
@@ -312,11 +322,11 @@ describe('SystemNode', () => {
     const head = node.querySelector(':scope > [class*="row"]')!;
     const line = node.querySelector(':scope > [class*="line"]')!;
     expect(head.textContent).not.toContain('12');
-    // Kills and pilots sit on the second row, each in a slot of its own.
+    // Pilots sit on the second row in a slot of their own; kills are a tag under the node.
     const slots = [...line.querySelectorAll<HTMLElement>('[data-slot]')];
-    expect(slots.map((s) => s.dataset.slot)).toEqual(['kills', 'pilots']);
-    expect(slots[0]!.textContent).toBe('12');
-    expect(slots[1]!.textContent).toBe('1');
+    expect(slots.map((s) => s.dataset.slot)).toEqual(['pilots']);
+    expect(slots[0]!.textContent).toBe('1');
+    expect(line.textContent).not.toContain('12');
     unmount();
     // No count, no slot: a quiet empty system takes no room for them.
     const quiet = renderNode({ intel: intel({ kills1h: 0 }), characters: 0 });
