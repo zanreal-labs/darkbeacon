@@ -374,7 +374,7 @@ describe('the map view', () => {
     view();
     fireEvent.click(await node(WH));
     await screen.findByRole('region', { name: 'System info' });
-    await user.click(screen.getByRole('button', { name: 'Widgets' }));
+    await user.click(screen.getByRole('button', { name: /^Widgets and views/ }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Structures' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Kills' }));
     await user.keyboard('{Escape}');
@@ -387,12 +387,12 @@ describe('the map view', () => {
     expect(region('Structures').dataset.docked).toBe('true');
 
     // All of them away for a moment, and back.
-    await user.click(screen.getByRole('button', { name: 'Widgets' }));
+    await user.click(screen.getByRole('button', { name: /^Widgets and views/ }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Show widgets' }));
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('region', { name: 'Signatures' })).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: 'Widgets' }));
+    await user.click(screen.getByRole('button', { name: /^Widgets and views/ }));
     await user.click(await screen.findByRole('menuitem', { name: 'Reset layout' }));
     for (const name of ['System info', 'Signatures', 'Local', 'Routes', 'Kills'])
       expect(region(name)).toBeTruthy();

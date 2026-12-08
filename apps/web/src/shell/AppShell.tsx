@@ -149,7 +149,9 @@ export function AppShell({
             <ConnectionIndicator />
             <HelpMenu placement="topbar" />
             <NotificationsMenu placement="topbar" />
-            <ThemeMenu />
+            <span className={styles.themeMenu}>
+              <ThemeMenu />
+            </span>
             {account}
           </header>
           <main id="main" className={styles.main} tabIndex={-1}>

@@ -12,7 +12,8 @@ import { LAYOUT_KEY, type WidgetsLayout } from '../widgets/layout';
 import { useWidgetsLayout } from '../widgets/useWidgetsLayout';
 import { toMapView, VIEWS_AREA } from './format';
 import { useViews } from './useViews';
-import { slotKey, ViewSwitcher } from './ViewSwitcher';
+import { WidgetsMenu } from '../widgets/WidgetsMenu';
+import { slotKey, useViewMenu } from './ViewSwitcher';
 
 // Radix measures, scrolls and captures the pointer in menus and selects, which jsdom cannot.
 installFlowMocks();
@@ -51,9 +52,11 @@ beforeEach(() => {
 function Harness({ views, canPublish = false }: { views?: MapViewDto[]; canPublish?: boolean }) {
   const widgets = useWidgetsLayout();
   const controller = useViews({ mapId: MAP_ID, views, canPublish, widgets });
+  const viewMenu = useViewMenu(controller);
   return (
     <>
-      <ViewSwitcher views={controller} />
+      <WidgetsMenu controller={widgets} plugins={[]} shown onShownChange={() => {}} viewMenu={viewMenu} />
+      {viewMenu.dialogs}
       <output data-testid="visible">{widgets.visible.join(',')}</output>
       <input aria-label="Notes" />
       <button type="button" onClick={() => widgets.setShown('history', true)}>
@@ -71,7 +74,27 @@ const render = (ui = <Harness />) =>
   );
 
 const visible = () => screen.getByTestId('visible').textContent;
-const slot = (n: number) => screen.getByRole('button', { name: new RegExp(`^View ${n}:`) });
+/** The one layout control: views and widgets in one menu. */
+const layout = () => screen.getByRole('button', { name: /^Widgets and views/ });
+const openLayout = async () => {
+  if (!screen.queryByRole('menu')) await userEvent.click(layout());
+};
+/** A quick slot in the open layout menu (opened first). */
+const slot = async (n: number) => {
+  await openLayout();
+  return screen.findByRole('menuitem', { name: new RegExp(`^View ${n}:`) });
+};
+const label = async (n: number) => (await slot(n)).getAttribute('aria-label');
+const pick = async (n: number) => fireEvent.click(await slot(n));
+/** All views ▸, opened with the keyboard as the menu allows. */
+const openAllViews = async () => {
+  const all = await screen.findByRole('menuitem', { name: 'All views' });
+  act(() => all.focus());
+  fireEvent.keyDown(all, { key: 'ArrowRight' });
+};
+const closeMenu = async () => {
+  if (screen.queryByRole('menu')) await userEvent.keyboard('{Escape}');
+};
 const alt = (code: string, extra: Partial<KeyboardEventInit> = {}) =>
   act(() => {
     window.dispatchEvent(
@@ -79,27 +102,32 @@ const alt = (code: string, extra: Partial<KeyboardEventInit> = {}) =>
     );
   });
 
-describe('quick view slots', () => {
-  it('show the built-in views on 1, 2, 3 and put one on the screen with a click, highlighted', async () => {
+describe('views in the layout menu', () => {
+  it('show the built-in views on 1, 2, 3 in the layout menu and put one on the screen, marked', async () => {
     render();
-    expect(slot(1).getAttribute('aria-label')).toBe('View 1: Scan');
-    expect(slot(2).getAttribute('aria-label')).toBe('View 2: PvP');
-    expect(slot(3).getAttribute('aria-label')).toBe('View 3: Roll');
-    expect(slot(1).getAttribute('aria-pressed')).toBe('false');
+    expect(await label(1)).toBe('View 1: Scan');
+    expect(await label(2)).toBe('View 2: PvP');
+    expect(await label(3)).toBe('View 3: Roll');
+    expect((await slot(1)).hasAttribute('data-active')).toBe(false);
 
-    fireEvent.click(slot(3));
+    await pick(3);
     expect(visible()).toBe('info,connections,local');
-    expect(slot(3).getAttribute('aria-pressed')).toBe('true');
+    expect((await slot(3)).hasAttribute('data-active')).toBe(true);
+    // The control says which view is on the screen.
+    await closeMenu();
+    expect(layout().getAttribute('aria-label')).toBe('Widgets and views: Roll');
     expect((JSON.parse(window.localStorage.getItem(LAYOUT_KEY)!) as WidgetsLayout).visible).toEqual([
       'info',
       'connections',
       'local',
     ]);
 
-    fireEvent.click(slot(1));
+    await pick(1);
     expect(visible()).toBe('info,signatures,structures,routes');
-    expect(slot(1).getAttribute('aria-pressed')).toBe('true');
-    expect(slot(3).getAttribute('aria-pressed')).toBe('false');
+    expect((await slot(1)).hasAttribute('data-active')).toBe(true);
+    expect((await slot(3)).hasAttribute('data-active')).toBe(false);
+    // The same menu switches single widgets.
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Kills' })).toBeTruthy();
   });
 
   it('answer Alt+1, Alt+2, Alt+3 by the key’s place, but not while typing or with other modifiers', () => {
@@ -157,29 +185,29 @@ describe('quick view slots', () => {
       },
     };
     render(<Harness views={[fleet]} />);
-    await waitFor(() => expect(slot(2).getAttribute('aria-label')).toBe('View 2: Mine'));
-    expect(slot(1).getAttribute('aria-label')).toBe('View 1: Fleet');
-    fireEvent.click(slot(1));
+    await waitFor(async () => expect(await label(2)).toBe('View 2: Mine'));
+    expect(await label(1)).toBe('View 1: Fleet');
+    await pick(1);
     expect(visible()).toBe('local');
     // The view's canvas options apply too.
     expect(canvasPrefs()).toMatchObject({ minimap: 'off', background: 'lines' });
     expect(JSON.parse(window.localStorage.getItem(CANVAS_PREFS_KEY)!)).toMatchObject({ minimap: 'off' });
-    fireEvent.click(slot(2));
+    await pick(2);
     expect(visible()).toBe('kills');
 
-    // Back to the map's defaults.
-    const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Views' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Reset slots to the map’s defaults' }));
-    await waitFor(() => expect(slot(2).getAttribute('aria-label')).toMatch(/^View 2: PvP/));
+    // Back to the map's defaults, from All views.
+    await openLayout();
+    await openAllViews();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Reset slots to the map’s defaults' }));
+    await waitFor(async () => expect(await label(2)).toMatch(/^View 2: PvP/));
     expect(puts.preferences.at(-1)).toEqual({ [VIEWS_AREA]: expect.objectContaining({ pins: {} }) });
   });
 
   it('saves the screen as my own view and pins it to a slot', async () => {
     const user = userEvent.setup();
     render();
-    fireEvent.click(slot(2));
-    await user.click(screen.getByRole('button', { name: 'Views' }));
+    await pick(2);
+    await openLayout();
     await user.click(await screen.findByRole('menuitem', { name: 'Save the screen as a view…' }));
     // Members do not publish.
     expect(screen.queryByRole('checkbox', { name: /Publish/ })).toBeNull();
@@ -193,7 +221,8 @@ describe('quick view slots', () => {
       ['Hunting', ['info', 'local', 'kills', 'comments']],
     ]);
 
-    await user.click(screen.getByRole('button', { name: 'Views' }));
+    await openLayout();
+    await openAllViews();
     // Into the view's submenu and its Pin to slot with the keyboard, as a pilot would.
     const hunting = await screen.findByRole('menuitem', { name: /Hunting/ });
     act(() => hunting.focus());
@@ -202,18 +231,18 @@ describe('quick view slots', () => {
     act(() => pin.focus());
     fireEvent.keyDown(pin, { key: 'ArrowRight' });
     fireEvent.click(await screen.findByRole('menuitem', { name: /Slot 3/ }));
-    await waitFor(() => expect(slot(3).getAttribute('aria-label')).toBe('View 3: Hunting'));
+    await waitFor(async () => expect(await label(3)).toBe('View 3: Hunting'));
   });
 
   it('keeps a changed built-in view as my own copy on its slot, in one save', async () => {
     const user = userEvent.setup();
     render();
-    fireEvent.click(slot(1));
-    expect(slot(1).hasAttribute('data-modified')).toBe(false);
+    await pick(1);
+    expect((await slot(1)).hasAttribute('data-modified')).toBe(false);
+    await closeMenu();
     // Change the screen after switching: the slot stays lit, with the changed mark.
     fireEvent.click(screen.getByRole('button', { name: 'Show history' }));
-    await waitFor(() => expect(slot(1).hasAttribute('data-modified')).toBe(true));
-    await user.click(screen.getByRole('button', { name: 'Views' }));
+    await waitFor(async () => expect((await slot(1)).hasAttribute('data-modified')).toBe(true));
     await user.click(await screen.findByRole('menuitem', { name: /Save changes to Scan/ }));
     await waitFor(() => expect(puts.preferences).toHaveLength(1));
     const saved = (
@@ -224,15 +253,15 @@ describe('quick view slots', () => {
     )[VIEWS_AREA]!;
     expect(saved.views.map((v) => v.name)).toEqual(['Scan']);
     expect(saved.pins[MAP_ID]!['1']!.id).toBe(saved.views[0]!.id);
-    await waitFor(() => expect(slot(1).getAttribute('aria-label')).toBe('View 1: Scan'));
-    expect(slot(1).hasAttribute('data-modified')).toBe(false);
+    await waitFor(async () => expect(await label(1)).toBe('View 1: Scan'));
+    expect((await slot(1)).hasAttribute('data-modified')).toBe(false);
   });
 
   it('lets managers publish the screen to the map as everyone’s view on a slot', async () => {
     const user = userEvent.setup();
     render(<Harness canPublish views={[]} />);
-    fireEvent.click(slot(1));
-    await user.click(screen.getByRole('button', { name: 'Views' }));
+    await pick(1);
+    await openLayout();
     await user.click(await screen.findByRole('menuitem', { name: 'Save the screen as a view…' }));
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Fleet scan');
     await user.click(screen.getByRole('checkbox', { name: /Publish to the map/ }));

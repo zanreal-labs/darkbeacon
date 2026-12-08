@@ -1,7 +1,7 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { LogOut, Plus, Settings, Sparkles } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { LogOut, Palette, Plus, Settings, Sparkles, UsersRound } from 'lucide-react';
 import type { MeDto } from '@darkbeacon/shared';
 import { accountImage } from '../lib/account';
 import { relinkHref } from '../lib/scope-health';
@@ -16,9 +16,14 @@ import {
   MenuItem,
   MenuLabel,
   MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
   MenuTrigger,
 } from '../ui';
+import { MAP_CHARACTERS_EVENT } from '../map/characters/useMapCharacters';
 import { SupportMenuItems } from './HelpMenu';
+import { ThemeRadioItems } from './ThemeMenu';
 import styles from './AppShell.module.css';
 
 export const ROLE_LABEL = { owner: 'Owner', admin: 'Admin', user: 'Member' } as const;
@@ -28,9 +33,13 @@ export function eveLinkHref(returnTo = '/characters'): string {
   return relinkHref(returnTo);
 }
 
-/** Avatar button with the account, its EVE characters and sign out. `me` is the server's copy. */
+/**
+ * Avatar button with the account, its EVE characters (and, on a map, who of them and everyone else
+ * is tracked there) and sign out. `me` is the server's copy.
+ */
 export function AccountMenu({ me: rendered }: { me: MeDto }) {
   const router = useRouter();
+  const onMap = /^\/m\/[^/]+\/?$/.test(usePathname() ?? '');
   const logout = useLogout();
   const providers = useProviders();
   const me = useMe().data ?? rendered;
@@ -79,11 +88,27 @@ export function AccountMenu({ me: rendered }: { me: MeDto }) {
               Link EVE character
             </MenuItem>
           )}
+          {onMap && (
+            <MenuItem
+              icon={<UsersRound />}
+              onSelect={() => window.dispatchEvent(new CustomEvent(MAP_CHARACTERS_EVENT))}
+            >
+              Characters on this map…
+            </MenuItem>
+          )}
         </MenuGroup>
         <MenuSeparator />
         <MenuItem icon={<Settings />} onSelect={() => router.push('/account')}>
           Account settings
         </MenuItem>
+        <MenuSub>
+          <MenuSubTrigger icon={<Palette />} className={styles.phoneOnly}>
+            Theme
+          </MenuSubTrigger>
+          <MenuSubContent>
+            <ThemeRadioItems />
+          </MenuSubContent>
+        </MenuSub>
         <MenuItem icon={<Sparkles />} onSelect={() => router.push('/changelog')}>
           What&apos;s new
         </MenuItem>

@@ -408,6 +408,11 @@ button.railLink {
     display: inline-flex;
   }
 
+  /* The theme moves into the account menu on phones, to give the map's name room. */
+  .themeMenu {
+    display: none;
+  }
+
   .mobileLogo {
     display: inline-grid;
     place-items: center;
@@ -415,6 +420,8 @@ button.railLink {
 
   .topbar {
     padding: var(--safe-top) var(--dbk-space-2) 0 var(--dbk-space-3);
+    /* Touch size for the bar's buttons (help, bell, account). */
+    --dbk-control-height: 44px;
   }
 
   .connectionLabel,
@@ -516,4 +523,15 @@ button.railLink {
   background: var(--dbk-color-accent);
   box-shadow: 0 0 0 2px var(--dbk-color-bg-subtle);
   pointer-events: none;
+}
+
+/* Only on phones (the account menu's Theme, the top bar's theme switch being hidden there). */
+.phoneOnly.phoneOnly {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .phoneOnly.phoneOnly {
+    display: flex;
+  }
 }

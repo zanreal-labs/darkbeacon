@@ -20,10 +20,30 @@ const MAIN: Record<string, { label: string; icon: React.ReactNode }> = {
   dark: { label: 'Dark', icon: <Moon /> },
 };
 
-/** Top-bar theme switch: System (default) / Light / Dark, then contrast and installed themes. */
-export function ThemeMenu() {
-  const { preference, options, setPreference, theme } = useTheme();
+/** The theme choices: System (default) / Light / Dark, then contrast and installed themes. */
+export function ThemeRadioItems() {
+  const { preference, options, setPreference } = useTheme();
   const others = options.filter((o) => !(o.id in MAIN));
+  return (
+    <MenuRadioGroup value={preference} onValueChange={setPreference}>
+      {Object.entries(MAIN).map(([id, o]) => (
+        <MenuRadioItem key={id} value={id} icon={o.icon}>
+          {o.label}
+        </MenuRadioItem>
+      ))}
+      {others.length > 0 && <MenuSeparator />}
+      {others.map((o) => (
+        <MenuRadioItem key={o.id} value={o.id} icon={o.id === 'contrast' ? <Contrast /> : <Palette />}>
+          {o.name}
+        </MenuRadioItem>
+      ))}
+    </MenuRadioGroup>
+  );
+}
+
+/** Top-bar theme switch (on phones it is in the account menu, to leave the bar room). */
+export function ThemeMenu() {
+  const { preference, theme } = useTheme();
   const icon =
     preference === SYSTEM_THEME_ID ? <Monitor /> : theme.colorScheme === 'dark' ? <Moon /> : <Sun />;
   return (
@@ -33,19 +53,7 @@ export function ThemeMenu() {
       </MenuTrigger>
       <MenuContent>
         <MenuLabel>Theme</MenuLabel>
-        <MenuRadioGroup value={preference} onValueChange={setPreference}>
-          {Object.entries(MAIN).map(([id, o]) => (
-            <MenuRadioItem key={id} value={id} icon={o.icon}>
-              {o.label}
-            </MenuRadioItem>
-          ))}
-          {others.length > 0 && <MenuSeparator />}
-          {others.map((o) => (
-            <MenuRadioItem key={o.id} value={o.id} icon={o.id === 'contrast' ? <Contrast /> : <Palette />}>
-              {o.name}
-            </MenuRadioItem>
-          ))}
-        </MenuRadioGroup>
+        <ThemeRadioItems />
       </MenuContent>
     </Menu>
   );

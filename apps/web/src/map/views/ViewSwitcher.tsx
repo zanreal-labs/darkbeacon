@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
   Check,
   Globe,
@@ -25,8 +25,6 @@ import {
   DialogContent,
   Field,
   Input,
-  Menu,
-  MenuContent,
   MenuItem,
   MenuLabel,
   MenuRadioGroup,
@@ -35,9 +33,7 @@ import {
   MenuSub,
   MenuSubContent,
   MenuSubTrigger,
-  MenuTrigger,
   Select,
-  Tooltip,
   useToast,
 } from '../../ui';
 import { BUILT_IN_VIEWS, type NamedView, type ViewPreset, type ViewRef } from './format';
@@ -82,12 +78,17 @@ type Naming =
   | { kind: 'publish'; name: string; view: ViewPreset };
 
 /**
- * The map's saved views in its top bar: quick slots 1, 2 and 3 (Alt+1/2/3, the one on screen
- * highlighted) and the Views menu next to them: apply, save the screen as a view, pin one to a
- * slot, rename, overwrite, delete, publish to the map (managers) and back to the map's defaults.
- * On phones the slots fold into the menu's button.
+ * The map's saved views, as a section of the top bar's one layout menu (with the widgets): quick
+ * slots 1, 2 and 3 (Alt+1/2/3, the one on screen marked) to put a view on the screen, All views ▸
+ * to apply, pin to a slot, rename, overwrite, delete, publish to the map (managers) and back to the
+ * map's defaults, and Save the screen as a view. `items` go into the menu, `dialogs` next to it
+ * (they outlive the menu, which closes when one opens).
  */
-export function ViewSwitcher({ views, compact = false }: { views: ViewsController; compact?: boolean }) {
+export function useViewMenu(views: ViewsController): {
+  items: ReactNode;
+  dialogs: ReactNode;
+  active: { slot: ViewSlot; name: string; modified: boolean } | null;
+} {
   const toast = useToast();
   const [naming, setNaming] = useState<Naming | null>(null);
   const [removing, setRemoving] = useState<NamedView | null>(null);
@@ -209,111 +210,91 @@ export function ViewSwitcher({ views, compact = false }: { views: ViewsControlle
   };
 
   const active = views.slots.find((s) => s.slot === views.active);
-  const menu = (
-    <Menu>
-      <Tooltip content="Saved views of the map screen">
-        <MenuTrigger asChild>
-          <button
-            type="button"
-            className={styles.menuButton}
-            aria-label={compact && active ? `Views: ${active.view.name} on slot ${active.slot}` : 'Views'}
+  const items = (
+    <>
+      {views.modified && active && (
+        <>
+          <MenuItem
+            icon={<Save />}
+            onSelect={() => run(views.saveActive(), `${active.view.name} saved`, 'The view did not change')}
           >
-            {compact && active ? (
-              <span className={styles.compactSlot}>{active.slot}</span>
-            ) : (
-              <LayoutTemplate aria-hidden />
-            )}
-          </button>
-        </MenuTrigger>
-      </Tooltip>
-      <MenuContent align="end" className={styles.menu}>
-        {views.modified && active && (
-          <>
-            <MenuItem
-              icon={<Save />}
-              onSelect={() => run(views.saveActive(), `${active.view.name} saved`, 'The view did not change')}
-            >
-              Save changes to {active.view.name}
-              {active.view.source === 'builtin' && <span className={styles.slotSource}> as your view</span>}
-            </MenuItem>
-            <MenuSeparator />
-          </>
-        )}
-        <MenuLabel>Quick slots</MenuLabel>
+            Save changes to {active.view.name}
+            {active.view.source === 'builtin' && <span className={styles.slotSource}> as your view</span>}
+          </MenuItem>
+          <MenuSeparator />
+        </>
+      )}
+      <MenuLabel>Views</MenuLabel>
+      <div className={styles.slotRow} role="group" aria-label="Quick views">
         {views.slots.map((s) => (
           <MenuItem
             key={s.slot}
-            icon={
-              <span className={styles.menuSlot} data-active={s.slot === views.active || undefined}>
-                {s.slot}
-              </span>
-            }
-            shortcut={`Alt+${s.slot}`}
-            onSelect={() => views.apply(s.view)}
+            className={styles.slotItem}
+            aria-label={`View ${s.slot}: ${s.view.name}${s.slot === views.active && views.modified ? ', changed since' : ''}`}
+            data-active={s.slot === views.active || undefined}
+            data-modified={(s.slot === views.active && views.modified) || undefined}
+            onSelect={() => views.applySlot(s.slot)}
           >
-            <span className={styles.menuName}>{s.view.name}</span>
-            <span className={styles.slotSource}>
-              {s.pinned ? 'Pinned by you' : SOURCE_NAME[s.view.source]}
-            </span>
+            <span className={styles.slotNumber}>{s.slot}</span>
+            <span className={styles.slotName}>{s.view.name}</span>
           </MenuItem>
         ))}
-        {views.personal.length > 0 && (
-          <>
-            <MenuSeparator />
-            <MenuLabel>Your views</MenuLabel>
-            {views.personal.map(viewItems)}
-          </>
-        )}
-        {views.published.length > 0 && (
-          <>
-            <MenuSeparator />
-            <MenuLabel>This map’s views</MenuLabel>
-            {views.published.map(viewItems)}
-          </>
-        )}
-        <MenuSeparator />
-        <MenuLabel>Built in</MenuLabel>
-        {BUILT_IN_VIEWS.map(viewItems)}
-        <MenuSeparator />
-        <MenuItem icon={<Plus />} onSelect={() => setNaming({ kind: 'save' })}>
-          Save the screen as a view…
-        </MenuItem>
-        {views.hasPins && (
-          <MenuItem
-            icon={<RotateCcw />}
-            onSelect={() => run(views.resetPins(), 'Slots are the map’s again', 'The slots did not change')}
-          >
-            Reset slots to the map’s defaults
-          </MenuItem>
-        )}
-      </MenuContent>
-    </Menu>
-  );
-
-  return (
-    <div className={styles.bar} data-compact={compact || undefined}>
-      {!compact && (
-        <div className={styles.slots} role="group" aria-label="Quick views">
+      </div>
+      <MenuSub>
+        <MenuSubTrigger icon={<LayoutTemplate />}>All views</MenuSubTrigger>
+        <MenuSubContent className={styles.menu}>
+          <MenuLabel>Quick slots</MenuLabel>
           {views.slots.map((s) => (
-            <Tooltip
+            <MenuItem
               key={s.slot}
-              content={`${s.view.name} · Alt+${s.slot}${s.pinned ? ' · pinned by you' : ''}`}
+              icon={
+                <span className={styles.menuSlot} data-active={s.slot === views.active || undefined}>
+                  {s.slot}
+                </span>
+              }
+              shortcut={`Alt+${s.slot}`}
+              onSelect={() => views.apply(s.view)}
             >
-              <button
-                type="button"
-                className={styles.slot}
-                aria-pressed={s.slot === views.active}
-                aria-label={`View ${s.slot}: ${s.view.name}${s.slot === views.active && views.modified ? ', changed since' : ''}`}
-                data-modified={(s.slot === views.active && views.modified) || undefined}
-                onClick={() => views.applySlot(s.slot)}
-              >
-                {s.slot}
-              </button>
-            </Tooltip>
+              <span className={styles.menuName}>{s.view.name}</span>
+              <span className={styles.slotSource}>
+                {s.pinned ? 'Pinned by you' : SOURCE_NAME[s.view.source]}
+              </span>
+            </MenuItem>
           ))}
-        </div>
+          {views.personal.length > 0 && (
+            <>
+              <MenuSeparator />
+              <MenuLabel>Your views</MenuLabel>
+              {views.personal.map(viewItems)}
+            </>
+          )}
+          {views.published.length > 0 && (
+            <>
+              <MenuSeparator />
+              <MenuLabel>This map’s views</MenuLabel>
+              {views.published.map(viewItems)}
+            </>
+          )}
+          <MenuSeparator />
+          <MenuLabel>Built in</MenuLabel>
+          {BUILT_IN_VIEWS.map(viewItems)}
+        </MenuSubContent>
+      </MenuSub>
+      <MenuItem icon={<Plus />} onSelect={() => setNaming({ kind: 'save' })}>
+        Save the screen as a view…
+      </MenuItem>
+      {views.hasPins && (
+        <MenuItem
+          icon={<RotateCcw />}
+          onSelect={() => run(views.resetPins(), 'Slots are the map’s again', 'The slots did not change')}
+        >
+          Reset slots to the map’s defaults
+        </MenuItem>
       )}
-      {menu}
+    </>
+  );
+  const dialogs = (
+    <>
       {naming && (
         <NameDialog
           naming={naming}
@@ -350,8 +331,13 @@ export function ViewSwitcher({ views, compact = false }: { views: ViewsControlle
             .then(done(`${removing.name} deleted`), failed('Not deleted'))
         }
       />
-    </div>
+    </>
   );
+  return {
+    items,
+    dialogs,
+    active: active ? { slot: active.slot, name: active.view.name, modified: views.modified } : null,
+  };
 }
 
 const SLOT_OPTIONS = [

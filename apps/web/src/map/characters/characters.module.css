@@ -468,3 +468,14 @@
 .attention:hover {
   background: color-mix(in oklab, var(--dbk-color-danger) 20%, transparent);
 }
+
+/* In the "Characters on this map" dialog: my characters as a row, everyone else listed below. */
+.inlineBar {
+  display: grid;
+  gap: var(--dbk-space-3);
+}
+
+.inlineList {
+  margin: 0 calc(-1 * var(--dbk-space-4));
+  border-top: 1px solid var(--dbk-color-border);
+}

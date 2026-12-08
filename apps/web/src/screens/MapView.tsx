@@ -65,7 +65,7 @@ import { useWidgetsLayout } from '../map/widgets/useWidgetsLayout';
 import { useMotd } from '../map/widgets/MotdWidget';
 import { WidgetsMenu } from '../map/widgets/WidgetsMenu';
 import { useViews } from '../map/views/useViews';
-import { ViewSwitcher } from '../map/views/ViewSwitcher';
+import { useViewMenu } from '../map/views/ViewSwitcher';
 import { SignatureLayer } from '../map/signatures/SignatureLayer';
 import {
   filterableSources,
@@ -285,14 +285,15 @@ export function MapView({
           ),
       }
     : undefined;
-  // My characters on this map: the top bar's strip, follow mode, On the map; tracking is in settings.
+  // The views live in the layout menu with the widgets.
+  const viewMenu = useViewMenu(views);
+  // My characters on this map (from the avatar menu), follow mode; tracking is in settings.
   const characters = useMapCharacters({
     map,
     can,
     state: store.state,
     select: (id) => select(id, true),
     openTracking: () => settings.show('tracking'),
-    views: <ViewSwitcher views={views} compact={phone} />,
   });
 
   // Tags (`labels` in the data) and Labels (WH1...) of the map.
@@ -780,7 +781,7 @@ export function MapView({
             chainHint={chainHint}
             canAdd={can.edit}
             focusToken={focus.search}
-            placeholder={addAt ? 'Add a system at the pointer…' : undefined}
+            placeholder={addAt ? 'Add a system at the pointer…' : phone ? 'Find or add…' : undefined}
             pins={{ has: systemMarks.isRoutePinned, toggle: systemMarks.togglePinnedRoute }}
           />
           <PinnedSystemsBar
@@ -796,7 +797,6 @@ export function MapView({
             </span>
           )}
           <span className={styles.spacer} />
-          {characters.bar}
           <SourceFilter
             sources={filterableSources(store.state.sources)}
             hidden={sourceFilter.hidden}
@@ -820,8 +820,10 @@ export function MapView({
             save={activeViewSave}
             motd={motd}
             checks={siteChecks}
+            viewMenu={viewMenu}
             className={styles.toolButton}
           />
+          {viewMenu.dialogs}
           {connection && !system && (
             <IconButton
               variant="secondary"
@@ -893,6 +895,8 @@ export function MapView({
             {store.streamError}
           </div>
         )}
+
+        {characters.panel}
 
         <PingBanners
           mapId={map.id}

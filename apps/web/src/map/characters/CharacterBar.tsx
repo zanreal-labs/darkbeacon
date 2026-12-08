@@ -65,11 +65,11 @@ export function whereabouts(
 }
 
 /**
- * The map's character controls in its top bar: my characters tracked here (portraits with
- * online, expired, main and followed marks; a click centres the map on one), a mark only while
- * tracking needs a look (a sign-in expired, or tracking cannot read where a character is; it
- * opens Tracking in the map's settings), the quick views (`children`, where the tracking button
- * was) and "On the map" with everyone tracked here.
+ * The map's characters, in the avatar menu's "Characters on this map" (they left the top bar): my
+ * characters tracked here (portraits with online, expired, main and followed marks; a click
+ * centres the map on one), a mark only while tracking needs a look (a sign-in expired, or tracking
+ * cannot read where a character is; it opens Tracking in the map's settings) and, for members,
+ * everyone tracked here. `inline` lays it out for a dialog, the list open below my characters.
  */
 export function CharacterBar({
   mapId,
@@ -82,6 +82,7 @@ export function CharacterBar({
   onCenter,
   onOpenTracking,
   children,
+  inline = false,
 }: {
   mapId: string;
   own: OwnCharacter[];
@@ -95,8 +96,10 @@ export function CharacterBar({
   onCenter(solarSystemId: number): void;
   /** Tracking in the map's settings. */
   onOpenTracking(): void;
-  /** The quick views, between my characters and On the map. */
+  /** Anything between my characters and On the map. */
   children?: ReactNode;
+  /** In a dialog: everyone tracked here listed below, not behind a button. */
+  inline?: boolean;
 }) {
   const [listOpen, setListOpen] = useState(false);
   const [activity, setActivity] = useState(false);
@@ -115,7 +118,7 @@ export function CharacterBar({
   const online = [...characters.values()].filter((c) => c.online).length;
   const systemName = (id: number) => universe.get(id)?.name;
   return (
-    <div className={styles.bar}>
+    <div className={inline ? styles.inlineBar : styles.bar}>
       {hasCharacters && own.length > 0 && (
         <div className={styles.group} role="group" aria-label="My characters on this map">
           {shown.map((o) => {
@@ -169,7 +172,18 @@ export function CharacterBar({
         </div>
       )}
       {children}
-      {canSeeAll && (
+      {canSeeAll && inline && (
+        <div className={styles.inlineList}>
+          <OnTheMapPanel
+            characters={characters}
+            universe={universe}
+            shipName={shipName}
+            onCenter={onCenter}
+            onShowActivity={() => setActivity(true)}
+          />
+        </div>
+      )}
+      {canSeeAll && !inline && (
         <Popover open={listOpen} onOpenChange={setListOpen}>
           <Tooltip content="Everyone tracked on this map">
             <PopoverTrigger className={styles.onMapButton} aria-label={`On the map: ${online} online`}>

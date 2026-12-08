@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { FoldVertical, LayoutGrid, Megaphone, RotateCcw, Save, ScanSearch } from 'lucide-react';
 import type { SlotEntry } from '../../plugins/registry';
 import {
@@ -17,6 +17,7 @@ import { pluginWidgetId, SYSTEM_WIDGETS } from './layout';
 import type { SiteChecksState } from '../checks/useSiteChecks';
 import type { MotdState } from './MotdWidget';
 import type { WidgetsController } from './useWidgetsLayout';
+import styles from './widgets.module.css';
 
 /**
  * The top bar's widgets menu (Wanderer's Widgets settings): a switch per widget, plugin widgets
@@ -33,6 +34,7 @@ export function WidgetsMenu({
   save,
   motd,
   checks,
+  viewMenu,
   className,
 }: {
   controller: WidgetsController;
@@ -47,6 +49,11 @@ export function WidgetsMenu({
   save?: { view: string; changed: boolean; onSave(): void };
   /** The map's message of the day. */
   motd?: MotdState;
+  /**
+   * The map's saved views (`useViewMenu`): with them this is the one layout control, views on
+   * top (picking one sets which widgets show), the widgets' own switches below.
+   */
+  viewMenu?: { items: ReactNode; active: { slot: number; name: string; modified: boolean } | null };
   /** The viewer's site checks: a switch while there are some, else a way to add the first. */
   checks?: Pick<SiteChecksState, 'checks' | 'hidden' | 'hide' | 'show' | 'add'>;
   className?: string;
@@ -64,10 +71,25 @@ export function WidgetsMenu({
         <IconButton
           variant="secondary"
           className={className}
-          label={save?.changed ? `Widgets: unsaved changes to ${save.view}` : 'Widgets'}
+          label={
+            viewMenu
+              ? `Widgets and views${viewMenu.active ? `: ${viewMenu.active.name}` : ''}${save?.changed ? ', changed' : ''}`
+              : save?.changed
+                ? `Widgets: unsaved changes to ${save.view}`
+                : 'Widgets'
+          }
           data-off={shown ? undefined : true}
           data-changed={save?.changed || undefined}
-          icon={<LayoutGrid />}
+          icon={
+            viewMenu?.active ? (
+              <span className={styles.layoutIcon}>
+                <LayoutGrid aria-hidden />
+                <span className={styles.layoutSlot}>{viewMenu.active.slot}</span>
+              </span>
+            ) : (
+              <LayoutGrid />
+            )
+          }
         />
       </MenuTrigger>
       <MenuContent
@@ -79,13 +101,20 @@ export function WidgetsMenu({
           document.querySelector<HTMLElement>('[data-widget="motd"] textarea')?.focus();
         }}
       >
-        {save?.changed && (
+        {viewMenu ? (
           <>
-            <MenuItem icon={<Save />} onSelect={save.onSave}>
-              Save
-            </MenuItem>
+            {viewMenu.items}
             <MenuSeparator />
           </>
+        ) : (
+          save?.changed && (
+            <>
+              <MenuItem icon={<Save />} onSelect={save.onSave}>
+                Save
+              </MenuItem>
+              <MenuSeparator />
+            </>
+          )
         )}
         <MenuCheckboxItem
           checked={shown}

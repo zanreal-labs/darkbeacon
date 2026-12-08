@@ -1082,3 +1082,26 @@
   outline: 2px solid var(--dbk-color-focus);
   outline-offset: 1px;
 }
+
+/* The layout control: the grid with the number of the view on screen in its corner. */
+.layoutIcon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+}
+
+.layoutSlot {
+  position: absolute;
+  right: -7px;
+  bottom: -6px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 2px;
+  border-radius: 4px;
+  background: var(--dbk-color-accent);
+  color: var(--dbk-color-accent-contrast);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 13px;
+  text-align: center;
+}

@@ -157,8 +157,11 @@
 }
 
 @media (max-width: 760px) {
+  /* Phones: one row of the map's own controls at full touch size (44 px), the search taking the
+     rest of the width; characters are in the avatar menu, views in the layout menu. */
   .topbar {
     right: var(--dbk-space-3);
+    --dbk-control-height: 44px;
   }
 
   .topbar > :first-child {

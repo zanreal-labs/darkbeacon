@@ -1,20 +1,24 @@
 'use client';
 
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { MapDto, TrackingProblemDto } from '@darkbeacon/shared';
 import { useMapTrackingSettings, useMyTracking, useShipTypes } from '../../lib/characters';
 import type { MapPermissions } from '../../lib/roles';
 import { useMe } from '../../lib/session';
 import { useUniverseSystems } from '../../lib/universe';
+import { Button, Dialog, DialogContent } from '../../ui';
 import type { MapState } from '../mapState';
 import { CharacterBar, ownOnMap } from './CharacterBar';
 import { useFollowCharacter } from './useFollow';
 
+/** Opens "Characters on this map" (the avatar menu's item) on the map open now. */
+export const MAP_CHARACTERS_EVENT = 'dbk:map-characters';
+
 /**
- * Everything about characters the map view mounts: the top bar's strip with my characters, the
- * quick views (`views`, where the tracking button was) and On the map, and follow mode, which
- * selects and centres the followed character's system whenever it jumps. Tracking itself is in
- * the map's settings (`openTracking`).
+ * Everything about characters the map view mounts: "Characters on this map" (my characters and,
+ * for members, everyone tracked here), opened from the avatar menu since the top bar keeps only the
+ * map's own controls, and follow mode, which selects and centres the followed character's system
+ * whenever it jumps. Tracking itself is in the map's settings (`openTracking`).
  */
 export function useMapCharacters({
   map,
@@ -22,15 +26,13 @@ export function useMapCharacters({
   state,
   select,
   openTracking,
-  views,
 }: {
   map: MapDto;
   can: MapPermissions;
   state: Pick<MapState, 'characters'> & Partial<Pick<MapState, 'systems'>>;
   select(solarSystemId: number): void;
   openTracking(): void;
-  views?: ReactNode;
-}): { bar: ReactNode } {
+}): { panel: ReactNode } {
   const me = useMe();
   const signedIn = !!me.data;
   const { settings, loaded: settingsLoaded } = useMapTrackingSettings(map.id, { enabled: signedIn });
@@ -56,29 +58,59 @@ export function useMapCharacters({
   const ships = useShipTypes([...presence.values()].map((c) => c.shipTypeId));
   const shipName = (typeId: number) => ships.get(typeId)?.name;
 
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener(MAP_CHARACTERS_EVENT, onOpen);
+    return () => window.removeEventListener(MAP_CHARACTERS_EVENT, onOpen);
+  }, []);
+
   const systems = state.systems;
   useFollowCharacter(presence, settings.followCharacterId, select, {
     loaded: settingsLoaded,
     onMap: (id) => systems?.has(id) ?? false,
   });
 
-  if (!signedIn) return { bar: views ?? null };
+  if (!signedIn) return { panel: null };
   const own = ownOnMap(myCharacters, presence, main, settings.followCharacterId, problems);
   return {
-    bar: (
-      <CharacterBar
-        mapId={map.id}
-        own={own}
-        hasCharacters={myCharacters.length > 0 || can.edit}
-        characters={presence}
-        universe={universe}
-        shipName={shipName}
-        canSeeAll={can.edit}
-        onCenter={select}
-        onOpenTracking={openTracking}
-      >
-        {views}
-      </CharacterBar>
+    panel: (
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent
+          title="Characters on this map"
+          width={440}
+          footer={
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setOpen(false);
+                openTracking();
+              }}
+            >
+              Tracking settings
+            </Button>
+          }
+        >
+          <CharacterBar
+            mapId={map.id}
+            own={own}
+            hasCharacters={myCharacters.length > 0 || can.edit}
+            characters={presence}
+            universe={universe}
+            shipName={shipName}
+            canSeeAll={can.edit}
+            onCenter={(id) => {
+              setOpen(false);
+              select(id);
+            }}
+            onOpenTracking={() => {
+              setOpen(false);
+              openTracking();
+            }}
+            inline
+          />
+        </DialogContent>
+      </Dialog>
     ),
   };
 }
