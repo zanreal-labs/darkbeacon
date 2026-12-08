@@ -116,7 +116,9 @@ System security is the exception: it is the EVE client's own scale (`security-1-
 `security-0-0`: blue at 1.0, cyan, green, yellow, orange, red, and the bordeaux of 0.1 and 0.0 and
 below; sources in theme-sdk's `security.ts`), the same in every theme, wherever a system's security
 is coloured (node and System info pills, check results, route squares and their tooltips, the jump
-planner). The text on a pill is the dark pill text or white, whichever reads. The HS/LS/NS text
+planner). The text on a pill is the dark pill text or white, whichever reads, at 5:1 or more on
+every level (tested; 4.5:1 is the floor and phones show the fills brighter): for that 1.0 and 0.3
+are a shade darker than the client, hue kept (`security.ts` says by how much). The HS/LS/NS text
 (`security-high`, `-low`, `-null`) is the client's 0.8, 0.4 and 0.0 where they read as text, else
 the same hue lighter or darker. The client has no colours for wormhole classes (wormholes read
 -1.0 in the bordeaux), so class pills keep `pill-wormhole` and `pill-special`. The scan states in

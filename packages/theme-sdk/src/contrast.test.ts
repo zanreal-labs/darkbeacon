@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { contrastRatio, readableTextOn } from './contrast.js';
-import { EVE_SECURITY_COLORS, SECURITY_LEVELS, securityPillText, securityToken } from './security.js';
+import {
+  EVE_SECURITY_COLORS,
+  PILL_TEXT_CONTRAST,
+  SECURITY_LEVELS,
+  securityPillText,
+  securityToken,
+} from './security.js';
 import { builtInThemes } from './themes.js';
 import type { TokenName } from './tokens.js';
 
@@ -161,15 +167,25 @@ describe('contrast', () => {
   );
 
   it.each(builtInThemes.map((t) => [t.name, t] as const))(
-    'takes the client security colours exactly, with pill text and security text that read (%s)',
+    'takes the security colours security.ts keeps, the same in every theme (%s)',
     (_, theme) => {
       for (const level of SECURITY_LEVELS) {
         expect(theme.tokens[securityToken(level)], level).toBe(EVE_SECURITY_COLORS[level]);
-        // The client's 1.0 blue holds 4.5:1 with white, rounded.
-        expect(
-          contrastRatio(securityPillText(level), EVE_SECURITY_COLORS[level]),
-          level,
-        ).toBeGreaterThanOrEqual(4.49);
+      }
+    },
+  );
+
+  it.each(builtInThemes.map((t) => [t.name, t] as const))(
+    'reads every security pill at 5:1 or more as drawn, and the HS, LS and NS text (%s)',
+    (_, theme) => {
+      // As the pills draw it (node, System info, site checks, the jump planner): the level's token
+      // as the fill and `securityPillText` as the text colour, inline and fully opaque.
+      for (const level of SECURITY_LEVELS) {
+        const fill = theme.tokens[securityToken(level)];
+        const text = securityPillText(level);
+        const ratio = contrastRatio(text, fill);
+        expect(ratio, `${level}: ${text} on ${fill}`).toBeGreaterThanOrEqual(4.5);
+        expect(ratio, `${level}: ${text} on ${fill}`).toBeGreaterThanOrEqual(PILL_TEXT_CONTRAST);
       }
       for (const band of ['security-high', 'security-low', 'security-null'] as const) {
         expect(contrastRatio(theme.tokens[band], theme.tokens['color-surface']), band).toBeGreaterThanOrEqual(
