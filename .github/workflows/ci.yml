@@ -6,6 +6,11 @@
 #
 # Each architecture builds on its own native runner (no emulation: better-sqlite3 compiles natively);
 # the two images are then joined into one multi-architecture tag.
+#
+# Runners: the repository's own runner on mothership (label darkbeacon) for everything on x86_64; its
+# service is capped at 2 CPUs and 6 GB, and the Docker work it starts gets the same cap. arm64 stays
+# on GitHub's ubuntu-24.04-arm (mothership is x86_64 and the image is built natively). A pull request
+# from a fork never reaches mothership: its x86_64 jobs run on GitHub's ubuntu-24.04 instead.
 name: CI
 
 on:
@@ -30,24 +35,36 @@ env:
 jobs:
   check:
     name: Lint, typecheck, test
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON('["self-hosted","linux","darkbeacon"]') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      # On mothership the containers run outside the runner service's limits, so they get their own.
+      - name: Container limits
+        run: |
+          cat > "$RUNNER_TEMP/ci-limits.yml" <<'YAML'
+          services:
+            dev:
+              cpus: 2
+              mem_limit: 6g
+            postgres:
+              cpus: 0.5
+              mem_limit: 1g
+          YAML
       # The same containers as local development (docker-compose.dev.yml): Node 26 and Postgres 17,
       # so every test runs against SQLite and Postgres.
       - name: Install, lint, typecheck and test
         run: >
-          docker compose -p ci -f docker-compose.dev.yml run --rm dev sh -c
+          docker compose -p darkbeacon-ci -f docker-compose.dev.yml -f "$RUNNER_TEMP/ci-limits.yml" run --rm dev sh -c
           "pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm test"
       - name: Stop Postgres
         if: always()
-        run: docker compose -p ci -f docker-compose.dev.yml down -v
+        run: docker compose -p darkbeacon-ci -f docker-compose.dev.yml -f "$RUNNER_TEMP/ci-limits.yml" down -v
 
   image:
     name: Image (${{ matrix.arch }})
     needs: check
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.arch == 'amd64' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON(matrix.runner) }}
     timeout-minutes: 45
     permissions:
       contents: read
@@ -57,12 +74,16 @@ jobs:
       matrix:
         include:
           - arch: amd64
-            runner: ubuntu-24.04
+            runner: '["self-hosted","linux","darkbeacon"]'
           - arch: arm64
-            runner: ubuntu-24.04-arm
+            runner: '"ubuntu-24.04-arm"'
     steps:
       - uses: actions/checkout@v4
+      # On mothership the build runs in a BuildKit container, outside the runner service's limits:
+      # the builder gets the same cap. GitHub's runners build without one.
       - uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: ${{ runner.environment == 'self-hosted' && 'cpu-period=100000,cpu-quota=200000,memory=6g' || '' }}
       - name: Sign in to GitHub Container Registry
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
@@ -105,7 +126,7 @@ jobs:
     name: Publish multi-architecture tags
     needs: image
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, linux, darkbeacon]
     permissions:
       contents: read
       packages: write
