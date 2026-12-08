@@ -264,6 +264,40 @@ unless the template places `{tempName}` itself. The chain is walked from the hom
   what they change outlined; they fade 2.5 s after. Moving the mouse or selecting shows nothing. The
   top bar says `Live · 3 on this map`. No avatar circles for presence.
 
+### Site checks
+
+What a pilot is looking for and how far ("gas within 2 jumps", "Rampant sites in home"), counted
+for them every time they open the map.
+
+- A check is a site category (gas, relic, data, ore, combat, or any site), part of a name, or both,
+  and how far from home (home only, or up to 10 jumps). Each pilot keeps their own on each map (the
+  map preferences, `siteChecks`), up to 12.
+- Home is the map's home (`homeSystem`), unless the pilot picked another system on the map in the
+  window's "From" select (`homeSystemId`, kept with the checks; a system no longer on the map falls
+  back to the map's home).
+- The window is a map widget: it shows while the pilot has checks (or is adding the first), floats
+  at the top left under the search until it is moved, so the column keeps its room for the selected
+  system; on phones it is first in the dock. The widgets menu adds the first check, or hides and
+  shows the window.
+- Each check: its title and total, then the breakdown in one line as a pilot says it, "2 in home,
+  4 at 1 jump (2 via WH3, 1 via WH1, 1 via WH2), 2 at 2 jumps via WH1", then its systems nearest
+  first: pill, name, how far and through which hole out of home, the count, the time the way is
+  likely to stay open, and Copy system name. A hole out of home is named as the map writes it above
+  that system: its Labels (`WH1`), else its custom label, else its bookmark label, else its name.
+- Distances are jumps over every connection on the map (stargates and bridges too), never through
+  hidden systems. Of two ways as short, the one that stays open longer is taken.
+- The time on a result (`~6h`, `<1h`, `closed`) is the earliest closing of the wormholes on its way:
+  each hole's lifetime since the map first saw it (the connection intel: its wormhole type's
+  lifetime, or the classes' default), 4 h after it was marked EOL, a lifetime mark's hours after it
+  was set. It is an upper bound, and its tooltip says which hole sets it and why, plus any hole at
+  critical mass on the way. A way over stargates only, and home itself, show no time; a way with a
+  hole nothing is known about shows none either, rather than a guess. Under 4 h it takes the EOL
+  colour.
+- A click on a result shows its way on the map: its systems ringed in the accent, its connections
+  as they are, everything else faded, the view fitted to it once. Another click, or another
+  result, changes or clears it.
+- Loading shows skeleton rows; the times wait for the intel as skeletons.
+
 ## The jump planner
 
 The one place Darkbeacon goes further than Wanderer: `/jump` (the rail's orbit icon, under the map)

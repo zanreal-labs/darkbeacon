@@ -1,0 +1,179 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ConnectionIntelDto, SiteCheckDto } from '@darkbeacon/shared';
+import { homeSystem, type MapState } from '../mapState';
+import type { MapPath } from '../MapCanvas';
+import { useMapPreferences } from '../useMapPreferences';
+import { readStored, writeStored } from '../widgets/storage';
+import { connectionExpiry, reachFrom, runCheck, type CheckResult, type Reach } from './compute';
+
+/** Maps whose site checks the viewer hid from the widgets menu (they stay saved). */
+export const CHECKS_HIDDEN_KEY = 'dbk-checks-hidden';
+
+const isIdList = (v: unknown): v is string[] => Array.isArray(v) && v.every((id) => typeof id === 'string');
+const readHidden = (): string[] =>
+  (typeof window === 'undefined' ? null : readStored(CHECKS_HIDDEN_KEY, isIdList)) ?? [];
+
+/** One result the viewer picked: its way is shown on the map. */
+export interface CheckPick {
+  checkId: string;
+  solarSystemId: number;
+}
+
+export interface SiteChecksState {
+  mapId: string;
+  /** The preferences answered (or there is no account to ask for). */
+  settled: boolean;
+  checks: readonly SiteCheckDto[];
+  results: readonly CheckResult[];
+  /** The system the checks count from: the viewer's own home while it is on the map, else the map's. */
+  home: number | null;
+  /** The viewer's own choice, null when following the map's home. */
+  ownHome: number | null;
+  mapHome: number | null;
+  reach: ReadonlyMap<number, Reach>;
+  /** Connection intel arrived (without it no way has a time). */
+  timed: boolean;
+  /** Whether the window shows: the viewer has checks and did not hide them, or is writing one. */
+  shown: boolean;
+  hidden: boolean;
+  /** The editor for a new check is open. */
+  adding: boolean;
+  add(): void;
+  stopAdding(): void;
+  hide(): void;
+  show(): void;
+  save(checks: SiteCheckDto[]): Promise<void>;
+  setHome(solarSystemId: number | null): Promise<void>;
+  picked: CheckPick | null;
+  pick(pick: CheckPick | null): void;
+  /** The picked result's way, for the canvas; null when nothing is picked or it is out of reach. */
+  path: MapPath | null;
+}
+
+/**
+ * The viewer's site checks on a map: kept with their map preferences on the server, counted here
+ * from the map as it is (systems, connections, signatures) and the connections' intel (for how long
+ * each way stays open). `enabled: false` (public views) asks nothing and shows nothing.
+ */
+export function useSiteChecks({
+  mapId,
+  state,
+  intel,
+  enabled = true,
+}: {
+  mapId: string;
+  state: Pick<MapState, 'systems' | 'connections' | 'signatures'>;
+  intel: readonly ConnectionIntelDto[] | undefined;
+  enabled?: boolean;
+}): SiteChecksState {
+  const { preferences, settled, update } = useMapPreferences(mapId, { enabled });
+  const checks = useMemo(() => preferences.siteChecks ?? [], [preferences.siteChecks]);
+  const ownHome = preferences.homeSystemId ?? null;
+  const mapHome = useMemo(
+    () => homeSystem(state.systems, state.connections)?.solarSystemId ?? null,
+    [state.systems, state.connections],
+  );
+  const home = ownHome !== null && state.systems.get(ownHome)?.visible ? ownHome : mapHome;
+
+  const intelById = useMemo(() => new Map((intel ?? []).map((i) => [i.connectionId, i])), [intel]);
+  const reach = useMemo(
+    () =>
+      reachFrom(home, state.systems, state.connections.values(), (c) =>
+        connectionExpiry(c, intelById.get(c.id)),
+      ),
+    [home, state.systems, state.connections, intelById],
+  );
+  const results = useMemo(
+    () => checks.map((check) => runCheck(check, reach, state.signatures.values())),
+    [checks, reach, state.signatures],
+  );
+
+  const [hiddenMaps, setHiddenMaps] = useState(readHidden);
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === CHECKS_HIDDEN_KEY || e.key === null) setHiddenMaps(readHidden());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+  const hidden = hiddenMaps.includes(mapId);
+  const setHidden = useCallback(
+    (on: boolean) => {
+      const next = readHidden().filter((id) => id !== mapId);
+      if (on) next.push(mapId);
+      writeStored(CHECKS_HIDDEN_KEY, next);
+      setHiddenMaps(next);
+    },
+    [mapId],
+  );
+
+  // The editor belongs to the map it was opened on.
+  const [addingOn, setAddingOn] = useState<string | null>(null);
+  const adding = enabled && addingOn === mapId;
+  const [picked, setPicked] = useState<CheckPick | null>(null);
+
+  const save = useCallback(
+    async (next: SiteCheckDto[]) => {
+      await update({ siteChecks: next });
+    },
+    [update],
+  );
+  const setHome = useCallback(
+    async (solarSystemId: number | null) => {
+      await update({ homeSystemId: solarSystemId });
+    },
+    [update],
+  );
+
+  // The picked way while its system still answers its check.
+  const pickedResult = picked
+    ? results
+        .find((r) => r.check.id === picked.checkId)
+        ?.systems.find((s) => s.solarSystemId === picked.solarSystemId)
+    : undefined;
+  const pickedReach = pickedResult?.reach;
+  const path = useMemo<MapPath | null>(
+    () =>
+      pickedReach
+        ? {
+            key: `${pickedReach.systems.join('>')}`,
+            systems: new Set(pickedReach.systems),
+            connections: new Set(pickedReach.connections),
+          }
+        : null,
+    [pickedReach],
+  );
+
+  return {
+    mapId,
+    settled,
+    checks,
+    results,
+    home,
+    ownHome,
+    mapHome,
+    reach,
+    timed: intel !== undefined,
+    shown: enabled && (adding || (checks.length > 0 && !hidden)),
+    hidden,
+    adding,
+    add: () => {
+      setHidden(false);
+      setAddingOn(mapId);
+    },
+    stopAdding: () => setAddingOn(null),
+    hide: () => {
+      setAddingOn(null);
+      setPicked(null);
+      setHidden(true);
+    },
+    show: () => setHidden(false),
+    save,
+    setHome,
+    picked: pickedResult ? picked : null,
+    pick: setPicked,
+    path,
+  };
+}

@@ -50,6 +50,8 @@ describeEachDialect('map preferences and bookmark templates over HTTP', (t) => {
       viewport: null,
       bookmarkTemplate: null,
       bookmarkOrder: null,
+      homeSystemId: null,
+      siteChecks: [],
       updatedAt: 0,
     });
     const saved = await call('PATCH', path, 'alice', { viewport: { x: -120.5, y: 40, zoom: 0.9 } });
@@ -82,6 +84,41 @@ describeEachDialect('map preferences and bookmark templates over HTTP', (t) => {
       (e) => e.type !== 'routes.hubs_changed',
     );
     expect(events.map((e) => e.type)).toEqual(['map.created']);
+  });
+
+  it('keeps each account its own site checks and home, apart from the rest', async () => {
+    const map = (await call('POST', '/api/maps', 'alice', { name: 'Chain' })).body as MapDto;
+    const path = `/api/maps/${map.id}/preferences`;
+    const gas = { id: 'gas', group: 'gas', name: null, maxJumps: 2 };
+    const rampant = { id: 'rampant', group: null, name: 'Rampant', maxJumps: 0 };
+
+    const saved = await call('PATCH', path, 'alice', { siteChecks: [gas, rampant], homeSystemId: 31002531 });
+    expect(saved.status).toBe(200);
+    expect(saved.body).toMatchObject({ siteChecks: [gas, rampant], homeSystemId: 31002531 });
+
+    // Other preferences leave them alone; the list is replaced as a whole.
+    await call('PATCH', path, 'alice', { viewport: { x: 0, y: 0, zoom: 1 } });
+    expect((await call('GET', path, 'alice')).body).toMatchObject({
+      siteChecks: [gas, rampant],
+      homeSystemId: 31002531,
+    });
+    await call('PATCH', path, 'alice', { siteChecks: [rampant], homeSystemId: null });
+    expect((await call('GET', path, 'alice')).body).toMatchObject({
+      siteChecks: [rampant],
+      homeSystemId: null,
+    });
+
+    // A check needs a category or a name, ids are unique, distances stay within reach.
+    for (const siteChecks of [
+      [{ id: 'x', group: null, name: '', maxJumps: 1 }],
+      [gas, gas],
+      [{ ...gas, maxJumps: 11 }],
+      [{ ...gas, group: 'wormhole' }],
+    ])
+      expect((await call('PATCH', path, 'alice', { siteChecks })).status).toBe(400);
+
+    // Nobody else sees them.
+    expect((await call('GET', path, 'bob')).status).toBe(404);
   });
 
   it('lets managers set the map default template and publishes it with the settings', async () => {

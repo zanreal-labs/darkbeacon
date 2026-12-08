@@ -21,6 +21,7 @@ import {
   Puzzle,
   Radar,
   Route,
+  ScanSearch,
   Users,
   Waypoints,
 } from 'lucide-react';
@@ -72,6 +73,7 @@ import win from './window.module.css';
 
 const ICONS: Record<string, ComponentType> = {
   motd: Megaphone,
+  checks: ScanSearch,
   info: Info,
   signatures: Radar,
   local: Users,
@@ -84,7 +86,7 @@ const ICONS: Record<string, ComponentType> = {
 };
 
 /** The dock's short word for a widget. */
-const SHORT: Record<string, string> = { motd: 'MOTD', info: 'System', signatures: 'Sigs' };
+const SHORT: Record<string, string> = { motd: 'MOTD', checks: 'Checks', info: 'System', signatures: 'Sigs' };
 
 /** A window whose content got shorter waits this long before it shrinks (it may only be loading). */
 const SHRINK_DELAY = 400;
@@ -161,6 +163,8 @@ interface Props {
   system: MapSystemDto | undefined;
   /** The map's message of the day (its window shows whether or not a system is selected). */
   motd?: MotdState;
+  /** The viewer's site checks window, while it shows (with or without a selected system). */
+  checks?: ReactNode;
   info: UniverseSystemDto | undefined;
   universe: Map<number, UniverseSystemDto>;
   /** The map's Tags (`labels` in the data). */
@@ -199,7 +203,7 @@ interface Props {
  * Wanderer's mobile layout.
  */
 export function MapWidgets(props: Props) {
-  const { controller, plugins, shown, onCover, system, motd } = props;
+  const { controller, plugins, shown, onCover, system, motd, checks } = props;
   // Pilots on the map (Local, the nodes' counts) whether or not a system is selected.
   const presence = usePresence(props.mapId, props.store);
   const phone = usePhone();
@@ -223,7 +227,7 @@ export function MapWidgets(props: Props) {
   );
   // The map's own widgets first (top of the column, first in the dock), then the system's, which
   // only show while a system is selected.
-  const mapWidgets = motd?.shown ? ['motd'] : [];
+  const mapWidgets = [...(motd?.shown ? ['motd'] : []), ...(checks ? ['checks'] : [])];
   const visible = [
     ...mapWidgets,
     ...(system ? controller.visible.filter((id) => titles.has(id) && !MAP_WIDGETS.has(id)) : []),
@@ -322,6 +326,7 @@ export function MapWidgets(props: Props) {
   const content = (
     <>
       {motd?.shown && <MotdWidget motd={motd} />}
+      {checks}
       {system && (
         <SystemWidgets
           {...props}

@@ -8,6 +8,8 @@ export interface MapPreferenceTables {
     viewport: string | null;
     bookmark_template: string | null;
     bookmark_order: string | null;
+    home_system_id: number | string | null;
+    site_checks: string | null;
     updated_at: number;
   };
 }
@@ -34,6 +36,8 @@ export class KyselyMapPreferenceRepository implements MapPreferenceRepository {
       viewport: json.decode<MapPreferences['viewport']>(row.viewport),
       bookmarkTemplate: row.bookmark_template,
       bookmarkOrder: (row.bookmark_order as MapPreferences['bookmarkOrder']) ?? null,
+      homeSystemId: row.home_system_id == null ? null : Number(row.home_system_id),
+      siteChecks: json.decode<NonNullable<MapPreferences['siteChecks']>>(row.site_checks) ?? [],
       updatedAt: Number(row.updated_at),
     };
   }
@@ -43,6 +47,8 @@ export class KyselyMapPreferenceRepository implements MapPreferenceRepository {
       viewport: p.viewport ? json.encode(p.viewport) : null,
       bookmark_template: p.bookmarkTemplate,
       bookmark_order: p.bookmarkOrder ?? null,
+      home_system_id: p.homeSystemId ?? null,
+      site_checks: p.siteChecks && p.siteChecks.length > 0 ? json.encode(p.siteChecks) : null,
       updated_at: p.updatedAt,
     };
     await this.db

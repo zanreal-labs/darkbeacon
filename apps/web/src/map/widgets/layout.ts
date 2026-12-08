@@ -9,6 +9,7 @@
 /** The core widgets, in the order of the widgets menu. Plugin widgets follow them. */
 export const CORE_WIDGETS = [
   { id: 'motd', title: 'Message of the day' },
+  { id: 'checks', title: 'Site checks' },
   { id: 'info', title: 'System info' },
   { id: 'signatures', title: 'Signatures' },
   { id: 'local', title: 'Local' },
@@ -24,10 +25,11 @@ export type CoreWidgetId = (typeof CORE_WIDGETS)[number]['id'];
 
 /**
  * Widgets about the map rather than the selected system: they show without a selection, and
- * whether they show follows what the map has (a message of the day) and what the viewer chose for
- * it, never the layout's switches, so layouts and views kept before them still show them.
+ * whether they show follows what the map has (a message of the day, the viewer's site checks) and
+ * what the viewer chose for it, never the layout's switches, so layouts and views kept before them
+ * still show them.
  */
-export const MAP_WIDGETS: ReadonlySet<string> = new Set(['motd']);
+export const MAP_WIDGETS: ReadonlySet<string> = new Set(['motd', 'checks']);
 
 /** The core widgets the layout's switches show and hide: the ones about the selected system. */
 export const SYSTEM_WIDGETS = CORE_WIDGETS.filter((w) => !MAP_WIDGETS.has(w.id));
@@ -53,6 +55,7 @@ export const MIN_SIZE = { w: 260, h: 140 };
  */
 const MIN_SIZES: Record<string, { w: number; h: number }> = {
   motd: { w: 260, h: 64 },
+  checks: { w: 300, h: 110 },
   signatures: { w: 320, h: 180 },
   info: { w: 300, h: 110 },
   local: { w: 240, h: 130 },
@@ -62,6 +65,15 @@ const MIN_SIZES: Record<string, { w: number; h: number }> = {
 
 export const minSize = (id: string): { w: number; h: number } => MIN_SIZES[id] ?? MIN_SIZE;
 
+/**
+ * Windows that float from the start, where they stand until someone moves them (Reset layout puts
+ * them back): the site checks at the top left, under the search, so the column on the right keeps
+ * its room for the selected system's windows.
+ */
+export const DEFAULT_FLOATING: Readonly<Record<string, StoredBox>> = {
+  checks: { x: GUTTER, y: GUTTER, w: 340, h: 360 },
+};
+
 /** Docked windows stand 8 px apart in their column. */
 export const DOCK_GAP = 8;
 
@@ -69,7 +81,15 @@ export const DOCK_GAP = 8;
  * The column's order, top to bottom: what a pilot reads first is on top (the map's message of the
  * day above everything). Others follow.
  */
-export const DOCK_ORDER: readonly string[] = ['motd', 'info', 'signatures', 'local', 'routes', 'kills'];
+export const DOCK_ORDER: readonly string[] = [
+  'motd',
+  'checks',
+  'info',
+  'signatures',
+  'local',
+  'routes',
+  'kills',
+];
 
 /**
  * How much of the map's height a window sized by its content may take before its content
@@ -77,6 +97,7 @@ export const DOCK_ORDER: readonly string[] = ['motd', 'info', 'signatures', 'loc
  */
 const DOCK_SHARE: Record<string, number> = {
   motd: 0.3,
+  checks: 0.5,
   info: 0.4,
   signatures: 0.45,
   local: 0.25,
@@ -87,12 +108,12 @@ const OTHER_SHARE = 0.25;
 
 /**
  * Who gives way first when the column runs past the bottom: the extra widgets, Kills and Routes,
- * then the message of the day, Signatures (it scrolls anyway), then Local, then System info, each
+ * then the message of the day, the site checks, Signatures (it scrolls anyway), then Local, then System info, each
  * down to its minimum.
  */
 function giveWayOrder(order: readonly string[]): number[] {
   const rank = (id: string) => {
-    const i = ['kills', 'routes', 'motd', 'signatures', 'local', 'info'].indexOf(id);
+    const i = ['kills', 'routes', 'motd', 'checks', 'signatures', 'local', 'info'].indexOf(id);
     return i === -1 ? -1 : i;
   };
   return order
@@ -371,11 +392,12 @@ export function resolveBoxes(
   ids: readonly string[],
   natural: Readonly<Record<string, number | undefined>> = {},
 ): Resolved {
-  const floatingIds = ids.filter((id) => layout.boxes[id]);
-  const docked = ids.filter((id) => !layout.boxes[id]);
+  const kept: Record<string, StoredBox> = { ...DEFAULT_FLOATING, ...layout.boxes };
+  const floatingIds = ids.filter((id) => kept[id]);
+  const docked = ids.filter((id) => !kept[id]);
   const base: Record<string, Box> = {};
   for (const id of floatingIds) {
-    const stored = layout.boxes[id]!;
+    const stored = kept[id]!;
     const least = minSize(id);
     const h = windowHeight(id, area, natural[id], stored.fixed ? stored.h : undefined);
     base[id] = fromStored({ ...stored, h }, area, least);
@@ -386,7 +408,7 @@ export function resolveBoxes(
     const done = boxes[id];
     if (done) return done;
     let box = base[id]!;
-    const parent = layout.boxes[id]!.below;
+    const parent = kept[id]!.below;
     if (parent && base[parent] && !placing.has(parent)) {
       placing.add(id);
       const above = place(parent);

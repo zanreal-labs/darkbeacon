@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef } from 'react';
-import { FoldVertical, LayoutGrid, Megaphone, RotateCcw, Save } from 'lucide-react';
+import { FoldVertical, LayoutGrid, Megaphone, RotateCcw, Save, ScanSearch } from 'lucide-react';
 import type { SlotEntry } from '../../plugins/registry';
 import {
   IconButton,
@@ -14,6 +14,7 @@ import {
   MenuTrigger,
 } from '../../ui';
 import { pluginWidgetId, SYSTEM_WIDGETS } from './layout';
+import type { SiteChecksState } from '../checks/useSiteChecks';
 import type { MotdState } from './MotdWidget';
 import type { WidgetsController } from './useWidgetsLayout';
 
@@ -21,7 +22,8 @@ import type { WidgetsController } from './useWidgetsLayout';
  * The top bar's widgets menu (Wanderer's Widgets settings): a switch per widget, plugin widgets
  * after the core ones, all of them hidden for a moment, windows sized by hand back to their
  * content, and Reset layout. The message of the day comes first: a switch while the map has one
- * (off hides it until it changes), or for its managers a way to write one while it has none.
+ * (off hides it until it changes), or for its managers a way to write one while it has none. The
+ * viewer's site checks follow it the same way: a switch while there are some, else Add.
  */
 export function WidgetsMenu({
   controller,
@@ -30,6 +32,7 @@ export function WidgetsMenu({
   onShownChange,
   save,
   motd,
+  checks,
   className,
 }: {
   controller: WidgetsController;
@@ -44,6 +47,8 @@ export function WidgetsMenu({
   save?: { view: string; changed: boolean; onSave(): void };
   /** The map's message of the day. */
   motd?: MotdState;
+  /** The viewer's site checks: a switch while there are some, else a way to add the first. */
+  checks?: Pick<SiteChecksState, 'checks' | 'hidden' | 'hide' | 'show' | 'add'>;
   className?: string;
 }) {
   const keepOpen = (e: Event) => e.preventDefault();
@@ -114,6 +119,27 @@ export function WidgetsMenu({
             </MenuItem>
           )
         )}
+        {checks &&
+          (checks.checks.length > 0 ? (
+            <MenuCheckboxItem
+              checked={!checks.hidden}
+              disabled={!shown}
+              onCheckedChange={(on) => (on === true ? checks.show() : checks.hide())}
+              onSelect={keepOpen}
+            >
+              Site checks
+            </MenuCheckboxItem>
+          ) : (
+            <MenuItem
+              icon={<ScanSearch />}
+              onSelect={() => {
+                onShownChange(true);
+                checks.add();
+              }}
+            >
+              Add a site check…
+            </MenuItem>
+          ))}
         {items.map((item) => (
           <MenuCheckboxItem
             key={item.id}

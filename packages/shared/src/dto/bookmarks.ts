@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { EveId } from './common.js';
+import { SiteChecks } from './site-checks.js';
 import type { ConnectionDto, MapSystemDto, SignatureDto, SystemLabelDto } from './mapping.js';
 
 /**
@@ -522,6 +523,13 @@ export const MapPreferencesDto = z.object({
    * the rest of the fleet sees.
    */
   bookmarkOrder: BookmarkOrder.nullable().optional(),
+  /**
+   * The system this account counts its site checks from; null or absent follows the map's home.
+   * It need not be on the map any more (the map's home stands in then).
+   */
+  homeSystemId: EveId.nullable().optional(),
+  /** What this account looks for on the map (see `SiteCheckDto`); absent means none. */
+  siteChecks: SiteChecks.optional(),
   updatedAt: z.number().int().nonnegative(),
 });
 export type MapPreferencesDto = z.infer<typeof MapPreferencesDto>;
@@ -531,6 +539,9 @@ export const UpdateMapPreferencesRequest = z
     viewport: MapViewport.nullable(),
     bookmarkTemplate: BookmarkTemplate.nullable(),
     bookmarkOrder: BookmarkOrder.nullable(),
+    homeSystemId: EveId.nullable(),
+    /** Replaces the whole list. */
+    siteChecks: SiteChecks,
   })
   .partial();
 export type UpdateMapPreferencesRequest = z.infer<typeof UpdateMapPreferencesRequest>;

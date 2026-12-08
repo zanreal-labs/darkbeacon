@@ -1,0 +1,189 @@
+/*
+ * Site checks: dense like the other widgets, no boxes inside the window. Each check is its title
+ * and total, the breakdown as one line, then its systems as rows.
+ */
+
+.body {
+  display: grid;
+  gap: 10px;
+}
+
+.muted {
+  margin: 0;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
+.home {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.homeLabel {
+  flex: none;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
+.homeSelect {
+  flex: 1;
+  min-width: 0;
+}
+
+.check {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--dbk-color-border);
+}
+
+.checkHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 26px;
+}
+
+.checkTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.checkTotal {
+  flex: none;
+  font-family: var(--dbk-font-family-mono);
+  font-size: var(--dbk-font-size-large);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkTotal[data-none] {
+  color: var(--dbk-color-text-subtle);
+}
+
+.breakdown {
+  margin: 0;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+  line-height: 1.4;
+}
+
+.results {
+  display: grid;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One system: the row is the button that shows its way; time and copy sit after it. */
+.result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px auto;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  border-radius: var(--dbk-radius-small);
+}
+
+.result:hover {
+  background: var(--dbk-color-surface-hover);
+}
+
+.result[data-active] {
+  background: var(--dbk-color-accent-subtle);
+  box-shadow: inset 2px 0 0 var(--dbk-color-accent);
+}
+
+.resultButton {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 4px 0 6px;
+  border: 0;
+  border-radius: var(--dbk-radius-small);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.resultButton:focus-visible {
+  outline: 2px solid var(--dbk-color-focus);
+  outline-offset: -2px;
+}
+
+.resultName {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resultWhere {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resultCount {
+  flex: none;
+  min-width: 2ch;
+  font-family: var(--dbk-font-family-mono);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.validity {
+  color: var(--dbk-color-text-muted);
+  font-family: var(--dbk-font-family-mono);
+  font-size: var(--dbk-font-size-small);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.validity[data-soon] {
+  color: var(--dbk-edge-time-eol);
+}
+
+.editor {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dbk-color-border);
+}
+
+.editorRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.editorButtons {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The remove button stands apart, on the left. */
+.remove {
+  margin-right: auto;
+}

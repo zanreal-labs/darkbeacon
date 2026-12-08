@@ -36,7 +36,7 @@ import type { MapPermissions } from '../lib/roles';
 import { useMe, useProviders } from '../lib/session';
 import { track } from '../lib/telemetry';
 import { useTheme } from '../theme/ThemeProvider';
-import { useToast } from '../ui';
+import { cx, useToast } from '../ui';
 import { ConnectionEdge, type ConnectionEdgeType, type ConnectionTraffic } from './ConnectionEdge';
 import type { PresencePublisher } from '../lib/presence';
 import { CanvasMinimap } from './canvas/CanvasMinimap';
@@ -178,6 +178,18 @@ interface Props {
   highlight?: { systems: ReadonlySet<number>; connections: ReadonlySet<string> };
   /** Read-only previews: the system the view opens on, instead of the whole chain. */
   openOn?: number;
+  /**
+   * A way to show (a site check's result): its systems and connections stand out, everything
+   * else fades, and the view fits it once each time `key` changes.
+   */
+  path?: MapPath | null;
+}
+
+/** A way across the map to show, home first. */
+export interface MapPath {
+  key: string;
+  systems: ReadonlySet<number>;
+  connections: ReadonlySet<string>;
 }
 
 /**
@@ -232,6 +244,7 @@ export function MapCanvas({
   presence,
   highlight,
   openOn,
+  path = null,
 }: Props) {
   const { theme } = useTheme();
   const demo = useProviders({ enabled: !readOnly }).data?.demo ?? false;
@@ -387,7 +400,11 @@ export function MapCanvas({
           type: 'system',
           position: old?.dragging ? old.position : system.position,
           draggable: editable && !system.locked,
-          className: rallies?.has(system.solarSystemId) ? styles.rally : undefined,
+          className:
+            cx(
+              rallies?.has(system.solarSystemId) && styles.rally,
+              path && (path.systems.has(system.solarSystemId) ? styles.onPath : styles.offPath),
+            ) || undefined,
           ...(highlight ? { selected: highlight.systems.has(system.solarSystemId) } : {}),
           data: {
             mapId,
@@ -442,6 +459,7 @@ export function MapCanvas({
     myLocation,
     rallies,
     highlight,
+    path,
   ]);
 
   const holes = useMemo(
@@ -464,6 +482,7 @@ export function MapCanvas({
           source: String(c.source),
           target: String(c.target),
           selected: highlight ? highlight.connections.has(c.id) : selected.has(c.id),
+          className: path ? (path.connections.has(c.id) ? styles.onPath : styles.offPath) : undefined,
           data: {
             mapId,
             connection: c,
@@ -474,7 +493,7 @@ export function MapCanvas({
           },
         }));
     });
-  }, [state.connections, state.systems, universe, mapId, setEdges, traffic, highlight, holes]);
+  }, [state.connections, state.systems, universe, mapId, setEdges, traffic, highlight, holes, path]);
 
   /** Rectangles of the given nodes (all when omitted), as React Flow measured them. */
   const rectsOf = useCallback(
@@ -662,6 +681,33 @@ export function MapCanvas({
     if (at) centerOn(at, DEFAULT_ZOOM, false);
     else fitChain();
   }, [readOnly, loaded, nodes, fitChain, openOn, centerOfSystem, centerOn, highlight, rectsOf, rf, reopen]);
+
+  // A way someone asked to see (a site check's result): fitted once per way, kept clear of the
+  // widgets, never closer than the opening zoom.
+  const fittedPath = useRef<string | null>(null);
+  useEffect(() => {
+    if (!path) {
+      fittedPath.current = null;
+      return;
+    }
+    if (fittedPath.current === path.key || !loaded) return;
+    const bounds = boundsOf(rectsOf(new Set([...path.systems].map(String))));
+    const box = canvasRef.current?.getBoundingClientRect();
+    if (!bounds || !box) return;
+    fittedPath.current = path.key;
+    const phone = box.width < PHONE_WIDTH;
+    void rf.setViewport(
+      fitViewport(
+        bounds,
+        box,
+        phone
+          ? { top: 72, right: 16, bottom: 140 + coveredBottom, left: 16 }
+          : { top: 80, right: coveredRight + 48, bottom: 56, left: Math.max(72, coveredLeft + 24) },
+        { minZoom: FIT_MIN_ZOOM, maxZoom: DEFAULT_ZOOM },
+      ),
+      { duration: 250 },
+    );
+  }, [path, loaded, rectsOf, rf, coveredLeft, coveredRight, coveredBottom]);
 
   const centerOnMe = useCallback(() => {
     const at = myLocation ? centerOfSystem(myLocation.solarSystemId) : null;

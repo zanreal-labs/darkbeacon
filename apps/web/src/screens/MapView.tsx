@@ -78,6 +78,8 @@ import { SourceFilter, useHiddenSources } from '../map/sharing/SourceFilter';
 import { useSlot } from '../plugins/PluginSlot';
 import { provideMapCounts } from '../lib/support';
 import { Button, EmptyState, IconButton, Spinner, useToast } from '../ui';
+import { ChecksWidget } from '../map/checks/ChecksWidget';
+import { useSiteChecks } from '../map/checks/useSiteChecks';
 import styles from './MapPage.module.css';
 
 interface OpenMenu {
@@ -202,6 +204,8 @@ export function MapView({
   );
   useLivePassages(map.id);
   const intel = useMapIntel(map.id);
+  // What the viewer looks for here (site checks), counted from their home over the map as shown.
+  const siteChecks = useSiteChecks({ mapId: map.id, state, intel: intel.data });
   const traffic = useMemo(
     () =>
       new Map<string, ConnectionTraffic>(
@@ -768,6 +772,7 @@ export function MapView({
             if (sys && permissionsFor(can, sys.provenance, map.kind === 'composite').edit) setEditing(id);
           }}
           coveredBottom={covered.bottom}
+          path={siteChecks.path}
         />
 
         <div className={styles.topbar}>
@@ -813,6 +818,7 @@ export function MapView({
             onShownChange={setWidgetsShown}
             save={activeViewSave}
             motd={motd}
+            checks={siteChecks}
             className={styles.toolButton}
           />
           {connection && !system && (
@@ -891,6 +897,17 @@ export function MapView({
           mapId={map.id}
           system={widgetSystem}
           motd={motd}
+          checks={
+            siteChecks.shown ? (
+              <ChecksWidget
+                checks={siteChecks}
+                state={state}
+                universe={universe}
+                systemLabels={systemLabels}
+                loaded={store.loaded}
+              />
+            ) : null
+          }
           info={widgetSystem ? universe.get(widgetSystem.solarSystemId) : undefined}
           universe={universe}
           labels={labels}
