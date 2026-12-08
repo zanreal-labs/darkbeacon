@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { MapExitDto, UniverseSystemDto } from '@darkbeacon/shared';
 import { contrastRatio, darkTheme, lightTheme } from '@darkbeacon/theme-sdk';
-import { DEFAULT_ZOOM, MAP_TYPE, READABLE } from './mapType';
+import {
+  DEFAULT_ZOOM,
+  MAP_TYPE,
+  PHONE_MIN_ZOOM,
+  PHONE_TEXT_SCALE,
+  READABLE,
+  READABLE_PHONE,
+} from './mapType';
 import {
   classPill,
   exitChips,
@@ -135,6 +142,15 @@ describe('node size', () => {
     expect(MAP_TYPE.secondary * DEFAULT_ZOOM).toBeGreaterThanOrEqual(READABLE.secondary);
     expect(MAP_TYPE.bookmark * DEFAULT_ZOOM).toBeGreaterThanOrEqual(READABLE.secondary);
     expect(MAP_TYPE.edge * DEFAULT_ZOOM).toBeGreaterThanOrEqual(READABLE.edge);
+  });
+
+  it('keeps the text readable on a phone, zoomed out as far as its opening goes', () => {
+    const phone = PHONE_TEXT_SCALE * PHONE_MIN_ZOOM;
+    expect(PHONE_MIN_ZOOM).toBeLessThan(DEFAULT_ZOOM);
+    expect(MAP_TYPE.name * phone).toBeGreaterThanOrEqual(READABLE_PHONE.name);
+    expect(MAP_TYPE.secondary * phone).toBeGreaterThanOrEqual(READABLE_PHONE.secondary);
+    expect(MAP_TYPE.bookmark * phone).toBeGreaterThanOrEqual(READABLE_PHONE.secondary);
+    expect(MAP_TYPE.edge * phone).toBeGreaterThanOrEqual(READABLE_PHONE.edge);
   });
 });
 

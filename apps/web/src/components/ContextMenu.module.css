@@ -322,3 +322,10 @@ kbd.trail {
     max-width: 40vw;
   }
 }
+
+/* Keyboard and mouse shortcuts ("Double-click", "F") mean nothing to a finger. */
+@media (hover: none) {
+  kbd.trail {
+    display: none;
+  }
+}

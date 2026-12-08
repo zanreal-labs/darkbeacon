@@ -107,6 +107,20 @@
   opacity: 1;
 }
 
+/* Touch screens have no hover to reveal it: always shown there, a finger wide, without a chip. */
+@media (hover: none) {
+  .row {
+    min-height: 44px;
+  }
+
+  .rowMenu {
+    width: 36px;
+    height: 44px;
+    background: none;
+    opacity: 1;
+  }
+}
+
 .rowMenu:hover {
   background: var(--dbk-color-surface-active);
   color: var(--dbk-color-text);

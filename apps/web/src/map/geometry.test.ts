@@ -34,6 +34,26 @@ describe('fitViewport', () => {
     expect(v.x + 300 * 0.8).toBe(500);
     expect(v.y + 100 * 0.8).toBe(300);
   });
+
+  it('keeps a rectangle on screen, as close to the middle of the content as it allows', () => {
+    const home = { x: 0, y: 160, width: 240, height: 80 };
+    const v = fitViewport({ x: 0, y: 0, width: 5000, height: 400 }, screen, none, {
+      minZoom: 0.8,
+      maxZoom: 1,
+      keep: home,
+    });
+    expect(v.zoom).toBe(0.8);
+    // The content's middle is far to the right: the view slides there until home touches the left edge.
+    expect(v.x + home.x * 0.8).toBe(0);
+    expect(v.y + 200 * 0.8).toBe(300);
+    // Content that fits ignores it.
+    const fitted = fitViewport({ x: 0, y: 0, width: 100, height: 100 }, screen, none, {
+      minZoom: 0.5,
+      maxZoom: 1,
+      keep: home,
+    });
+    expect(fitted).toEqual({ x: 450, y: 250, zoom: 1 });
+  });
 });
 
 describe('boundsOf', () => {

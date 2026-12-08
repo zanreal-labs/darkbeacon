@@ -187,7 +187,7 @@ export function WidgetWindow({ id, title, count, summary, alert, actions, headin
   if (host.mode === 'phone') {
     if (host.open !== id) return null;
     return (
-      <section className={styles.sheet} aria-label={title} data-widget={id}>
+      <section className={styles.sheet} aria-label={title} data-widget={id} data-sheet>
         <header className={styles.titleBar}>
           {titleBar(
             <IconButton

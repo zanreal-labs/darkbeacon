@@ -37,6 +37,13 @@
   user-select: none;
 }
 
+/* A finger's size on touch screens: menus there are tapped, not pointed at. */
+@media (pointer: coarse) {
+  .item {
+    min-height: 44px;
+  }
+}
+
 .item svg {
   flex: none;
   width: 15px;
@@ -133,7 +140,11 @@
   display: flex;
   flex-direction: column;
   width: min(calc(100vw - 32px), var(--dialog-width, 480px));
-  max-height: calc(100dvh - 48px);
+  /* Clear of a phone's status bar and home indicator (the insets are 0 elsewhere). */
+  max-height: calc(
+    var(--dbk-app-height, 100dvh) - 48px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+  );
+  margin-top: calc((env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) / 2);
   border: 1px solid var(--dbk-color-border);
   border-radius: var(--dbk-radius-large);
   background: var(--dbk-color-surface-raised);
@@ -188,10 +199,12 @@
     top: 0;
     left: 0;
     width: 100vw;
-    height: 100dvh;
+    /* The installed iOS app's real height when its viewport falls short (pwa/viewport.ts). */
+    height: var(--dbk-app-height, 100dvh);
     max-height: none;
     border: 0;
     border-radius: 0;
+    margin-top: 0;
     transform: none;
     animation: sheetIn var(--dbk-motion-normal) var(--dbk-motion-easing);
   }
@@ -204,16 +217,28 @@
     top: 0;
     left: 0;
     width: 100vw;
-    height: 100dvh;
+    /* The installed iOS app's real height when its viewport falls short (pwa/viewport.ts). */
+    height: var(--dbk-app-height, 100dvh);
     max-height: none;
     border: 0;
     border-radius: 0;
+    margin-top: 0;
     transform: none;
     animation: sheetIn var(--dbk-motion-normal) var(--dbk-motion-easing);
   }
 
   .phoneSheet .dialogBody {
     flex: 1;
+  }
+
+  /* Its header below the status bar, its footer above the home indicator. */
+  .phoneSheet {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .dialog.phoneSheet .close {
+    top: calc(var(--dbk-space-3) + env(safe-area-inset-top, 0px));
   }
 }
 

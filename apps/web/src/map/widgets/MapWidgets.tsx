@@ -279,8 +279,8 @@ export function MapWidgets(props: Props) {
       : { left: 0, right: 0, rightBottom: 0 };
   const { left, right } = sides;
   const rightBottom = sides.right > 0 ? sides.rightBottom + layerTop : 0;
-  // The floating dock with its gap above the bottom edge (the safe area is added in CSS).
-  const bottom = phone && active ? 66 : 0;
+  // The dock on the bottom edge (the home indicator's inset is added in CSS).
+  const bottom = phone && active ? 52 : 0;
   const measured = !active || phone || resolved !== null;
   useEffect(() => {
     onCover({ left, right, rightBottom, bottom, measured });

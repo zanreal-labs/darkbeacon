@@ -186,9 +186,15 @@ button.railLink {
   cursor: pointer;
 }
 
-.switcher:hover,
 .switcher[data-state='open'] {
   background: var(--dbk-color-surface-hover);
+}
+
+/* Hover only where there is a pointer to hover with: a tap leaves no lit button behind. */
+@media (hover: hover) and (pointer: fine) {
+  .switcher:hover {
+    background: var(--dbk-color-surface-hover);
+  }
 }
 
 .switcherName {
@@ -265,8 +271,10 @@ button.railLink {
   cursor: pointer;
 }
 
-.accountTrigger:hover {
-  box-shadow: 0 0 0 2px var(--dbk-color-border-strong);
+@media (hover: hover) and (pointer: fine) {
+  .accountTrigger:hover {
+    box-shadow: 0 0 0 2px var(--dbk-color-border-strong);
+  }
 }
 
 .accountMenu {
@@ -387,11 +395,16 @@ button.railLink {
 
 @media (max-width: 767px) {
   .shell {
-    /* Pinned to the screen's edges: in the installed iOS app 100dvh falls short of the screen by
-       the status bar, leaving a band under the bottom bar. */
+    /* A phone's bar: 44 px, the touch size of its buttons. */
+    --topbar-height: 44px;
+    /* Pinned to the screen's edges. In the installed iOS app the layout viewport can fall short of
+       the screen by the status bar (100dvh and `inset: 0` alike), leaving a band under the bottom
+       bar; `--dbk-app-height` (pwa/viewport.ts) is then the screen's real height. */
     position: fixed;
-    inset: 0;
-    height: auto;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: var(--dbk-app-height, 100%);
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: var(--topbar-row) minmax(0, 1fr) auto;
     grid-template-areas:
@@ -413,9 +426,30 @@ button.railLink {
     display: none;
   }
 
+  /* 44 px touch targets around the smaller marks. */
   .mobileLogo {
     display: inline-grid;
+    flex: none;
     place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-left: -11px;
+  }
+
+  .switcher {
+    height: 44px;
+  }
+
+  .accountTrigger {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    margin-left: 0;
+  }
+
+  /* The map draws its own header band below its controls, with the hairline under it. */
+  .shell:has([data-map-header]) .topbar {
+    border-bottom: 0;
   }
 
   .topbar {

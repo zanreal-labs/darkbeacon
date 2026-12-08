@@ -48,6 +48,24 @@ describe('MapControls', () => {
     expect(onCenterMe).toHaveBeenCalledOnce();
   });
 
+  it("folds into one button (shown on phones) that a tap outside or one of the bar's actions closes", async () => {
+    const onFit = vi.fn();
+    renderWithProviders(<Harness onFit={onFit} onCenterMe={() => {}} />);
+    const toggle = screen.getByRole('button', { name: 'Map tools' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await userEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Close the map tools' }).getAttribute('aria-expanded')).toBe(
+      'true',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Fit chain (F)' }));
+    expect(onFit).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: 'Map tools' }).getAttribute('aria-expanded')).toBe('false');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Map tools' }));
+    fireEvent.pointerDown(document.body);
+    expect(screen.getByRole('button', { name: 'Map tools' }).getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('toggles the legend, which draws every state exactly like the edge, and Escape closes it', async () => {
     renderWithProviders(<Harness onFit={() => {}} onCenterMe={() => {}} />);
     expect(screen.queryByRole('region', { name: 'Map legend' })).toBeNull();

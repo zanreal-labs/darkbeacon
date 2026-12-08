@@ -44,7 +44,7 @@ import { PresenceCursors } from './presence/PresenceCursors';
 import { BACKGROUND_DOT_GAP, SNAP_GRID, useCanvasPrefs } from './canvas/prefs';
 import { boundsOf, fitViewport, type Point, type Rect } from './geometry';
 import { MapControls } from './MapControls';
-import { DEFAULT_ZOOM, FIT_MIN_ZOOM, mapTypeVars } from './mapType';
+import { DEFAULT_ZOOM, FIT_MIN_ZOOM, mapTypeVars, PHONE_MIN_ZOOM } from './mapType';
 import { homeSystem, type MapState } from './mapState';
 import { exitChips } from './nodeFacts';
 import { useViewerExits } from './routes/api';
@@ -193,9 +193,10 @@ export interface MapPath {
 /**
  * Where the map opens: the viewer's last view of it, else the whole chain when it fits at the
  * readable zoom, else their own location, else home, else the system changed last, at that zoom.
- * On a phone it opens on home first (the screen shows a few systems; a view saved on a desktop
- * lands somewhere in the middle of the chain). The whole chain is never fitted on open (chains get
- * huge); "Fit chain" does that on demand.
+ * The whole chain is never fitted on open on a desktop (chains get huge); "Fit chain" does that on
+ * demand. A phone opens fitted to the chain down to its readable zoom (`PHONE_MIN_ZOOM`); a chain
+ * too big for that shows as much of it as it can with home on screen (the system this returns for
+ * a phone; a view saved on a desktop would land somewhere in the middle of the chain).
  */
 export function openingFocus({
   mine,
@@ -213,6 +214,17 @@ export function openingFocus({
 
 /** Canvases narrower than this are a phone's. */
 const PHONE_WIDTH = 760;
+
+/**
+ * What a fitted view keeps clear on a phone: the controls row above, the map tools button and the
+ * widget dock below (`coveredBottom`, the home indicator's inset on top of it).
+ */
+const phonePadding = (coveredBottom: number) => ({
+  top: 64,
+  right: 16,
+  bottom: 72 + coveredBottom,
+  left: 16,
+});
 
 export function MapCanvas({
   mapId,
@@ -587,19 +599,7 @@ export function MapCanvas({
         return;
       }
     }
-    // A chain that fits on screen at the readable zoom opens centred as a whole.
     const bounds = boundsOf(rectsOf());
-    const visible = visibleBox();
-    if (
-      !phone &&
-      bounds &&
-      visible &&
-      bounds.width * DEFAULT_ZOOM <= visible.width - 96 &&
-      bounds.height * DEFAULT_ZOOM <= visible.height - 160
-    ) {
-      centerOn({ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }, DEFAULT_ZOOM, false);
-      return;
-    }
     const systems = [...state.systems.values()];
     const id = openingFocus({
       phone,
@@ -611,6 +611,30 @@ export function MapCanvas({
           null,
         )?.solarSystemId ?? null,
     });
+    // A phone fits the chain, as far out as its text reads; a bigger chain keeps home on screen.
+    const canvas = canvasRef.current?.getBoundingClientRect();
+    if (phone && bounds && canvas) {
+      void rf.setViewport(
+        fitViewport(bounds, canvas, phonePadding(coveredBottom), {
+          minZoom: PHONE_MIN_ZOOM,
+          maxZoom: DEFAULT_ZOOM,
+          keep: id !== null ? rectsOf(new Set([String(id)]))[0] : undefined,
+        }),
+      );
+      return;
+    }
+    // A chain that fits on screen at the readable zoom opens centred as a whole.
+    const visible = visibleBox();
+    if (
+      !phone &&
+      bounds &&
+      visible &&
+      bounds.width * DEFAULT_ZOOM <= visible.width - 96 &&
+      bounds.height * DEFAULT_ZOOM <= visible.height - 160
+    ) {
+      centerOn({ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }, DEFAULT_ZOOM, false);
+      return;
+    }
     const at = id !== null ? centerOfSystem(id) : null;
     if (at) centerOn(at, DEFAULT_ZOOM, false);
   }, [
@@ -629,6 +653,7 @@ export function MapCanvas({
     rectsOf,
     visibleBox,
     reopen,
+    coveredBottom,
   ]);
 
   const fitChain = useCallback(() => {
@@ -640,9 +665,9 @@ export function MapCanvas({
       bounds,
       box,
       phone
-        ? { top: 72, right: 16, bottom: 140 + coveredBottom, left: 16 }
+        ? phonePadding(coveredBottom)
         : { top: 80, right: coveredRight + 48, bottom: 56, left: Math.max(72, coveredLeft + 24) },
-      { minZoom: FIT_MIN_ZOOM, maxZoom: FIT_MAX_ZOOM },
+      { minZoom: FIT_MIN_ZOOM, maxZoom: phone ? DEFAULT_ZOOM : FIT_MAX_ZOOM },
     );
     void rf.setViewport(viewport, { duration: 250 });
   }, [rf, rectsOf, coveredLeft, coveredRight, coveredBottom]);
@@ -694,7 +719,7 @@ export function MapCanvas({
         bounds,
         box,
         phone
-          ? { top: 72, right: 16, bottom: 140 + coveredBottom, left: 16 }
+          ? phonePadding(coveredBottom)
           : { top: 80, right: coveredRight + 48, bottom: 56, left: Math.max(72, coveredLeft + 24) },
         { minZoom: FIT_MIN_ZOOM, maxZoom: DEFAULT_ZOOM },
       ),

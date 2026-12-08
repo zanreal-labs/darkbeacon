@@ -736,6 +736,7 @@ export function MapView({
       <div
         className={styles.page}
         data-immersive
+        data-map-header
         style={
           {
             '--covered-right': `${covered.right}px`,

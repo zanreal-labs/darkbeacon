@@ -87,6 +87,13 @@
   opacity: 1;
 }
 
+/* Touch screens have no hover to reveal it: always shown there. */
+@media (hover: none) {
+  .remove {
+    opacity: 1;
+  }
+}
+
 @media (hover: none) {
   .remove {
     opacity: 0.6;

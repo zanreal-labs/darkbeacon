@@ -430,6 +430,11 @@
   }
 }
 
+/* So does a phone's sheet, whose buttons are a finger wide. */
+:global([data-sheet]) .links {
+  display: none;
+}
+
 /* ---- Signatures ---- */
 
 .signatures {
@@ -961,6 +966,13 @@
 .pilotMore:focus-visible,
 .pilotMore[data-state='open'] {
   opacity: 1;
+}
+
+/* Touch screens have no hover to reveal it: always shown there. */
+@media (hover: none) {
+  .pilotMore {
+    opacity: 1;
+  }
 }
 
 @media (hover: none) {

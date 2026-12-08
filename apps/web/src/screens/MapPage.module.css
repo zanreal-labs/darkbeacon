@@ -218,3 +218,27 @@
   background: var(--dbk-color-accent);
   pointer-events: none;
 }
+
+/*
+ * Phones: the controls row sits right under the app's bar, on a band of the bar's colour with
+ * the hairline below it, so the two rows read as one header and no strip of map shows between
+ * them. Layout only: the row's contents and buttons are styled above.
+ */
+@media (max-width: 760px) {
+  .page[data-map-header]::before {
+    content: '';
+    position: absolute;
+    z-index: 6;
+    top: 0;
+    right: 0;
+    left: 0;
+    /* The row's 44 px buttons and a gap under them (the widget layer starts below, at 52 px). */
+    height: calc(44px + var(--dbk-space-2));
+    border-bottom: 1px solid var(--dbk-color-border);
+    background: var(--dbk-color-bg);
+  }
+
+  .topbar {
+    top: 0;
+  }
+}

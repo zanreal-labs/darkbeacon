@@ -11,6 +11,7 @@ import {
 import { opensInBrowser } from './links';
 import { CACHE_PREFIX } from './sw-script';
 import { announceUpdate, watchForWaitingWorker } from './update';
+import { watchAppHeight } from './viewport';
 
 const UPDATE_CHECK_MS = 30 * 60_000;
 
@@ -57,7 +58,8 @@ async function removeWorkers(): Promise<void> {
 /**
  * The app install, once per page: the head tags, the service worker (production builds only), the
  * held install prompt for the help menu, the new version's notice and, in the installed app, links to
- * other sites opening in the browser. Rendered from the root layout with the server's `PWA` switch.
+ * other sites opening in the browser and the app's real height (viewport.ts). Rendered from the
+ * root layout with the server's `PWA` switch.
  */
 export function PwaClient({ enabled }: { enabled: boolean }) {
   useEffect(() => {
@@ -68,6 +70,8 @@ export function PwaClient({ enabled }: { enabled: boolean }) {
       return;
     }
     addHeadTags();
+    // The installed iOS app may lay out short of the screen; the shell then takes the real height.
+    const stopAppHeight = isStandalone() ? watchAppHeight() : () => {};
 
     // Chromium's install offer: held for the help menu instead of its own banner.
     const offered = (event: Event) => {
@@ -117,6 +121,7 @@ export function PwaClient({ enabled }: { enabled: boolean }) {
       document.removeEventListener('visibilitychange', visible);
       window.clearInterval(timer);
       stopWatching();
+      stopAppHeight();
     };
   }, [enabled]);
 

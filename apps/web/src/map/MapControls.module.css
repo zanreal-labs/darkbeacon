@@ -6,6 +6,17 @@
   margin: var(--dbk-space-3);
 }
 
+/* The bar and, on phones, the one button it folds into. */
+.tools {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--dbk-space-2);
+}
+
+.toggle.toggle {
+  display: none;
+}
+
 .bar {
   display: flex;
   flex-direction: column;
@@ -146,7 +157,10 @@
   gap: 6px;
 }
 
-/* Phones: pinch zooms, so only fit and the legend; above the system sheet when it is open. */
+/*
+ * Phones: pinch zooms, so no zoom buttons. The bar folds into one round button above the bottom
+ * bar and opens upwards over the map, at the touch size (44 px).
+ */
 @media (max-width: 760px) {
   .panel.panel {
     margin-bottom: calc(var(--covered-bottom, 0px) + var(--dbk-space-3) + env(safe-area-inset-bottom));
@@ -157,8 +171,48 @@
     display: none;
   }
 
+  .toggle.toggle {
+    display: inline-flex;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--dbk-color-border);
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--dbk-color-surface) 88%, transparent);
+    box-shadow: var(--dbk-shadow-medium);
+    color: var(--dbk-color-text-muted);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  .tools[data-open] .toggle {
+    color: var(--dbk-color-text);
+  }
+
+  .tools:not([data-open]) .bar {
+    display: none;
+  }
+
+  .bar {
+    --dbk-control-height-small: 44px;
+    border-radius: 22px;
+    animation: toolsIn var(--dbk-motion-fast) var(--dbk-motion-easing);
+  }
+
   .legend {
     width: min(316px, calc(100vw - 88px));
     max-height: calc(100dvh - 260px);
+  }
+}
+
+@keyframes toolsIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    animation: none;
   }
 }
