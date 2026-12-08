@@ -38,7 +38,6 @@ jobs:
     runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON('["self-hosted","linux","darkbeacon"]') }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
       # On mothership the containers run outside the runner service's limits, so they get their own.
       - name: Container limits
         run: |
@@ -51,6 +50,7 @@ jobs:
               cpus: 1
               mem_limit: 1g
           YAML
+      - uses: actions/checkout@v4
       # The same containers as local development (docker-compose.dev.yml): Node 26 and Postgres 17,
       # so every test runs against SQLite and Postgres. Three test workers, as on GitHub's 4-CPU
       # runner: under the 2-CPU cap Vitest would pick one, and the suite waits on Postgres, not CPU.
@@ -59,9 +59,17 @@ jobs:
           docker compose -p darkbeacon-ci -f docker-compose.dev.yml -f "$RUNNER_TEMP/ci-limits.yml" run --rm dev sh -c
           "pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm test --maxWorkers=3"
       # --remove-orphans: a cancelled run leaves its `run` container going, which plain `down` keeps.
-      - name: Stop Postgres
+      # The dev container runs as root, so its files in the checkout (dist/, nested node_modules) go
+      # back to the runner's user afterwards, or the next checkout on the self-hosted runner cannot
+      # clean them.
+      - name: Stop the containers
         if: always()
-        run: docker compose -p darkbeacon-ci -f docker-compose.dev.yml -f "$RUNNER_TEMP/ci-limits.yml" down -v --remove-orphans
+        run: |
+          [ -f docker-compose.dev.yml ] || exit 0
+          status=0
+          docker compose -p darkbeacon-ci -f docker-compose.dev.yml -f "$RUNNER_TEMP/ci-limits.yml" down -v --remove-orphans || status=$?
+          docker run --rm --entrypoint chown -v "$GITHUB_WORKSPACE:/w" node:26-bookworm -R "$(id -u):$(id -g)" /w
+          exit "$status"
 
   image:
     name: Image (${{ matrix.arch }})
