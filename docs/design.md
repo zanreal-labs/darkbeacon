@@ -107,13 +107,21 @@ accent for connections and selection, `security-high` green for ways out to know
 `edge-time-eol` purple for end of life, `edge-mass-critical` and `status-hostile` red for critical
 and danger, `status-warning` amber for pings and stars, `status-friendly` green for arrivals.
 
-The palette is calm: the map sits on a second screen for hours, so every signal colour is a muted
-reading of its hue (accent a muted teal, security, wormhole classes, effects and connection states
+The palette is calm: the map sits on a second screen for hours, so the chrome and every signal
+colour is a muted reading of its hue (accent a muted teal, effects, statuses and connection states
 desaturated), and the states stay apart by hue, not by loudness (a test checks the connection
-states differ). The game's own fixed colours (the security pills, the route squares, the scan
-states in Signatures) keep only `signal-strength` of their saturation (light 75 %, dark 60 %; high
-contrast keeps 100 %), so the hues players know from the client read as calmly as the rest. Calmer
-or louder is a token change, never a component's.
+states differ). Calmer or louder is a token change, never a component's.
+
+System security is the exception: it is the EVE client's own scale (`security-1-0` ...
+`security-0-0`: blue at 1.0, cyan, green, yellow, orange, red, and the bordeaux of 0.1 and 0.0 and
+below; sources in theme-sdk's `security.ts`), the same in every theme, wherever a system's security
+is coloured (node and System info pills, check results, route squares and their tooltips, the jump
+planner). The text on a pill is the dark pill text or white, whichever reads. The HS/LS/NS text
+(`security-high`, `-low`, `-null`) is the client's 0.8, 0.4 and 0.0 where they read as text, else
+the same hue lighter or darker. The client has no colours for wormhole classes (wormholes read
+-1.0 in the bordeaux), so class pills keep `pill-wormhole` and `pill-special`. The scan states in
+Signatures keep only `signal-strength` of their saturation (light 75 %, dark 60 %, high contrast
+100 %).
 
 ## The map
 
@@ -154,7 +162,7 @@ or louder is a token change, never a component's.
   and adds nothing.
 - Row 1: a solid, fixed-width designation pill first, the class (`C1`-`C6`, `Thera`, `C13`, Drifter
   and Pochven names) or the security (`0.8`, `0.4`, `-0.4`, `-1.0`) in its EVE colour as the pill's
-  background with dark bold monospace text; then the name (15 px semibold) and, for a wormhole with
+  background with bold monospace text (dark, or white on the client's blue and reds); then the name (15 px semibold) and, for a wormhole with
   an effect, a 9 px square in the effect's colour (`effect-*` tokens; its name is in the tooltip).
 - Row 2: the statics as plain text, the hole type in the normal text colour (white in dark themes)
   and monospace, the destination (`HS`, `LS`, `NS`, `C1`-`C6`) in its colour right after it:

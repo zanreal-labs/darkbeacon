@@ -20,7 +20,7 @@ export const COLORS = {
   /** color-accent */
   connection: 0x4fb3bf,
   /** security-high: a way out to known space */
-  exit: 0x00ef47,
+  exit: 0x4dcbf5,
   /** edge-time-eol */
   eol: 0xa275c4,
   /** edge-mass-critical */

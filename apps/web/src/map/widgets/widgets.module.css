@@ -71,11 +71,6 @@
   cursor: default;
 }
 
-/* The game's security colour, a step calmer (`signal-strength`); the dark text keeps its contrast. */
-.pill[data-kind='security'] {
-  filter: saturate(var(--dbk-signal-strength, 100%));
-}
-
 .pill[data-kind='unknown'] {
   border: 1px solid var(--dbk-node-border);
   color: var(--dbk-color-text-muted);

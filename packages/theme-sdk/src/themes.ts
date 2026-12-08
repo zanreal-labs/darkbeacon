@@ -1,3 +1,4 @@
+import { EVE_SECURITY_COLORS, SECURITY_LEVELS, securityToken } from './security.js';
 import type { TokenName, TokenValues } from './tokens.js';
 
 export interface Theme {
@@ -91,6 +92,11 @@ const shared = {
   'brand-discord': '#5865f2',
   'brand-discord-hover': '#4752c4',
   'brand-discord-contrast': '#ffffff',
+  // The client's security colours, exactly, in every theme (see security.ts for where they come from).
+  ...(Object.fromEntries(SECURITY_LEVELS.map((l) => [securityToken(l), EVE_SECURITY_COLORS[l]])) as Record<
+    `security-${'1-0' | '0-9' | '0-8' | '0-7' | '0-6' | '0-5' | '0-4' | '0-3' | '0-2' | '0-1' | '0-0'}`,
+    string
+  >),
   'color-accent-subtle': mix('color-accent', 14),
   'color-danger-subtle': mix('color-danger', 12),
   'color-warning-subtle': mix('color-warning', 14),
@@ -129,12 +135,12 @@ const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
   'color-overlay': ['rgba(15, 18, 25, 0.36)', 'rgba(3, 5, 8, 0.66)'],
   'color-canvas': ['#f3f5f8', '#0a0c10'],
   'color-canvas-grid': ['#a4adba', '#4d5462'],
-  // Security status, the in-game hues readable on both backgrounds. Text colours of high, low and
-  // null-sec (static codes, route squares): the game client's green, orange and red (0.8, 0.4 and
-  // 0.0) with less saturation; light mode darker shades of them, to stay legible.
-  'security-high': ['#2f7d45', '#5fc77c'],
-  'security-low': ['#9a6127', '#cf8a45'],
-  'security-null': ['#b03c3c', '#dc6461'],
+  // Text colours of high, low and null-sec (static codes, "HS LS NS"): the client's 0.8, 0.4 and
+  // 0.0 (security.ts) where they read as text (at least 4.5:1), else the same hue lighter (dark
+  // mode's bordeaux) or darker (light mode's cyan and orange).
+  'security-high': ['#1a7aa0', '#4dcbf5'],
+  'security-low': ['#a5530a', '#d96c07'],
+  'security-null': ['#8b3263', '#cf6f96'],
   'security-wormhole': ['#5567bf', '#8a9ce6'],
   'security-special': ['#7e5cb8', '#ad94dc'],
   // A status tints a whole node background. Statuses that mean a standing take the game's standing
@@ -168,8 +174,8 @@ const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
   'node-pill-text': ['#0a0c10', '#0a0c10'],
   'pill-wormhole': ['#8d9de0', '#8d9de0'],
   'pill-special': ['#b9a3e0', '#b9a3e0'],
-  // The game's own colours (security pills, scan states) keep this much of their saturation:
-  // the hues players know, a step calmer on the page.
+  // The scan states' game colours in Signatures keep this much of their saturation: the hues
+  // players know, a step calmer on the page. System security is the client's own (security.ts).
   'signal-strength': ['75%', '60%'],
   // Connections: Wanderer's thin two-layer line; the outer layer is time, the inner core is mass.
   // A fresh core is the canvas side of the outer colour (dark on dark, light on light), so a

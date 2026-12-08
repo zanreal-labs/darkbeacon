@@ -83,10 +83,11 @@ const RESPAWN_TEXT: Record<WormholeRespawn, string> = {
 export function ClassPill({ destination, label }: { destination: WormholeDestination; label?: string }) {
   const pill = destinationPill(destination);
   const background = pill.kind === 'class' ? cssVar(pill.token) : pill.background;
+  const color = pill.kind === 'security' ? pill.color : undefined;
   return (
     <span
       className={styles.pill}
-      style={{ background } as CSSProperties}
+      style={{ background, color } as CSSProperties}
       data-filled
       data-destination={destination}
     >

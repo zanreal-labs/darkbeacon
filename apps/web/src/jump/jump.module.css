@@ -440,8 +440,6 @@
   font-family: var(--dbk-font-family-mono);
   font-size: 11px;
   font-weight: 700;
-  /* The game's security colours, a step calmer (`signal-strength`). */
-  filter: saturate(var(--dbk-signal-strength, 100%));
 }
 
 /* ---- Controls: a panel docked left; a bottom sheet on phones ---- */

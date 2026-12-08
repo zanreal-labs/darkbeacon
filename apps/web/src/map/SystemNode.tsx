@@ -182,7 +182,7 @@ function PillContent({ info }: { info: UniverseSystemDto | undefined }) {
   const pill = classPill(info);
   const style =
     pill.kind === 'security'
-      ? { background: pill.background }
+      ? { background: pill.background, color: pill.color }
       : pill.kind === 'class'
         ? { background: cssVar(pill.token) }
         : undefined;

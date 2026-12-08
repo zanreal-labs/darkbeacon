@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { contrastRatio, readableTextOn } from './contrast.js';
+import { EVE_SECURITY_COLORS, SECURITY_LEVELS, securityPillText, securityToken } from './security.js';
 import { builtInThemes } from './themes.js';
 import type { TokenName } from './tokens.js';
 
@@ -119,6 +120,26 @@ describe('contrast', () => {
       // ...and as a wash, +10 from +5 (dark from light blue) and -10 from -5 (red from orange).
       expect(oklabDistance(tinted('excellent'), tinted('good'))).toBeGreaterThanOrEqual(0.04);
       expect(oklabDistance(tinted('terrible'), tinted('bad'))).toBeGreaterThanOrEqual(0.04);
+    },
+  );
+
+  it.each(builtInThemes.map((t) => [t.name, t] as const))(
+    'takes the client security colours exactly, with pill text and security text that read (%s)',
+    (_, theme) => {
+      for (const level of SECURITY_LEVELS) {
+        expect(theme.tokens[securityToken(level)], level).toBe(EVE_SECURITY_COLORS[level]);
+        // The client's 1.0 blue holds 4.5:1 with white, rounded.
+        expect(
+          contrastRatio(securityPillText(level), EVE_SECURITY_COLORS[level]),
+          level,
+        ).toBeGreaterThanOrEqual(4.49);
+      }
+      for (const band of ['security-high', 'security-low', 'security-null'] as const) {
+        expect(contrastRatio(theme.tokens[band], theme.tokens['color-surface']), band).toBeGreaterThanOrEqual(
+          4.5,
+        );
+        expect(contrastRatio(theme.tokens[band], theme.tokens['node-bg']), band).toBeGreaterThanOrEqual(4.5);
+      }
     },
   );
 

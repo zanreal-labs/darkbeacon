@@ -88,7 +88,7 @@ import {
 } from './format';
 import { structureLabel } from '../lib/known-structures';
 import { classPill } from '../map/nodeFacts';
-import { searchSystems, securityColor, securityLabel, type StarModel } from './model';
+import { searchSystems, securityColor, securityLabel, securityTextColor, type StarModel } from './model';
 import type { PilotFill } from './pilot';
 import type { PlannerSettings } from './settings';
 import { landingText, missLabel, type DockSystems } from './docks';
@@ -590,7 +590,10 @@ function PointRow({
 /** A system's security in the map's colours, as the chain shows it. */
 export function SecPill({ security }: { security: number }) {
   return (
-    <span className={styles.secPill} style={{ background: securityColor(security) }}>
+    <span
+      className={styles.secPill}
+      style={{ background: securityColor(security), color: securityTextColor(security) }}
+    >
       {securityLabel(security)}
     </span>
   );

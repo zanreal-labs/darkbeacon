@@ -2,6 +2,7 @@
 
 import { useState, type CSSProperties, type MouseEvent } from 'react';
 import type { RouteStepDto } from '@darkbeacon/shared';
+import { readableTextOn } from '@darkbeacon/theme-sdk';
 import { SECURITY_COLORS, shownSecurity } from '../nodeFacts';
 import styles from './routes.module.css';
 
@@ -59,7 +60,7 @@ const WORMHOLE_COLOR: Readonly<Record<number, string>> = {
   18: SPACE_COLORS.drifter,
 };
 
-/** Known space in the game's own security palette (negative systems take the 0.0 red). */
+/** Known space in the client's security colours (negative systems take the 0.0 bordeaux). */
 function securityColor(security: number): string {
   return SECURITY_COLORS[Math.max(0, Math.min(1, shownSecurity(security))).toFixed(1)]!;
 }
@@ -163,7 +164,10 @@ export function RouteStrip({ steps, onSelect, onMenu }: Props) {
       })}
       {current && (
         <span className={styles.stepTip} role="tooltip" style={{ left: hover!.left, top: hover!.top }}>
-          <span className={styles.stepTipClass} style={{ color: stepClassColor(current) }}>
+          <span
+            className={styles.stepTipClass}
+            style={{ background: stepClassColor(current), color: readableTextOn(stepClassColor(current)) }}
+          >
             {stepClass(current)}
           </span>
           <span className={styles.stepTipName}>{current.name}</span>

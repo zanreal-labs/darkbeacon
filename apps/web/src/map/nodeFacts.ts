@@ -7,7 +7,14 @@ import {
   type UniverseSystemDto,
   type WormholeDestination,
 } from '@darkbeacon/shared';
-import { cssVar, type TokenName } from '@darkbeacon/theme-sdk';
+import {
+  cssVar,
+  EVE_SECURITY_COLORS,
+  securityPillText,
+  securityToken,
+  type SecurityLevel,
+  type TokenName,
+} from '@darkbeacon/theme-sdk';
 
 export const STATUS_LABEL: Record<SystemStatus, string> = {
   unknown: 'Unknown',
@@ -120,23 +127,11 @@ export function nodeTint(status: SystemStatus, standing: number | null | undefin
 }
 
 /**
- * Security colours exactly as the game client draws them, 1.0 down to 0.0 (negative systems take
- * the 0.0 red), as recorded from the client in https://web.archive.org/web/20120219150840/http://blog.evepanel.net/eve-online/igb/colors-of-the-security-status.html.
- * The same in every theme; the pill's dark text stays readable on all of them.
+ * Security colours as the EVE client draws them, 1.0 down to 0.0 (negative systems take the 0.0
+ * bordeaux): the theme's `security-1-0` ... `security-0-0` tokens, the same in every theme (their
+ * source is in theme-sdk's security.ts). Hex here for what is drawn outside CSS (the star map).
  */
-export const SECURITY_COLORS: Readonly<Record<string, string>> = {
-  '1.0': '#2fefef',
-  '0.9': '#48f0c0',
-  '0.8': '#00ef47',
-  '0.7': '#00f000',
-  '0.6': '#8fef2f',
-  '0.5': '#efef00',
-  '0.4': '#d77700',
-  '0.3': '#f06000',
-  '0.2': '#f04800',
-  '0.1': '#d73000',
-  '0.0': '#f00000',
-};
+export const SECURITY_COLORS: Readonly<Record<string, string>> = EVE_SECURITY_COLORS;
 
 /** Security as the game shows it: one decimal, 0.0 < s < 0.05 rounded up to 0.1. */
 export function shownSecurity(security: number): number {
@@ -145,13 +140,14 @@ export function shownSecurity(security: number): number {
 }
 
 export type ClassPill =
-  | { kind: 'security'; label: string; background: string }
+  /** `background` is the level's token; `color` the text that reads on it (dark or white). */
+  | { kind: 'security'; label: string; background: string; color: string }
   | { kind: 'class'; label: string; token: 'pill-wormhole' | 'pill-special' }
   | { kind: 'unknown'; label: string };
 
 /**
- * The designation pill: wormhole classes and special space filled with their colour, known space
- * with its security colour; the text is always dark (`node-pill-text`).
+ * The designation pill: wormhole classes and special space filled with their colour (dark text,
+ * `node-pill-text`), known space with the client's security colour and the text that reads on it.
  */
 export function classPill(info: Pick<UniverseSystemDto, 'whClass' | 'security'> | undefined): ClassPill {
   if (!info) return { kind: 'unknown', label: '?' };
@@ -163,8 +159,13 @@ export function classPill(info: Pick<UniverseSystemDto, 'whClass' | 'security'> 
   if (c === 25) return { kind: 'class', label: 'Pochven', token: 'pill-special' };
   const shown = shownSecurity(info.security);
   const step = Math.max(0, Math.min(1, shown)).toFixed(1);
-  const background = SECURITY_COLORS[step]!;
-  return { kind: 'security', label: shown.toFixed(1), background };
+  const level = step as SecurityLevel;
+  return {
+    kind: 'security',
+    label: shown.toFixed(1),
+    background: cssVar(securityToken(level)),
+    color: securityPillText(level),
+  };
 }
 
 /**

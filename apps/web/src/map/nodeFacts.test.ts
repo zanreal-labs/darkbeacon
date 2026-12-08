@@ -33,7 +33,8 @@ describe('class and security pill', () => {
     expect(classPill(sys({ whClass: 9, security: -0.46 }))).toMatchObject({
       kind: 'security',
       label: '-0.5',
-      background: SECURITY_COLORS['0.0'],
+      background: 'var(--dbk-security-0-0)',
+      color: '#ffffff',
     });
     expect(classPill(sys({ whClass: 4 }))).toEqual({
       kind: 'class',
@@ -44,16 +45,18 @@ describe('class and security pill', () => {
     expect(classPill(undefined)).toEqual({ kind: 'unknown', label: '?' });
   });
 
-  it('keeps the bold dark pill text readable on every game security colour', () => {
+  it('fills known space with the client colour token and text that reads on it', () => {
     const pillText = lightTheme.tokens['node-pill-text'];
     expect(darkTheme.tokens['node-pill-text']).toBe(pillText);
     for (const [step, color] of Object.entries(SECURITY_COLORS)) {
       const pill = classPill(sys({ whClass: null, security: Number(step) }));
       if (pill.kind !== 'security') throw new Error('expected a security pill');
-      expect(pill.background).toBe(color);
-      // The colours are the game's, not ours to lighten: the deepest reds (0.1, 0.0) sit at ~4:1,
-      // which the pill's bold text carries.
-      expect(contrastRatio(pillText, color)).toBeGreaterThanOrEqual(4);
+      expect(pill.background).toBe(`var(--dbk-security-${step.replace('.', '-')})`);
+      expect(darkTheme.tokens[`security-${step.replace('.', '-')}` as 'security-0-0']).toBe(color);
+      // The colours are the client's, not ours to lighten: dark text on the light ones, white on
+      // the blue and the reds (the 1.0 blue holds 4.5:1 with white).
+      expect([pillText, '#ffffff']).toContain(pill.color);
+      expect(contrastRatio(pill.color, color)).toBeGreaterThanOrEqual(4.49);
     }
   });
 

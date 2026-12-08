@@ -57,6 +57,17 @@ export const TOKENS = {
   'security-null': { group: 'security', description: 'Null-sec' },
   'security-wormhole': { group: 'security', description: 'Wormhole space (C1-C6)' },
   'security-special': { group: 'security', description: 'Thera, Pochven, Drifter, shattered' },
+  'security-1-0': { group: 'security', description: "Security 1.0 in the EVE client's colour" },
+  'security-0-9': { group: 'security', description: "Security 0.9 in the EVE client's colour" },
+  'security-0-8': { group: 'security', description: "Security 0.8 in the EVE client's colour" },
+  'security-0-7': { group: 'security', description: "Security 0.7 in the EVE client's colour" },
+  'security-0-6': { group: 'security', description: "Security 0.6 in the EVE client's colour" },
+  'security-0-5': { group: 'security', description: "Security 0.5 in the EVE client's colour" },
+  'security-0-4': { group: 'security', description: "Security 0.4 in the EVE client's colour" },
+  'security-0-3': { group: 'security', description: "Security 0.3 in the EVE client's colour" },
+  'security-0-2': { group: 'security', description: "Security 0.2 in the EVE client's colour" },
+  'security-0-1': { group: 'security', description: "Security 0.1 in the EVE client's colour" },
+  'security-0-0': { group: 'security', description: "Security 0.0 and below in the EVE client's colour" },
 
   'status-home': { group: 'status', description: 'System status: home' },
   'status-friendly': { group: 'status', description: 'System status: friendly' },
@@ -105,8 +116,7 @@ export const TOKENS = {
   'pill-special': { group: 'node', description: 'Designation pill fill of Thera, C13, Drifter and Pochven' },
   'signal-strength': {
     group: 'color',
-    description:
-      'How much of their saturation the game colours keep (security pills, scan states); 100% is the game',
+    description: 'How much of their saturation the scan state colours in Signatures keep; 100% is the game',
   },
   'node-radius': { group: 'node', description: 'Node corner radius' },
   'node-border-width': { group: 'node', description: 'Node frame width (a neutral hairline)' },

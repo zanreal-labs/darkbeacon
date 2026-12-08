@@ -151,9 +151,9 @@ describe('SystemNode', () => {
       hub: { name: 'Jita', jumps: 4, space: 'high', rules: 'viewer' },
     });
     expect(screen.getByText('Jita 4j')).toBeTruthy();
-    // The square is the game's own 0.8 green, no theme's.
+    // The square is the client's own 0.8, no theme's.
     expect((container.querySelector('[data-space="high"]') as HTMLElement).style.background).toBe(
-      'rgb(0, 239, 71)',
+      'rgb(77, 203, 245)',
     );
     expect(screen.getByText('Jita 4j').getAttribute('title')).toMatch(
       /^Nearest hub: Jita, 4 jumps from .+, all in high-sec; with your route options/,

@@ -252,10 +252,13 @@ describe('routes section', () => {
     // Off the stargates or not, a mark looks the same: no ring of our own.
     expect(marks.some((m) => m.hasAttribute('data-via'))).toBe(false);
     fireEvent.pointerEnter(marks[0]!);
-    // The tooltip is the system: its security in the game's colour and its name, nothing else.
+    // The tooltip is the system: its security filled with the client's colour, in text that reads
+    // on it, and its name, nothing else.
     const tip = within(rows[0]!).getByRole('tooltip');
     expect(tip.textContent).toBe('0.3Tama');
-    expect((tip.firstElementChild as HTMLElement).style.color).toBe(hexToRgb(SECURITY_COLORS['0.3']!));
+    const security = tip.firstElementChild as HTMLElement;
+    expect(security.style.background).toBe(hexToRgb(SECURITY_COLORS['0.3']!));
+    expect(security.style.color).toBe('rgb(255, 255, 255)');
     // A click on a system on the map selects it; one off the map does nothing.
     fireEvent.click(marks[0]!);
     expect(select).toHaveBeenCalledWith(30002813);

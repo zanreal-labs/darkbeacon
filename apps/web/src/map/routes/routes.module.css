@@ -197,8 +197,6 @@
   align-items: center;
   min-width: 0;
   padding: 2px 0;
-  /* The marks take the game's security colours, a step calmer (`signal-strength`). */
-  filter: saturate(var(--dbk-signal-strength, 100%));
 }
 
 .step {
@@ -251,11 +249,12 @@
   transform: translate(-50%, calc(-100% - 6px));
 }
 
+/* The class or security filled with its colour, as on the node's pill, its text whichever reads. */
 .stepTipClass {
+  padding: 0 4px;
+  border-radius: var(--dbk-radius-small);
   font-family: var(--dbk-font-family-mono);
   font-weight: 700;
-  /* The palette is the game's, light on dark: an outline keeps it readable on light themes. */
-  text-shadow: 0 0 1px rgb(0 0 0 / 0.6);
 }
 
 .stepTipName {

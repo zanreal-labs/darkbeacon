@@ -5,6 +5,7 @@ import {
   nameMatch,
   type JumpUniverseDto,
 } from '@darkbeacon/shared';
+import { securityPillText, type SecurityLevel } from '@darkbeacon/theme-sdk';
 import { SECURITY_COLORS, shownSecurity } from '../map/nodeFacts';
 
 /** True security from which a system is high-sec (0.45 shows as 0.5). */
@@ -206,4 +207,9 @@ export function securityLabel(security: number): string {
 
 export function securityColor(security: number): string {
   return COLOR_BUCKETS[securityBucket(security)]!;
+}
+
+/** The text on a security pill: the dark pill text or white, whichever reads on the level's colour. */
+export function securityTextColor(security: number): string {
+  return securityPillText(Math.max(0, Math.min(1, shownSecurity(security))).toFixed(1) as SecurityLevel);
 }

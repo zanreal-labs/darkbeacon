@@ -14,7 +14,15 @@ import { NOTE_MAX, useSystemMarks } from './marks';
 import { hoursLeft, shipSizeLabel } from './holes';
 import { THERA, TURNUR } from './travel';
 import { formatLy } from './format';
-import { distanceLy, hasStation, noCynoReason, securityColor, securityLabel, type StarModel } from './model';
+import {
+  distanceLy,
+  hasStation,
+  noCynoReason,
+  securityColor,
+  securityLabel,
+  securityTextColor,
+  type StarModel,
+} from './model';
 import { OwnerTag } from '../map/OwnerTag';
 import { useStandings } from '../lib/intel';
 import styles from './jump.module.css';
@@ -127,7 +135,10 @@ export function SystemCard({
       }
     >
       <div className={styles.cardHead}>
-        <span className={styles.secPill} style={{ background: securityColor(security) }}>
+        <span
+          className={styles.secPill}
+          style={{ background: securityColor(security), color: securityTextColor(security) }}
+        >
           {securityLabel(security)}
         </span>
         <strong className={styles.cardName}>{model.names[system]}</strong>
@@ -194,7 +205,13 @@ export function SystemCard({
                         WH
                       </span>
                     ) : (
-                      <span className={styles.secPill} style={{ background: securityColor(h.security) }}>
+                      <span
+                        className={styles.secPill}
+                        style={{
+                          background: securityColor(h.security),
+                          color: securityTextColor(h.security),
+                        }}
+                      >
                         {securityLabel(h.security)}
                       </span>
                     )}
