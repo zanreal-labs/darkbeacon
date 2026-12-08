@@ -12,6 +12,7 @@ import {
   actorRef,
   mapStream,
   newEvent,
+  personalStream,
   type Clock,
   type EventLog,
   type Leadership,
@@ -305,11 +306,13 @@ function every(ms: number, work: () => Promise<unknown>, logger: Logger): () => 
             );
           },
           // Channels outside the app (the Discord notifier) read what the bell kept from the log.
+          // One for a single member never goes on the map's stream (its viewers, webhooks): it
+          // goes on the map's personal stream, which only plugins' durable consumers read.
           publish: async (n) => {
             await uow.transaction(() =>
               events.append([
                 newEvent({
-                  stream: mapStream(n.mapId),
+                  stream: n.accountId ? personalStream(n.mapId) : mapStream(n.mapId),
                   type: 'notification.raised',
                   actor: NOTIFICATIONS_ACTOR,
                   data: {

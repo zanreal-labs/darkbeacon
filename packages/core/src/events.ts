@@ -48,6 +48,17 @@ export function mapStream(mapId: string): string {
   return `map:${mapId}`;
 }
 
+/**
+ * What a map holds for one of its members alone (a route alert someone set for themselves):
+ * `personal:<mapId>`. No browser follows it (the realtime registry knows no such kind), webhooks
+ * and the map's history read map streams only; plugins' durable consumers read it with the map's.
+ */
+export const PERSONAL_STREAM_KIND = 'personal';
+
+export function personalStream(mapId: string): string {
+  return `${PERSONAL_STREAM_KIND}:${mapId}`;
+}
+
 /** Splits `map:<id>` into kind and id; `instance` has an empty id. */
 export function parseStream(stream: string): { kind: string; id: string } | null {
   if (stream === INSTANCE_STREAM) return { kind: INSTANCE_STREAM, id: '' };

@@ -532,7 +532,8 @@ export class DiscordNotify {
 
   /** Runs in the transaction that moves the plugin's cursor: notes and memory commit together. */
   async onEvent(event: DomainEvent): Promise<void> {
-    const mapId = event.stream.startsWith('map:') ? event.stream.slice(4) : null;
+    // A map's events, and what it holds for one member alone (`personal:<mapId>`).
+    const mapId = /^(?:map|personal):(.+)$/.exec(event.stream)?.[1] ?? null;
     if (!mapId) return;
     if (event.type === 'map.removed') {
       this.maps.delete(mapId);

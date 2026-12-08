@@ -169,7 +169,11 @@ export interface PluginPorts {
 export interface DurableConsumer {
   /** Stable within the plugin; the cursor is stored under it. */
   name: string;
-  /** Event types or `prefix.*`, covered by the manifest's `events`. Map events only. */
+  /**
+   * Event types or `prefix.*`, covered by the manifest's `events`. Map events only: those on the
+   * map's stream, and those it holds for one member alone (`personal:<mapId>`, a personal
+   * notification), which no browser or webhook gets.
+   */
   events: string[];
   handle(event: DomainEvent): Promise<void>;
 }

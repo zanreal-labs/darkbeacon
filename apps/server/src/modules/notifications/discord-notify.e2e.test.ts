@@ -10,6 +10,7 @@ import type {
   MapSystemDto,
   PluginDto,
 } from '@darkbeacon/shared';
+import { Inbox } from '@darkbeacon/notifications';
 import { DISCORD_CLIENT, FakeNetwork } from '../../adapters/identity/fake-network.js';
 import { createApp } from '../../app.js';
 import { parseEnv } from '../../config/config.js';
@@ -239,5 +240,102 @@ describeEachDialect('Discord notifications of a map', (t) => {
     expect(back.headers.get('location')).toBe('/m/home-chain?settings=discord&guild=500');
     const odd = await browser.request('/api/discord/installed?state=../admin&guild_id=x');
     expect(odd.headers.get('location')).toBe('/');
+  });
+  it('keeps a personal route alert off the map stream and webhooks, and still posts it with the mention', async () => {
+    const network = new FakeNetwork();
+    const config = {
+      ...parseEnv({
+        NODE_ENV: 'test',
+        DATA_DIR: tempDir('dbk-notify-'),
+        DEMO_MODE: 'true',
+        PUBLIC_URL: 'https://beacon.example',
+        DISCORD_CLIENT_ID: DISCORD_CLIENT.clientId,
+        DISCORD_CLIENT_SECRET: DISCORD_CLIENT.clientSecret,
+      }),
+      secretKey: 'x'.repeat(32),
+    };
+    app = await createApp(config, { database: t.db, logger: false, fetch: network.fetch });
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    const owner = new Browser(`127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`);
+    await owner.json('/api/auth/dev', { method: 'POST', json: { name: 'owner' } });
+    await owner.json('/api/admin/settings', { method: 'PATCH', json: { loginMethod: 'eve' } });
+    await owner.json('/api/admin/plugins', { method: 'POST', json: { source: 'catalog:discord-notify' } });
+    await owner.json(`/api/admin/plugins/discord-notify/enabled`, { method: 'PUT', json: { enabled: true } });
+    network.botTokens.add('b'.repeat(40));
+    network.botGuilds.push({ id: '500', name: 'Hard Knocks', icon: null });
+    network.botGuildDetails.set('500', { ownerId: '3001', roles: [{ id: '500', permissions: '1024' }] });
+    network.botChannels.set('500', [{ id: '601', name: 'alerts', type: 0, position: 0 }]);
+    await owner.json('/api/admin/discord-bot', { method: 'PUT', json: { token: 'b'.repeat(40) } });
+    const user = { id: '3001', username: 'owner#1', global_name: 'Owner', avatar: null };
+    await owner.oauth('/api/auth/discord/connect?returnTo=/account', (c) => network.approveDiscord(user, c));
+    network.botMembers.set('500:3001', []);
+
+    const map = await owner.json<MapDto>('/api/maps', { method: 'POST', json: { name: 'Home chain' } });
+    const path = `/api/plugins/discord-notify/maps/${map.id}`;
+    await owner.json(path, {
+      method: 'PUT',
+      json: { target: { kind: 'channel', guildId: '500', channelId: '601' } },
+    });
+    const hook = await owner.json<{ id: string }>(`/api/maps/${map.id}/webhooks`, {
+      method: 'POST',
+      json: { url: 'https://hooks.example/darkbeacon', events: ['notification.*'] },
+    });
+    const me = await owner.json<{ account: { id: string } }>('/api/accounts/me');
+
+    // A route alert for the owner alone, and an alert for everyone on the map.
+    const inbox = app.get(Inbox);
+    await inbox.raise({
+      mapId: map.id,
+      kind: 'route',
+      severity: 'info',
+      title: 'Route to Amarr: 3 jumps, high-sec only',
+      body: '3 jumps from the exit Amamake (0.7).',
+      url: null,
+      author: null,
+      accountId: me.account.id,
+      data: { alertId: 'w1', destinationSystemId: 30002187, exitSystemId: 30002537, jumps: 3, from: 'chain' },
+    });
+    await inbox.raise({
+      mapId: map.id,
+      kind: 'alert',
+      severity: 'danger',
+      title: 'Hostiles',
+      body: '',
+      url: null,
+      author: null,
+    });
+    const outbox = () =>
+      t.db
+        .db<{ discord_notify_outbox: { kind: string; mention_user: string | null } }>()
+        .selectFrom('discord_notify_outbox')
+        .select(['kind', 'mention_user'])
+        .orderBy('kind')
+        .execute();
+    await vi.waitFor(async () => {
+      await app.get(EventConsumers).wake();
+      expect(await outbox()).toHaveLength(2);
+    });
+
+    // Discord got both; the route alert mentions the owner's Discord user.
+    expect(await outbox()).toEqual([
+      { kind: 'alerts', mention_user: null },
+      { kind: 'routes', mention_user: '3001' },
+    ]);
+    // The map's stream (what browsers and the events API read) has only the alert for everyone.
+    const page = await owner.json<{ events: Array<{ type: string; data: { title: string } }> }>(
+      `/api/maps/${map.id}/events?sinceSeq=0&limit=500`,
+    );
+    const raised = page.events.filter((e) => e.type === 'notification.raised').map((e) => e.data.title);
+    expect(raised).toEqual(['Hostiles']);
+    expect(JSON.stringify(page)).not.toContain('Route to Amarr');
+    // Nobody can follow the personal stream.
+    expect((await owner.request(`/api/streams/personal:${map.id}/snapshot`)).status).not.toBe(200);
+    // Webhooks get only the alert for everyone.
+    const deliveries = await owner.json<Array<{ eventType: string; eventId: string }>>(
+      `/api/maps/${map.id}/webhooks/${hook.id}/deliveries`,
+    );
+    expect(deliveries.map((d) => d.eventType)).toEqual(['notification.raised']);
+    const delivered = page.events.find((e) => e.type === 'notification.raised') as unknown as { id: string };
+    expect(deliveries[0]!.eventId).toBe(delivered.id);
   });
 });

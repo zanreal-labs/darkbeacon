@@ -9,6 +9,7 @@ import {
   INSTANCE_STREAM,
   mapStream,
   parseStream,
+  PERSONAL_STREAM_KIND,
   type Actor,
   type Clock,
   type DomainEvent,
@@ -503,7 +504,8 @@ export class PluginHost {
     const name = `plugin:${loaded.plugin.id}:${consumer.name}`;
     consumers.register({
       name,
-      streams: ['map'],
+      // A map's own events, and what it holds for one member alone (personal notifications).
+      streams: ['map', PERSONAL_STREAM_KIND],
       types: consumer.events,
       handle: async (event) => {
         if (loaded.stopped || !isActiveOn(loaded.plugin, mapIdOf(event))) return;
@@ -619,7 +621,7 @@ export class PluginHost {
 
 function mapIdOf(event: DomainEvent): string | null {
   const stream = parseStream(event.stream);
-  return stream?.kind === 'map' ? stream.id : null;
+  return stream?.kind === 'map' || stream?.kind === PERSONAL_STREAM_KIND ? stream.id : null;
 }
 
 function nestLogger(pluginId: string): PluginLogger {
