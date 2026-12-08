@@ -130,9 +130,10 @@ Signatures keep only `signal-strength` of their saturation (light 75 %, dark 60 
 ### Opening view
 
 - The map opens at one fixed zoom, `DEFAULT_ZOOM` = 0.9 (`apps/web/src/map/mapType.ts`). Canvas type
-  sizes are chosen with it: system names 15 px (13.5 px on screen), pills and annotations 13 px
-  (11.7 px), the size letter on a connection 12.5 px (11.25 px). A test keeps the products at or above
-  13 / 11.5 / 11 px.
+  sizes are chosen with it: system names 15 px (13.5 px on screen), the security and class pill
+  15.6 px (14 px), annotations 13 px (11.7 px), the size letter on a connection 12.5 px (11.25 px). A
+  test keeps the products at or above 13 / 14 / 11.5 / 11 px, and on a phone (its text scale times its
+  furthest opening zoom) at or above 12 / 12.5 / 10.5 / 10 px.
 - It centres on, in order: the viewer's last view of this map (kept on the server per account), the
   viewer's own character, the home system, the system changed last. It never fits the whole chain
   on open, because chains can be huge.
@@ -164,7 +165,8 @@ Signatures keep only `signal-strength` of their saturation (light 75 %, dark 60 
   and adds nothing.
 - Row 1: a solid, fixed-width designation pill first, the class (`C1`-`C6`, `Thera`, `C13`, Drifter
   and Pochven names) or the security (`0.8`, `0.4`, `-0.4`, `-1.0`) in its EVE colour as the pill's
-  background with bold monospace text (dark, or white on the client's blue and reds); then the name (15 px semibold) and, for a wormhole with
+  background with bold monospace text (dark, or white on the client's blue and reds), 14 px on
+  screen at the opening zoom; then the name (15 px semibold) and, for a wormhole with
   an effect, a 9 px square in the effect's colour (`effect-*` tokens; its name is in the tooltip).
 - Row 2: the statics as plain text, the hole type in the normal text colour (white in dark themes)
   and monospace, the destination (`HS`, `LS`, `NS`, `C1`-`C6`) in its colour right after it:

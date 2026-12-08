@@ -140,6 +140,7 @@ describe('node size', () => {
     expect(DEFAULT_ZOOM).toBeGreaterThanOrEqual(0.85);
     expect(DEFAULT_ZOOM).toBeLessThanOrEqual(1);
     expect(MAP_TYPE.name * DEFAULT_ZOOM).toBeGreaterThanOrEqual(READABLE.name);
+    expect(MAP_TYPE.pill * DEFAULT_ZOOM).toBeGreaterThanOrEqual(READABLE.pill);
     expect(MAP_TYPE.secondary * DEFAULT_ZOOM).toBeGreaterThanOrEqual(READABLE.secondary);
     expect(MAP_TYPE.bookmark * DEFAULT_ZOOM).toBeGreaterThanOrEqual(READABLE.secondary);
     expect(MAP_TYPE.edge * DEFAULT_ZOOM).toBeGreaterThanOrEqual(READABLE.edge);
@@ -149,6 +150,7 @@ describe('node size', () => {
     const phone = PHONE_TEXT_SCALE * PHONE_MIN_ZOOM;
     expect(PHONE_MIN_ZOOM).toBeLessThan(DEFAULT_ZOOM);
     expect(MAP_TYPE.name * phone).toBeGreaterThanOrEqual(READABLE_PHONE.name);
+    expect(MAP_TYPE.pill * phone).toBeGreaterThanOrEqual(READABLE_PHONE.pill);
     expect(MAP_TYPE.secondary * phone).toBeGreaterThanOrEqual(READABLE_PHONE.secondary);
     expect(MAP_TYPE.bookmark * phone).toBeGreaterThanOrEqual(READABLE_PHONE.secondary);
     expect(MAP_TYPE.edge * phone).toBeGreaterThanOrEqual(READABLE_PHONE.edge);

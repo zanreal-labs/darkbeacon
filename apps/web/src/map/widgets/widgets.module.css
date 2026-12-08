@@ -55,15 +55,15 @@
   min-height: 26px;
 }
 
-/* The same pill as the node: the class or security colour, dark bold monospace text. */
+/* The same pill as the node: the class or security colour, dark bold monospace text at 14 px. */
 .pill {
   flex: none;
   min-width: 4.4ch;
-  padding: 0 5px;
+  padding: 0 4px;
   border-radius: var(--dbk-radius-small);
   color: var(--dbk-node-pill-text);
   font-family: var(--dbk-font-family-mono);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 800;
   line-height: 20px;
   text-align: center;
@@ -206,8 +206,7 @@
 }
 
 .heading .pill {
-  font-size: 12px;
-  line-height: 17px;
+  line-height: 20px;
 }
 
 .heading .systemName {

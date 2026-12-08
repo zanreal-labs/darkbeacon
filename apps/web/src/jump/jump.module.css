@@ -428,18 +428,20 @@
   margin-top: var(--dbk-space-2);
 }
 
+/* A system's security, as on the map: bold monospace at 14 px. */
 .secPill {
   display: inline-grid;
   place-items: center;
   flex: none;
-  min-width: 34px;
-  height: 18px;
+  min-width: 4.4ch;
+  height: 20px;
   padding: 0 4px;
   border-radius: var(--dbk-radius-small);
   color: var(--dbk-node-pill-text, #111);
   font-family: var(--dbk-font-family-mono);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
 }
 
 /* ---- Controls: a panel docked left; a bottom sheet on phones ---- */
