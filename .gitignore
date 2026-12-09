@@ -9,7 +9,8 @@ dist/
 coverage/
 .turbo/
 *.tsbuildinfo
-.claude/
+.claude/*
+!.claude/skills/
 .next/
 next-env.d.ts
 /loadtest-results/
