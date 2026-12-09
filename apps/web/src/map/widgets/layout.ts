@@ -34,8 +34,11 @@ export const MAP_WIDGETS: ReadonlySet<string> = new Set(['motd', 'checks']);
 /** The core widgets the layout's switches show and hide: the ones about the selected system. */
 export const SYSTEM_WIDGETS = CORE_WIDGETS.filter((w) => !MAP_WIDGETS.has(w.id));
 
-/** Shown until someone chooses otherwise: Wanderer's four, and Kills. */
-export const DEFAULT_VISIBLE: readonly string[] = ['info', 'signatures', 'local', 'routes', 'kills'];
+/**
+ * Shown until someone chooses otherwise: System info, Signatures, Routes and Kills. Local is off
+ * (the owner: not open by default; the top bar's "On the map" lists who is here), a switch away.
+ */
+export const DEFAULT_VISIBLE: readonly string[] = ['info', 'signatures', 'routes', 'kills'];
 
 /** A plugin's widget, by plugin and title (its registry key changes with the load order). */
 export const pluginWidgetId = (entry: { pluginId: string; title: string }) =>
@@ -609,8 +612,11 @@ export function resizeDocked(layout: WidgetsLayout, id: string, box: Box, area: 
   };
 }
 
+/** The old sidebar's sections, all shown unless hidden (Local among them). */
+const SIDEBAR_SECTIONS: readonly string[] = ['info', 'signatures', 'local', 'routes', 'kills'];
+
 /**
- * The old sidebar's hidden sections (the `sidebar` preferences area) as widgets: the defaults minus
+ * The old sidebar's hidden sections (the `sidebar` preferences area) as widgets: its sections minus
  * the ones someone had hidden. Null when nothing was hidden (the defaults apply as they are).
  */
 export function migrateSidebarLayout(old: unknown): string[] | null {
@@ -621,8 +627,8 @@ export function migrateSidebarLayout(old: unknown): string[] | null {
       id === 'system' ? 'info' : id,
     ),
   );
-  const visible = DEFAULT_VISIBLE.filter((id) => !hidden.has(id));
-  return visible.length === DEFAULT_VISIBLE.length ? null : visible;
+  const visible = SIDEBAR_SECTIONS.filter((id) => !hidden.has(id));
+  return visible.length === SIDEBAR_SECTIONS.length ? null : visible;
 }
 
 /**

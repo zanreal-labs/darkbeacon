@@ -285,15 +285,19 @@ unless the template places `{tempName}` itself. The chain is walked from the hom
   the removal bar like Delete. The app has no static list of site names, so the names come from
   the map's own scans.
 - Local lists the tracked characters in the system (portrait, name, ship), yours first and
-  highlighted; tracking your characters is the section's action.
+  highlighted; tracking your characters is the section's action. It is off until a pilot turns it
+  on in the layout menu (the defaults are System info, Signatures, Routes and Kills): who is on the
+  map is the top bar's "On the map".
 - The top bar holds the search and pinned systems on the left, and the map's own controls at its
-  right end: the megaphone, on desktops the quick views 1, 2, 3, and one layout control. Every
+  right end: "On the map" (everyone tracked here, the online ones counted on it, the list in a
+  popover; members only), the megaphone, on desktops the quick views 1, 2, 3, and one layout
+  control. On phones the search's placeholder is "Search", which fits. Every
   one of them is the same button (`IconButton` secondary, `toolButton`): one size, radius, border,
   icon size and the same hover, open and pressed states; the view on screen is the pressed quick
   view, never a badge. The layout menu puts a saved view on the screen (quick slots 1, 2, 3 as
   tiles, All views ▸, Save the screen as a view…) and switches single widgets below; on phones it
-  is the only place of the views. My characters and everyone tracked on the map are in the avatar
-  menu's "Characters on this map…". On phones every bar button is 44 px and the theme switch is in
+  is the only place of the views. My characters and everyone tracked on the map are also in the
+  avatar menu's "Characters on this map…". On phones every bar button is 44 px and the theme switch is in
   the avatar menu.
 - Popovers and menus close on Escape and on any press or tap outside, the map included.
 - Context menus are short lists (at most about eight items, one line each with an icon and a key

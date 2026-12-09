@@ -297,6 +297,10 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 const region = (name: string) => screen.getByRole('region', { name });
+/** The windows as they showed by default before Local went off; most window tests use Local. */
+const WITH_LOCAL = ['info', 'signatures', 'local', 'routes', 'kills'];
+const showLocal = () =>
+  window.localStorage.setItem(LAYOUT_KEY, JSON.stringify({ ...EMPTY_LAYOUT, visible: WITH_LOCAL }));
 const storedLayout = () =>
   JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? 'null') as WidgetsLayout | null;
 
@@ -329,6 +333,7 @@ describe('the map view', () => {
   };
 
   it('shows home while nothing is selected (the oldest system on a map without one), the selected system once one is', async () => {
+    showLocal();
     view();
     await node(WH);
     // Never an empty map of windows: no home here, so the oldest system.
@@ -382,7 +387,7 @@ describe('the map view', () => {
     expect(screen.queryByRole('region', { name: 'Kills' })).toBeNull();
     // Turned on, it joins the column.
     const layout = storedLayout()!;
-    expect(layout.visible).toEqual(['info', 'signatures', 'local', 'routes', 'structures']);
+    expect(layout.visible).toEqual(['info', 'signatures', 'routes', 'structures']);
     expect(layout.boxes).toEqual({});
     expect(region('Structures').dataset.docked).toBe('true');
 
@@ -394,8 +399,10 @@ describe('the map view', () => {
 
     await user.click(screen.getByRole('button', { name: /^Widgets and views/ }));
     await user.click(await screen.findByRole('menuitem', { name: 'Reset layout' }));
-    for (const name of ['System info', 'Signatures', 'Local', 'Routes', 'Kills'])
-      expect(region(name)).toBeTruthy();
+    for (const name of ['System info', 'Signatures', 'Routes', 'Kills']) expect(region(name)).toBeTruthy();
+    // Local is off by default: who is on the map is the top bar's "On the map".
+    expect(DEFAULT_VISIBLE).toEqual(['info', 'signatures', 'routes', 'kills']);
+    expect(screen.queryByRole('region', { name: 'Local' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Structures' })).toBeNull();
     expect(storedLayout()).toEqual(EMPTY_LAYOUT);
   });
@@ -449,6 +456,7 @@ const windowBox = (name: string) => {
 };
 
 describe('widget windows', () => {
+  beforeEach(showLocal);
   const NAMES = ['System info', 'Signatures', 'Local', 'Routes', 'Kills'];
   const IDS = ['info', 'signatures', 'local', 'routes', 'kills'];
   /** Two boxes share pixels. */
@@ -722,7 +730,7 @@ describe('the widgets', () => {
     ];
     window.localStorage.setItem(
       LAYOUT_KEY,
-      JSON.stringify({ ...EMPTY_LAYOUT, visible: [...DEFAULT_VISIBLE, 'connections'] }),
+      JSON.stringify({ ...EMPTY_LAYOUT, visible: [...WITH_LOCAL, 'connections'] }),
     );
     const connections = [connectionFixture('c1', WH, JITA, { timeStatus: 'eol', massStatus: 'critical' })];
     wrap(
@@ -860,6 +868,7 @@ describe('the widgets', () => {
   });
 
   it('Local lists who is in the system, mine first and highlighted, with their ships', () => {
+    showLocal();
     wrap(<Widgets state={{ characters: new Map(pilots.map((p) => [p.characterId, p])) }} />);
     const local = region('Local');
     const rows = within(local).getAllByRole('listitem');
@@ -873,6 +882,7 @@ describe('the widgets', () => {
   });
 
   it('Local counts the hostile pilots in its title bar and tags them with the game standing colour', async () => {
+    showLocal();
     server.use(
       http.get(routes.intel.standings.path, () =>
         HttpResponse.json({
@@ -1088,7 +1098,7 @@ describe('window geometry', () => {
       boxes: { signatures: { x: 900, y: 300, w: 400, h: 230, fixed: true } },
     };
     const natural = { info: 150, local: 150, routes: 150, kills: 150 };
-    const resolved = resolveBoxes(layout, area, DEFAULT_VISIBLE, natural);
+    const resolved = resolveBoxes(layout, area, WITH_LOCAL, natural);
     const sigs = resolved.boxes.signatures!;
     expect(sigs).toEqual({ x: 900, y: 300, w: 400, h: 230 });
     // Nothing docked under it, all inside the map, in the column's order, 8 px apart at least.
@@ -1110,7 +1120,7 @@ describe('window geometry', () => {
     const beside = resolveBoxes(
       { ...EMPTY_LAYOUT, boxes: { signatures: { x: 20, y: 300, w: 400, h: 250 } } },
       area,
-      DEFAULT_VISIBLE,
+      WITH_LOCAL,
       natural,
     );
     expect(beside.boxes.local!.y).toBe(GUTTER + 150 + DOCK_GAP);
@@ -1185,12 +1195,12 @@ describe('window geometry', () => {
       ...EMPTY_LAYOUT,
       boxes: { signatures: { x: 20, y: 30, w: 400, h: 300 } },
     };
-    const resolved = resolveBoxes(layout, area, DEFAULT_VISIBLE, { signatures: 250, info: 100 });
+    const resolved = resolveBoxes(layout, area, WITH_LOCAL, { signatures: 250, info: 100 });
     expect(resolved.boxes.signatures).toEqual({ x: 20, y: 30, w: 400, h: 250 });
     // Short content: its minimum.
-    expect(resolveBoxes(layout, area, DEFAULT_VISIBLE, { signatures: 60 }).boxes.signatures!.h).toBe(180);
+    expect(resolveBoxes(layout, area, WITH_LOCAL, { signatures: 60 }).boxes.signatures!.h).toBe(180);
     const fixed = { ...layout, boxes: { signatures: { ...layout.boxes.signatures!, fixed: true as const } } };
-    expect(resolveBoxes(fixed, area, DEFAULT_VISIBLE, { signatures: 250 }).boxes.signatures!.h).toBe(300);
+    expect(resolveBoxes(fixed, area, WITH_LOCAL, { signatures: 250 }).boxes.signatures!.h).toBe(300);
     expect([...resolved.docked]).toEqual(['info', 'local', 'routes', 'kills']);
     expect(resolved.column!.width).toBe(360 + 2 * GUTTER);
     const kills = resolved.boxes.kills!;
