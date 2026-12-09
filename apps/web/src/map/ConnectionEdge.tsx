@@ -125,6 +125,7 @@ function EdgeDetails({ data, visual, at }: { data: ConnectionEdgeData; visual: E
     ...(state('saved') ? ['Mass saved'] : []),
     ...(state('rolling') ? ['Rolling'] : []),
     ...(c.locked ? ['Locked'] : []),
+    ...(c.notifyEol ? ['Notify when EOL'] : []),
   ];
   return (
     <div

@@ -87,6 +87,7 @@ export interface MappingTables {
     rolling: number;
     lifetime_mark: string | null;
     lifetime_at: number | null;
+    notify_eol: number;
     created_at: number;
     updated_at: number;
     /** min(source, target) and max(source, target): unique per map. */
@@ -888,6 +889,7 @@ function connectionToRow(c: Connection): Omit<ConnectionRow, 'field_times'> {
     rolling: bool.encode(c.rolling ?? false),
     lifetime_mark: c.lifetime?.mark ?? null,
     lifetime_at: c.lifetime?.at ?? null,
+    notify_eol: bool.encode(c.notifyEol ?? false),
     created_at: c.createdAt,
     updated_at: c.updatedAt,
     pair_low: Math.min(c.source, c.target),
@@ -919,6 +921,7 @@ function connectionFromRow(row: ConnectionRow): Connection {
     ...(row.lifetime_mark && row.lifetime_at != null
       ? { lifetime: { mark: row.lifetime_mark as LifetimeMark, at: Number(row.lifetime_at) } }
       : {}),
+    ...(bool.decode(row.notify_eol) ? { notifyEol: true } : {}),
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
   };

@@ -737,8 +737,9 @@ describe('settings', () => {
     expect(read.enabled).toBe(false);
     expect(read.quietHours.timeZone).toBe('Europe/Warsaw');
     expect(read.destinations).toHaveLength(1);
+    // EOL is set per connection now: a saved EOL switch is dropped.
     expect(read.destinations[0]).toMatchObject({
-      kinds: ['wayHome', 'eol', 'connections'],
+      kinds: ['wayHome', 'connections'],
       label: 'Webhook “Alerts”',
     });
     // Rally pings on and a role for them: both ping kinds, the role for strategic only.
