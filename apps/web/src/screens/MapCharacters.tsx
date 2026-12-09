@@ -3,7 +3,13 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { UserRound, UserX } from 'lucide-react';
-import { buildPath, routes, type MapDto, type MapTrackedCharacterDto } from '@darkbeacon/shared';
+import {
+  buildPath,
+  routes,
+  type MapDto,
+  type MapTrackedCharacterDto,
+  type UpdateMapRequest,
+} from '@darkbeacon/shared';
 import { api, ApiError } from '../lib/api';
 import { relativeTime } from '../lib/time';
 import {
@@ -18,6 +24,7 @@ import {
   IconButton,
   SkeletonRows,
   Stack,
+  Switch,
   useToast,
 } from '../ui';
 import styles from './settings.module.css';
@@ -127,5 +134,50 @@ export function MapCharactersSection({ map }: { map: MapDto }) {
         onConfirm={() => untracking && untrack.mutateAsync(untracking.characterId)}
       />
     </Stack>
+  );
+}
+
+/** Who may open the map at all, and whom offline characters are shown to. */
+export function MapOpeningCard({ map }: { map: MapDto }) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const save = useMutation({
+    mutationFn: (settings: NonNullable<UpdateMapRequest['settings']>) =>
+      api<MapDto>(buildPath(routes.maps.update.path, { mapId: map.id }), {
+        method: 'PATCH',
+        json: { settings },
+      }),
+    onSuccess: (next) => {
+      queryClient.setQueryData(['map', next.slug], next);
+      toast({ title: 'Saved', tone: 'success' });
+    },
+    onError: (error) =>
+      toast({ title: 'Could not save', description: errorText(error, 'Try again.'), tone: 'danger' }),
+  });
+  return (
+    <Card>
+      <CardHeader
+        title="Characters on this map"
+        description="What everyone who can open the map must do, and what they see."
+      />
+      <CardBody>
+        <div className={styles.formStack}>
+          <Switch
+            checked={map.settings.onlyTrackedCharacters ?? false}
+            disabled={save.isPending}
+            onCheckedChange={(on) => save.mutate({ onlyTrackedCharacters: on })}
+            label="Only with every character tracked"
+            description="The map opens for someone only once all their characters are tracked on it."
+          />
+          <Switch
+            checked={map.settings.offlineForManagersOnly ?? false}
+            disabled={save.isPending}
+            onCheckedChange={(on) => save.mutate({ offlineForManagersOnly: on })}
+            label="Offline characters for managers only"
+            description="Viewers and members see only characters that are online."
+          />
+        </div>
+      </CardBody>
+    </Card>
   );
 }

@@ -52,13 +52,34 @@
   color: var(--dbk-color-text-subtle);
 }
 
+/* The search over the sections, then the sections. */
+.side {
+  grid-area: nav;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--dbk-color-border);
+}
+
+.side .search {
+  flex: none;
+  width: auto;
+  margin: var(--dbk-space-3) var(--dbk-space-3) 0;
+}
+
+.noMatch {
+  margin: 0;
+  padding: 0 var(--dbk-space-3) var(--dbk-space-3);
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
 /* `[data-orientation]` outweighs the vertical tab list's own layout. */
 .layout .nav[data-orientation] {
-  grid-area: nav;
+  flex: 1;
   min-height: 0;
   padding: var(--dbk-space-3);
   overflow-y: auto;
-  border-right: 1px solid var(--dbk-color-border);
   background: none;
 }
 
@@ -144,14 +165,26 @@
     padding-top: max(var(--dbk-space-2), env(safe-area-inset-top));
   }
 
+  .side {
+    border-right: 0;
+    border-bottom: 1px solid var(--dbk-color-border);
+  }
+
+  .side .search {
+    margin: var(--dbk-space-2) var(--dbk-space-4) 0;
+  }
+
+  .noMatch {
+    padding: var(--dbk-space-2) var(--dbk-space-4);
+  }
+
   .layout .nav[data-orientation] {
+    flex: none;
     flex-direction: row;
     gap: var(--dbk-space-1);
     padding: var(--dbk-space-2) var(--dbk-space-4);
     overflow-x: auto;
     overflow-y: hidden;
-    border-right: 0;
-    border-bottom: 1px solid var(--dbk-color-border);
     scrollbar-width: none;
   }
 

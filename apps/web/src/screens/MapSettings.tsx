@@ -27,6 +27,7 @@ import {
   Radar,
   Radio,
   Route,
+  Search,
   Send,
   Settings2,
   ShieldCheck,
@@ -43,8 +44,7 @@ import { DiscordNotifications } from './MapNotifications';
 import { MapPublicLinkSettings } from './MapPublicLink';
 import { MapSharing } from './MapSharing';
 import { MapAccessSection } from './MapAccess';
-import { MapFcsCard, MapPingRoles } from './MapPingRoles';
-import { MapCharactersSection } from './MapCharacters';
+import { MapCharactersSection, MapOpeningCard } from './MapCharacters';
 import { MapTrackingSettings } from '../map/characters/MapTrackingSettings';
 import { MapTransferSection } from './MapTransfer';
 import { MapAutoMapSettings } from './MapAutoMapSettings';
@@ -70,7 +70,6 @@ import { track } from '../lib/telemetry';
 import { useMapSettings } from '../lib/useMapSettings';
 import { BookmarkLabelSettings } from '../map/BookmarkSettings';
 import { CanvasSettings } from '../map/canvas/CanvasSettings';
-import { ClipboardRoles } from '../map/clipboard/ClipboardRoles';
 import { MapHistory } from '../map/history/MapHistory';
 import { BridgesSettings, RoutesSettings } from '../map/routes/RoutingSettings';
 import { PluginSlot } from '../plugins/PluginSlot';
@@ -117,6 +116,8 @@ interface Section {
   id: MapSettingsSection;
   title: string;
   icon: ReactNode;
+  /** The labels of its settings, which the search finds it by. */
+  find: readonly string[];
   render(map: MapDto, can: MapPermissions): ReactNode;
 }
 
@@ -125,12 +126,14 @@ const SECTIONS: readonly Section[] = [
     id: 'general',
     title: 'General',
     icon: <Settings2 />,
+    find: ['Name', 'Address', 'Description', 'Wormhole space', 'High-sec', 'Low-sec', 'Null-sec', 'Pochven'],
     render: (map) => <GeneralSettings map={map} />,
   },
   {
     id: 'automap',
     title: 'Auto-mapping',
     icon: <Radar />,
+    find: ['Known-space jumps', 'Systems never added'],
     render: (map) => (
       <Pane>
         <MapAutoMapSettings key={map.id} map={map} />
@@ -141,11 +144,18 @@ const SECTIONS: readonly Section[] = [
     id: 'access',
     title: 'Access',
     icon: <ShieldCheck />,
+    find: [
+      'Who can ping',
+      'Who can send strategic pings',
+      'FCs',
+      'Who can copy systems',
+      'Who can paste systems',
+      'Access rules',
+      'Copy rules from another map',
+    ],
     render: (map, can) => (
       <Pane>
         <MapAccessSection key={map.id} map={map} can={can} />
-        {can.admin && <MapPingRoles map={map} />}
-        {can.admin && <MapFcsCard map={map} />}
       </Pane>
     ),
   },
@@ -153,8 +163,15 @@ const SECTIONS: readonly Section[] = [
     id: 'characters',
     title: 'Characters',
     icon: <Users />,
-    render: (map) => (
+    find: [
+      'Characters on this map',
+      'Only with every character tracked',
+      'Offline characters',
+      'Tracked characters',
+    ],
+    render: (map, can) => (
       <Pane>
+        {can.admin && <MapOpeningCard map={map} />}
         <MapCharactersSection map={map} />
       </Pane>
     ),
@@ -163,6 +180,7 @@ const SECTIONS: readonly Section[] = [
     id: 'sharing',
     title: 'Sharing',
     icon: <Network />,
+    find: ['Share this map', 'Shared with this map', 'This map shared with others'],
     render: (map) => (
       <Pane>
         <MapSharing map={map} />
@@ -173,6 +191,7 @@ const SECTIONS: readonly Section[] = [
     id: 'public',
     title: 'Public link',
     icon: <Globe />,
+    find: ['Public link', 'Readable link', 'AI agents', 'Ask search engines not to index it'],
     render: (map) => (
       <Pane>
         <MapPublicLinkSettings map={map} />
@@ -183,18 +202,21 @@ const SECTIONS: readonly Section[] = [
     id: 'labels',
     title: 'Labels',
     icon: <Type />,
+    find: ['Labels'],
     render: (map) => <SystemLabelSettings key={map.id} map={map} />,
   },
   {
     id: 'tags',
     title: 'Tags',
     icon: <Tags />,
+    find: ['Tags'],
     render: (map) => <TagSettings key={map.id} map={map} />,
   },
   {
     id: 'bookmarks',
     title: 'Bookmark labels',
     icon: <Bookmark />,
+    find: ['Map default template', 'Your template', 'Your numbering order', 'Your bookmark labels'],
     render: (map, can) => (
       <Pane>
         <BookmarkLabelSettings key={map.id} map={map} canManage={can.manage} canEdit={can.edit} />
@@ -205,6 +227,7 @@ const SECTIONS: readonly Section[] = [
     id: 'signatures',
     title: 'Signatures',
     icon: <Radar />,
+    find: ['Old signatures'],
     render: (map) => (
       <Pane>
         <SignatureRetention key={map.id} map={map} />
@@ -215,6 +238,7 @@ const SECTIONS: readonly Section[] = [
     id: 'routes',
     title: 'Routes',
     icon: <Route />,
+    find: ['Map hubs', 'Thera and Turnur'],
     render: (map, can) => (
       <Pane>
         <RoutesSettings map={map} can={can} />
@@ -225,6 +249,7 @@ const SECTIONS: readonly Section[] = [
     id: 'bridges',
     title: 'Bridges',
     icon: <Waypoints />,
+    find: ['Jump bridges', 'Import jump bridges'],
     render: (map) => (
       <Pane>
         <BridgesSettings key={map.id} map={map} />
@@ -235,6 +260,7 @@ const SECTIONS: readonly Section[] = [
     id: 'discord',
     title: 'Discord',
     icon: <Bell />,
+    find: ['Discord', 'Channel', 'Quiet hours'],
     render: (map) => (
       <Pane>
         <DiscordNotifications map={map} />
@@ -245,6 +271,7 @@ const SECTIONS: readonly Section[] = [
     id: 'webhooks',
     title: 'Webhooks',
     icon: <Webhook />,
+    find: ['Webhooks', 'Add webhook'],
     render: (map) => (
       <Pane>
         <Webhooks map={map} />
@@ -255,6 +282,7 @@ const SECTIONS: readonly Section[] = [
     id: 'import',
     title: 'Import',
     icon: <Import />,
+    find: ['Import from Wanderer', 'Sync from Wanderer'],
     render: (map) => (
       <Pane>
         <MapImportSettings map={map} />
@@ -265,10 +293,10 @@ const SECTIONS: readonly Section[] = [
     id: 'transfer',
     title: 'Copy and hand over',
     icon: <Copy />,
+    find: ['Duplicate', 'Map file', 'Settings file', 'New owner'],
     render: (map, can) => (
       <Pane>
         <MapTransferSection map={map} can={can} />
-        <ClipboardRoles map={map} />
       </Pane>
     ),
   },
@@ -276,6 +304,7 @@ const SECTIONS: readonly Section[] = [
     id: 'tracking',
     title: 'Tracking',
     icon: <Radio />,
+    find: ['Tracking on this map'],
     render: (map, can) => (
       <Pane>
         <MapTrackingSettings key={map.id} map={map} can={can} />
@@ -286,6 +315,7 @@ const SECTIONS: readonly Section[] = [
     id: 'view',
     title: 'Your view',
     icon: <Eye />,
+    find: ['Canvas', 'Background', 'Minimap', 'Snap to grid', 'Drag to select', 'Dotlan opens'],
     render: () => (
       <Pane>
         <CanvasSettings />
@@ -296,6 +326,7 @@ const SECTIONS: readonly Section[] = [
     id: 'history',
     title: 'History',
     icon: <History />,
+    find: ['History'],
     render: (map, can) => (
       <Pane>
         <MapHistory key={map.id} map={map} can={can} />
@@ -306,6 +337,7 @@ const SECTIONS: readonly Section[] = [
     id: 'danger',
     title: 'Danger zone',
     icon: <TriangleAlert />,
+    find: ['Delete this map'],
     render: (map) => (
       <Pane>
         <DeleteMap map={map} />
@@ -333,6 +365,29 @@ export function MapSettingsDialog({ map, role }: { map: MapDto; role: MapRole | 
   useEffect(() => {
     if (viewed) track('page_viewed', { page: 'map_settings', section: viewed });
   }, [viewed]);
+  const [query, setQuery] = useState('');
+  const needle = query.trim().toLowerCase();
+  const listed = needle ? sections.filter((s) => matches(s, needle)) : sections;
+  const search = (value: string) => {
+    setQuery(value);
+    const next = value.trim().toLowerCase();
+    if (!next || (current && matches(current, next))) return;
+    const hit = sections.find((s) => matches(s, next));
+    if (hit) show(hit.id);
+  };
+  // Brings the first setting whose label matches into view in the open section.
+  useEffect(() => {
+    if (!needle) return;
+    const frame = requestAnimationFrame(() => {
+      const panel = body.current?.querySelector('[role="tabpanel"][data-state="active"]');
+      const labels = panel?.querySelectorAll<HTMLElement>('[data-setting], h2, label, legend') ?? [];
+      const hit = [...labels].find((el) =>
+        (el.dataset.setting ?? el.textContent ?? '').toLowerCase().includes(needle),
+      );
+      hit?.scrollIntoView?.({ block: 'nearest' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [needle, current?.id]);
   if (!first || !current) return null;
 
   return (
@@ -369,13 +424,25 @@ export function MapSettingsDialog({ map, role }: { map: MapDto; role: MapRole | 
               <IconButton label="Close" icon={<X />} size="sm" tooltip={false} />
             </DialogClose>
           </header>
-          <TabsList className={dialog.nav} aria-label="Map settings sections">
-            {sections.map((s) => (
-              <TabsTrigger key={s.id} value={s.id} icon={s.icon} data-section={s.id}>
-                {s.title}
-              </TabsTrigger>
-            ))}
-          </TabsList>
+          <div className={dialog.side}>
+            <Input
+              size="sm"
+              icon={<Search />}
+              className={dialog.search}
+              placeholder="Search settings"
+              aria-label="Search settings"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+            <TabsList className={dialog.nav} aria-label="Map settings sections">
+              {listed.map((s) => (
+                <TabsTrigger key={s.id} value={s.id} icon={s.icon} data-section={s.id}>
+                  {s.title}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            {listed.length === 0 && <p className={dialog.noMatch}>No setting matches</p>}
+          </div>
           {sections.map((s) => (
             <TabsContent key={s.id} value={s.id} className={dialog.panel}>
               {s.render(map, can)}
@@ -385,6 +452,11 @@ export function MapSettingsDialog({ map, role }: { map: MapDto; role: MapRole | 
       </DialogSheet>
     </Dialog>
   );
+}
+
+/** Whether a section's name or one of its settings' labels holds `needle` (lower case). */
+function matches(section: Section, needle: string): boolean {
+  return [section.title, ...section.find].some((label) => label.toLowerCase().includes(needle));
 }
 
 /**

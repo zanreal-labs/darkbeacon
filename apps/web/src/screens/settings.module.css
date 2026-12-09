@@ -152,30 +152,6 @@
   border-radius: var(--dbk-radius);
 }
 
-/* The add-rule form: who, the picker (wide), the role. */
-.ruleGrid {
-  display: grid;
-  grid-template-columns: minmax(150px, 1fr) minmax(220px, 2fr) minmax(150px, 1fr);
-  align-items: start;
-  gap: var(--dbk-space-4);
-}
-
-.ruleGrid:has(> :nth-child(4)) {
-  grid-template-columns: minmax(150px, 1fr) minmax(180px, 1.5fr) minmax(180px, 1.5fr) minmax(150px, 1fr);
-}
-
-.ruleWide {
-  grid-column: span 1;
-  align-self: end;
-}
-
-@media (max-width: 760px) {
-  .ruleGrid,
-  .ruleGrid:has(> :nth-child(4)) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 .chipRemove {
   display: inline-grid;
   place-items: center;
@@ -238,6 +214,23 @@
 
 .danger {
   border-color: color-mix(in oklab, var(--dbk-color-danger) 35%, var(--dbk-color-border));
+}
+
+/* One setting in a card's list (Access: Roles): its label, the control on the right; on phones
+   the control goes under the label. */
+.settingRow .settingSelect {
+  width: 200px;
+}
+
+@media (max-width: 480px) {
+  .settingRow {
+    flex-wrap: wrap;
+  }
+
+  .settingRow > .rowActions,
+  .settingRow .settingSelect {
+    width: 100%;
+  }
 }
 
 /* A row inside a card body list, top-aligned for multi-line content. */
@@ -464,6 +457,12 @@ ul.chips {
   border-radius: 999px;
   background: var(--dbk-color-surface-sunken, var(--dbk-color-bg-subtle));
   font-size: var(--dbk-font-size-small);
+}
+
+/* A chip that starts with a portrait (the map's FCs). */
+.chipAvatar {
+  gap: var(--dbk-space-1);
+  padding-left: 3px;
 }
 
 /* What a card's choice is (saved, or only today's default), on the left of its footer. */

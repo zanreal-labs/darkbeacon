@@ -130,6 +130,20 @@ describe('map settings dialog', () => {
     expect(save.getAttribute('form')).toBe(screen.getByRole('form', { name: 'Tags' }).id);
   });
 
+  it('finds a setting by its label and narrows the sections to the ones that have it', async () => {
+    const user = userEvent.setup();
+    open('/m/home-chain?settings=general');
+    await screen.findByRole('dialog', { name: 'Map settings' });
+    await user.type(screen.getByRole('textbox', { name: 'Search settings' }), 'strategic');
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Access']);
+    expect(screen.getByRole('tab', { name: 'Access', selected: true })).toBeTruthy();
+    expect(window.location.search).toBe('?settings=access');
+    await user.clear(screen.getByRole('textbox', { name: 'Search settings' }));
+    await user.type(screen.getByRole('textbox', { name: 'Search settings' }), 'nothing like it');
+    expect(screen.queryAllByRole('tab')).toEqual([]);
+    expect(screen.getByText('No setting matches')).toBeTruthy();
+  });
+
   it('keeps the Labels in order: add, rename, move and save them', async () => {
     const saved: unknown[] = [];
     const user = userEvent.setup();
