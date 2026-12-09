@@ -26,3 +26,20 @@ export interface EveDirectory {
   /** Ticker of a corporation or alliance (`GET /corporations/{id}`, `GET /alliances/{id}`). */
   ticker(category: 'corporation' | 'alliance', id: number): Promise<string | null>;
 }
+
+/** A name as kept between restarts (the instance's name book, shared with intel). */
+export interface StoredEveName {
+  id: number;
+  name: string;
+  /** ESI's category; the book also holds factions and others, which pickers leave out. */
+  category: string;
+  /** Undefined: not looked up yet (corporations and alliances only). */
+  ticker?: string | null;
+  updatedAt: number;
+}
+
+/** Names and tickers kept in the database, so a restart does not ask ESI for them again. */
+export interface EveNameStore {
+  names(ids: readonly number[]): Promise<Map<number, StoredEveName>>;
+  saveNames(names: readonly StoredEveName[]): Promise<void>;
+}

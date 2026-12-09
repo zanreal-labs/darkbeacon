@@ -9,18 +9,19 @@ let lastAccount: string | null = null;
 
 /**
  * Runs when the signed-in account is known or changes: the socket authenticates with the session
- * cookie at connect time, so it reconnects; the account's own theme choice is read again.
+ * cookie at connect time, so it reconnects; the account's own theme choice is read again unless
+ * the theme list already answered for this account (a page load reads it once).
  */
 export function SessionSync({ accountId }: { accountId: string }) {
   const realtime = useRealtime();
-  const { refresh: refreshTheme } = useTheme();
+  const { syncAccount: syncThemeAccount } = useTheme();
   useEffect(() => {
     if (lastAccount === accountId) return;
     const wasKnown = lastAccount !== null;
     lastAccount = accountId;
-    refreshTheme();
+    syncThemeAccount(accountId);
     if (wasKnown) realtime.reconnect();
-  }, [accountId, realtime, refreshTheme]);
+  }, [accountId, realtime, syncThemeAccount]);
   return null;
 }
 

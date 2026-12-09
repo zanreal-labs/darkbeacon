@@ -11,7 +11,7 @@ import {
   type ReactElement,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowDown,
   ArrowUp,
@@ -29,7 +29,6 @@ import {
   routes,
   SITE_CHECKS_MAX,
   type ConnectionDto,
-  type ConnectionIntelDto,
   type PasteSignaturesResult,
   type SignatureDto,
   type SignatureGroup,
@@ -43,6 +42,7 @@ import { copyText } from '../../lib/clipboard';
 import type { MapPermissions } from '../../lib/roles';
 import { Button, Checkbox, CharacterAvatar, Kbd, Skeleton, Tooltip, useToast } from '../../ui';
 import { openAlertComposer } from '../alerts/api';
+import { intelKey as mapIntelKey, useMapIntel } from '../connection/data';
 import { openSiteChecks } from '../checks/useSiteChecks';
 import { seedSignatures } from '../mapState';
 import { useMapPreferences } from '../useMapPreferences';
@@ -147,6 +147,10 @@ function useNow(ms = 1000) {
 const URGENCY_TEXT = { critical: 'Critical', warning: 'Soon', ok: '' } as const;
 
 /** Resolved types and urgency of the map's connections, refreshed when they change. */
+/**
+ * Every connection's intel of the map, from the same query the map's hover cards read (one
+ * request for both); read again when a connection or signature here changes.
+ */
 function useConnectionIntel(
   mapId: string,
   connections: Map<string, ConnectionDto>,
@@ -158,12 +162,14 @@ function useConnectionIntel(
       signatures.reduce((max, s) => Math.max(max, s.updatedAt), 0),
     [connections, signatures],
   );
-  const query = useQuery({
-    queryKey: ['connection-intel', mapId, stamp],
-    queryFn: () => api<ConnectionIntelDto[]>(buildPath(routes.connections.intel.path, { mapId })),
-    staleTime: 60_000,
-    placeholderData: (previous) => previous,
-  });
+  const queryClient = useQueryClient();
+  const seen = useRef(stamp);
+  useEffect(() => {
+    if (seen.current === stamp) return;
+    seen.current = stamp;
+    void queryClient.invalidateQueries({ queryKey: mapIntelKey(mapId), exact: true });
+  }, [queryClient, mapId, stamp]);
+  const query = useMapIntel(mapId);
   return useMemo(() => new Map((query.data ?? []).map((i) => [i.connectionId, i])), [query.data]);
 }
 

@@ -36,22 +36,33 @@ export function NewVersion() {
   const [later, setLater] = useState(false);
   const lastInput = useRef(0);
 
+  const check = useRef<() => void>(() => undefined);
   useEffect(() => {
     if (!THIS_BUILD) return;
     let cancelled = false;
-    const check = () =>
-      api<HealthDto>(routes.health.path)
+    check.current = () =>
+      void api<HealthDto>(routes.health.path)
         .then((health) => !cancelled && isOutdated(health) && setOutdated(true))
         .catch(() => undefined);
-    void check();
-    const timer = setInterval(check, CHECK_EVERY_MS);
-    window.addEventListener('focus', check);
+    const look = () => check.current();
+    look();
+    const timer = setInterval(look, CHECK_EVERY_MS);
+    window.addEventListener('focus', look);
     return () => {
       cancelled = true;
+      check.current = () => undefined;
       clearInterval(timer);
-      window.removeEventListener('focus', check);
+      window.removeEventListener('focus', look);
     };
-    // A reconnect (the server restarted) is a good moment to look again.
+  }, []);
+
+  // A reconnect (the server restarted) is a good moment to look again; the first connect is the
+  // page load, already looked at above.
+  const connected = useRef(false);
+  useEffect(() => {
+    if (status !== 'open') return;
+    if (connected.current) check.current();
+    connected.current = true;
   }, [status]);
 
   // The installed app's service worker has the new version waiting: the same notice, not a second.

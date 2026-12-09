@@ -9,6 +9,7 @@ import { mapPermissions } from '../../lib/roles';
 import { connectionFixture, MAP_ID, signatureFixture } from '../../test/fixtures';
 import { renderWithProviders, setupMockServer } from '../../test/setup';
 import { Toaster, TooltipProvider } from '../../ui';
+import { useMapIntel } from '../connection/data';
 import { useMapStore } from '../useMapStore';
 import { DEFAULT_SIGNATURE_PREFS, setSignaturePrefs } from '../signatures/prefs';
 import { pasteSummary, RemoveMissing, SignaturesSection, useSignaturePaste } from './SignaturesSection';
@@ -304,5 +305,44 @@ describe('SignaturesSection', () => {
     expect(list()).toContain('MNO-345');
     expect(screen.getByText('2 hidden by the filters (signature settings)')).toBeTruthy();
     act(() => setSignaturePrefs(DEFAULT_SIGNATURE_PREFS));
+  });
+});
+
+describe('connection intel on load', () => {
+  /** What the map itself reads (its hover cards): the same query as the section. */
+  function MapCards() {
+    useMapIntel(MAP_ID);
+    return null;
+  }
+
+  it('is one request for the map and the signatures, read again when a connection changes', async () => {
+    // Requests the previous tests left in flight land first.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    let asked = 0;
+    server.use(
+      http.get(routes.connections.intel.path, () => {
+        asked += 1;
+        return HttpResponse.json([]);
+      }),
+    );
+    const hole = connectionFixture('c1', SYSTEM, OTHER, { updatedAt: 1_000 });
+    const { rerender } = render(
+      <>
+        <MapCards />
+        <Section signatures={[]} connections={new Map([[hole.id, hole]])} />
+      </>,
+    );
+    await waitFor(() => expect(asked).toBe(1));
+    const changed = { ...hole, updatedAt: 2_000, timeStatus: 'eol' as const };
+    rerender(
+      <TooltipProvider>
+        <>
+          <MapCards />
+          <Section signatures={[]} connections={new Map([[hole.id, changed]])} />
+        </>
+        <Toaster />
+      </TooltipProvider>,
+    );
+    await waitFor(() => expect(asked).toBe(2));
   });
 });

@@ -10,6 +10,7 @@ import {
   type UpwellStructure,
 } from '@darkbeacon/routing';
 import { ESI_COMPATIBILITY_DATE } from '../tracking/http-esi-gateway.js';
+import { tokenCharacter, type EsiAnswerCache } from './esi-answer-cache.js';
 
 const ESI = 'https://esi.evetech.net';
 
@@ -83,18 +84,39 @@ const STRUCTURE_READS = 8;
  * `solar_system_id` and `owner_id` are required in ESI's answer, `type_id` is optional.
  */
 export class EsiStructureReader {
-  constructor(private readonly options: EsiHttpOptions & { limit: EsiErrorLimit }) {}
+  constructor(
+    private readonly options: EsiHttpOptions & {
+      limit: EsiErrorLimit;
+      /**
+       * Answers kept per character (whose login asked) and URL until ESI's `Expires`, then asked
+       * again with their ETag: a search or read is served again only to the character it was
+       * made for, also after a restart. Without it every GET goes to ESI.
+       */
+      responses?: EsiAnswerCache;
+    },
+  ) {}
 
   /** The error window this reader follows (shared with the server's other structure reads). */
   get limit(): EsiErrorLimit {
     return this.options.limit;
   }
 
-  /** One GET through the error limit; null without an answer. */
+  /**
+   * One GET through the error limit; null without an answer. With kept answers, one still fresh
+   * for this login's character is served without asking ESI, and an expired one is asked again
+   * with `If-None-Match`.
+   */
   get(url: string, token?: string): Promise<Response | null> {
+    const kept = this.options.responses;
+    const characterId = token === undefined ? 0 : tokenCharacter(token);
+    if (!kept || characterId === null) return this.send(url, token);
+    return kept.get(characterId, url, (etag) => this.send(url, token, etag));
+  }
+
+  private send(url: string, token?: string, etag?: string): Promise<Response | null> {
     return this.options.limit.send(() =>
       (this.options.fetch ?? fetch)(url, {
-        headers: esiHeaders(this.options.userAgent, token),
+        headers: { ...esiHeaders(this.options.userAgent, token), ...(etag ? { 'if-none-match': etag } : {}) },
         signal: AbortSignal.timeout(15_000),
       }),
     );

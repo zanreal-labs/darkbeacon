@@ -29,6 +29,7 @@ import {
   type StationData,
 } from '@darkbeacon/sde';
 import type { StationDto } from '@darkbeacon/shared';
+import type { EsiAnswerCache } from './esi-answer-cache.js';
 import { EsiErrorLimit, esiHeaders, EsiStructureReader } from './esi-structures.js';
 
 const ESI = 'https://esi.evetech.net';
@@ -196,7 +197,13 @@ export class EsiCorporationAlliances implements CorporationAlliances {
   private readonly cache = new Map<number, { allianceId: number | null; until: number }>();
   private readonly reading = new Map<number, Promise<number | null | undefined>>();
 
-  constructor(private readonly options: HttpOptions & { clock: Clock }) {}
+  constructor(
+    private readonly options: HttpOptions & {
+      clock: Clock;
+      /** Answers kept across restarts until ESI's Expires (public: character 0). */
+      answers?: EsiAnswerCache;
+    },
+  ) {}
 
   async alliancesOf(corporationIds: readonly number[]): Promise<Map<number, number | null>> {
     const result = new Map<number, number | null>();
@@ -228,10 +235,13 @@ export class EsiCorporationAlliances implements CorporationAlliances {
   }
 
   private async fetchAlliance(corporationId: number): Promise<number | null | undefined> {
-    const response = await (this.options.fetch ?? fetch)(
-      `${this.options.baseUrl ?? ESI}/corporations/${corporationId}`,
-      { headers: headers(this.options.userAgent), signal: AbortSignal.timeout(10_000) },
-    ).catch(() => null);
+    const url = `${this.options.baseUrl ?? ESI}/corporations/${corporationId}`;
+    const send = (etag?: string) =>
+      (this.options.fetch ?? fetch)(url, {
+        headers: { ...headers(this.options.userAgent), ...(etag ? { 'if-none-match': etag } : {}) },
+        signal: AbortSignal.timeout(10_000),
+      }).catch(() => null);
+    const response = await (this.options.answers ? this.options.answers.get(0, url, send) : send());
     if (!response?.ok) return undefined;
     const body = (await response.json()) as { alliance_id?: number | null };
     const allianceId = typeof body.alliance_id === 'number' ? body.alliance_id : null;

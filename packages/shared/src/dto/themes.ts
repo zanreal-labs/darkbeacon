@@ -19,6 +19,8 @@ export const ThemesDto = z.object({
   defaultThemeId: z.string(),
   /** The signed-in account's own choice; null = follow the default. */
   selectedThemeId: z.string().nullable(),
+  /** Whose choice `selectedThemeId` is: the signed-in account, null when signed out. */
+  accountId: z.string().nullable().optional(),
 });
 export type ThemesDto = z.infer<typeof ThemesDto>;
 
