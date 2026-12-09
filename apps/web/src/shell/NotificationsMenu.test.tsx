@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
+import { toast } from 'sonner';
 import {
   routes,
   type MapDto,
@@ -10,10 +11,10 @@ import {
   type NotificationDto,
   type NotificationsDto,
 } from '@darkbeacon/shared';
-import { mapsKey, meKey } from "../lib/session-keys";
-import { eventMessage } from "../test/fixtures";
-import { FakeSocket, installFlowMocks, renderWithProviders, setupMockServer } from "../test/setup";
-import { Toaster, TooltipProvider } from "../ui";
+import { mapsKey, meKey } from '../lib/session-keys';
+import { eventMessage } from '../test/fixtures';
+import { FakeSocket, installFlowMocks, renderWithProviders, setupMockServer } from '../test/setup';
+import { Toaster, TooltipProvider } from '../ui';
 import { AlertButton } from '../map/alerts/AlertComposer';
 import { PingBanners } from '../map/alerts/PingBanners';
 import { rememberSent } from '../map/alerts/usePingNow';
@@ -74,6 +75,13 @@ setupMockServer(
     return new HttpResponse(null, { status: 204 });
   }),
 );
+
+/** The ping cards on the map: in the pings toaster (Sonner). */
+const onMap = () => [...document.querySelectorAll<HTMLElement>('[data-sonner-toaster] article')];
+const mapCard = async () => {
+  await waitFor(() => expect(onMap()).toHaveLength(1));
+  return onMap()[0]!;
+};
 
 /** The top bar's megaphone: "Ping", with A as its shortcut. */
 const findMegaphone = async () =>
@@ -320,14 +328,14 @@ describe('the notifications bell', () => {
       unread: 1,
     };
     open('/m/home-chain', 'member', { banners: true });
-    const banners = await screen.findByRole('region', { name: 'Strategic pings' });
+    const banners = await mapCard();
     expect(within(banners).getByText('Hostiles in J130256')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Notifications, 1 new' }));
     const row = within(screen.getByRole('dialog', { name: 'Notifications' }))
       .getByText('Hostiles in J130256')
       .closest('li')!;
     await user.click(within(row).getByRole('button', { name: 'Acknowledge' }));
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Strategic pings' })).toBeNull());
+    await waitFor(() => expect(onMap()).toHaveLength(0));
     expect(dismissed).toEqual([['p1']]);
   });
 
@@ -351,13 +359,13 @@ describe('the notifications bell', () => {
     };
     rememberSent('p2');
     open('/m/home-chain', 'member', { banners: true });
-    const banners = await screen.findByRole('region', { name: 'Strategic pings' });
-    const card = within(banners).getByRole('article');
+    const banners = await mapCard();
+    const card = banners;
     // The level in words, the time, the title, the message and the people, nothing loud.
     expect(card.textContent).toMatch(/^Strategic\d\d:\d\dForm upBring scram\.Z4NR34L, FCUndoAcknowledge$/);
     await user.click(within(card).getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(retracted).toEqual(['p2']));
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Strategic pings' })).toBeNull());
+    await waitFor(() => expect(onMap()).toHaveLength(0));
   });
 
   describe('Acknowledge', () => {
@@ -376,10 +384,10 @@ describe('the notifications bell', () => {
       const user = userEvent.setup();
       inbox = { notifications: [strategic(), notice({ id: 'n1', title: 'Fuel low' })], unread: 2 };
       open('/m/home-chain', 'member', { banners: true });
-      const banners = await screen.findByRole('region', { name: 'Strategic pings' });
+      const banners = await mapCard();
       expect(await screen.findByRole('button', { name: 'Notifications, 2 new' })).toBeTruthy();
       await user.click(within(banners).getByRole('button', { name: 'Acknowledge' }));
-      await waitFor(() => expect(screen.queryByRole('region', { name: 'Strategic pings' })).toBeNull());
+      await waitFor(() => expect(onMap()).toHaveLength(0));
       expect(dismissed).toEqual([['p3']]);
       await user.click(screen.getByRole('button', { name: 'Notifications, 1 new' }));
       const bell = screen.getByRole('dialog', { name: 'Notifications' });
@@ -391,27 +399,29 @@ describe('the notifications bell', () => {
       const user = userEvent.setup();
       inbox = { notifications: [strategic()], unread: 1 };
       const first = open('/m/home-chain', 'member', { banners: true });
-      const banners = await screen.findByRole('region', { name: 'Strategic pings' });
+      const banners = await mapCard();
       await user.click(within(banners).getByRole('button', { name: 'Acknowledge' }));
       await waitFor(() => expect(dismissed).toEqual([['p3']]));
       first.unmount();
+      // Sonner keeps its own store: nothing carries over to the new page but what the server says.
+      toast.dismiss();
       // A new page load asks the server again: it is gone there.
       open('/m/home-chain', 'member', { banners: true });
       await screen.findByRole('button', { name: /^Notifications/ });
       await new Promise((resolve) => setTimeout(resolve, 100));
-      expect(screen.queryByRole('region', { name: 'Strategic pings' })).toBeNull();
+      expect(onMap()).toHaveLength(0);
       expect(screen.getByRole('button', { name: 'Notifications' })).toBeTruthy();
     });
 
     it('on another tab or device leaves this one at once', async () => {
       inbox = { notifications: [strategic()], unread: 1 };
       open('/m/home-chain', 'member', { banners: true });
-      await screen.findByRole('region', { name: 'Strategic pings' });
+      await mapCard();
       const socket = FakeSocket.last!;
       act(() => socket.open());
       await waitFor(() => expect(socket.sent).toContainEqual({ op: 'subscribe', stream: 'bell:acc-1' }));
       act(() => socket.push(eventMessage('bell:acc-1', 'bell.changed', { dismissed: ['p3'] })));
-      await waitFor(() => expect(screen.queryByRole('region', { name: 'Strategic pings' })).toBeNull());
+      await waitFor(() => expect(onMap()).toHaveLength(0));
       expect(screen.getByRole('button', { name: 'Notifications' })).toBeTruthy();
     });
   });

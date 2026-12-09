@@ -17,7 +17,7 @@ import {
 } from '@darkbeacon/shared';
 import { api, ApiError } from '../../lib/api';
 import { useStream } from '../../lib/RealtimeProvider';
-import { useToast } from '../../ui';
+import { closePing, useToast } from '../../ui';
 import { useCachedData } from '../../lib/maps';
 import { meKey } from '../../lib/session-keys';
 
@@ -111,6 +111,8 @@ export function useAcknowledge(): (id: string) => void {
   const toast = useToast();
   return (id: string) => {
     const before = client.getQueryData<NotificationsDto>(notificationsKey);
+    // Off the map (its card in the pings toaster) and out of the bell at once.
+    closePing(id);
     forgetAlert(client, id);
     api<void>(routes.notifications.dismiss.path, { method: 'POST', json: { ids: [id] } }).catch(
       (e: unknown) => {

@@ -414,9 +414,9 @@ back to what opened it (the bell's button for the bell, the system for its menu)
   the pick bar is a `Button` or `IconButton` the size of its neighbours, never a text link.
 - In the bell every other notification has an X: one tap takes it out of my bell on every device;
   "Clear all" takes them all, with Undo. Unread ones are tinted and the badge counts them.
-- A strategic ping opens on every viewer's map for 5 minutes as its card, at the top right under
-  the top bar, over the widgets (on phones under the top bar, full width); several stack there,
-  newest on top, three at most, then "+N more in the bell". Acknowledge (on the map or in the bell)
+- A strategic ping opens on every viewer's map for 5 minutes as its card in the pings toaster
+  (Sonner, `showPing`: beside the bell at the bottom left, on phones under the top bar, full width);
+  several stack there, newest on top, three in view. Acknowledge (on the map or in the bell)
   puts it away everywhere for that account. For those 5 minutes it is also
   first in the bell; then it takes its place by time. Its sender gets Undo in the card itself for
   8 seconds (no toast). Nothing moves; the app has no sound setting, so pings make none.

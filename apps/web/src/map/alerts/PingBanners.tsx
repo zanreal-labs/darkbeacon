@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { routes, type NotificationDto, type NotificationsDto, type TypedEvent } from '@darkbeacon/shared';
 import { api } from '../../lib/api';
 import { useStream } from '../../lib/RealtimeProvider';
+import { closePing, showPing } from '../../ui';
 import { forgetAlert, notificationsKey, useAcknowledge } from './api';
 import { PingCard } from './PingDetails';
 import { nextCollapse, openPings } from './pings';
@@ -34,10 +35,11 @@ export function useLiveAlerts(mapId: string) {
 }
 
 /**
- * Strategic pings, open on the map for their first five minutes: the same card as in the bell
- * (`PingCard`), at the top right under the top bar (on phones under it, full width), newest on
- * top, three at most and "+N" for the rest. Acknowledge takes it off the map and out of the bell
- * on every device; its sender gets Undo in it for a few seconds. Peacetime pings stay in the bell.
+ * Strategic pings, open on the map for their first five minutes: each the same card as in the bell
+ * (`PingCard`) in the pings toaster (Sonner places and stacks them under the bell, or under the
+ * top bar on a phone), newest on top. Acknowledge takes it off the map and out of the bell on every
+ * device; its sender gets Undo in it for a few seconds; it leaves by itself once taken back or once
+ * its five minutes are up. Peacetime pings stay in the bell.
  */
 export function PingBanners({
   mapId,
@@ -55,10 +57,7 @@ export function PingBanners({
   });
   const acknowledge = useAcknowledge();
   const [now, setNow] = useState(() => Date.now());
-  const { shown, more } = useMemo(
-    () => openPings(list.data?.notifications ?? [], mapId, now),
-    [list.data, mapId, now],
-  );
+  const shown = useMemo(() => openPings(list.data?.notifications ?? [], mapId, now), [list.data, mapId, now]);
 
   // A ping newer than `now` counts as just sent; the next one to close is waited for exactly.
   const collapse = nextCollapse(shown);
@@ -68,25 +67,42 @@ export function PingBanners({
     return () => clearTimeout(timer);
   }, [collapse]);
 
-  if (shown.length === 0) return null;
-  return (
-    <section className={styles.banners} aria-label="Strategic pings">
-      {shown.map((ping) => (
-        <BannerCard
-          key={ping.id}
-          mapId={mapId}
-          ping={ping}
-          now={now}
-          onSelectSystem={onSelectSystem}
-          onAcknowledge={() => acknowledge(ping.id)}
-        />
-      ))}
-      {more > 0 && <p className={styles.bannerMore}>+{more} more in the bell</p>}
-    </section>
-  );
+  // The latest callbacks, for cards already in the toaster (they are not shown again for them).
+  const latest = useRef({ onSelectSystem, acknowledge });
+  useEffect(() => {
+    latest.current = { onSelectSystem, acknowledge };
+  });
+  // In the toaster: what is open now; gone again when it is not (acknowledged, taken back, its
+  // five minutes up) and when the map closes.
+  const inToaster = useRef(new Set<string>());
+  useEffect(() => {
+    const ids = new Set(shown.map((ping) => ping.id));
+    for (const ping of shown)
+      showPing(
+        () => (
+          <PingToast
+            mapId={mapId}
+            ping={ping}
+            now={now}
+            onSelectSystem={(id) => latest.current.onSelectSystem(id)}
+            onAcknowledge={() => latest.current.acknowledge(ping.id)}
+          />
+        ),
+        { id: ping.id, persistent: true },
+      );
+    for (const id of inToaster.current) if (!ids.has(id)) closePing(id);
+    inToaster.current = ids;
+  }, [shown, now, mapId]);
+  useEffect(() => {
+    const open = inToaster.current;
+    return () => {
+      for (const id of open) closePing(id);
+    };
+  }, []);
+  return null;
 }
 
-function BannerCard({
+function PingToast({
   mapId,
   ping,
   now,
@@ -101,15 +117,14 @@ function BannerCard({
 }) {
   const undo = useCardUndo(mapId, ping);
   return (
-    <div role="alert" className={styles.banner}>
-      <PingCard
-        ping={ping}
-        now={now}
-        mapId={mapId}
-        onSystem={onSelectSystem}
-        onAcknowledge={onAcknowledge}
-        undo={undo}
-      />
-    </div>
+    <PingCard
+      ping={ping}
+      now={now}
+      mapId={mapId}
+      onSystem={onSelectSystem}
+      onAcknowledge={onAcknowledge}
+      undo={undo}
+      className={styles.floating}
+    />
   );
 }

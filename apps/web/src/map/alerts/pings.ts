@@ -5,19 +5,15 @@ import { isPinnedPing, STRATEGIC_PIN_MS, type NotificationDto } from '@darkbeaco
  * bell's list already (per account, on the server), so out of the map too.
  */
 
-/** How many strategic pings show open at once; the rest are "+N". */
-export const PINGS_OPEN = 3;
-
 /** The strategic pings of a map that show open on it now: pinned, newest first. */
 export function openPings(
   notifications: readonly NotificationDto[],
   mapId: string,
   now: number,
-): { shown: NotificationDto[]; more: number } {
-  const live = notifications
+): NotificationDto[] {
+  return notifications
     .filter((n) => n.mapId === mapId && isPinnedPing(n, now))
     .sort((a, b) => b.createdAt - a.createdAt);
-  return { shown: live.slice(0, PINGS_OPEN), more: Math.max(0, live.length - PINGS_OPEN) };
 }
 
 /** When the next of these pings closes on the map (its five minutes are up); null for none. */

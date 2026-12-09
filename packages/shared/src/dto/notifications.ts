@@ -269,7 +269,7 @@ export const DEFAULT_ALERT_PRESETS: readonly SaveAlertPresetRequest[] = [
   },
   {
     title: `Form up in ${ALERT_PRESET_SYSTEM}`,
-    message: 'Fleet is forming, x up in fleet chat.',
+    message: 'Fleet is forming. X up on comms.',
     level: 'peacetime',
     requiresSystem: true,
   },
