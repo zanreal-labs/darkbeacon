@@ -516,7 +516,7 @@ export function SignaturesSection({
                 {/* The game's icon; its name, and how far it was scanned, on hover and focus. */}
                 <Tooltip content={[GROUP_LABEL[s.group], scanTitle(s)].filter(Boolean).join('. ')}>
                   <span className={sig.groupLabel} role="img" aria-label={GROUP_LABEL[s.group]} tabIndex={0}>
-                    <GroupIcon group={s.group} />
+                    <GroupIcon group={s.group} tint={(prefs.colorByGroup && scanColor(s)) || undefined} />
                   </span>
                 </Tooltip>
               </td>
