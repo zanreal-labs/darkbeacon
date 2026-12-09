@@ -17,6 +17,7 @@ import { Markdown } from '../../components/Markdown';
 import { chainPresenceText, type ChainPresence } from '../../lib/chain-presence';
 import { citadelSummary, structureLabel, useKnownStructures } from '../../lib/known-structures';
 import { IconButton, Tooltip } from '../../ui';
+import { NodeHint } from '../NodeIntel';
 import { classPill, shownSecurity } from '../nodeFacts';
 import { destinationToken } from '../WormholeFacts';
 import {
@@ -56,8 +57,8 @@ export function spaceText(info: UniverseSystemDto): string {
 
 /**
  * The node's designation pill: class or security, in its EVE colour. The space in words is what
- * screen readers hear and its hint: the browser's title by default, the app's tooltip with
- * `tooltip` (System info, where no browser title is used).
+ * screen readers hear and its hint in the app's tooltip: one of the map's popups by default, a
+ * plain tooltip below it with `tooltip` (System info).
  */
 export function DesignationPill({
   info,
@@ -75,17 +76,18 @@ export function DesignationPill({
         : undefined;
   const words = info ? spaceText(info) : undefined;
   const element = (
-    <span className={styles.pill} data-kind={pill.kind} style={style} title={tooltip ? undefined : words}>
+    <span className={styles.pill} data-kind={pill.kind} style={style}>
       <span aria-hidden={words ? true : undefined}>{pill.label}</span>
       {words && <span className="sr-only">{words}</span>}
     </span>
   );
-  return tooltip && words ? (
+  if (!words) return element;
+  return tooltip ? (
     <Tooltip content={words} side="bottom" align="start">
       {element}
     </Tooltip>
   ) : (
-    element
+    <NodeHint text={words}>{element}</NodeHint>
   );
 }
 

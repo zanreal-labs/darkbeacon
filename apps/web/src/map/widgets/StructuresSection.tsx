@@ -34,6 +34,7 @@ import { ownerOf, StructureEditor, type StructureDraft } from './StructureEditor
 import { replacedByEve, StructureStatusLine } from './StructureStatus';
 import { useSystemList } from './useSystemList';
 import { useStandings } from '../../lib/intel';
+import { NodeHint } from '../NodeIntel';
 import { OwnerTag } from '../OwnerTag';
 import styles from './widgets.module.css';
 import own from './records.module.css';
@@ -267,39 +268,40 @@ export function StructuresSection({
                     onDoubleClick={() => can.edit && setEditing(s)}
                   >
                     <td>
-                      <span
-                        className={own.structureName}
-                        title={[`${s.typeName}: ${s.name}`, s.notes].filter(Boolean).join('\n')}
-                      >
-                        {s.typeId && (
-                          <Avatar
-                            src={`https://images.evetech.net/types/${s.typeId}/icon?size=32`}
-                            name={s.typeName}
-                            size={18}
-                            shape="rounded"
-                          />
-                        )}
-                        <span className={styles.ellipsis}>
-                          {s.name}
-                          {!s.typeId && <span className={own.structureType}> {s.typeName}</span>}
-                        </span>
-                      </span>
-                    </td>
-                    <td>
-                      {s.owner ? (
-                        <span className={own.owner} title={s.owner.name}>
-                          {s.owner.id && (
+                      <NodeHint text={[`${s.typeName}: ${s.name}`, s.notes].filter(Boolean).join('\n')}>
+                        <span className={own.structureName}>
+                          {s.typeId && (
                             <Avatar
-                              src={corporationLogoUrl(s.owner.id, 32)}
-                              name={s.owner.name}
-                              size={16}
+                              src={`https://images.evetech.net/types/${s.typeId}/icon?size=32`}
+                              name={s.typeName}
+                              size={18}
                               shape="rounded"
                             />
                           )}
                           <span className={styles.ellipsis}>
-                            {s.owner.ticker ? `[${s.owner.ticker}]` : s.owner.name}
+                            {s.name}
+                            {!s.typeId && <span className={own.structureType}> {s.typeName}</span>}
                           </span>
                         </span>
+                      </NodeHint>
+                    </td>
+                    <td>
+                      {s.owner ? (
+                        <NodeHint text={s.owner.name}>
+                          <span className={own.owner}>
+                            {s.owner.id && (
+                              <Avatar
+                                src={corporationLogoUrl(s.owner.id, 32)}
+                                name={s.owner.name}
+                                size={16}
+                                shape="rounded"
+                              />
+                            )}
+                            <span className={styles.ellipsis}>
+                              {s.owner.ticker ? `[${s.owner.ticker}]` : s.owner.name}
+                            </span>
+                          </span>
+                        </NodeHint>
                       ) : (
                         <span className="subtle">—</span>
                       )}
@@ -308,13 +310,13 @@ export function StructuresSection({
                     <td className={`${styles.num} ${styles.age}`}>
                       {timed &&
                         (s.endsAt ? (
-                          <span
-                            className={own.timer}
-                            data-over={s.endsAt <= now || undefined}
-                            title={`${new Date(s.endsAt).toISOString().slice(0, 16).replace('T', ' ')} EVE`}
+                          <NodeHint
+                            text={`${new Date(s.endsAt).toISOString().slice(0, 16).replace('T', ' ')} EVE`}
                           >
-                            {countdown(s.endsAt, now)}
-                          </span>
+                            <span className={own.timer} data-over={s.endsAt <= now || undefined}>
+                              {countdown(s.endsAt, now)}
+                            </span>
+                          </NodeHint>
                         ) : (
                           can.edit && (
                             <Button size="sm" onClick={() => setEditing(s)}>
@@ -460,28 +462,27 @@ function KnownStructures({
         {structures.map((s) => (
           <tr key={s.id} data-source={s.source}>
             <td>
-              <span
-                className={own.structureName}
-                title={[s.typeName, s.name, sourceLabel(s)].filter(Boolean).join('\n')}
-              >
-                {s.typeId ? (
-                  <Avatar
-                    src={`https://images.evetech.net/types/${s.typeId}/icon?size=32`}
-                    name={s.typeName ?? s.name}
-                    size={18}
-                    shape="rounded"
-                  />
-                ) : (
-                  <Building2 aria-hidden className={own.stationIcon} />
-                )}
-                {structureKindText(s) && <b className={own.structureKind}>{structureKindText(s)}</b>}
-                <span className={styles.ellipsis}>{structureLabel(s, systemName)}</span>
-              </span>
+              <NodeHint text={[s.typeName, s.name, sourceLabel(s)].filter(Boolean).join('\n')}>
+                <span className={own.structureName}>
+                  {s.typeId ? (
+                    <Avatar
+                      src={`https://images.evetech.net/types/${s.typeId}/icon?size=32`}
+                      name={s.typeName ?? s.name}
+                      size={18}
+                      shape="rounded"
+                    />
+                  ) : (
+                    <Building2 aria-hidden className={own.stationIcon} />
+                  )}
+                  {structureKindText(s) && <b className={own.structureKind}>{structureKindText(s)}</b>}
+                  <span className={styles.ellipsis}>{structureLabel(s, systemName)}</span>
+                </span>
+              </NodeHint>
               {s.status && <StructureStatusLine status={s.status} now={now} />}
             </td>
             <td className={own.ownerCell}>
               {s.owner ? (
-                <span className={own.owner} title={s.owner.name ?? undefined}>
+                <span className={own.owner}>
                   <Avatar
                     src={corporationLogoUrl(s.owner.id, 32)}
                     name={s.owner.name ?? ''}

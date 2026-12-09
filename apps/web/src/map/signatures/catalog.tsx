@@ -11,6 +11,7 @@ import {
 } from '@darkbeacon/shared';
 import { cssVar } from '@darkbeacon/theme-sdk';
 import { api } from '../../lib/api';
+import { Tooltip } from '../../ui';
 import { destinationToken } from '../WormholeFacts';
 import { destinationClasses, SHORT_DESTINATION } from './facts';
 import styles from './signatures.module.css';
@@ -52,17 +53,18 @@ export function typeFacts(type: WormholeTypeDto | undefined): string | undefined
 export function TypeLabel({
   code,
   destination,
-  title,
+  hint,
 }: {
   code: string;
   /** For K162 and C729: where the pilot said it leads. */
   destination?: SignatureDestination | null;
-  title?: string;
+  /** Its facts, in the app's tooltip. */
+  hint?: string;
 }) {
   const fixed = code.toUpperCase() === 'C729' ? null : wormholeDestination(code);
   const parts = fixed ? [fixed] : destination ? destinationClasses(destination) : [];
-  return (
-    <span className={styles.typeLabel} title={title}>
+  const label = (
+    <span className={styles.typeLabel}>
       <span className={styles.typeCode}>{code}</span>
       {parts.length > 0 && (
         <span className={styles.typeDest}>
@@ -79,4 +81,5 @@ export function TypeLabel({
       )}
     </span>
   );
+  return hint ? <Tooltip content={hint}>{label}</Tooltip> : label;
 }

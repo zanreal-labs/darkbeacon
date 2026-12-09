@@ -15,6 +15,7 @@ import {
 import { atLeast, type MapPermissions } from '../../lib/roles';
 import { lockedText, lockView, mapNames } from '../sharing/chain';
 import { IconButton } from '../../ui';
+import { NodeHint } from '../NodeIntel';
 import type { MapStore } from '../useMapStore';
 import { InlineText } from './InlineText';
 import styles from './widgets.module.css';
@@ -101,12 +102,7 @@ export function ConnectionsSection({
         return (
           <li key={c.id} className={styles.connectionRow} data-locked={locked || undefined}>
             <div className={styles.connectionHead}>
-              <button
-                type="button"
-                className={styles.connectionName}
-                title={`Select ${name}`}
-                onClick={() => onSelectSystem(other)}
-              >
+              <button type="button" className={styles.connectionName} onClick={() => onSelectSystem(other)}>
                 {name}
               </button>
               <span className={styles.connectionFacts}>
@@ -117,21 +113,24 @@ export function ConnectionsSection({
                 ))}
               </span>
               {c.type === 'wormhole' && editable ? (
-                <select
-                  className={`${styles.inlineSelect} ${styles.lifetimeSelect}`}
-                  aria-label={`Reliable lifetime of the connection to ${name}`}
-                  title={lifetime ?? `Reliable lifetime: ${GAME_LIFETIME_LABEL[gameLifetime(c, now)]}`}
-                  value={gameLifetime(c, now)}
-                  onChange={(e) =>
-                    void store.updateConnection(c.id, gameLifetimePatch(e.target.value as GameLifetime))
-                  }
+                <NodeHint
+                  text={lifetime ?? `Reliable lifetime: ${GAME_LIFETIME_LABEL[gameLifetime(c, now)]}`}
                 >
-                  {GameLifetime.options.map((life) => (
-                    <option key={life} value={life} title={GAME_LIFETIME_LABEL[life]}>
-                      {GAME_LIFETIME_SHORT[life]}
-                    </option>
-                  ))}
-                </select>
+                  <select
+                    className={`${styles.inlineSelect} ${styles.lifetimeSelect}`}
+                    aria-label={`Reliable lifetime of the connection to ${name}`}
+                    value={gameLifetime(c, now)}
+                    onChange={(e) =>
+                      void store.updateConnection(c.id, gameLifetimePatch(e.target.value as GameLifetime))
+                    }
+                  >
+                    {GameLifetime.options.map((life) => (
+                      <option key={life} value={life}>
+                        {GAME_LIFETIME_SHORT[life]}
+                      </option>
+                    ))}
+                  </select>
+                </NodeHint>
               ) : (
                 lifetime && <span className={styles.connectionFacts}>{lifetime}</span>
               )}

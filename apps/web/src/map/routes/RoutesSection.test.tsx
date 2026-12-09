@@ -316,7 +316,8 @@ describe('routes section', () => {
     ]);
     const none = within(list).getAllByText('No connection');
     expect(none).toHaveLength(2);
-    expect(none[0]!.getAttribute('title')).toBe('No route out of this chain to k-space.');
+    fireEvent.pointerEnter(none[0]!, { pointerType: 'mouse' });
+    expect((await screen.findByRole('tooltip')).textContent).toBe('No route out of this chain to k-space.');
     expect(unreachableText('isolated', false)).toMatch(/no connections on the map/);
     expect(unreachableText('no-exit', true)).toBe(
       'No route out of this chain to k-space with these route options.',
@@ -381,7 +382,11 @@ describe('routes section', () => {
     const chips = await screen.findByRole('list', { name: 'Route alerts' });
     const chip = within(chips).getByRole('listitem');
     expect(chip.textContent).toBe('Jita ≤10 HS, 9j via Tama');
-    expect(chip.getAttribute('title')).toMatch(/3 wormhole jumps to Tama, then 6 gates/);
+    fireEvent.pointerEnter(chip, { pointerType: 'mouse' });
+    expect((await screen.findByRole('tooltip')).textContent).toMatch(
+      /3 wormhole jumps to Tama, then 6 gates/,
+    );
+    fireEvent.pointerLeave(chip, { pointerType: 'mouse' });
     await userEvent.click(await screen.findByRole('radio', { name: /^Alerts\s*1$/ }));
     expect(screen.queryByRole('form', { name: 'New route alert' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'New route alert' }));

@@ -43,6 +43,7 @@ import { copyText } from '../../lib/clipboard';
 import type { MapPermissions } from '../../lib/roles';
 import { Button, Checkbox, CharacterAvatar, Kbd, Skeleton, Tooltip, useToast } from '../../ui';
 import { openAlertComposer } from '../alerts/api';
+import { NodeHint } from '../NodeIntel';
 import { intelKey as mapIntelKey, useMapIntel } from '../connection/data';
 import { openSiteChecks } from '../checks/useSiteChecks';
 import { seedSignatures } from '../mapState';
@@ -196,14 +197,16 @@ function timeLeft(ms: number | null, words = false): string | null {
 /** Wanderer's "Lazy delete" in the Signatures title bar: the next paste also removes missing ones. */
 export function RemoveMissing({ paste }: { paste: SignaturePaste }) {
   return (
-    <span className={styles.replace} title="Remove missing: the next paste also removes signatures not in it">
-      <Checkbox
-        checked={paste.replace}
-        onCheckedChange={paste.setReplace}
-        // In a narrow title bar only the box shows; the counts come first.
-        label={<span className={styles.replaceText}>Remove missing</span>}
-      />
-    </span>
+    <NodeHint text="Remove missing: the next paste also removes signatures not in it">
+      <span className={styles.replace}>
+        <Checkbox
+          checked={paste.replace}
+          onCheckedChange={paste.setReplace}
+          // In a narrow title bar only the box shows; the counts come first.
+          label={<span className={styles.replaceText}>Remove missing</span>}
+        />
+      </span>
+    </NodeHint>
   );
 }
 
@@ -546,9 +549,9 @@ export function SignaturesSection({
                 <span className={sig.info}>
                   {/* A custom entry: its id is free text someone wrote, not the scanner's. */}
                   {s.custom && (
-                    <span className={styles.customMark} title="Written by someone, not from the scanner">
-                      custom
-                    </span>
+                    <NodeHint text="Written by someone, not from the scanner">
+                      <span className={styles.customMark}>custom</span>
+                    </NodeHint>
                   )}
                   {/* Once linked, the temporary name is on the system it leads to. */}
                   {s.tempName && target === null && <strong className={sig.tempName}>{s.tempName}</strong>}
@@ -584,27 +587,26 @@ export function SignaturesSection({
                   )}
                   {resolved && (
                     <TypeReferenceButton code={resolved}>
-                      <span className={sig.resolved} title="Type from the other side of the hole">
-                        ({resolved})
-                      </span>
+                      <NodeHint text="Type from the other side of the hole">
+                        <span className={sig.resolved}>({resolved})</span>
+                      </NodeHint>
                     </TypeReferenceButton>
                   )}
                   {info && info.urgency !== 'ok' && (
-                    <span
-                      className={sig.urgency}
-                      data-urgency={info.urgency}
-                      title={[URGENCY_TEXT[info.urgency], timeLeft(info.time.remainingMs, true)]
+                    <NodeHint
+                      text={[URGENCY_TEXT[info.urgency], timeLeft(info.time.remainingMs, true)]
                         .filter(Boolean)
                         .join(': ')}
                     >
-                      {timeLeft(info.time.remainingMs) ?? URGENCY_TEXT[info.urgency]}
-                    </span>
+                      <span className={sig.urgency} data-urgency={info.urgency}>
+                        {timeLeft(info.time.remainingMs) ?? URGENCY_TEXT[info.urgency]}
+                      </span>
+                    </NodeHint>
                   )}
                   {target !== null && (
                     <button
                       type="button"
                       className={`${styles.target} ${sig.grow}`}
-                      title={`Leads to ${systemName(target)}: select it`}
                       onClick={() => onSelectSystem(target)}
                     >
                       <span aria-hidden>→ </span>
@@ -622,8 +624,14 @@ export function SignaturesSection({
                 </span>
               </td>
               {columns.description && (
-                <td className={sig.description} title={s.description || undefined}>
-                  <span className={sig.descriptionText}>{s.description}</span>
+                <td className={sig.description}>
+                  {s.description ? (
+                    <NodeHint text={s.description}>
+                      <span className={sig.descriptionText}>{s.description}</span>
+                    </NodeHint>
+                  ) : (
+                    <span className={sig.descriptionText} />
+                  )}
                 </td>
               )}
               {columns.added && (

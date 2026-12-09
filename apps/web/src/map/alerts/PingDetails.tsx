@@ -5,6 +5,7 @@ import { pingPlace, type NotificationDto } from '@darkbeacon/shared';
 import { useUniverseSystems } from '../../lib/universe';
 import { Button, characterPortraitUrl } from '../../ui';
 import { CopySystemName } from '../copy/CopySystemName';
+import { NodeHint } from '../NodeIntel';
 import { usePlaceMap } from './pingPlaces';
 import { useCharacterId } from './portraits';
 import styles from './alerts.module.css';
@@ -136,9 +137,9 @@ export function PingCard({
         <span className={styles.pingLevel}>{level === 'strategic' ? 'Strategic' : 'Peacetime'}</span>
         <span className={styles.pingWhen}>
           {mapName && <span>{mapName}</span>}
-          <time dateTime={at.toISOString()} title={`${at.toISOString().slice(0, 16).replace('T', ' ')} EVE`}>
-            {pingTime(ping.createdAt, now)}
-          </time>
+          <NodeHint text={`${at.toISOString().slice(0, 16).replace('T', ' ')} EVE`}>
+            <time dateTime={at.toISOString()}>{pingTime(ping.createdAt, now)}</time>
+          </NodeHint>
         </span>
       </div>
       <p className={styles.pingTitle}>{title ?? ping.title}</p>

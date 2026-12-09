@@ -11,6 +11,7 @@ import { useStream } from '../../lib/RealtimeProvider';
 import type { MapPermissions } from '../../lib/roles';
 import { relativeTime } from '../../lib/time';
 import { Button, IconButton, Skeleton, useToast } from '../../ui';
+import { NodeHint } from '../NodeIntel';
 import { WidgetWindow } from './WidgetWindow';
 import styles from './widgets.module.css';
 import own from './records.module.css';
@@ -92,9 +93,9 @@ function HistoryList({
                 <span>
                   <strong>{reading.who}</strong> {reading.what}
                 </span>
-                <time className={own.when} title={new Date(entry.occurredAt).toLocaleString()}>
-                  {relativeTime(entry.occurredAt)}
-                </time>
+                <NodeHint text={new Date(entry.occurredAt).toLocaleString()}>
+                  <time className={own.when}>{relativeTime(entry.occurredAt)}</time>
+                </NodeHint>
                 {can.edit && entry.revertible && !entry.revertedBy && (
                   <IconButton
                     size="sm"

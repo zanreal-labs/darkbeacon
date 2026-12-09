@@ -504,7 +504,6 @@ function DraftInput({
             type="button"
             className={css.clear}
             aria-label={`Clear ${label.toLowerCase()}`}
-            title="Clear"
             tabIndex={-1}
             // Keeps the focus in the field, so leaving it does not save the text first.
             onMouseDown={(e) => e.preventDefault()}

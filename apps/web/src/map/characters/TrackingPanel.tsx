@@ -129,7 +129,7 @@ export function TrackingPanel({
                         </>
                       ) : problem ? (
                         <>
-                          <span className={styles.trackProblem} title={problem.message}>
+                          <span className={styles.trackProblem}>
                             <TriangleAlert aria-hidden /> {problem.message}
                           </span>{' '}
                           {eve && problem.kind === 'refused' && (

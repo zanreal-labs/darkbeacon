@@ -5,6 +5,7 @@ import { Building2 } from 'lucide-react';
 import { structureKindText, structureLabel, useKnownStructures } from '../lib/known-structures';
 import { AccessPrompt } from '../components/AccessPrompt';
 import { Avatar, Button } from '../ui';
+import { InsideMapPopup, NodeHint } from './NodeIntel';
 import { OwnerTag } from './OwnerTag';
 import { StructureStatusLine } from './widgets/StructureStatus';
 import { useStandings } from '../lib/intel';
@@ -53,55 +54,61 @@ export function StructuresPeek({
   // Right of the node, or left of it near the window's right edge.
   const left = rect.right + 360 > window.innerWidth ? Math.max(8, rect.left - 348) : rect.right + 8;
   return (
-    <div
-      className={styles.peek}
-      ref={ref}
-      role="group"
-      aria-label={`Stations and structures in ${name}`}
-      style={{ left, top: `max(8px, min(${rect.top}px, calc(100vh - var(--peek-height, 0px) - 8px)))` }}
-      onMouseEnter={onEnter}
-      onMouseLeave={onLeave}
-    >
-      <div className={styles.head}>Stations and structures</div>
-      {known.isLoading ? (
-        <p className={styles.note}>Looking up</p>
-      ) : shown.length === 0 ? (
-        <p className={styles.note}>None known</p>
-      ) : (
-        <ul className={styles.list}>
-          {shown.map((d) => (
-            <li key={d.id} title={d.name} data-status={d.status ? '' : undefined}>
-              {d.typeId ? (
-                <Avatar
-                  src={`https://images.evetech.net/types/${d.typeId}/icon?size=32`}
-                  name={d.typeName ?? d.name}
-                  size={16}
-                  shape="rounded"
-                />
-              ) : (
-                <Building2 aria-hidden />
-              )}
-              {structureKindText(d) && <b className={styles.type}>{structureKindText(d)}</b>}
-              <span>{structureLabel(d, name)}</span>
-              <OwnerTag owner={d.owner} standings={standings} />
-              {d.status && <StructureStatusLine status={d.status} now={now} className={styles.status} />}
-            </li>
-          ))}
-          {shown.length < docks.length && (
-            <li data-more>
-              <Button size="sm" onClick={() => setAll(true)}>
-                Show {docks.length - shown.length} more
-              </Button>
-            </li>
-          )}
-        </ul>
-      )}
-      {known.access === 'scope' && (
-        <AccessPrompt extra="structures" className={styles.note}>
-          Your alliance&apos;s citadels need Citadels access.
-        </AccessPrompt>
-      )}
-      {known.access === 'unavailable' && <p className={styles.note}>EVE did not answer for private ones.</p>}
-    </div>
+    <InsideMapPopup>
+      <div
+        className={styles.peek}
+        ref={ref}
+        role="group"
+        aria-label={`Stations and structures in ${name}`}
+        style={{ left, top: `max(8px, min(${rect.top}px, calc(100vh - var(--peek-height, 0px) - 8px)))` }}
+        onMouseEnter={onEnter}
+        onMouseLeave={onLeave}
+      >
+        <div className={styles.head}>Stations and structures</div>
+        {known.isLoading ? (
+          <p className={styles.note}>Looking up</p>
+        ) : shown.length === 0 ? (
+          <p className={styles.note}>None known</p>
+        ) : (
+          <ul className={styles.list}>
+            {shown.map((d) => (
+              <li key={d.id} data-status={d.status ? '' : undefined}>
+                {d.typeId ? (
+                  <Avatar
+                    src={`https://images.evetech.net/types/${d.typeId}/icon?size=32`}
+                    name={d.typeName ?? d.name}
+                    size={16}
+                    shape="rounded"
+                  />
+                ) : (
+                  <Building2 aria-hidden />
+                )}
+                {structureKindText(d) && <b className={styles.type}>{structureKindText(d)}</b>}
+                <NodeHint text={d.name}>
+                  <span>{structureLabel(d, name)}</span>
+                </NodeHint>
+                <OwnerTag owner={d.owner} standings={standings} />
+                {d.status && <StructureStatusLine status={d.status} now={now} className={styles.status} />}
+              </li>
+            ))}
+            {shown.length < docks.length && (
+              <li data-more>
+                <Button size="sm" onClick={() => setAll(true)}>
+                  Show {docks.length - shown.length} more
+                </Button>
+              </li>
+            )}
+          </ul>
+        )}
+        {known.access === 'scope' && (
+          <AccessPrompt extra="structures" className={styles.note}>
+            Your alliance&apos;s citadels need Citadels access.
+          </AccessPrompt>
+        )}
+        {known.access === 'unavailable' && (
+          <p className={styles.note}>EVE did not answer for private ones.</p>
+        )}
+      </div>
+    </InsideMapPopup>
   );
 }

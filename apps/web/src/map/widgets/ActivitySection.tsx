@@ -188,7 +188,7 @@ export function StandingMark({ standing }: { standing: number | null | undefined
   return (
     <Tooltip content={`Your standing: ${STANDING_LABEL[tone]}`}>
       <span className={styles.mark}>
-        <StandingTag standing={tone} hint={false} />
+        <StandingTag standing={tone} />
       </span>
     </Tooltip>
   );

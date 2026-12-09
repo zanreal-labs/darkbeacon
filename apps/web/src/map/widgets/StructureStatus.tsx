@@ -12,6 +12,7 @@ import {
   type StructureTrouble,
 } from '@darkbeacon/shared';
 import { structureLabel } from '../../lib/known-structures';
+import { NodeHint } from '../NodeIntel';
 import styles from './StructureStatus.module.css';
 
 const HOUR = 60 * 60_000;
@@ -97,51 +98,51 @@ export function StructureStatusLine({
   const read = `Read from EVE ${timeLeft(now - status.readAt)} ago`;
   return (
     <span className={className ? `${styles.line} ${className}` : styles.line} aria-label="Structure status">
-      <span
-        className={styles.chip}
-        data-tone={fuelTone}
-        title={
+      <NodeHint
+        text={
           status.fuelExpires === null
             ? `No fuel: low power (shield and armor only, services off)\n${read}`
             : `Fuel runs out ${eveTime(status.fuelExpires)}\n${read}`
         }
       >
-        {fuelLeft === null || fuelLeft <= 0 ? <Unplug aria-hidden /> : <Fuel aria-hidden />}
-        {fuelLeft === null || fuelLeft <= 0 ? 'Low power' : timeLeft(fuelLeft)}
-      </span>
-      {state && (
-        <span
-          className={styles.chip}
-          data-tone={stateTone}
-          title={status.stateTimerEnd !== null ? `${state}: ends ${eveTime(status.stateTimerEnd)}` : state}
-        >
-          {stateTone ? <ShieldAlert aria-hidden /> : <Clock aria-hidden />}
-          {state}
-          {status.stateTimerEnd !== null && status.stateTimerEnd > now && (
-            <b>{timeLeft(status.stateTimerEnd - now)}</b>
-          )}
+        <span className={styles.chip} data-tone={fuelTone}>
+          {fuelLeft === null || fuelLeft <= 0 ? <Unplug aria-hidden /> : <Fuel aria-hidden />}
+          {fuelLeft === null || fuelLeft <= 0 ? 'Low power' : timeLeft(fuelLeft)}
         </span>
+      </NodeHint>
+      {state && (
+        <NodeHint
+          text={status.stateTimerEnd !== null ? `${state}: ends ${eveTime(status.stateTimerEnd)}` : state}
+        >
+          <span className={styles.chip} data-tone={stateTone}>
+            {stateTone ? <ShieldAlert aria-hidden /> : <Clock aria-hidden />}
+            {state}
+            {status.stateTimerEnd !== null && status.stateTimerEnd > now && (
+              <b>{timeLeft(status.stateTimerEnd - now)}</b>
+            )}
+          </span>
+        </NodeHint>
       )}
       {status.unanchorsAt !== null && status.unanchorsAt > now && (
-        <span className={styles.chip} data-tone="warning" title={`Unanchors ${eveTime(status.unanchorsAt)}`}>
-          <ShieldOff aria-hidden />
-          Unanchoring <b>{timeLeft(status.unanchorsAt - now)}</b>
-        </span>
+        <NodeHint text={`Unanchors ${eveTime(status.unanchorsAt)}`}>
+          <span className={styles.chip} data-tone="warning">
+            <ShieldOff aria-hidden />
+            Unanchoring <b>{timeLeft(status.unanchorsAt - now)}</b>
+          </span>
+        </NodeHint>
       )}
       {offline.length > 0 && (
-        <span
-          className={styles.chip}
-          data-tone={fuelTone === 'danger' ? undefined : 'warning'}
-          title={`Offline: ${offline.map((s) => s.name).join(', ')}`}
-        >
-          <PlugZap aria-hidden />
-          {offline.length === status.services.length ? 'Services off' : `${offline.length} off`}
-        </span>
+        <NodeHint text={`Offline: ${offline.map((s) => s.name).join(', ')}`}>
+          <span className={styles.chip} data-tone={fuelTone === 'danger' ? undefined : 'warning'}>
+            <PlugZap aria-hidden />
+            {offline.length === status.services.length ? 'Services off' : `${offline.length} off`}
+          </span>
+        </NodeHint>
       )}
       {status.reinforceHour !== null && (
-        <span className={styles.subtle} title="Reinforcements end around this hour (EVE time)">
-          RF {String(status.reinforceHour).padStart(2, '0')}:00
-        </span>
+        <NodeHint text="Reinforcements end around this hour, EVE time">
+          <span className={styles.subtle}>RF {String(status.reinforceHour).padStart(2, '0')}:00</span>
+        </NodeHint>
       )}
     </span>
   );

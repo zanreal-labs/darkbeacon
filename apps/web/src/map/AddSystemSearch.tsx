@@ -8,6 +8,7 @@ import { Pin, Search } from 'lucide-react';
 import { api } from '../lib/api';
 import { systemClass } from '../lib/universe';
 import { cx, Kbd, Tooltip } from '../ui';
+import { NodeHint } from './NodeIntel';
 import styles from './AddSystemSearch.module.css';
 
 /**
@@ -248,24 +249,27 @@ export function AddSystemSearch({
                 {onMap.has(id) && <span className={styles.onMap}>On map</span>}
                 {hint && <span className={styles.chainHint}>{hint}</span>}
                 {pins && (
-                  <button
-                    type="button"
-                    className={styles.pin}
-                    data-on={pins.has(id) || undefined}
-                    aria-pressed={pins.has(id)}
-                    aria-label={pins.has(id) ? `Unpin ${info?.name ?? ''}` : `Pin ${info?.name ?? ''}`}
-                    title={
+                  <NodeHint
+                    text={
                       pins.has(id)
                         ? 'Unpin'
                         : 'Pin: its jumps in the top bar and under every exit, without adding it to the map'
                     }
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      pins.toggle(id);
-                    }}
                   >
-                    <Pin aria-hidden />
-                  </button>
+                    <button
+                      type="button"
+                      className={styles.pin}
+                      data-on={pins.has(id) || undefined}
+                      aria-pressed={pins.has(id)}
+                      aria-label={pins.has(id) ? `Unpin ${info?.name ?? ''}` : `Pin ${info?.name ?? ''}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        pins.toggle(id);
+                      }}
+                    >
+                      <Pin aria-hidden />
+                    </button>
+                  </NodeHint>
                 )}
                 {onPickHere && row.kind === 'universe' && !onMap.has(id) && (
                   <Tooltip content={hereLabel} shortcut="Shift+Enter">

@@ -30,6 +30,7 @@ import {
   useToast,
 } from '../../ui';
 import { hubMenu, stationsMenu, waypointMenu } from '../menus/routes';
+import { NodeHint } from '../NodeIntel';
 import { useSystemMarks } from '../../jump/marks';
 import { WidgetWindow } from '../widgets/WidgetWindow';
 import { readStored, writeStored } from '../widgets/storage';
@@ -336,10 +337,12 @@ function RoutesBody({
                     <span className={styles.jumps}>{entry.jumps}</span>
                     <RowMenuButton onOpen={onMenu} />
                     {entry.stations.length > 0 && (
-                      <span className={styles.stations} title={entry.stations.map((s) => s.name).join('\n')}>
-                        {entry.stations[0]!.name}
-                        {entry.stations.length > 1 ? ` and ${entry.stations.length - 1} more` : ''}
-                      </span>
+                      <NodeHint text={entry.stations.map((s) => s.name).join('\n')}>
+                        <span className={styles.stations}>
+                          {entry.stations[0]!.name}
+                          {entry.stations.length > 1 ? ` and ${entry.stations.length - 1} more` : ''}
+                        </span>
+                      </NodeHint>
                     )}
                   </li>
                 );
@@ -456,7 +459,6 @@ function NameButton({
       type="button"
       className={styles.name}
       data-on-map={here || undefined}
-      title={here ? `${name}: show on the map` : name}
       onClick={() => onSelect(id)}
     >
       {name}
@@ -495,9 +497,9 @@ function HubRow({
         onSelect={onSelect}
       />
       {route.jumps === null ? (
-        <span className={styles.none} title={why}>
-          No connection
-        </span>
+        <NodeHint text={why}>
+          <span className={styles.none}>No connection</span>
+        </NodeHint>
       ) : route.jumps === 0 ? (
         <span className={styles.none}>here</span>
       ) : (
