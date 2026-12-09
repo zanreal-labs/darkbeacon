@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 import {
@@ -74,8 +74,6 @@ function Info({ solarSystemId }: { solarSystemId: number }) {
       mapId={MAP_ID}
       system={systems.get(solarSystemId)!}
       info={info(solarSystemId)}
-      labels={[]}
-      systemLabels={[]}
       canEdit={false}
       chain={chain(solarSystemId)}
     />
@@ -89,31 +87,39 @@ const show = (solarSystemId: number) =>
     </TooltipProvider>,
   );
 
+/** The moment itself: the line's tooltip, as the keyboard opens it. */
+async function tooltipOf(line: HTMLElement): Promise<string> {
+  const more = screen.getByRole('button', { name: 'More' });
+  if (more.getAttribute('aria-expanded') === 'false') await userEvent.click(more);
+  act(() => line.focus());
+  return (await screen.findByRole('tooltip')).textContent ?? '';
+}
+
 describe('when a system was last in the chain from home', () => {
-  it('says so in one quiet line of System info, with the moment itself on hover', async () => {
+  it("says so in one line under System info's More, with the moment itself in the tooltip", async () => {
     show(OLD);
-    await waitFor(() =>
-      expect(screen.getByTestId('chain-presence').textContent).toBe('Last in our chain 3 d ago'),
-    );
-    expect(screen.getByTestId('chain-presence').title).toBe(
-      chainPresenceText({ kind: 'past', at: now - 3 * DAY }).title,
-    );
+    await waitFor(() => expect(screen.getByTestId('chain-presence').textContent).toBe('3 d ago'));
+    // Under More, opened with a real button.
+    const more = screen.getByRole('button', { name: 'More' });
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    await userEvent.click(more);
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    const line = screen.getByTestId('chain-presence');
+    expect(line.closest('div')!.parentElement!.textContent).toBe('Last in our chain3 d ago');
+    expect(line.title).toBe('');
+    expect(await tooltipOf(line)).toBe(chainPresenceText({ kind: 'past', at: now - 3 * DAY }).title);
   });
 
   it('leaves the stint going on now out: when it was in the chain before, or never', async () => {
     const { unmount } = show(HOLE);
-    await waitFor(() =>
-      expect(screen.getByTestId('chain-presence').title).toMatch(
-        /^In the chain from home since .*; recorded since /,
-      ),
+    await waitFor(() => expect(screen.getByTestId('chain-presence').textContent).toBe('Never before'));
+    expect(await tooltipOf(screen.getByTestId('chain-presence'))).toMatch(
+      /^In the chain from home since .*; recorded since /,
     );
-    expect(screen.getByTestId('chain-presence').textContent).toBe('Never in our chain before');
     unmount();
     const back = show(BACK);
-    await waitFor(() =>
-      expect(screen.getByTestId('chain-presence').textContent).toBe('Last in our chain 5 d ago'),
-    );
-    expect(screen.getByTestId('chain-presence').title).toMatch(/\(in the chain from home since /);
+    await waitFor(() => expect(screen.getByTestId('chain-presence').textContent).toBe('5 d ago'));
+    expect(await tooltipOf(screen.getByTestId('chain-presence'))).toMatch(/\(in the chain from home since /);
     back.unmount();
   });
 
@@ -124,8 +130,8 @@ describe('when a system was last in the chain from home', () => {
 
   it('says never for a system the record does not hold', async () => {
     show(31000004);
-    await waitFor(() => expect(screen.getByTestId('chain-presence').title).toMatch(/^Recorded since /));
-    expect(screen.getByTestId('chain-presence').textContent).toBe('Never in our chain');
+    await waitFor(() => expect(screen.getByTestId('chain-presence').textContent).toBe('Never'));
+    expect(await tooltipOf(screen.getByTestId('chain-presence'))).toMatch(/^Recorded since /);
   });
 
   it('tells in the search which systems not on the map the chain held before', async () => {

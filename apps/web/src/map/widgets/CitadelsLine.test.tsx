@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import userEvent from '@testing-library/user-event';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw/http';
 import { routes, type KnownStructuresDto } from '@darkbeacon/shared';
 import { meFixture } from '../../test/fixtures';
 import { catchGrant } from '../../test/grant';
 import { renderWithProviders, setupMockServer } from '../../test/setup';
+import { TooltipProvider } from '../../ui';
 import { CitadelsLine } from './SystemDetails';
 
 const PERIMETER = 30000144;
@@ -48,11 +49,17 @@ setupMockServer(
 );
 
 describe('CitadelsLine', () => {
-  it('says which citadels stand in a system, biggest first, names on hover', async () => {
-    renderWithProviders(<CitadelsLine solarSystemId={PERIMETER} name="Perimeter" />);
+  it('says which citadels stand in a system, biggest first, names in the tooltip', async () => {
+    renderWithProviders(
+      <TooltipProvider>
+        <CitadelsLine solarSystemId={PERIMETER} name="Perimeter" />
+      </TooltipProvider>,
+    );
     const line = await screen.findByTestId('citadels');
     expect(line.textContent).toBe('Keepstar, 2 Fortizar');
-    expect(screen.getByText('Keepstar').closest('span')!.title).toBe('Tranquility Trading Tower [CRP]');
+    expect(line.querySelector('[title]')).toBeNull();
+    act(() => screen.getByText('Keepstar').closest<HTMLElement>('[tabindex]')!.focus());
+    expect((await screen.findByRole('tooltip')).textContent).toBe('Tranquility Trading Tower [CRP]');
   });
 
   it('grants the access in one tap when no character lets EVE tell', async () => {

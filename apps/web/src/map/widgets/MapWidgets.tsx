@@ -37,7 +37,6 @@ import { useStandings } from '../../lib/intel';
 import type { MapPermissions } from '../../lib/roles';
 import { SlotItem } from '../../plugins/PluginSlot';
 import type { SlotEntry } from '../../plugins/registry';
-import { exitSystems } from '../exitTag';
 import type { MapState } from '../mapState';
 import { RoutesWidget } from '../routes/RoutesSection';
 import { SignatureSettingsMenu } from '../signatures/SignatureSettingsMenu';
@@ -425,8 +424,6 @@ function SystemWidgets({
   system,
   info,
   universe,
-  labels,
-  systemLabels = [],
   state,
   can,
   canPing = false,
@@ -460,7 +457,6 @@ function SystemWidgets({
   );
   const standings = useStandings();
   const [localOptions] = useLocalOptions();
-  const exits = useMemo(() => exitSystems(state.connections.values()), [state.connections]);
 
   // Ctrl+V anywhere on the map goes where the clipboard belongs (see useMapPaste).
   useMapPaste({
@@ -495,14 +491,11 @@ function SystemWidgets({
           mapId={mapId}
           system={system}
           info={info}
-          labels={labels}
-          systemLabels={systemLabels}
           canEdit={can.edit}
           onEdit={onEdit && (() => onEdit(id))}
           onPing={onPing && (() => onPing(id))}
           note={note}
           chain={chainPresence?.(id)}
-          exit={exits.has(id)}
         />
       )}
       {show('signatures') && (

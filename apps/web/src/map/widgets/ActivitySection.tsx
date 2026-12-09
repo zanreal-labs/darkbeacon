@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import {
   killHeat,
   standingTone,
@@ -21,8 +22,9 @@ import {
 } from '../../lib/intel';
 import { hereForReturn } from '../../lib/scope-health';
 import { eveLinkHref } from '../../shell/AccountMenu';
-import { Avatar } from '../../ui';
+import { Avatar, Tooltip } from '../../ui';
 import { StandingTag } from '../NodeIntel';
+import { STANDING_LABEL } from '../nodeFacts';
 import styles from './intel.module.css';
 
 function sum(hours: readonly ActivityHourDto[], pick: (h: ActivityHourDto) => number | null): number | null {
@@ -111,15 +113,15 @@ export function topKillers(groups: readonly ActiveGroupDto[], count = 4): Active
 }
 
 /**
- * One short line under the system's facts: the holder's logo, ticker and name (the claiming
- * corporation only in the tooltip); unclaimed null-sec, the region's main holder.
+ * Who holds the system: the holder's logo, standing, name and ticker (the claiming corporation
+ * only in the tooltip); unclaimed null-sec, the region's main holder.
  */
 export function SovereigntyLine({
   intel,
   standing,
 }: {
   intel: SystemActivityDto['intel'] | undefined;
-  /** The viewer's standing towards the holder: its game tag before the ticker. */
+  /** The viewer's standing towards the holder: its game tag before the name. */
   standing?: number | null;
 }) {
   const sov: SovereigntyDto | null | undefined = intel?.sovereignty;
@@ -131,40 +133,44 @@ export function SovereigntyLine({
       ? `, claimed by ${sov.corporation.name ?? 'a corporation'}${sov.corporation.ticker ? ` [${sov.corporation.ticker}]` : ''}`
       : '';
     return (
-      <p className={styles.holder} title={`${faction ? 'Faction space' : 'Sovereignty'}: ${name}${claimed}`}>
+      <p className={styles.holder}>
         <Avatar
           src={faction ? images.corporation(sov.holder.id) : images.alliance(sov.holder.id)}
           name={name}
           size={16}
           shape="rounded"
         />
-        <a
-          href={faction ? zkill.system(intel!.solarSystemId) : zkill.alliance(sov.holder.id)}
-          target="_blank"
-          rel="noreferrer"
-        >
-          {!faction && <StandingMark standing={standing} />}
-          {!faction && sov.holder.ticker ? (
-            <span className={styles.ticker}>[{sov.holder.ticker}]</span>
-          ) : null}{' '}
-          {name}
-        </a>
+        {!faction && <StandingMark standing={standing} />}
+        <Tooltip content={`${faction ? 'Faction space' : 'Sovereignty'}: ${name}${claimed}`} align="start">
+          <a
+            href={faction ? zkill.system(intel!.solarSystemId) : zkill.alliance(sov.holder.id)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {name}
+            {!faction && sov.holder.ticker ? (
+              <span className={styles.ticker}> {sov.holder.ticker}</span>
+            ) : null}
+          </a>
+        </Tooltip>
       </p>
     );
   }
   if (region) {
     const name = region.holder.name ?? 'Alliance';
     return (
-      <p
-        className={styles.holder}
-        title={`Unclaimed; ${region.region} is held by ${name} (${region.held}/${region.total})`}
-      >
+      <p className={styles.holder}>
         <Avatar src={images.alliance(region.holder.id)} name={name} size={16} shape="rounded" />
-        <span className={styles.muted}>Region</span>
-        <a href={zkill.alliance(region.holder.id)} target="_blank" rel="noreferrer">
-          {region.holder.ticker ? <span className={styles.ticker}>[{region.holder.ticker}]</span> : null}{' '}
-          {name}
-        </a>
+        <Tooltip
+          content={`Unclaimed; ${region.region} is held by ${name} (${region.held}/${region.total})`}
+          align="start"
+        >
+          <a href={zkill.alliance(region.holder.id)} target="_blank" rel="noreferrer">
+            {name}
+            {region.holder.ticker ? <span className={styles.ticker}> {region.holder.ticker}</span> : null}
+          </a>
+        </Tooltip>
+        <span className={styles.muted}>holds the region</span>
       </p>
     );
   }
@@ -173,123 +179,160 @@ export function SovereigntyLine({
 
 /**
  * The game's standing tag for a name or ticker (a square in the game colour with a sign, see
- * StandingTag); nothing for neutral or unknown, as the game shows no tag for them by default.
+ * StandingTag), named in the app's tooltip; nothing for neutral or unknown, as the game shows no
+ * tag for them by default.
  */
 export function StandingMark({ standing }: { standing: number | null | undefined }) {
   const tone = standingTone(standing);
-  return tone === 'neutral' ? null : <StandingTag standing={tone} />;
+  if (tone === 'neutral') return null;
+  return (
+    <Tooltip content={`Your standing: ${STANDING_LABEL[tone]}`}>
+      <span className={styles.mark}>
+        <StandingTag standing={tone} hint={false} />
+      </span>
+    </Tooltip>
+  );
 }
 
 /**
- * The selected system's kill intel in a few lines of numbers: kills in the last hour and day (ships
- * and pods) with NPC kills and jumps where ESI gives them and the day as 24 bars; the last kill and
- * the busiest hours; who kills here most this week, coloured by the viewer's standings; who holds
- * the system. Lines without data are left out.
+ * The selected system's kill intel, read once for System info: kills in the last hour and day
+ * (ships and pods) and the day as 24 bars; the last kill and the busiest hours; ESI's NPC kills
+ * and jumps; who kills here most this week, coloured by the viewer's standings; who holds it.
  */
-export function SystemIntel({ mapId, solarSystemId }: { mapId: string; solarSystemId: number }) {
+export function useKillIntel(mapId: string, solarSystemId: number) {
   const activity = useSystemActivity(mapId, solarSystemId);
   const standingsQuery = useStandingsQuery();
   const standings = useStandings();
   const data = activity.data;
   const intel = data?.intel;
   const hours = data?.hours ?? [];
-  const day = data ? sum(hours, shipAndPod) : null;
-  const heat = intel ? killHeat(intel.kills1h) : 'none';
-  const last = intel?.lastKillAt ?? null;
-  const lastShip = data?.kills[0]?.victim.ship?.name;
-  const peak = data ? peakHours(data.kills) : null;
-  const killers = data ? topKillers(data.groups['7d']) : [];
-  const anyKills = hours.some((h) => (shipAndPod(h) ?? 0) > 0);
-  const held = intel?.sovereignty?.kind === 'alliance';
+  return {
+    intel,
+    hours,
+    day: data ? sum(hours, shipAndPod) : null,
+    heat: intel ? killHeat(intel.kills1h) : ('none' as const),
+    last: intel?.lastKillAt ?? null,
+    lastShip: data?.kills[0]?.victim.ship?.name ?? null,
+    peak: data ? peakHours(data.kills) : null,
+    killers: data ? topKillers(data.groups['7d']) : [],
+    anyKills: hours.some((h) => (shipAndPod(h) ?? 0) > 0),
+    standings,
+    /** Held by an alliance and the contacts were never asked for: the standings need a relink. */
+    relink: intel?.sovereignty?.kind === 'alliance' && !!standingsQuery.data?.missingScopes,
+  };
+}
 
+export type KillIntel = ReturnType<typeof useKillIntel>;
+
+/** One fact under System info's More: a quiet label over its value. */
+export function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className={styles.intel} role="group" aria-label="Kill intel">
-      <div className={styles.intelLine}>
-        <span className={styles.figure} data-heat={heat}>
-          <span className={styles.what}>Kills</span>
-          <b aria-label={`${intel?.kills1h ?? 'unknown'} in the last hour`}>{intel?.kills1h ?? '–'}</b>
-          <span className={styles.unit}>1h</span>
-          <b aria-label={`${day ?? 'unknown'} in the last day`}>{day ?? '–'}</b>
-          <span className={styles.unit}>24h</span>
+    <div className={styles.fact}>
+      <p className={styles.factLabel}>{label}</p>
+      <div className={styles.factValue}>{children}</div>
+    </div>
+  );
+}
+
+/** Always in view: kills in the last hour and the last day, and the day as 24 bars. */
+export function ThreatLine({ k }: { k: KillIntel }) {
+  return (
+    <div className={styles.threat} role="group" aria-label="Kill intel">
+      <span className={styles.figures}>
+        <span className={styles.figure} data-heat={k.heat}>
+          <b>{k.intel?.kills1h ?? '–'}</b> <span className={styles.what}>kills last hour</span>
         </span>
-        {intel?.npcKills1h != null && (
-          <span className={styles.figure}>
-            <span className={styles.what}>NPC</span>
-            <b>{intel.npcKills1h}</b>
-          </span>
-        )}
-        {intel?.jumps1h != null && (
-          <span className={styles.figure}>
-            <span className={styles.what}>Jumps</span>
-            <b>{intel.jumps1h}</b>
-          </span>
-        )}
-        {anyKills && (
-          <Sparkline
-            hours={hours}
-            pick={shipAndPod}
-            label="Kills per hour, last 24 hours"
-            width={72}
-            height={12}
-          />
-        )}
-      </div>
-      {(last !== null || peak) && (
-        <div className={styles.intelLine}>
-          {last !== null && (
-            <span className={styles.figure}>
-              <span className={styles.what}>Last kill</span>
-              <b>{ago(last)}</b>
-              {lastShip && <span className={styles.ship}>{lastShip}</span>}
-            </span>
-          )}
-          {peak && (
-            <span
-              className={styles.figure}
-              title="The three hours with the most killmails known, on your clock"
-            >
-              <span className={styles.what}>Peak</span>
-              <b>{peak}</b>
-              <span className={styles.unit}>local</span>
-            </span>
-          )}
-        </div>
+        <span className={styles.figure}>
+          <b>{k.day ?? '–'}</b> <span className={styles.what}>last 24h</span>
+        </span>
+      </span>
+      {k.anyKills && (
+        <Sparkline
+          hours={k.hours}
+          pick={shipAndPod}
+          label="Kills per hour, last 24 hours"
+          width={64}
+          height={14}
+        />
       )}
-      {killers.length > 0 && (
-        <div className={styles.intelLine}>
-          <span className={styles.what} title="Most kills here in the last 7 days">
-            7d
-          </span>
-          <ul className={styles.killers} aria-label="Most kills here, last 7 days">
-            {killers.map((g) => (
-              <li key={`${g.kind}:${g.entity.id}`}>
+    </div>
+  );
+}
+
+/** Who holds it, and the way to the standings when the contacts were never asked for. */
+export function HolderFact({ k }: { k: KillIntel }) {
+  if (!k.intel?.sovereignty && !k.intel?.regionHolder) return null;
+  return (
+    <Fact label="Sovereignty">
+      <SovereigntyLine intel={k.intel} standing={holderStanding(k.intel, k.standings)} />
+      {k.relink && (
+        <p className={styles.relink}>
+          <a href={eveLinkHref(hereForReturn())}>Link your characters again</a> for standings
+        </p>
+      )}
+    </Fact>
+  );
+}
+
+/** "3h ago, Vargur": the newest killmail known here. */
+export function LastKillFact({ k }: { k: KillIntel }) {
+  if (k.last === null) return null;
+  const when = ago(k.last);
+  return (
+    <Fact label="Last kill">
+      {when === 'now' ? 'Just now' : `${when} ago`}
+      {k.lastShip ? `, ${k.lastShip}` : ''}
+    </Fact>
+  );
+}
+
+/** The three busiest hours on the viewer's clock. */
+export function BusiestFact({ k }: { k: KillIntel }) {
+  if (!k.peak) return null;
+  return <Fact label="Busiest hours">{k.peak} your time</Fact>;
+}
+
+/** ESI's jumps and NPC kills in the last hour (known space). */
+export function LastHourFact({ k }: { k: KillIntel }) {
+  const jumps = k.intel?.jumps1h;
+  const npc = k.intel?.npcKills1h;
+  const parts = [
+    ...(jumps != null ? [`${jumps} jump${jumps === 1 ? '' : 's'}`] : []),
+    ...(npc != null ? [`${npc} NPC kill${npc === 1 ? '' : 's'}`] : []),
+  ];
+  if (parts.length === 0) return null;
+  return <Fact label="Last hour">{parts.join(', ')}</Fact>;
+}
+
+/** Who kills here most this week: a row per group, its kills on the right. */
+export function TopKillersFact({ k }: { k: KillIntel }) {
+  if (k.killers.length === 0) return null;
+  return (
+    <Fact label="Top killers, last 7 days">
+      <ul className={styles.killers} aria-label="Most kills here, last 7 days">
+        {k.killers.map((g) => (
+          <li key={`${g.kind}:${g.entity.id}`}>
+            <span className={styles.killer}>
+              <StandingMark standing={k.standings.get(g.entity.id)} />
+              <Tooltip
+                content={`${g.entity.name ?? groupLabel(g.entity)}${g.losses ? `, ${g.losses} loss${g.losses === 1 ? '' : 'es'} here` : ''}`}
+                align="start"
+              >
                 <a
                   href={g.kind === 'alliance' ? zkill.alliance(g.entity.id) : zkill.corporation(g.entity.id)}
                   target="_blank"
                   rel="noreferrer"
-                  title={`${g.entity.name ?? groupLabel(g.entity)}: ${g.kills} kill${g.kills === 1 ? '' : 's'}${g.losses ? `, ${g.losses} loss${g.losses === 1 ? '' : 'es'}` : ''}`}
                 >
-                  <StandingMark standing={standings.get(g.entity.id)} />
-                  {groupLabel(g.entity)}
+                  {g.entity.ticker ?? g.entity.name ?? groupLabel(g.entity)}
                 </a>
-                <b>{g.kills}</b>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      <SovereigntyLine intel={intel} standing={holderStanding(intel, standings)} />
-      {held && standingsQuery.data?.missingScopes && (
-        <p className={styles.relink}>
-          <a
-            href={eveLinkHref(hereForReturn())}
-            title="Contacts were not asked for when your characters were linked"
-          >
-            Link your characters again
-          </a>{' '}
-          for standings
-        </p>
-      )}
-    </div>
+              </Tooltip>
+            </span>
+            <span className={styles.count}>
+              <b>{g.kills}</b> kill{g.kills === 1 ? '' : 's'}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Fact>
   );
 }
