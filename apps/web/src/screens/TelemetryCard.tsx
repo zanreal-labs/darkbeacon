@@ -59,7 +59,7 @@ function Payload({ payload }: { payload: TelemetryPayloadDto }) {
       <div className={styles.payloadHead}>
         <strong>{payload.event}</strong>
         <span>
-          {relativeTime(payload.at)} · {String(common.origin)} ·{' '}
+          {relativeTime(payload.at)}, {String(common.origin)},{' '}
           <span className="mono">{payload.distinctId}</span>
         </span>
       </div>
