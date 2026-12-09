@@ -57,6 +57,8 @@ export type MenuItem =
       checked: boolean;
       onSelect(): void;
       swatch?: MenuSwatch;
+      /** Before the label, like the swatch (a signature group's icon). */
+      icon?: ReactNode;
       hint?: string;
     }
   | {
@@ -519,6 +521,7 @@ function Panel(props: PanelProps) {
                   item.checked ? <Check className={styles.tick} /> : item.kind === 'check' ? item.icon : null,
                 )}
                 {item.swatch && <Swatch {...item.swatch} />}
+                {item.kind === 'radio' && item.icon}
                 <span className={styles.label}>{item.label}</span>
                 {item.kind === 'radio' && item.hint && <span className={styles.trail}>{item.hint}</span>}
               </button>

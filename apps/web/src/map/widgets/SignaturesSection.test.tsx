@@ -190,7 +190,7 @@ describe('SignaturesSection', () => {
     expect(onSelectSystem).toHaveBeenCalledWith(OTHER);
   });
 
-  it('names its state icons in tooltips', async () => {
+  it('names its state and group icons in tooltips', async () => {
     const user = userEvent.setup();
     const signatures = [
       signatureFixture('s1', SYSTEM, 'AAA-100', {
@@ -204,6 +204,7 @@ describe('SignaturesSection', () => {
     for (const [role, name, text] of [
       ['img', 'Hole is inside a bubble', 'Hole is inside a bubble'],
       ['img', 'Has notes', 'Bubbled on our side'],
+      ['img', 'Wormhole', 'Wormhole. Cosmic signature: scanned down'],
     ] as const) {
       const view = render(<Section signatures={signatures} />);
       await user.hover(screen.getByRole(role, { name }));
@@ -245,7 +246,12 @@ describe('SignaturesSection', () => {
     expect(root.style.getPropertyValue('--scan-wormhole')).toMatch(
       /^color-mix\(in oklab, light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\) var\(--dbk-signal-strength, 100%\), var\(--dbk-color-text-muted\)\)$/,
     );
-    expect(row('AAA-100').querySelector('td[data-group]')?.getAttribute('title')).toMatch(/not scanned yet/);
+    // The group as the game's icon, named for readers; how far it was scanned in its tooltip.
+    const group = (id: string) => row(id).querySelector('td[data-group] [role="img"]')!;
+    expect(group('AAA-100').getAttribute('aria-label')).toBe('Unknown');
+    expect(group('BBB-200').getAttribute('aria-label')).toBe('Gas');
+    expect(group('CCC-300').getAttribute('aria-label')).toBe('Wormhole');
+    expect(row('AAA-100').querySelector('td[data-group]')?.hasAttribute('title')).toBe(false);
     expect(row('DDD-400').dataset).toMatchObject({ kind: 'anomaly', scan: 'green' });
     expect(row('DDD-400').getAttribute('data-kind')).toBe('anomaly');
     expect(root.dataset.color).toBe('true');
@@ -275,7 +281,7 @@ describe('SignaturesSection', () => {
     expect(screen.queryByRole('button', { name: /Anomalies/ })).toBeNull();
     const list = () => screen.getByRole('table', { name: 'Signatures' }).textContent;
     for (const id of ['ABC-123', 'JKL-012', 'MNO-345', 'PQR-678']) expect(list()).toContain(id);
-    expect(list()).toContain('Tower 3Unknown?custom');
+    expect(list()).toContain('Tower 3?custom');
     // The signature settings decide what is shown, exactly.
     act(() => setSignaturePrefs({ groups: { combat: false } }));
     expect(list()).not.toContain('JKL-012');

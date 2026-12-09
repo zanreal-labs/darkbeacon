@@ -33,6 +33,7 @@ import type { MenuItem } from '../../components/ContextMenu';
 import { systemClass } from '../../lib/universe';
 import { groups, MASS_COLOR, radios } from '../menus';
 import { GROUP_LABEL, leadsToChoices, typeChoices } from './facts';
+import { GroupIcon } from './GroupIcon';
 import { jumpsText } from '../checks/compute';
 
 /** The groups a row's menu sets in one pick, as the editor orders them (unknown first). */
@@ -114,7 +115,7 @@ export function signatureMenu(ctx: SignatureMenuContext): MenuItem[] {
       items: radios(
         MENU_GROUPS,
         s.group,
-        (g) => ({ label: GROUP_LABEL[g] }),
+        (g) => ({ label: GROUP_LABEL[g], icon: <GroupIcon group={g} /> }),
         (group) => update(groupPatch(s, group)),
       ),
     });

@@ -704,17 +704,17 @@ describe('widget windows', () => {
   it('moves the windows below one whose content grows or shrinks, the shrink a moment later', async () => {
     wrap(<Widgets state={{}} />);
     const sigs = windowBox('Signatures');
-    contentOf.signatures = 190;
+    contentOf.signatures = 180;
     remeasure();
-    expect(windowBox('Signatures').h).toBe(TITLE + 190);
-    expect(windowBox('Local').y).toBe(sigs.y + TITLE + 190 + DOCK_GAP);
+    expect(windowBox('Signatures').h).toBe(TITLE + 180);
+    expect(windowBox('Local').y).toBe(sigs.y + TITLE + 180 + DOCK_GAP);
     // Shorter content waits a moment, so a list that empties on a jump does not make it jump twice.
-    contentOf.signatures = 170;
+    contentOf.signatures = 160;
     remeasure();
-    expect(windowBox('Signatures').h).toBe(TITLE + 190);
+    expect(windowBox('Signatures').h).toBe(TITLE + 180);
     await act(() => new Promise((resolve) => setTimeout(resolve, 450)));
-    expect(windowBox('Signatures').h).toBe(TITLE + 170);
-    expect(windowBox('Local').y).toBe(sigs.y + TITLE + 170 + DOCK_GAP);
+    expect(windowBox('Signatures').h).toBe(TITLE + 160);
+    expect(windowBox('Local').y).toBe(sigs.y + TITLE + 160 + DOCK_GAP);
   });
 
   it('keeps a docked window resized by hand at that height, its content scrolling, until fitted again', async () => {
