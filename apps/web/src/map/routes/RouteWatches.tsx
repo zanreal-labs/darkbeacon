@@ -14,6 +14,7 @@ import {
 } from '@darkbeacon/shared';
 import { api } from '../../lib/api';
 import { Button, Input, SearchPicker, Select, type PickerOption, useToast } from '../../ui';
+import { NodeHint } from '../NodeIntel';
 import { useRouteWatchActions, useWatchDm } from './api';
 import styles from './routes.module.css';
 
@@ -89,30 +90,27 @@ export function WatchChips({
         const mine = watch.accountId === myAccountId;
         const route = watch.route;
         return (
-          <li
-            key={watch.id}
-            className={styles.watch}
-            data-open={route ? true : undefined}
-            title={watchTitle(watch, mine, now)}
-          >
-            <Bell aria-hidden className={styles.watchIcon} />
-            <span className={styles.watchText}>
-              {watch.target.name} ≤{watch.maxJumps}
-              {RULE_SHORT[watch.mode]}
-              {/* The jumps before the exit, so a narrow column cuts the exit's name, not the count. */}
-              {route ? `, ${route.jumps}j via ${route.mouth.name}` : ''}
-              {mine ? '' : `, ${watch.ownerName}`}
-            </span>
-            <button
-              type="button"
-              className={styles.watchRemove}
-              aria-label={`Remove the route alert for ${watch.target.name}`}
-              disabled={remove.isPending}
-              onClick={() => remove.mutate(watch)}
-            >
-              <X aria-hidden />
-            </button>
-          </li>
+          <NodeHint key={watch.id} text={watchTitle(watch, mine, now)}>
+            <li className={styles.watch} data-open={route ? true : undefined}>
+              <Bell aria-hidden className={styles.watchIcon} />
+              <span className={styles.watchText}>
+                {watch.target.name} ≤{watch.maxJumps}
+                {RULE_SHORT[watch.mode]}
+                {/* The jumps before the exit, so a narrow column cuts the exit's name, not the count. */}
+                {route ? `, ${route.jumps}j via ${route.mouth.name}` : ''}
+                {mine ? '' : `, ${watch.ownerName}`}
+              </span>
+              <button
+                type="button"
+                className={styles.watchRemove}
+                aria-label={`Remove the route alert for ${watch.target.name}`}
+                disabled={remove.isPending}
+                onClick={() => remove.mutate(watch)}
+              >
+                <X aria-hidden />
+              </button>
+            </li>
+          </NodeHint>
         );
       })}
     </ul>

@@ -2,6 +2,7 @@
 
 import { standingTone, type KnownStructureDto } from '@darkbeacon/shared';
 import { cssVar } from '@darkbeacon/theme-sdk';
+import { NodeHint } from './NodeIntel';
 import { STANDING_COLOR, STANDING_LABEL } from './nodeFacts';
 import styles from './OwnerTag.module.css';
 
@@ -20,7 +21,7 @@ export function ownerStanding(
 /**
  * A structure owner's ticker as a tag in the game colour of my standing towards it (blue, light
  * blue, orange, red; white text reads on all of them, in both themes); neutral owners stay plain.
- * The owner's name and the standing level are in its title.
+ * The owner's name and the standing level are in its hint.
  */
 export function OwnerTag({
   owner,
@@ -35,13 +36,14 @@ export function OwnerTag({
   const tone = standingTone(ownerStanding(owner, standings));
   const text = owner.ticker ? `[${owner.ticker}]` : (owner.name ?? `#${owner.id}`);
   return (
-    <em
-      className={[styles.tag, className].filter(Boolean).join(' ')}
-      data-tone={tone}
-      title={`${owner.name ?? text}, ${STANDING_LABEL[tone]}`}
-      style={tone === 'neutral' ? undefined : { background: cssVar(STANDING_COLOR[tone]) }}
-    >
-      {text}
-    </em>
+    <NodeHint text={`${owner.name ?? text}, ${STANDING_LABEL[tone]}`}>
+      <em
+        className={[styles.tag, className].filter(Boolean).join(' ')}
+        data-tone={tone}
+        style={tone === 'neutral' ? undefined : { background: cssVar(STANDING_COLOR[tone]) }}
+      >
+        {text}
+      </em>
+    </NodeHint>
   );
 }

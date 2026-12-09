@@ -188,7 +188,6 @@ function KillRow({ kill, systemName }: { kill: KillmailDto; systemName: string |
         target="_blank"
         rel="noreferrer"
         aria-label={`Killmail ${ship?.name ?? ''} on zKillboard`}
-        title="zKillboard"
       >
         <ArrowUpRight aria-hidden />
       </a>

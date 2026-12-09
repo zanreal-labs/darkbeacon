@@ -8,6 +8,7 @@ import { api, ApiError } from '../../lib/api';
 import type { MapPermissions } from '../../lib/roles';
 import { relativeTime } from '../../lib/time';
 import { CharacterAvatar, ConfirmDialog, IconButton, Skeleton, useToast } from '../../ui';
+import { NodeHint } from '../NodeIntel';
 import { WidgetWindow } from './WidgetWindow';
 import { useSystemList } from './useSystemList';
 import styles from './widgets.module.css';
@@ -134,13 +135,11 @@ export function CommentsSection({
                   <CharacterAvatar id={c.author.characterId} name={c.author.name} size={18} decorative />
                 ) : null}
                 <span className={own.author}>{c.author?.name ?? 'Darkbeacon'}</span>
-                <time
-                  className={own.when}
-                  dateTime={new Date(c.createdAt).toISOString()}
-                  title={new Date(c.createdAt).toLocaleString()}
-                >
-                  {relativeTime(c.createdAt)}
-                </time>
+                <NodeHint text={new Date(c.createdAt).toLocaleString()}>
+                  <time className={own.when} dateTime={new Date(c.createdAt).toISOString()}>
+                    {relativeTime(c.createdAt)}
+                  </time>
+                </NodeHint>
                 {can.edit && (
                   <IconButton
                     size="sm"

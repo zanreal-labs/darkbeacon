@@ -17,6 +17,7 @@ import {
   SearchPicker,
   type PickerOption,
 } from '../../ui';
+import { NodeHint } from '../NodeIntel';
 import { routeQuery, useRoutePreferences } from './api';
 import { useWaysTo } from './RoutesSection';
 import { stepClass, stepClassColor } from './RouteStrip';
@@ -109,32 +110,35 @@ export function PinnedSystemsBar({
                   ? `${summary.jumps} j`
                   : 'no way';
         const from = answer.data?.steps[0]?.name ?? null;
+        const without = summary ? noAnsiblex(noBridges[k]?.data?.jumps, summary.jumps) : null;
+        const hint = [
+          summary && from
+            ? `${summary.jumps} jumps from ${from}` +
+              (summary.hole
+                ? ` through a ${summary.hole.hub === 'thera' ? 'Thera' : 'Turnur'} hole in ${summary.hole.from}`
+                : '')
+            : null,
+          without !== null ? `Without Ansiblex bridges: ${without}` : null,
+        ]
+          .filter(Boolean)
+          .join('\n');
+        const trigger = (
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className={styles.pinChip}
+              aria-label={`${name}: ${value}${from ? ` from ${from}` : ''}. Show the ways there`}
+            >
+              <Pin aria-hidden />
+              <span>{name}</span>
+              <b>{value}</b>
+              {without !== null && <small>{without}</small>}
+            </button>
+          </PopoverTrigger>
+        );
         return (
           <Popover key={id}>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                className={styles.pinChip}
-                aria-label={`${name}: ${value}${from ? ` from ${from}` : ''}. Show the ways there`}
-                title={
-                  summary && from
-                    ? `${summary.jumps} jumps from ${from}` +
-                      (summary.hole
-                        ? ` through a ${summary.hole.hub === 'thera' ? 'Thera' : 'Turnur'} hole in ${summary.hole.from}`
-                        : '')
-                    : undefined
-                }
-              >
-                <Pin aria-hidden />
-                <span>{name}</span>
-                <b>{value}</b>
-                {summary && noAnsiblex(noBridges[k]?.data?.jumps, summary.jumps) !== null && (
-                  <small title="Without Ansiblex bridges">
-                    {noAnsiblex(noBridges[k]?.data?.jumps, summary.jumps)}
-                  </small>
-                )}
-              </button>
-            </PopoverTrigger>
+            {hint ? <NodeHint text={hint}>{trigger}</NodeHint> : trigger}
             <PopoverContent
               width={380}
               align="start"
@@ -272,11 +276,7 @@ function PinnedCard({
             {ways.map(({ exit, route }) => {
               return (
                 <li key={exit.solarSystemId}>
-                  <button
-                    type="button"
-                    onClick={() => onSelect(exit.solarSystemId)}
-                    title={`${exit.name}: show on the map`}
-                  >
+                  <button type="button" onClick={() => onSelect(exit.solarSystemId)}>
                     <span style={{ color: stepClassColor({ ...exit, invasion: undefined }) }}>
                       {stepClass(exit)}
                     </span>{' '}

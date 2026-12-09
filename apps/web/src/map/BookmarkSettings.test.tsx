@@ -73,10 +73,10 @@ describe('BookmarkLabelSettings', () => {
     serve({ viewport: null, bookmarkTemplate: null, updatedAt: 0 }, bodies);
     const user = userEvent.setup();
     renderWithProviders(
-      <>
+      <TooltipProvider>
         <BookmarkLabelSettings map={map} canManage={false} />
         <Toaster />
-      </>,
+      </TooltipProvider>,
     );
     // Not a manager: the map default is read-only.
     expect(screen.queryByRole('button', { name: 'Save for everyone' })).toBeNull();

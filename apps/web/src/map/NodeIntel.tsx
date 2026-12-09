@@ -2,6 +2,8 @@
 
 import {
   cloneElement,
+  createContext,
+  useContext,
   useEffect,
   useId,
   type CSSProperties,
@@ -31,6 +33,16 @@ function keyboardFocus(el: Element): boolean {
 
 type Trigger = ReactElement<HTMLAttributes<HTMLElement> & { 'data-popup'?: string }>;
 
+const InPopup = createContext(false);
+
+/**
+ * Content of a map popup that is open (the stations peek). Its own hints belong to it: they show in
+ * the app's tooltip on hover without closing it, instead of taking its place in `mapPopups`.
+ */
+export function InsideMapPopup({ children }: { children: ReactNode }) {
+  return <InPopup.Provider value>{children}</InPopup.Provider>;
+}
+
 /**
  * A popup on the map node or a part of it, in the app's tooltip; only one shows on the map at a
  * time (`mapPopups`). A part's popup opens after the usual hover delay while a mouse rests on it,
@@ -53,7 +65,15 @@ export function NodePopup({
 }) {
   const key = useId();
   const open = usePopupOpen(key);
+  const nested = useContext(InPopup);
   useEffect(() => () => mapPopups.close(key), [key]);
+  if (nested) {
+    return (
+      <Tooltip side={side} align={align} content={content}>
+        {children}
+      </Tooltip>
+    );
+  }
   const own = children.props;
   const mouse = (e: PointerEvent<HTMLElement>) => e.pointerType === 'mouse' && e.buttons === 0;
   const trigger = cloneElement(children, {
@@ -216,16 +236,7 @@ function NodeKillList({
  * minus (-5, -10) or equals sign (neutral), next to a name. The name keeps its own colour, since
  * the game's dark blue and red are not readable as text on a dark panel.
  */
-export function StandingTag({
-  standing,
-  className,
-  hint = true,
-}: {
-  standing: StandingTone;
-  className?: string;
-  /** False where the app's own tooltip names it (System info): no browser title. */
-  hint?: boolean;
-}) {
+export function StandingTag({ standing, className }: { standing: StandingTone; className?: string }) {
   const sign = standing === 'excellent' || standing === 'good' ? '+' : standing === 'neutral' ? '=' : '−';
   return (
     <span
@@ -234,7 +245,6 @@ export function StandingTag({
       style={{ background: cssVar(STANDING_COLOR[standing]) }}
       role="img"
       aria-label={`Standing ${STANDING_LABEL[standing]}`}
-      title={hint ? `Your standing: ${STANDING_LABEL[standing]}` : undefined}
     >
       {sign}
     </span>

@@ -93,7 +93,7 @@ export function SignatureEditor({
   const listed = new Set([...choices.statics, ...choices.wandering]);
   const typeOption = (c: string) => ({
     value: c,
-    label: <TypeLabel code={c} title={typeFacts(catalog.byCode.get(c))} />,
+    label: <TypeLabel code={c} hint={typeFacts(catalog.byCode.get(c))} />,
   });
   const typeOptions = [
     { value: NONE, label: 'Not known yet' },

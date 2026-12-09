@@ -19,7 +19,7 @@ import {
 } from '@darkbeacon/shared';
 import { api, ApiError } from '../lib/api';
 import { mapKey } from '../lib/session-keys';
-import { Button, Card, CardBody, CardFooter, CardHeader, Input, useToast } from '../ui';
+import { Button, Card, CardBody, CardFooter, CardHeader, Input, Tooltip, useToast } from '../ui';
 import { BookmarkNumberingCard, OrderPicker } from './BookmarkNumbering';
 import { useMapPreferences } from './useMapPreferences';
 import styles from './BookmarkSettings.module.css';
@@ -126,20 +126,20 @@ export function TemplatePicker({
           )}
           <div className={styles.variables} aria-label="Variables">
             {(Object.keys(BOOKMARK_VARIABLES) as BookmarkVariable[]).map((v) => (
-              <button
-                key={v}
-                type="button"
-                className={styles.variable}
-                title={BOOKMARK_VARIABLES[v]}
-                disabled={disabled}
-                onClick={() => {
-                  const next = `${value.trimEnd()} {${v}}`.trim();
-                  setDraft(next);
-                  onChange(next);
-                }}
-              >
-                {`{${v}}`}
-              </button>
+              <Tooltip key={v} content={BOOKMARK_VARIABLES[v]}>
+                <button
+                  type="button"
+                  className={styles.variable}
+                  disabled={disabled}
+                  onClick={() => {
+                    const next = `${value.trimEnd()} {${v}}`.trim();
+                    setDraft(next);
+                    onChange(next);
+                  }}
+                >
+                  {`{${v}}`}
+                </button>
+              </Tooltip>
             ))}
           </div>
         </div>

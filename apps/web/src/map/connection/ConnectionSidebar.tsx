@@ -52,6 +52,7 @@ import {
   Skeleton,
   useToast,
 } from '../../ui';
+import { NodeHint } from '../NodeIntel';
 import { PanelSection } from './PanelSection';
 import { PanelShell } from './PanelShell';
 import { DesignationPill } from '../widgets/SystemDetails';
@@ -110,7 +111,7 @@ function typeLine(c: ConnectionDto, intel: ConnectionIntelDto | undefined): Reac
   if (c.type === 'gate') return 'Stargate';
   if (c.type === 'bridge') return 'Ansiblex jump bridge';
   const code = intel?.wormholeType;
-  const guess = intel?.wormholeTypeFrom === 'static' ? ' (static, a guess)' : '';
+  const guess = intel?.wormholeTypeFrom === 'static' ? ', likely the static' : '';
   if (!code) return 'Wormhole, type unknown';
   return (
     <>
@@ -145,7 +146,7 @@ function ConnectionIdentity({
   const life = gameLifetime(c, now);
   const eol = wormhole && c.timeStatus === 'eol' && life !== 'expired' ? eolRemaining(c.eolAt, now) : null;
   const end = (id: number, name: string) => (
-    <button type="button" className={styles.end} onClick={() => onSelectSystem(id)} title={`Select ${name}`}>
+    <button type="button" className={styles.end} onClick={() => onSelectSystem(id)}>
       <DesignationPill info={universe.get(id)} />
       <span className={styles.endName}>{name}</span>
     </button>
@@ -378,8 +379,12 @@ function MassEstimate({
           data-status={m.estimatedStatus ?? c.massStatus}
           style={{ left: pct(m.range.min), width: `calc(${pct(m.range.max)} - ${pct(m.range.min)})` }}
         />
-        <span className={styles.barMark} style={{ left: pct(0.5 * m.total) }} title="50 %: reduced below" />
-        <span className={styles.barMark} style={{ left: pct(0.1 * m.total) }} title="10 %: critical below" />
+        <NodeHint text="50 %: reduced below">
+          <span className={styles.barMark} style={{ left: pct(0.5 * m.total) }} />
+        </NodeHint>
+        <NodeHint text="10 %: critical below">
+          <span className={styles.barMark} style={{ left: pct(0.1 * m.total) }} />
+        </NodeHint>
       </div>
       <p className={styles.massLine}>
         {m.passages === 0 ? (
