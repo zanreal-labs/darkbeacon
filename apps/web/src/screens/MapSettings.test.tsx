@@ -172,9 +172,34 @@ describe('map settings dialog', () => {
     await user.type(search, 'snap');
     expect(screen.queryAllByRole('tab')).toEqual([]);
     expect(screen.queryByText('No setting matches')).toBeNull();
+    // The pane shows no section that has nothing to do with it, only the way to Map view.
+    expect(screen.queryByRole('tabpanel')).toBeNull();
+    expect(screen.getByText("Map view is your own setting, not the map's")).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open Map view' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Map view' }));
     await screen.findByRole('dialog', { name: 'Map view' });
     expect(window.location.search).toBe('?settings=view');
+  });
+
+  it('opens the first section that matches, not the one open before', async () => {
+    const user = userEvent.setup();
+    open('/m/home-chain?settings=transfer');
+    await screen.findByRole('dialog', { name: 'Map settings' });
+    await user.type(screen.getByRole('textbox', { name: 'Search settings' }), 'copy');
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Access', 'Copy and hand over']);
+    expect(screen.getByRole('tab', { name: 'Access', selected: true })).toBeTruthy();
+    expect(window.location.search).toBe('?settings=access');
+  });
+
+  it('opens Tracking from the pane when only Tracking has it', async () => {
+    const user = userEvent.setup();
+    open('/m/home-chain?settings=automap');
+    await screen.findByRole('dialog', { name: 'Map settings' });
+    await user.type(screen.getByRole('textbox', { name: 'Search settings' }), 'tracking');
+    expect(screen.queryByRole('tabpanel')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Open Tracking' }));
+    await screen.findByRole('dialog', { name: 'Tracking' });
+    expect(window.location.search).toBe('?settings=tracking');
   });
 
   it('finds the auto-mapping scope under Auto-mapping', async () => {

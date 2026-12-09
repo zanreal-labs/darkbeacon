@@ -438,12 +438,15 @@ function MapSettingsSheet({ map, role }: { map: MapDto; role: MapRole | null | u
   const listed = needle ? sections.filter((s) => matches(s, needle)) : sections;
   // A person's own settings open on their own; the search still leads to them.
   const elsewhere = needle ? PERSONAL.filter((p) => matches(p, needle)) : [];
+  // No section has it: the pane says so (and opens Tracking or Map view when they have it).
+  const none = needle !== '' && listed.length === 0;
+  // A search always opens its first matching section, never the one open before it.
   const search = (value: string) => {
     setQuery(value);
     const next = value.trim().toLowerCase();
-    if (!next || (current && matches(current, next))) return;
+    if (!next) return;
     const hit = sections.find((s) => matches(s, next));
-    if (hit) show(hit.id);
+    if (hit && hit.id !== current?.id) show(hit.id);
   };
   // Brings the first setting whose label matches into view in the open section.
   useEffect(() => {
@@ -480,7 +483,7 @@ function MapSettingsSheet({ map, role }: { map: MapDto; role: MapRole | null | u
       >
         <Tabs
           ref={body}
-          value={current.id}
+          value={none ? '' : current.id}
           onValueChange={show}
           orientation="vertical"
           className={dialog.layout}
@@ -525,10 +528,29 @@ function MapSettingsSheet({ map, role }: { map: MapDto; role: MapRole | null | u
                 ))}
               </div>
             )}
-            {listed.length === 0 && elsewhere.length === 0 && (
-              <p className={dialog.noMatch}>No setting matches</p>
-            )}
           </div>
+          {none && (
+            <div className={`${dialog.panel} ${dialog.nothing}`}>
+              <EmptyState
+                compact
+                title={
+                  elsewhere.length === 0
+                    ? 'No setting matches'
+                    : elsewhere.length === 1
+                      ? `${elsewhere[0]!.title} is your own setting, not the map's`
+                      : `${elsewhere.map((p) => p.title).join(' and ')} are your own settings, not the map's`
+                }
+                actions={
+                  elsewhere.length > 0 &&
+                  elsewhere.map((p) => (
+                    <Button key={p.id} icon={p.icon} onClick={() => show(p.id)}>
+                      Open {p.title}
+                    </Button>
+                  ))
+                }
+              />
+            </div>
+          )}
           {sections.map((s) => (
             <TabsContent key={s.id} value={s.id} className={dialog.panel}>
               {s.render(map, can)}
