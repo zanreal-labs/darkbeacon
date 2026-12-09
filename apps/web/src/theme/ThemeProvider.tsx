@@ -54,8 +54,13 @@ interface ThemeContextValue {
   setPreference(id: string): void;
   /** @deprecated alias of `setPreference`. */
   setTheme(id: string): void;
-  /** Re-reads installed themes and the account's choice (after sign-in or an admin change). */
+  /** Re-reads installed themes and the account's choice (after an admin change). */
   refresh(): void;
+  /**
+   * The signed-in account (null signed out): the list is read again only when the last answer
+   * was for someone else, so a page load asks once, and a sign-in or a switch asks again.
+   */
+  syncAccount(accountId: string | null): void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -195,6 +200,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // Until the theme list answered, a theme package is unknown here; the head script applied it.
   const [listed, setListed] = useState(false);
   const [version, setVersion] = useState(0);
+  // Whose choice the last answer carried (undefined: none yet), and the account the page shows.
+  const [answeredFor, setAnsweredFor] = useState<string | null | undefined>(undefined);
+  const [account, setAccount] = useState<string | null | undefined>(undefined);
+  const syncedFor = useRef<string | null | undefined>(undefined);
   const system = useSystemColorScheme();
   const themesRef = useRef(themes);
   useEffect(() => {
@@ -211,6 +220,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         installPackageThemes(all.filter((t) => !t.builtIn));
         setThemes(all);
         setDefaultThemeId(data.defaultThemeId);
+        setAnsweredFor(data.accountId);
         const known = (id: string | null) =>
           id !== null && (id === SYSTEM_THEME_ID || all.some((t) => t.id === id)) ? id : null;
         const chosen = known(data.selectedThemeId) ?? known(storedPreference()) ?? data.defaultThemeId;
@@ -229,6 +239,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, [version]);
+
+  // The account the page shows is not the one the list was read for: read it once more.
+  useEffect(() => {
+    if (account === undefined || !listed || answeredFor === account || syncedFor.current === account) return;
+    syncedFor.current = account;
+    setVersion((v) => v + 1);
+  }, [account, listed, answeredFor]);
 
   const resolvedId = resolveThemePreference(preference, system);
   const resolved = themes.find((t) => t.id === resolvedId);
@@ -274,6 +291,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setPreference,
       setTheme: setPreference,
       refresh: () => setVersion((v) => v + 1),
+      syncAccount: setAccount,
     }),
     [theme, preference, themes, defaultThemeId, setPreference],
   );

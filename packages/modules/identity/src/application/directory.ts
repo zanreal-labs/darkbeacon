@@ -1,6 +1,6 @@
 import { requireAccount, type Actor, type Clock } from '@darkbeacon/core';
 import type { EveEntityCategory, EveEntityDto, EveSearchResultDto } from '@darkbeacon/shared';
-import type { EveDirectory, EveName } from '../ports/eve-directory.js';
+import type { EveDirectory, EveName, EveNameStore, StoredEveName } from '../ports/eve-directory.js';
 import type { AccountRepository } from '../ports/account-repository.js';
 import type { CharacterService } from './characters.js';
 
@@ -9,11 +9,15 @@ export interface EveDirectoryDeps {
   characters: CharacterService;
   accounts: AccountRepository;
   clock: Clock;
+  /** Where names and tickers are kept between restarts; memory only without it. */
+  store?: EveNameStore;
 }
 
 /** ESI caches search for an hour; names and tickers change rarely (renames, ticker changes). */
 const SEARCH_TTL_MS = 60 * 60 * 1000;
 const NAME_TTL_MS = 24 * 60 * 60 * 1000;
+/** A stored name or ticker is used for a week (as intel uses the same book), then read again. */
+const STORED_NAME_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** ESI's minimum search length. */
 export const ESI_SEARCH_MIN = 3;
 const RESULTS = 20;
@@ -27,7 +31,8 @@ interface Cached<T> {
 /**
  * Names of EVE characters, corporations and alliances for the pickers: ESI search through one
  * of the caller's characters (scope esi-search.search_structures.v1), an exact-name fallback
- * through `POST /universe/ids`, and ids resolved to names and tickers, all cached in memory.
+ * through `POST /universe/ids`, and ids resolved to names and tickers, cached in memory and kept
+ * in the store (a week fresh), so a restart serves them without asking ESI.
  */
 export class EveDirectoryService {
   private readonly searches = new Map<string, Cached<number[]>>();
@@ -74,11 +79,33 @@ export class EveDirectoryService {
   /** Names and tickers of these ids; unknown ids (and other categories) are left out. */
   async entities(ids: readonly number[]): Promise<EveEntityDto[]> {
     const unique = [...new Set(ids)];
-    const missing = unique.filter((id) => this.fresh(this.names, id, NAME_TTL_MS) === undefined);
+    let missing = unique.filter((id) => this.fresh(this.names, id, NAME_TTL_MS) === undefined);
+    const stored = missing.length > 0 ? await this.stored(missing) : new Map<number, StoredEveName>();
+    const now = this.deps.clock.now();
+    for (const [id, row] of stored) {
+      if (now - row.updatedAt > STORED_NAME_TTL_MS || !isEntityCategory(row.category)) continue;
+      this.remember(this.names, id, { id, name: row.name, category: row.category });
+      if (row.ticker !== undefined) this.remember(this.tickers, id, row.ticker);
+    }
+    missing = missing.filter((id) => this.fresh(this.names, id, NAME_TTL_MS) === undefined);
     if (missing.length > 0) {
       const found = await this.deps.directory.names(missing);
       for (const id of missing) this.remember(this.names, id, null);
       for (const name of found) this.remember(this.names, name.id, name);
+      // A ticker already known stays with its name (renamed: looked up again).
+      await this.save(
+        found.map((n) => {
+          const old = stored.get(n.id);
+          if (old?.name === n.name && old.ticker !== undefined) this.remember(this.tickers, n.id, old.ticker);
+          return {
+            id: n.id,
+            name: n.name,
+            category: n.category,
+            ...(old?.name === n.name && old.ticker !== undefined ? { ticker: old.ticker } : {}),
+            updatedAt: now,
+          };
+        }),
+      );
     }
     const result: EveEntityDto[] = [];
     for (const id of unique) {
@@ -93,9 +120,25 @@ export class EveDirectoryService {
   private async ticker(category: 'corporation' | 'alliance', id: number): Promise<string | null> {
     const hit = this.fresh(this.tickers, id, NAME_TTL_MS);
     if (hit !== undefined) return hit;
-    const ticker = await this.deps.directory.ticker(category, id).catch(() => null);
-    this.remember(this.tickers, id, ticker);
-    return ticker;
+    const ticker = await this.deps.directory.ticker(category, id).catch(() => undefined);
+    // A failed lookup is kept in memory a while, never stored.
+    this.remember(this.tickers, id, ticker ?? null);
+    const name = this.fresh(this.names, id, NAME_TTL_MS);
+    if (ticker !== undefined && name) {
+      await this.save([{ id, name: name.name, category, ticker, updatedAt: this.deps.clock.now() }]);
+    }
+    return ticker ?? null;
+  }
+
+  /** What the store knows of these ids; nothing when it cannot be read. */
+  private async stored(ids: readonly number[]): Promise<Map<number, StoredEveName>> {
+    if (!this.deps.store) return new Map();
+    return this.deps.store.names(ids).catch(() => new Map<number, StoredEveName>());
+  }
+
+  private async save(rows: StoredEveName[]): Promise<void> {
+    if (!this.deps.store || rows.length === 0) return;
+    await this.deps.store.saveNames(rows).catch(() => undefined);
   }
 
   private fresh<K, T>(cache: Map<K, Cached<T>>, key: K, ttl: number): T | undefined {
@@ -125,4 +168,9 @@ export function rank(entities: EveEntityDto[], text: string): EveEntityDto[] {
     return 2;
   };
   return [...entities].sort((a, b) => score(a) - score(b) || a.name.localeCompare(b.name));
+}
+
+const ENTITY_CATEGORIES: ReadonlySet<string> = new Set(['character', 'corporation', 'alliance']);
+function isEntityCategory(category: string): category is EveEntityCategory {
+  return ENTITY_CATEGORIES.has(category);
 }

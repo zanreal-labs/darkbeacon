@@ -32,6 +32,7 @@ import {
 import { DiscordBotHttp } from '../../adapters/identity/discord-bot-http.js';
 import { DiscordHttpProvider } from '../../adapters/identity/discord-http.js';
 import { EsiDirectoryHttp } from '../../adapters/identity/esi-directory-http.js';
+import { KyselyIntelRepository } from '../../adapters/intel/kysely-intel-repository.js';
 import { EsiPublicHttp } from '../../adapters/identity/esi-public-http.js';
 import { EveSsoHttp } from '../../adapters/identity/eve-sso-http.js';
 import { KyselyUserPreferences } from '../../adapters/identity/kysely-user-preferences.js';
@@ -154,14 +155,17 @@ const AFFILIATION_INTERVAL_MS = 10 * 60 * 1000;
         clock: Clock,
         fetchFn: FetchLike,
         config: AppConfig,
+        database: Database,
       ) =>
         new EveDirectoryService({
           directory: new EsiDirectoryHttp(clock, fetchFn, `Darkbeacon (${config.publicUrl})`),
           characters,
           accounts,
           clock,
+          // The instance's name book (intel_names), shared with intel.
+          store: new KyselyIntelRepository(database),
         }),
-      inject: [CharacterService, ACCOUNTS, CLOCK, HTTP_FETCH, APP_CONFIG],
+      inject: [CharacterService, ACCOUNTS, CLOCK, HTTP_FETCH, APP_CONFIG, Database],
     },
     {
       provide: DiscordBotService,

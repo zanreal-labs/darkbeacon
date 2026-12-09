@@ -43,11 +43,12 @@ function toThemeDto(theme: InstalledTheme): ThemeDto {
   };
 }
 
-function toThemesDto(overview: ThemeOverview): ThemesDto {
+function toThemesDto(overview: ThemeOverview, actor: Actor | null): ThemesDto {
   return {
     themes: [...builtIn, ...overview.installed.map(toThemeDto)],
     defaultThemeId: overview.defaultThemeId,
     selectedThemeId: overview.selectedThemeId,
+    accountId: actor?.kind === 'account' ? actor.id : null,
   };
 }
 
@@ -60,7 +61,7 @@ export class ThemesController {
 
   @Get(nestPath(r.list.path))
   async list(@CurrentActor() actor: Actor | null): Promise<ThemesDto> {
-    return toThemesDto(await this.themes.overview(actor));
+    return toThemesDto(await this.themes.overview(actor), actor);
   }
 
   @Put(nestPath(r.select.path))
@@ -77,7 +78,7 @@ export class ThemesController {
       'set-cookie',
       themeCookie(themeId, pkg?.colorScheme ?? null, this.config.publicUrl.startsWith('https://')),
     );
-    return toThemesDto(overview);
+    return toThemesDto(overview, actor);
   }
 
   @Put(nestPath(r.setDefault.path))
@@ -85,7 +86,7 @@ export class ThemesController {
     @CurrentActor() actor: Actor | null,
     @Body(new ZodPipe(SetDefaultThemeRequest)) body: SetDefaultThemeRequest,
   ): Promise<ThemesDto> {
-    return toThemesDto(await this.themes.setDefault(actor, body.themeId));
+    return toThemesDto(await this.themes.setDefault(actor, body.themeId), actor);
   }
 
   @Post(nestPath(r.install.path))

@@ -67,6 +67,8 @@ import {
   EsiPublicStructures,
   EsiStructureReader,
 } from '../../adapters/routing/esi-structures.js';
+import { EsiAnswerCache } from '../../adapters/routing/esi-answer-cache.js';
+import { KyselyEsiResponseStore } from '../../adapters/routing/kysely-esi-responses.js';
 import {
   AccountAlliances,
   EsiAnsiblexSearch,
@@ -126,6 +128,7 @@ const PUBLIC_STRUCTURES = 'PublicStructureRepository';
 const ACCESS_STRUCTURES = 'AccessStructureCache';
 const ACCESS_SEARCH = 'AccessStructureSearch';
 const STRUCTURE_READER = 'EsiStructureReader';
+const ESI_ANSWERS = 'EsiAnswerCache';
 const CORPORATION_NAMES = 'CorporationNames';
 
 const { version } = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as {
@@ -521,14 +524,22 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
     },
     {
       provide: CORPORATION_ALLIANCES,
-      useFactory: (config: AppConfig, clock: Clock, fetchFn: typeof fetch) =>
+      useFactory: (config: AppConfig, clock: Clock, fetchFn: typeof fetch, answers: EsiAnswerCache) =>
         new EsiCorporationAlliances({
           fetch: fetchFn,
           userAgent: userAgent(config),
           baseUrl: config.esiBaseUrl,
           clock,
+          answers,
         }),
-      inject: [APP_CONFIG, CLOCK, HTTP_FETCH],
+      inject: [APP_CONFIG, CLOCK, HTTP_FETCH, ESI_ANSWERS],
+    },
+    {
+      // ESI answers kept in the database until their Expires (structures, corporations' alliances).
+      provide: ESI_ANSWERS,
+      useFactory: (database: Database, clock: Clock) =>
+        new EsiAnswerCache(new KyselyEsiResponseStore(database), clock),
+      inject: [Database, CLOCK],
     },
     {
       provide: ALLIANCES,
@@ -563,14 +574,16 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
     {
       // Every structure read of the server shares one error window.
       provide: STRUCTURE_READER,
-      useFactory: (config: AppConfig, clock: Clock, fetchFn: typeof fetch) =>
+      useFactory: (config: AppConfig, clock: Clock, fetchFn: typeof fetch, answers: EsiAnswerCache) =>
         new EsiStructureReader({
           fetch: fetchFn,
           userAgent: userAgent(config),
           baseUrl: config.esiBaseUrl,
           limit: new EsiErrorLimit({ clock }),
+          // Searches and reads kept per character until ESI's Expires, across restarts.
+          responses: answers,
         }),
-      inject: [APP_CONFIG, CLOCK, HTTP_FETCH],
+      inject: [APP_CONFIG, CLOCK, HTTP_FETCH, ESI_ANSWERS],
     },
     {
       // Corporation names and tickers as intel keeps them (stored, a week fresh).
