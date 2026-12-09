@@ -701,6 +701,43 @@
   margin: 0;
 }
 
+/* In the planner a system's line opens its numbers: the name line of a passed system, or the
+   line under a point's picker that says where it lands. */
+button.systemName,
+.legLine {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.legLine {
+  display: flex;
+  align-items: center;
+  gap: var(--dbk-space-2);
+  min-width: 0;
+  padding: 0 var(--dbk-space-3) var(--dbk-space-2);
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
+.legLine:hover,
+.legLine[aria-expanded='true'] {
+  color: var(--dbk-color-text);
+}
+
+button.systemName > svg,
+.legLine > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+  color: var(--dbk-color-text-muted);
+}
+
 .headActions {
   display: flex;
   align-items: center;

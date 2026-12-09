@@ -164,14 +164,14 @@ export function SystemCard({
       </div>
       <div className={styles.cardMeta}>
         {model.regionNames[model.regionOf[system]!]}
-        {hasStation(model, system) && ' · NPC station'}
+        {hasStation(model, system) && ', NPC station'}
       </div>
       {distance !== null && (
         <div className={styles.cardLine}>
           {formatLy(distance)} from {model.names[origin!]}
           {noCyno === null && (
             <span data-tone={distance <= rangeLy ? 'ok' : 'far'}>
-              {distance <= rangeLy ? ' · in range' : ' · out of range'}
+              {distance <= rangeLy ? ', in range' : ', out of range'}
             </span>
           )}
         </div>
@@ -217,12 +217,12 @@ export function SystemCard({
                 ) : (
                   <em data-hub={h.hub}>{h.hub === 'thera' ? 'Thera' : 'Turnur'} hole</em>
                 )}
-                <small>{facts.join(' · ')}</small>
+                <small>{facts.join(', ')}</small>
               </li>
             );
           })}
           {shownHoles.length < holes.length && (
-            <li data-more>+{holes.length - shownHoles.length} more · click for all</li>
+            <li data-more>+{holes.length - shownHoles.length} more, click for all</li>
           )}
         </ul>
       )}
@@ -284,7 +284,7 @@ export function SystemCard({
             </li>
           ))}
           {!docked && known.length > SHOWN_DOCKS && (
-            <li data-more>+{known.length - SHOWN_DOCKS} more · click for all</li>
+            <li data-more>+{known.length - SHOWN_DOCKS} more, click for all</li>
           )}
         </ul>
       )}

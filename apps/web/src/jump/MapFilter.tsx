@@ -101,11 +101,11 @@ export function MapFilter({
                 'Finding the systems…'
               ) : (
                 <>
-                  <strong>{formatNumber(count)}</strong> {count === 1 ? 'system' : 'systems'} · jumps land
-                  only there
+                  <strong>{formatNumber(count)}</strong> {count === 1 ? 'system' : 'systems'}, jumps land only
+                  there
                 </>
               )}
-              {lookingUp > 0 && <span> · looking up {formatNumber(lookingUp)} in range</span>}
+              {lookingUp > 0 && <span>, looking up {formatNumber(lookingUp)} in range</span>}
             </p>
             {filter.some((k) => k !== 'station') && docks.access === 'scope' && (
               <MenuItem onSelect={grant} icon={<KeyRound />} className={styles.mapFilterLink}>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { JumpPlanDto } from '@darkbeacon/shared';
+import { landingOf } from './docks';
 import { alternativeAt, dotRadius, toScreen, toWorld, type Overlay } from './draw';
 import { ARK, UNIVERSE } from './fixtures.test-support';
 import { formatMinutes, routeText } from './format';
@@ -125,5 +126,40 @@ describe('formatting', () => {
         'Fatigue at the end: 36 min',
       ].join('\n'),
     );
+  });
+});
+
+describe('where a jump lands', () => {
+  const FORTIZAR = 35833;
+  const KEEPSTAR = 35834;
+  const ASTRAHUS = 35832;
+
+  it('a system with the Fortizar asked for lands at it and never says it has none', () => {
+    // 9-OUGJ: a Fortizar among its structures, planned to land at Fortizars (the owner's case).
+    const fact = landingOf(['fortizar'], new Set([FORTIZAR]), false);
+    expect(fact).toEqual({ at: 'Fortizar', miss: null });
+  });
+
+  it('a system without one says so, and lands at nothing', () => {
+    expect(landingOf(['fortizar'], new Set([ASTRAHUS]), false)).toEqual({ at: null, miss: 'no Fortizar' });
+    expect(landingOf(['fortizar'], undefined, true)).toEqual({ at: null, miss: 'no Fortizar' });
+  });
+
+  it('names every kind asked for that stands there', () => {
+    expect(landingOf(['keepstar', 'fortizar'], new Set([FORTIZAR, KEEPSTAR]), false)).toEqual({
+      at: 'Keepstar, Fortizar',
+      miss: null,
+    });
+    expect(landingOf(['keepstar', 'fortizar'], new Set(), false)).toEqual({ at: null, miss: 'no dock' });
+  });
+
+  it('an NPC station counts when stations were asked for', () => {
+    expect(landingOf(['station'], undefined, true)).toEqual({ at: 'NPC station', miss: null });
+    expect(landingOf(['station'], undefined, false)).toEqual({ at: null, miss: 'no station' });
+    expect(landingOf(['station', 'fortizar'], undefined, true)).toEqual({ at: 'NPC station', miss: null });
+  });
+
+  it('says nothing when the pilot lands anywhere', () => {
+    expect(landingOf([], new Set([FORTIZAR]), true)).toEqual({ at: null, miss: null });
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endpointsReducer, type Endpoints } from './endpoints';
+import { endpointsReducer, settleTrip, type Endpoints, type Trip } from './endpoints';
 import { UNIVERSE } from './fixtures.test-support';
 import { buildStarModel } from './model';
 import { pushRecent, rankSystems, suggestionsFor, whyLabel, type SuggestionSources } from './suggest';
@@ -161,5 +161,83 @@ describe('start and destination', () => {
 
   it('clears both', () => {
     expect(endpointsReducer(both, { type: 'clear' })).toEqual({ origin: null, destination: null });
+  });
+});
+
+describe('the last system of a trip is its destination', () => {
+  // Jita > Ignoitton > Ahbazon > Ami.
+  const trip: Trip = { origin: JITA, stops: [IGNOITTON, AHBAZON], destination: AMI };
+
+  it('removing the destination makes the last stop the destination', () => {
+    expect(settleTrip({ ...trip, destination: null })).toEqual({
+      origin: JITA,
+      stops: [IGNOITTON],
+      destination: AHBAZON,
+    });
+  });
+
+  it('removing a stop in the middle keeps the destination and the order', () => {
+    expect(settleTrip({ ...trip, stops: [AHBAZON] })).toEqual({
+      origin: JITA,
+      stops: [AHBAZON],
+      destination: AMI,
+    });
+  });
+
+  it('removing the only stop leaves start and destination', () => {
+    expect(settleTrip({ origin: JITA, stops: [], destination: AMI })).toEqual({
+      origin: JITA,
+      stops: [],
+      destination: AMI,
+    });
+  });
+
+  it('removing the destination of a trip with one stop makes that stop the destination', () => {
+    expect(settleTrip({ origin: JITA, stops: [IGNOITTON], destination: null })).toEqual({
+      origin: JITA,
+      stops: [],
+      destination: IGNOITTON,
+    });
+  });
+
+  it('with only the start left, the trip is empty but for its start', () => {
+    expect(settleTrip({ origin: JITA, stops: [], destination: null })).toEqual({
+      origin: JITA,
+      stops: [],
+      destination: null,
+    });
+    // Empty pickers are no systems: they go with the destination.
+    expect(settleTrip({ origin: JITA, stops: [null, null], destination: null })).toEqual({
+      origin: JITA,
+      stops: [],
+      destination: null,
+    });
+  });
+
+  it('a trip back to its start without its stop keeps only the start', () => {
+    expect(settleTrip({ origin: JITA, stops: [], destination: JITA })).toEqual({
+      origin: JITA,
+      stops: [],
+      destination: null,
+    });
+  });
+
+  it('an empty picker moved below the destination hands it to the last system', () => {
+    expect(settleTrip({ origin: JITA, stops: [IGNOITTON, AMI], destination: null })).toEqual({
+      origin: JITA,
+      stops: [IGNOITTON],
+      destination: AMI,
+    });
+    expect(settleTrip({ origin: JITA, stops: [IGNOITTON, null], destination: null })).toEqual({
+      origin: JITA,
+      stops: [],
+      destination: IGNOITTON,
+    });
+  });
+
+  it('leaves a settled trip as it is, an empty stop before the destination too', () => {
+    expect(settleTrip(trip)).toBe(trip);
+    const adding: Trip = { origin: JITA, stops: [IGNOITTON, null], destination: AMI };
+    expect(settleTrip(adding)).toBe(adding);
   });
 });

@@ -103,6 +103,9 @@ describe('SharedJumpView', () => {
     expect(await screen.findByRole('heading', { name: 'Ignoitton > Ahbazon > Ami' })).toBeTruthy();
     const panel = screen.getByRole('complementary', { name: 'Shared jump route' });
     expect(within(panel).getByText('stop')).toBeTruthy();
+    // Planned with a filter (the plan's `dock` null): it cannot tell which structure a jump lands
+    // at, so it never says a system has none.
+    expect(panel.textContent).not.toMatch(/no station|no dock/);
     // The totals sit in the bubble over the map, priced at the hub.
     const totals = screen.getByRole('region', { name: 'Route totals' });
     expect(within(totals).getByText(/42M ISK/)).toBeTruthy();

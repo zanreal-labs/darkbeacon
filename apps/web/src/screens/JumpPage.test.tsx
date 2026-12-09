@@ -241,6 +241,15 @@ describe('JumpPage', () => {
     // Every leg shows in the trip's own list: the system between, then the destination's card.
     expect(route).toBeTruthy();
     expect(panel.querySelectorAll('[data-leg]')).toHaveLength(2);
+    // Each system is one line, its numbers folded until it is clicked.
+    expect(panel.querySelector('[data-leg="1"] dl')).toBeNull();
+    const amiLine = await waitFor(() => {
+      const line = panel.querySelector<HTMLElement>('[data-leg="1"] button[aria-expanded]');
+      expect(line).toBeTruthy();
+      return line!;
+    });
+    await user.click(amiLine);
+    expect(amiLine.getAttribute('aria-expanded')).toBe('true');
     // Where one can dock: Ami's card counts its public Astrahus and names it on hover.
     const ami = await within(panel).findByTitle('Haulers Rest', undefined, { timeout: 3000 });
     expect(ami.textContent).toBe('Docks1');
@@ -320,6 +329,13 @@ describe('JumpPage', () => {
     window.history.replaceState(null, '', '/jump?from=Ignoitton&to=Ami&ship=Ark');
     renderPage();
     const panel = await screen.findByRole('complementary', { name: 'Planner' });
+    // Who holds Ahbazon is among its numbers, folded under its line until it is clicked.
+    const line = await waitFor(() => {
+      const button = panel.querySelector<HTMLElement>('[data-leg="0"] button[aria-expanded]');
+      expect(button).toBeTruthy();
+      return button!;
+    });
+    await userEvent.setup().click(line);
     const red = await within(panel).findByText('RED');
     expect(red.getAttribute('data-tone')).toBe('terrible');
     expect(within(panel).queryByText('BLUE')).toBeNull();
@@ -398,9 +414,6 @@ describe('JumpPage', () => {
       } satisfies JumpPlanDto);
     };
     const leg = (n: number) => document.querySelector<HTMLElement>(`[data-leg="${n}"]`)!;
-    const fact = (n: number, term: string) =>
-      [...leg(n).querySelectorAll('dt')].find((dt) => dt.textContent === term)?.nextElementSibling
-        ?.textContent ?? null;
     const typesAsked: string[] = [];
 
     beforeEach(() => {
@@ -459,8 +472,10 @@ describe('JumpPage', () => {
         expect(requests.at(-1)).toMatchObject({ preferStations: false, landOnly: [AHBAZON] }),
       );
       expect(typesAsked).toContain('35834,40340');
-      // Ahbazon's Keepstar is where the first jump lands.
-      await waitFor(() => expect(fact(0, 'Lands at')).toBe('Keepstar'));
+      // Ahbazon's Keepstar is where the first jump lands, and its line says so, never that it has
+      // none (the plan is asked without docks: its `dock` is null).
+      await waitFor(() => expect(leg(0).textContent).toContain('lands at Keepstar'));
+      expect(leg(0).textContent).not.toMatch(/no Keepstar/);
       expect(within(filter).getByText(/jumps land only there/)).toBeTruthy();
 
       // Fortizars too: the map's own Fortizar in Ami counts, by the type name it was given.
@@ -484,6 +499,9 @@ describe('JumpPage', () => {
       renderPage();
       await screen.findByRole('region', { name: 'Route' });
       const show = () => within(leg(0)).getByRole('button', { name: /range from here/ });
+      // Folded: the system's line opens its numbers.
+      await waitFor(() => expect(leg(0).querySelector('button[aria-expanded="false"]')).toBeTruthy());
+      await user.click(leg(0).querySelector<HTMLElement>('button[aria-expanded]')!);
       await waitFor(() => expect(show()).toBeTruthy());
       expect(leg(0).hasAttribute('data-range')).toBe(false);
       await user.click(show());
@@ -533,23 +551,51 @@ describe('JumpPage', () => {
     expect(within(panel).getByRole('button', { name: 'Start here' })).toBeTruthy();
   });
 
-  it('adds the next destination at the bottom, and may end where it started', async () => {
+  it('adds a stop before the destination, and may end where it started', async () => {
     window.history.replaceState(null, '', '/jump?from=Ignoitton&to=Ami&ship=Ark');
     const user = userEvent.setup();
     renderPage();
     const panel = await screen.findByRole('complementary', { name: 'Planner' });
     await screen.findByRole('region', { name: 'Route' });
-    // Ami becomes the stop; an empty destination waits under it.
+    const asked = requests.length;
+    // An empty stop waits above Ami, which stays the destination: the route stays as it was.
     await user.click(within(panel).getByRole('button', { name: 'Add stop' }));
-    expect(panel.querySelector('[data-picker="stop"]')!.textContent).toMatch(/Ami/);
-    const destination = panel.querySelector<HTMLInputElement>('[data-picker="destination"] input')!;
-    expect(destination.value).toBe('');
-    // Back to the start: Ignoitton > Ami > Ignoitton.
-    await user.type(destination, 'Ignoi');
+    const stop = panel.querySelector<HTMLInputElement>('[data-picker="stop"] input')!;
+    expect(stop.value).toBe('');
+    await waitFor(() => expect(document.activeElement).toBe(stop));
+    expect(panel.querySelector('[data-picker="destination"]')!.textContent).toMatch(/Ami/);
+    expect(screen.getByRole('region', { name: 'Route' })).toBeTruthy();
+    expect(requests.length).toBe(asked);
+    // Back to the start: the stop picked, then moved below Ami, ends the trip.
+    await user.type(stop, 'Ignoi');
     await user.click(await screen.findByRole('option', { name: /Ignoitton/ }));
+    within(panel)
+      .getByRole('button', { name: /Move stop 1/ })
+      .focus();
+    await user.keyboard('{ArrowDown}');
     await waitFor(() =>
       expect(requests.at(-1)).toMatchObject({ origin: 30002647, via: [30005035], destination: 30002647 }),
     );
+    expect(panel.querySelector('[data-picker="destination"]')!.textContent).toMatch(/Ignoitton/);
+  });
+
+  it('removing the destination makes the last stop the destination; with only the start, no route', async () => {
+    window.history.replaceState(null, '', '/jump?from=Ignoitton&to=Ami&via=Jita&ship=Ark');
+    const user = userEvent.setup();
+    renderPage();
+    const panel = await screen.findByRole('complementary', { name: 'Planner' });
+    await screen.findByRole('region', { name: 'Route' });
+    await user.click(within(panel).getByRole('button', { name: 'Remove destination' }));
+    await waitFor(() =>
+      expect(requests.at(-1)).toMatchObject({ origin: 30002647, via: [], destination: 30000142 }),
+    );
+    expect(panel.querySelector('[data-picker="stop"]')).toBeNull();
+    expect(panel.querySelector('[data-picker="destination"]')!.textContent).toMatch(/Jita/);
+    await waitFor(() => expect(window.location.search).toBe('?from=Ignoitton&to=Jita&ship=Ark'));
+    // No stop left: the destination's button empties it; with only the start, no route.
+    const destination = panel.querySelector<HTMLElement>('[data-picker="destination"]')!;
+    await user.click(within(destination).getByRole('button', { name: 'Choose another' }));
+    expect(screen.queryByRole('region', { name: 'Route' })).toBeNull();
     expect(panel.querySelector('[data-picker="origin"]')!.textContent).toMatch(/Ignoitton/);
   });
 
@@ -599,7 +645,7 @@ describe('JumpPage', () => {
     // Folded away under its name; open, the range and where the levels come from.
     const skills = await within(panel).findByRole('button', { name: 'Skills' });
     await user.click(skills);
-    expect(await within(panel).findByText('9 ly range · From ESI · Ayla Vex')).toBeTruthy();
+    expect(await within(panel).findByText('9 ly range, from ESI (Ayla Vex)')).toBeTruthy();
     await waitFor(() =>
       expect(requests.at(-1)).toMatchObject({
         skills: { jdc: 4, jfc: 5, jf: 2 },
@@ -608,18 +654,18 @@ describe('JumpPage', () => {
     );
 
     await user.click(within(panel).getByRole('button', { name: /Route options/ }));
-    expect(within(panel).getByText('From ESI · Ayla Vex')).toBeTruthy();
+    expect(within(panel).getByText('From ESI (Ayla Vex)')).toBeTruthy();
     const fatigue = within(panel).getByLabelText('Fatigue now (min)');
     await user.clear(fatigue);
     await user.type(fatigue, '10');
-    expect(within(panel).queryByText('From ESI · Ayla Vex')).toBeNull();
+    expect(within(panel).queryByText('From ESI (Ayla Vex)')).toBeNull();
     await waitFor(() => expect(requests.at(-1)).toMatchObject({ fatigueNowMinutes: 10 }));
     // The skills still come from ESI: only the fatigue was edited.
     expect(requests.at(-1)).toMatchObject({ skills: { jdc: 4, jfc: 5, jf: 2 } });
 
     await user.click(within(panel).getByRole('button', { name: 'Read skills and fatigue from ESI again' }));
     await waitFor(() => expect(asked).toBe(2));
-    expect(await within(panel).findByText('From ESI · Ayla Vex')).toBeTruthy();
+    expect(await within(panel).findByText('From ESI (Ayla Vex)')).toBeTruthy();
     // The route for 42 minutes was planned before, so it comes from the cache.
     expect((within(panel).getByLabelText('Fatigue now (min)') as HTMLInputElement).value).toBe('42');
   });
@@ -642,7 +688,7 @@ describe('JumpPage', () => {
     });
     expect(grant.signIn()!.returnTo).toMatch(/^\/jump/);
     // Nothing from ESI: the remembered levels stay, and the card says they are assumed.
-    expect(within(panel).getByText('10 ly range · Assumed, not read from EVE')).toBeTruthy();
+    expect(within(panel).getByText('10 ly range, assumed, not read from EVE')).toBeTruthy();
   });
 
   it('reads the skills when only jump fatigue is missing, and offers fatigue as a quiet extra', async () => {
@@ -667,7 +713,7 @@ describe('JumpPage', () => {
     const skills = await within(panel).findByRole('button', { name: 'Skills' });
     await waitFor(() => expect(skills.hasAttribute('data-warn')).toBe(false));
     await user.click(skills);
-    expect(within(panel).getByText(/From ESI · Ayla Vex/)).toBeTruthy();
+    expect(within(panel).getByText(/from ESI \(Ayla Vex\)/)).toBeTruthy();
     expect(within(panel).getByText(/jump fatigue can come from EVE too/)).toBeTruthy();
     // One prompt: fatigue, not skills.
     const [fatigue, ...others] = within(panel).getAllByRole('button', { name: 'Grant access' });
@@ -687,7 +733,7 @@ describe('JumpPage', () => {
     const skills = await within(panel).findByRole('button', { name: 'Skills' });
     expect(skills.hasAttribute('data-warn')).toBe(false);
     await userEvent.setup().click(skills);
-    expect(within(panel).getByText(/Set by hand/)).toBeTruthy();
+    expect(within(panel).getByText(/set by hand/)).toBeTruthy();
   });
 
   it('plans with a level set by hand over the one ESI reads, until ESI is asked again', async () => {
@@ -718,7 +764,7 @@ describe('JumpPage', () => {
 
     await user.click(skills);
     await user.click(within(panel).getByRole('button', { name: 'Read skills and fatigue from ESI again' }));
-    expect(await within(panel).findByText(/From ESI · Ayla Vex/)).toBeTruthy();
+    expect(await within(panel).findByText(/from ESI \(Ayla Vex\)/)).toBeTruthy();
     await waitFor(() => expect(requests.at(-1)).toMatchObject({ skills: { jdc: 4, jfc: 3, jf: 3 } }));
   });
 
@@ -1220,8 +1266,8 @@ describe('JumpPage', () => {
       const runs = await within(panel).findAllByRole('button', { name: /by gate/ });
       // Tanoo, Lashesih, Akpivem folded; Jita (where Thera is taken), Thera, Ahbazon shown; Jark folded.
       expect(runs.map((r) => r.textContent)).toEqual([
-        '3 jumps by gate· Derelik → The Forge',
-        '1 jump by gate· Domain',
+        '3 jumps by gateDerelik → The Forge',
+        '1 jump by gateDomain',
       ]);
       expect(
         [...panel.querySelectorAll('[data-kind]')].map((l) => l.textContent?.match(/[A-Z][a-z]+/)?.[0]),
