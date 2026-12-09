@@ -219,11 +219,13 @@ export const ConnectionEdge = memo(function ConnectionEdge({
       data-size={c.shipSize}
       data-active={hover || selected || undefined}
       data-pending={c.id.startsWith('pending:') || undefined}
-      onMouseEnter={() => {
+      // A mouse resting on it only: a tap (a phone) selects it, and its panel is the one popup.
+      onPointerEnter={(e) => {
+        if (e.pointerType !== 'mouse' || e.buttons !== 0) return;
         setHover(true);
         mapPopups.open(edgeKey(id));
       }}
-      onMouseLeave={() => {
+      onPointerLeave={() => {
         setHover(false);
         mapPopups.close(edgeKey(id));
       }}

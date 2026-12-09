@@ -779,9 +779,10 @@ footer:has(> .bandGap) {
   list-style: none;
 }
 
+/* The name and ticker take what they need first; what the line says after them has the rest. */
 .pilot {
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto 20px;
+  grid-template-columns: 18px minmax(0, max-content) minmax(0, 1fr) 20px;
   gap: 6px;
   align-items: center;
   min-height: 22px;
@@ -956,8 +957,10 @@ footer:has(> .bandGap) {
 }
 
 .pilotShip {
+  container: pilot-ship / inline-size;
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
   min-width: 0;
   color: var(--dbk-color-text-muted);
@@ -965,15 +968,48 @@ footer:has(> .bandGap) {
   white-space: nowrap;
 }
 
-/* The ship's type, as wide as Wanderer's (120 px), then cut. A place is never cut. */
+/* The ship's type, as wide as Wanderer's (120 px), then cut. */
 .pilotShipName {
   max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.pilotShipName[data-where] {
-  max-width: none;
+/*
+ * A place gives way to the name: the system's name is cut first, then dropped when the line is
+ * narrow; its label in brackets ("(Home)") stays, cut only when nothing else is left.
+ */
+.pilotPlace {
+  display: inline-flex;
+  flex: 0 1 auto;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  outline-offset: 1px;
+}
+
+.pilotPlaceName {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pilotPlaceLabel {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pilotPlace:has(.pilotPlaceLabel) .pilotPlaceName {
+  min-width: 2ch;
+}
+
+@container pilot-ship (max-width: 120px) {
+  .pilotPlace:has(.pilotPlaceLabel) .pilotPlaceName {
+    display: none;
+  }
 }
 
 /* On the map: the name is a button that centres the map on the pilot. */

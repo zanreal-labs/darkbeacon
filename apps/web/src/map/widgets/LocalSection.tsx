@@ -213,6 +213,23 @@ export function LocalSection({
 }
 
 /**
+ * Where a pilot is ("Whatever Bay Forward Operating Staging (Home)"): the system's name gives way
+ * first, cut and then dropped when the row is narrow, its label in brackets stays; the whole place
+ * in the tooltip. The pilot's name never gives way to it.
+ */
+function PilotPlace({ where }: { where: string }) {
+  const [, name, label] = /^(.*?)\s*(\([^()]*\))?$/.exec(where) ?? [where, where, undefined];
+  return (
+    <Tooltip content={where}>
+      <span className={styles.pilotPlace} tabIndex={0}>
+        {name && <span className={styles.pilotPlaceName}>{name}</span>}
+        {label && <span className={styles.pilotPlaceLabel}>{label}</span>}
+      </span>
+    </Tooltip>
+  );
+}
+
+/**
  * One pilot on one line, the same row in Local and in On the map: portrait, name, the alliance's
  * ticker (else the corporation's) muted, then what the list says of them (the ship's type or name
  * in Local, the place in On the map), a mark when docked, the ship's icon with its type on hover,
@@ -271,10 +288,10 @@ export function PilotRow({
         <span className="error">Sign-in expired</span>
       ) : (
         <span className={styles.pilotShip}>
-          {said && (
-            <span className={styles.pilotShipName} data-where={where !== undefined || undefined}>
-              {said}
-            </span>
+          {where !== undefined ? (
+            <PilotPlace where={where} />
+          ) : (
+            said && <span className={styles.pilotShipName}>{said}</span>
           )}
           {c.online && c.docked && (
             <Tooltip content="Docked">

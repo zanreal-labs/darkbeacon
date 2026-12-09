@@ -71,6 +71,9 @@ const line = (container: HTMLElement) => container.querySelector<SVGPathElement>
 const core = (container: HTMLElement) => container.querySelector<SVGPathElement>('[data-layer="mass"]');
 const label = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-edge-label]')!;
 
+/** A mouse resting on the edge: only a mouse opens its card. */
+const MOUSE = { pointerType: 'mouse' };
+
 describe('ConnectionEdge', () => {
   it('draws a healthy wormhole as a thin two-layer curve between facing sides, without any text', async () => {
     const { container } = await renderEdge(connectionFixture('c1', 1, 2));
@@ -131,24 +134,34 @@ describe('ConnectionEdge', () => {
     expect(rings.map((b) => [b.dataset.bubble, b.getAttribute('cx')])).toEqual([['source', '224']]);
     // No browser title on the ring: the hover card is the one popup, and it says which hole.
     expect(rings[0]!.querySelector('title')).toBeNull();
-    fireEvent.mouseEnter(container.querySelector('.react-flow__edge g')!);
+    fireEvent.pointerEnter(container.querySelector('.react-flow__edge g')!, MOUSE);
     const tip = await screen.findByRole('tooltip');
     expect(tip.textContent).toContain('Bubble at J100001: ABC-123');
+  });
+
+  it('opens no card for a tap: on a phone the connection panel is the one popup', async () => {
+    const { container } = await renderEdge(connectionFixture('c6', 1, 2));
+    const edge = container.querySelector('.react-flow__edge g')!;
+    fireEvent.pointerEnter(edge, { pointerType: 'touch' });
+    // iOS also sends the mouse events of a tap, without a pointer of its own.
+    fireEvent.mouseEnter(edge);
+    fireEvent.mouseOver(edge);
+    expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
   it('is the one popup on the map: a context menu closes it, and it does not open while one is open', async () => {
     const { container } = await renderEdge(connectionFixture('c5', 1, 2));
     const edge = container.querySelector('.react-flow__edge g')!;
-    fireEvent.mouseEnter(edge);
+    fireEvent.pointerEnter(edge, MOUSE);
     await screen.findByRole('tooltip');
     act(() => mapPopups.setMenu(true));
     expect(screen.queryByRole('tooltip')).toBeNull();
-    fireEvent.mouseLeave(edge);
-    fireEvent.mouseEnter(edge);
+    fireEvent.pointerLeave(edge, MOUSE);
+    fireEvent.pointerEnter(edge, MOUSE);
     expect(screen.queryByRole('tooltip')).toBeNull();
     act(() => mapPopups.setMenu(false));
-    fireEvent.mouseLeave(edge);
-    fireEvent.mouseEnter(edge);
+    fireEvent.pointerLeave(edge, MOUSE);
+    fireEvent.pointerEnter(edge, MOUSE);
     expect(await screen.findByRole('tooltip')).toBeTruthy();
   });
 
@@ -161,7 +174,7 @@ describe('ConnectionEdge', () => {
     ).toEqual(['target']);
     expect(label(container).textContent).toBe('Save mass');
     expect(screen.queryByRole('tooltip')).toBeNull();
-    fireEvent.mouseEnter(container.querySelector('.react-flow__edge g')!);
+    fireEvent.pointerEnter(container.querySelector('.react-flow__edge g')!, MOUSE);
     const tip = await screen.findByRole('tooltip');
     expect(tip.textContent).toContain('J100001 ↔ Amamake');
     // Short rows: the key, the value; the off-normal one coloured.
