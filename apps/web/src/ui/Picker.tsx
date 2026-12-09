@@ -57,6 +57,10 @@ export interface SearchPickerProps<T extends PickerOption> {
   bare?: boolean;
   /** What × on a picked value does, for screen readers and tests (default "Choose another"). */
   clearLabel?: string;
+  /** On the picker's outer box (its width where it sits). */
+  className?: string;
+  /** The list at least this wide, when the field may be narrower (a phone's top bar). */
+  listMinWidth?: number;
   'aria-label'?: string;
 }
 
@@ -77,6 +81,8 @@ export function SearchPicker<T extends PickerOption>({
   trailing,
   bare,
   clearLabel = 'Choose another',
+  className,
+  listMinWidth,
   ...aria
 }: SearchPickerProps<T>) {
   const field = useFieldControl();
@@ -125,7 +131,7 @@ export function SearchPicker<T extends PickerOption>({
   if (value) {
     return (
       <div
-        className={cx(fieldStyles.control, styles.chosen)}
+        className={cx(fieldStyles.control, styles.chosen, className)}
         data-disabled={disabled || undefined}
         data-bare={bare || undefined}
       >
@@ -178,7 +184,7 @@ export function SearchPicker<T extends PickerOption>({
   // stretches that panel nor gets cut off by it; it flips above the field when there is no room.
   return (
     <P.Root open={showList}>
-      <div className={styles.picker} ref={placeIn}>
+      <div className={cx(styles.picker, className)} ref={placeIn}>
         <P.Anchor asChild>
           <div className={fieldStyles.control} data-bare={bare || undefined}>
             <Search aria-hidden />
@@ -216,6 +222,7 @@ export function SearchPicker<T extends PickerOption>({
       <P.Portal container={dialog}>
         <P.Content
           className={styles.list}
+          style={listMinWidth ? { minWidth: listMinWidth } : undefined}
           id={listId}
           role="listbox"
           aria-label="Results"

@@ -167,40 +167,33 @@ button.railLink {
   flex: 1;
 }
 
-/* ---- Map switcher: the map's name in the top bar ---- */
-.switcher {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  max-width: min(420px, 50vw);
-  height: 32px;
-  margin-left: calc(-1 * var(--dbk-space-2));
-  padding: 0 var(--dbk-space-2);
-  border: 0;
-  border-radius: var(--dbk-radius);
-  background: none;
-  color: var(--dbk-color-text);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
+/* ---- Map switcher: the map's name in the top bar, a search field (SearchPicker) ---- */
+.switcherPicker {
+  width: min(280px, 46vw);
 }
 
-.switcher[data-state='open'] {
-  background: var(--dbk-color-surface-hover);
-}
-
-/* Hover only where there is a pointer to hover with: a tap leaves no lit button behind. */
-@media (hover: hover) and (pointer: fine) {
-  .switcher:hover {
-    background: var(--dbk-color-surface-hover);
-  }
-}
-
-.switcherName {
-  overflow: hidden;
+/* The current map's name reads as the field's value, not as a hint; a long one ends in "…". */
+.switcherPicker input {
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.switcherPicker input::placeholder {
+  color: var(--dbk-color-text);
+  font-weight: 600;
+  opacity: 1;
+}
+
+/* Phones: the bar is narrow, so the field takes the room it gets and the name has the search
+   icon's room too. */
+@media (max-width: 767px) {
+  .switcherPicker {
+    width: auto;
+    min-width: 0;
+  }
+
+  .switcherPicker > div > svg:first-child {
+    display: none;
+  }
 }
 
 .switcherStar {
@@ -218,28 +211,19 @@ button.railLink {
   color: var(--dbk-color-text-subtle);
 }
 
-.switcherMenu {
-  min-width: 260px;
-  max-width: min(360px, calc(100vw - 32px));
-}
-
-.switcherItem {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--dbk-space-2);
-  min-width: 0;
-}
-
-.switcherItem > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Keeps names aligned with the checked one. */
-.menuIconSpace {
+/* A row's icon, or the same room left empty, so the names line up. */
+.switcherIcon {
+  display: inline-grid;
   flex: none;
   width: 16px;
+  height: 16px;
+  place-items: center;
+  color: var(--dbk-color-text-muted);
+}
+
+.switcherIcon svg {
+  width: 16px;
+  height: 16px;
 }
 
 .demo {

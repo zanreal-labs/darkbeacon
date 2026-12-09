@@ -78,8 +78,8 @@ export function useCachedData<T>(key: QueryKey): T | undefined {
 /** Loads the maps list when nothing has yet (the switcher opened on a page that did not fill it). */
 export function useEnsureMaps() {
   const client = useQueryClient();
-  return () =>
-    void client
+  return (): Promise<MapSummaryDto[] | undefined> =>
+    client
       .ensureQueryData({ queryKey: mapsKey, queryFn: () => api<MapSummaryDto[]>(routes.maps.list.path) })
       .catch(() => undefined);
 }
