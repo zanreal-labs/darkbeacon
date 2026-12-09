@@ -277,8 +277,14 @@ unless the template places `{tempName}` itself. The chain is walked from the hom
   on the map, only wormhole systems, the last 4, 12 or 24 hours, and systems left out of "every
   system"; the choices stay in this browser per map.
 - Signatures are a table (id, group, type or name with where a wormhole leads, age), edited in
-  place. Ctrl+V anywhere outside a text field pastes probe scanner results into the selected
-  system; a toast says "3 new / 1 updated".
+  place. A toast says "3 new / 1 updated".
+- One paste for the map, no Paste buttons: Ctrl+V anywhere outside a text field goes where the
+  clipboard belongs (`classifyPaste`, the most specific shape first). A fit (`[Ship, Name]`) goes
+  to the fit field of a dialog open now; probe scanner rows to the selected system's signatures;
+  a structure's timer and a d-scan's Upwell structures to its structures; a d-scan's ships open
+  the ping composer about the system with them in a few words ("3 Sabre, 2 Loki"), sent with one
+  click and Undo. Anything else says "Nothing to paste". Empty states say <kbd>Ctrl</kbd>
+  <kbd>V</kbd>; phones keep the paste field, the only way to paste on touch.
 - A signature row has the map's context menu (`ContextMenu`, the system menu's look): right click,
   a long press on touch (half a second held still; a move scrolls the list), or the menu key or
   Shift+F10 on the selected row. Titled with the id and what it is, it sets what the editor sets,

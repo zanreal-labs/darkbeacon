@@ -12,6 +12,7 @@ import { ToastProvider, TooltipProvider } from '../../ui';
 import { useMapStore } from '../useMapStore';
 import { DEFAULT_SIGNATURE_PREFS, setSignaturePrefs } from '../signatures/prefs';
 import { pasteSummary, RemoveMissing, SignaturesSection, useSignaturePaste } from './SignaturesSection';
+import { useMapPaste } from './useMapPaste';
 
 const SYSTEM = 31000001;
 const OTHER = 31000002;
@@ -36,6 +37,8 @@ function Section({
 }) {
   const store = useMapStore(MAP_ID);
   const paste = useSignaturePaste(MAP_ID, SYSTEM, store);
+  // The map's one paste handler, which the paste field hands what is pasted to.
+  useMapPaste({ enabled: role !== 'viewer', solarSystemId: SYSTEM, signatures: paste, structures: paste });
   return (
     <>
       <SignaturesSection

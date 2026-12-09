@@ -72,6 +72,15 @@ export class UniverseController {
     return this.catalog.searchShips(query.q, query.limit);
   }
 
+  @Get(nestPath(routes.universe.shipTypes.path))
+  shipTypes(
+    @CurrentActor() actor: Actor | null,
+    @Query(new ZodPipe(UniverseLookupQuery)) query: UniverseLookupQuery,
+  ): ShipTypeDto[] {
+    requirePrincipal(actor);
+    return query.ids.flatMap((id) => this.catalog.ship(id) ?? []);
+  }
+
   @Get(nestPath(routes.universe.shipCatalog.path))
   shipCatalog(@CurrentActor() actor: Actor | null): ShipCatalogDto {
     requirePrincipal(actor);

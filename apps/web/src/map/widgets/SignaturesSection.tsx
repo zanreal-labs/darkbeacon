@@ -6,7 +6,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ClipboardEvent,
   type KeyboardEvent,
   type MouseEvent,
   type ReactElement,
@@ -148,18 +147,6 @@ export function useSignaturePaste(
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 const MOD = isMac ? '⌘' : 'Ctrl';
-
-export const canReadClipboard = () =>
-  typeof navigator !== 'undefined' && 'clipboard' in navigator && 'readText' in navigator.clipboard;
-
-/** Reads the clipboard and pastes it (the section header's action). */
-export async function pasteFromClipboard(paste: SignaturePaste) {
-  try {
-    await paste.submit(await navigator.clipboard.readText());
-  } catch {
-    // Permission refused: Ctrl+V still works.
-  }
-}
 
 /** The current time, every second while something on screen counts. */
 function useNow(ms = 1000) {
@@ -347,11 +334,6 @@ export function SignaturesSection({
       ? { verb: 'editing', target: { kind: 'system', id: String(solarSystemId) }, label: editingSig.eveId }
       : null,
   );
-
-  const onPaste = (e: ClipboardEvent) => {
-    e.preventDefault();
-    void paste.submit(e.clipboardData.getData('text/plain'));
-  };
 
   const removeSelected = (ids: string[]) => {
     if (!can.edit || ids.length === 0) return;
@@ -751,10 +733,11 @@ export function SignaturesSection({
             <textarea
               className={styles.pasteArea}
               aria-label="Paste probe scanner results"
+              // The map's one paste handler takes what is pasted here (phones have no Ctrl+V).
+              data-map-paste
               rows={1}
               value=""
               onChange={() => {}}
-              onPaste={onPaste}
               disabled={paste.busy}
             />
           </label>

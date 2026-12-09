@@ -85,6 +85,9 @@ describeEachDialect('passages, rolling and the sweeper over HTTP', (t) => {
     const catalog = await alice.call<ShipCatalogDto>('GET', '/api/universe/ships/catalog');
     expect(catalog.modifiers).toMatchObject({ higgsPercent: 100, entanglerPercent: -80 });
     expect(catalog.suggested.map((s) => s.name)).toContain('Orca');
+    // A pasted d-scan's type ids: only the ships come back (35832 is an Astrahus).
+    const named = await alice.call<ShipTypeDto[]>('GET', `/api/universe/ship-types?ids=${MEGATHRON},35832`);
+    expect(named.map((s) => s.name)).toEqual(['Megathron']);
 
     const fit =
       '[Megathron, Roller]\n1600mm Rolled Tungsten Compact Plates\n500MN Y-T8 Compact Microwarpdrive\nLarge Higgs Anchor I';

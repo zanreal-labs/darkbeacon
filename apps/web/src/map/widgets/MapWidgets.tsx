@@ -12,7 +12,6 @@ import {
 } from 'react';
 import {
   Building2,
-  ClipboardPaste,
   Crosshair,
   History,
   Info,
@@ -40,7 +39,6 @@ import { useStandings } from '../../lib/intel';
 import type { MapPermissions } from '../../lib/roles';
 import { SlotItem } from '../../plugins/PluginSlot';
 import type { SlotEntry } from '../../plugins/registry';
-import { IconButton } from '../../ui';
 import { OPEN_SITE_CHECKS_EVENT } from '../checks/useSiteChecks';
 import { exitSystems } from '../exitTag';
 import type { MapState } from '../mapState';
@@ -55,8 +53,6 @@ import { KillsSection, KillsSettingsMenu, useKillList, useKillsSettings } from '
 import { CORE_WIDGETS, MAP_WIDGETS, pluginWidgetId, resolveBoxes, sideCover, type Area } from './layout';
 import { LocalMenu, LocalSection, pilotStanding, usePresence } from './LocalSection';
 import {
-  canReadClipboard,
-  pasteFromClipboard,
   RemoveMissing,
   type SignaturePaste,
   SignaturesSection,
@@ -64,8 +60,8 @@ import {
 } from './SignaturesSection';
 import { firstSightOfMotd, MotdWidget, type MotdState } from './MotdWidget';
 import { usePhone } from './storage';
-import { classifyPaste } from './pasteKind';
 import { StructuresSection, useStructurePaste } from './StructuresSection';
+import { useMapPaste } from './useMapPaste';
 import { SystemInfoWidget } from './SystemDetails';
 import type { WidgetsController } from './useWidgetsLayout';
 import { WidgetHostContext, WidgetWindow, type WidgetBadge, type WidgetHost } from './WidgetWindow';
@@ -91,10 +87,6 @@ const SHORT: Record<string, string> = { motd: 'MOTD', checks: 'Checks', info: 'S
 
 /** A window whose content got shorter waits this long before it shrinks (it may only be loading). */
 const SHRINK_DELAY = 400;
-
-const editable = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
 /** "3 unscanned · 2 WH": what the Signatures title bar says about the probed ones. */
 export function signaturesSummary(signatures: readonly SignatureDto[]): {
@@ -449,34 +441,21 @@ function SystemWidgets({
   const show = (widget: string) => visible.includes(widget);
   const signaturePaste = useSignaturePaste(mapId, id, store);
   const structurePaste = useStructurePaste(mapId, id);
-  // One paste for the whole map, routed by what was copied: d-scan rows of structures or a
-  // structure's timer go to the structures, anything else to the signatures (which says what it
-  // could not read). The phone's paste field and the Signatures header button use it too.
+  // Busy while either paste is on its way (the signatures' paste field shows it).
   const paste = useMemo<SignaturePaste>(
-    () => ({
-      ...signaturePaste,
-      busy: signaturePaste.busy || structurePaste.busy,
-      submit: (text: string) =>
-        classifyPaste(text) === 'structures' ? structurePaste.submit(text) : signaturePaste.submit(text),
-    }),
+    () => ({ ...signaturePaste, busy: signaturePaste.busy || structurePaste.busy }),
     [signaturePaste, structurePaste],
   );
   const standings = useStandings();
   const exits = useMemo(() => exitSystems(state.connections.values()), [state.connections]);
 
-  // Ctrl+V on the map or in a widget pastes the scan, never into a field someone is typing in.
-  useEffect(() => {
-    if (!can.edit) return;
-    const onPaste = (e: ClipboardEvent) => {
-      if (e.defaultPrevented || editable(e.target)) return;
-      const text = e.clipboardData?.getData('text/plain') ?? '';
-      if (classifyPaste(text) === 'unknown') return;
-      e.preventDefault();
-      void paste.submit(text);
-    };
-    document.addEventListener('paste', onPaste);
-    return () => document.removeEventListener('paste', onPaste);
-  }, [can.edit, paste]);
+  // Ctrl+V anywhere on the map goes where the clipboard belongs (see useMapPaste).
+  useMapPaste({
+    enabled: can.edit,
+    solarSystemId: id,
+    signatures: signaturePaste,
+    structures: structurePaste,
+  });
 
   const signatures = [...state.signatures.values()].filter((s) => s.solarSystemId === id);
   const sigs = signaturesSummary(signatures);
@@ -519,16 +498,6 @@ function SystemWidgets({
           actions={
             <>
               {can.edit && <RemoveMissing paste={signaturePaste} />}
-              {can.edit && canReadClipboard() && (
-                <IconButton
-                  size="sm"
-                  label="Paste from clipboard"
-                  tooltipSide="left"
-                  icon={<ClipboardPaste />}
-                  loading={paste.busy}
-                  onClick={() => void pasteFromClipboard(paste)}
-                />
-              )}
               <SignatureSettingsMenu can={can} />
             </>
           }

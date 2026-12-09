@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { routes, type FitMassDto } from '@darkbeacon/shared';
 import { api, ApiError } from '../../lib/api';
 import { Field, Textarea } from '../../ui';
+import { useFitPasteTarget } from './fitPasteTarget';
 import { formatTonnes } from './format';
 
 /**
@@ -14,6 +15,8 @@ export function FitPaste({ onWeighed }: { onWeighed(fit: { text: string; mass: F
   const [text, setText] = useState('');
   const [result, setResult] = useState<FitMassDto | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A fit pasted anywhere on the map while this field is open lands here.
+  useFitPasteTarget(setText);
 
   useEffect(() => {
     const fit = text.trim();

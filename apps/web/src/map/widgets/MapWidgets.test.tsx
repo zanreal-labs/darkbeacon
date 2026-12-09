@@ -23,6 +23,8 @@ import { MapView } from '../../screens/MapView';
 import { connectionFixture, MAP_ID, meFixture, signatureFixture, systemFixture } from '../../test/fixtures';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../../test/setup';
 import { ToastProvider, TooltipProvider } from '../../ui';
+import { OPEN_ALERT_EVENT } from '../alerts/api';
+import { useFitPasteTarget } from '../connection/fitPasteTarget';
 import { emptyMapState, type MapState } from '../mapState';
 import { useMapStore } from '../useMapStore';
 import {
@@ -928,8 +930,9 @@ describe('the widgets', () => {
       ),
     );
     wrap(<Widgets state={{ signatures: new Map([['s1', signatureFixture('s1', WH, 'XYZ-999')]]) }} />);
-    // With signatures listed, the field gives way to Ctrl+V and the title bar's button.
+    // With signatures listed, the field gives way to Ctrl+V; there is no paste button.
     expect(screen.queryByRole('textbox', { name: 'Paste probe scanner results' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Paste/ })).toBeNull();
     expect(within(region('Signatures')).getByRole('checkbox', { name: 'Remove missing' })).toBeTruthy();
     const paste = (target: EventTarget, text: string) => {
       const event = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
@@ -942,6 +945,7 @@ describe('the widgets', () => {
     paste(field, 'ABC-123\tCosmic Signature');
     field.remove();
     paste(document.body, 'hello there');
+    expect(await screen.findByText('Nothing to paste')).toBeTruthy();
     expect(bodies).toEqual([]);
 
     paste(document.body, 'ABC-123\tCosmic Signature\tWormhole\t\t0.0%\t2.1 AU');
@@ -951,10 +955,16 @@ describe('the widgets', () => {
     ]);
   });
 
-  it('routes Ctrl+V of d-scan structures and timers to the structures, not the signatures', async () => {
+  it('routes Ctrl+V of a d-scan: its structures to the structures, its ships to a ping', async () => {
     const structureBodies: unknown[] = [];
     const signatureBodies: unknown[] = [];
+    const opened: unknown[] = [];
+    const listen = (e: Event) => opened.push((e as CustomEvent).detail);
+    window.addEventListener(OPEN_ALERT_EVENT, listen);
     server.use(
+      http.get(routes.universe.shipTypes.path, () =>
+        HttpResponse.json([{ id: 11993, name: 'Cerberus', group: 'Heavy Assault Cruiser' }]),
+      ),
       http.post(
         buildPath(routes.structures.paste.path, { mapId: MAP_ID, solarSystemId: WH }),
         async ({ request }) => {
@@ -981,8 +991,40 @@ describe('the widgets', () => {
     const dscan = '35832\tJ123456 - Home\tAstrahus\t1,234 km\n11993\tSome Ship\tCerberus\t12 km';
     paste(dscan);
     expect(await screen.findByText('2 added')).toBeTruthy();
-    expect(structureBodies).toEqual([{ text: dscan }]);
+    // Only the structure rows go to the structures.
+    expect(structureBodies).toEqual([{ text: '35832\tJ123456 - Home\tAstrahus\t1,234 km' }]);
     expect(signatureBodies).toEqual([]);
+    // The ships propose a ping about the system.
+    await waitFor(() => expect(opened).toEqual([{ solarSystemId: WH, message: { title: '1 Cerberus' } }]));
+    window.removeEventListener(OPEN_ALERT_EVENT, listen);
+  });
+
+  it('hands a pasted fit to the fit field open now, and says when there is none', async () => {
+    const filled: string[] = [];
+    const fill = (text: string) => filled.push(text);
+    function FitField() {
+      useFitPasteTarget(fill);
+      return null;
+    }
+    const fit = '[Megathron, Roller]\n1600mm Rolled Tungsten Compact Plates';
+    const paste = (text: string) => {
+      const event = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
+      Object.defineProperty(event, 'clipboardData', { value: { getData: () => text } });
+      act(() => void document.body.dispatchEvent(event));
+    };
+    const view = wrap(<Widgets state={{}} />);
+    paste(fit);
+    expect(await screen.findByText('Nothing to paste')).toBeTruthy();
+    expect(filled).toEqual([]);
+    view.unmount();
+    wrap(
+      <>
+        <Widgets state={{}} />
+        <FitField />
+      </>,
+    );
+    paste(fit);
+    expect(filled).toEqual([fit]);
   });
 
   it('Local lists who is in the system, mine first and highlighted, with their ships', () => {

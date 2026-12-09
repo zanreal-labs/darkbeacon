@@ -549,6 +549,15 @@ export const routes = {
       query: dto.ShipSearchQuery,
       response: z.array(dto.ShipTypeDto),
     }),
+    /** Which of these type ids are ships, with their names (a pasted d-scan); others are left out. */
+    shipTypes: route({
+      method: 'GET',
+      path: '/api/universe/ship-types',
+      auth: 'account',
+      scope: { resource: 'universe', action: 'read' },
+      query: dto.UniverseLookupQuery,
+      response: z.array(dto.ShipTypeDto),
+    }),
     /** What prop modules, Higgs Anchors and the mass entangler do, and ships people roll with. */
     shipCatalog: route({
       method: 'GET',
