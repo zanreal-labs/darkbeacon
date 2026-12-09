@@ -90,11 +90,11 @@ Doctrine, each only when set. The FC's portrait from CCP's image server sits on 
 an FC), and "Sent by <character>" with the sender's portrait is the footer, the time Discord's own. Strategic
 pings are urgent: they are posted in quiet hours too, without mentions. Peacetime pings wait quiet hours out.
 
-The way home is grouped by the way out: "Way home to <home>", then a field per exit system with its security
-("Trosquesere 0.9"), nearest first, and under it a line per hub reached through it by jumps from home
-("**Dodixie** 6J, high sec only"; "high sec only" or "low/null only" when the whole gate route keeps to one
-band), hubs over 10 jumps in italics after the near ones. A new exit is posted the same way, once the way home
-through it is routed; exits opened within one batch window are posted together.
+The way home lists the hubs within 10 jumps of home, nearest first, each as a field: the hub, and under it
+"6J - Trosquesere (HS)": the jumps from home, the exit where the trip leaves known space, and what the route
+goes through (HS, LS/NS or Mixed). With none within 10 jumps it says so in one line and names the nearest. A new
+exit is posted the same way once the way home through it is routed; exits opened within one batch window are
+posted together. A notification gets a way home only when what it lists changed.
 
 A kill is posted as KillFeed posts it: "From the map in J164751 (-1.0), C-R00014" as the author (the system,
 its security and its region), "<Ship> destroyed" linked to zKillboard, one sentence

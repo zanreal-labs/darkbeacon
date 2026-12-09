@@ -668,7 +668,7 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect((s.posts[0]!.embeds as Array<{ title: string; description: string }>)[0]).toMatchObject({
       author: { name: 'Home chain' },
       title: 'Way home to J100001',
-      fields: [{ name: 'Amamake 0.4', value: '**Jita** 7J, low/null only' }],
+      fields: [{ name: 'Jita', value: '7J - Amamake (LS/NS)' }],
     });
     // The same way home again, after the chain changed and was quiet: nothing new to say, even
     // when what it does not show differs (through Thera now, the hub's security read again).
@@ -692,7 +692,7 @@ describeEachDialect('discord-notify plugin', (t) => {
     await s.app.flush();
     expect(s.posts).toHaveLength(2);
     expect((s.posts[1]!.embeds as Array<{ fields: Array<{ value: string }> }>)[0]!.fields[0]!.value).toBe(
-      '**Jita** 8J, low/null only',
+      '8J - Amamake (LS/NS)',
     );
     // The test button posts it anyway.
     expect((await s.call('POST', '/test-way-home')).body).toEqual({ ok: true, error: null });
@@ -750,10 +750,8 @@ describeEachDialect('discord-notify plugin', (t) => {
       'New connection: J100001 (Home) ↔ J100002',
       'Way home to J100001',
     ]);
-    expect(embeds[1]!.fields[0]!.value.split('\n')).toEqual([
-      '**Hek** 6J, high sec only',
-      '*Rens 12J, low/null only*',
-    ]);
+    // Within 10 jumps only: Hek, not Rens.
+    expect(embeds[1]!.fields).toEqual([{ name: 'Hek', value: '6J - Amamake (HS)' }]);
     // The quiet-period way home does not post the same list again.
     s.advance(11 * 60_000);
     await s.app.digests();

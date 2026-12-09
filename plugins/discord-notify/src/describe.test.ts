@@ -11,6 +11,7 @@ import {
   notificationNote,
   securityLabel,
   systemMarkedHostile,
+  wayHomeKey,
   wayHomeNote,
   type MapView,
 } from './describe.js';
@@ -277,7 +278,7 @@ describe('what notifications say', () => {
     expect(JSON.stringify([solo.embed, fleet.embed])).not.toMatch(/[·«»]/);
   });
 
-  it('posts the way home by the way out: a field per exit, its hubs by jumps from home', () => {
+  it('posts the way home as a field per hub within 10 jumps of home, nearest first', () => {
     const v = view([system(31001269, { status: 'home', customName: 'Whatever Bay' })]);
     const trosquesere = { solarSystemId: 30002668, name: 'Trosquesere', security: 0.871457 };
     const vay = { solarSystemId: 30005318, name: 'Vay', security: 0.758522 };
@@ -289,15 +290,12 @@ describe('what notifications say', () => {
       viaEveScout: false,
     });
     const home = { solarSystemId: 31001269, name: 'J164751' };
-    // Production's way home of 2026-12-09.
     const routes = [
+      route('Amarr', 7, vay, 'mixed'),
+      route('Rens', 9, trosquesere, 'low'),
       route('Dodixie', 6, trosquesere, 'high'),
-      route('Amarr', 12, trosquesere, 'mixed'),
-      route('Hek', 12, trosquesere, 'mixed'),
-      route('Rens', 12, vay, 'mixed'),
-      route('C-J6MT', 14, trosquesere, 'mixed'),
+      route('Hek', 8, trosquesere, 'high'),
       route('Jita', 15, trosquesere, 'high'),
-      route('UALX-3', 21, vay, 'mixed'),
     ];
     const note = wayHomeNote(v, { home, routes }, Date.UTC(2026, 11, 8, 18, 40))!;
     expect(note.kind).toBe('wayHome');
@@ -306,22 +304,31 @@ describe('what notifications say', () => {
       title: 'Way home to Whatever Bay',
       url: 'https://beacon.example/m/home-chain?system=31001269',
       color: COLORS.exit,
+      // Over 10 jumps (Jita) is not listed.
       fields: [
-        {
-          name: 'Trosquesere 0.9',
-          value: [
-            '**Dodixie** 6J, high sec only',
-            '*Amarr 12J*',
-            '*Hek 12J*',
-            '*C-J6MT 14J*',
-            '*Jita 15J, high sec only*',
-          ].join('\n'),
-        },
-        { name: 'Vay 0.8', value: ['*Rens 12J*', '*UALX-3 21J*'].join('\n') },
+        { name: 'Dodixie', value: '6J - Trosquesere (HS)' },
+        { name: 'Amarr', value: '7J - Vay (Mixed)' },
+        { name: 'Hek', value: '8J - Trosquesere (HS)' },
+        { name: 'Rens', value: '9J - Trosquesere (LS/NS)' },
       ],
       timestamp: '2026-12-08T18:40:00.000Z',
     });
-    expect(JSON.stringify(note.embed)).not.toMatch(/[·«»]|Beyond|New exit/);
+    expect(note.embed.fields!.every((f) => !('inline' in f))).toBe(true);
+    expect(JSON.stringify(note.embed)).not.toMatch(/[·«»*]|Beyond|New exit/);
+
+    // None within 10 jumps: the nearest, in one line.
+    const far = wayHomeNote(
+      v,
+      { home, routes: [route('Amarr', 12, trosquesere, 'mixed'), route('Jita', 15, trosquesere, 'high')] },
+      0,
+    )!;
+    expect(far.embed).not.toHaveProperty('fields');
+    expect(far.embed.description).toBe('No hub within 10 jumps. Nearest: Amarr 12J via Trosquesere');
+
+    // What is not listed does not count as news; a listed jump does.
+    const key = wayHomeKey({ home, routes });
+    expect(wayHomeKey({ home, routes: [...routes.slice(0, 4), route('Jita', 14, vay, 'mixed')] })).toBe(key);
+    expect(wayHomeKey({ home, routes: [route('Amarr', 8, vay, 'mixed'), ...routes.slice(1)] })).not.toBe(key);
 
     // New exits make it a connections post and add nothing to it.
     const exits = wayHomeNote(v, { home, routes }, 0, [{ exit: 30002537, inside: 31001269 }])!;
