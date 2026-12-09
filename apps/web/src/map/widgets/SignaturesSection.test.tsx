@@ -265,6 +265,11 @@ describe('SignaturesSection', () => {
     expect(icon('AAA-100').dataset.tint).toBe('red');
     expect(icon('BBB-200').dataset.tint).toBe('orange');
     expect(icon('BBB-200').style.backgroundColor).toBe('var(--scan-orange)');
+    // One element, masked by the shadowless glyph at 1x, 2x and 3x.
+    expect(icon('BBB-200').getAttribute('style')).toContain('/eve-icons/tint/gas@3x.png) 3x');
+    expect(row('BBB-200').querySelectorAll('td[data-group] [aria-hidden], td[data-group] img')).toHaveLength(
+      1,
+    );
     expect(icon('CCC-300').dataset.tint).toBe('green');
     expect(icon('DDD-400').dataset.tint).toBe('green');
     act(() => setSignaturePrefs({ colorByGroup: false }));
