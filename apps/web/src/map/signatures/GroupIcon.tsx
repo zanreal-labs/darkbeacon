@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react';
 import type { SignatureGroup } from '@darkbeacon/shared';
 import styles from './signatures.module.css';
 
@@ -16,9 +15,9 @@ const ICON: Record<Exclude<SignatureGroup, 'unknown'>, string> = {
 };
 
 /**
- * A signature group's icon, drawn in the current text colour (a mask of the game's icon), so it
- * takes the colour of where it stands: muted, or a wormhole's own colour in the list. Decorative:
- * whatever shows it names the group (an accessible label, a menu or select row's text).
+ * A signature group's icon, CCP's PNG exactly as the game ships it (its own grey, no tint), at its
+ * native 16 px. Decorative: whatever shows it names the group (an accessible label, a menu or
+ * select row's text).
  */
 export function GroupIcon({ group }: { group: SignatureGroup }) {
   if (group === 'unknown')
@@ -27,12 +26,5 @@ export function GroupIcon({ group }: { group: SignatureGroup }) {
         ?
       </span>
     );
-  return (
-    <span
-      className={styles.groupIcon}
-      data-group={group}
-      style={{ '--group-icon': `url(${ICON[group]})` } as CSSProperties}
-      aria-hidden
-    />
-  );
+  return <img className={styles.groupIcon} src={ICON[group]} width={16} height={16} alt="" aria-hidden />;
 }

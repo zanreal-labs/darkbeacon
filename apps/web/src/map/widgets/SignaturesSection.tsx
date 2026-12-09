@@ -481,6 +481,7 @@ export function SignaturesSection({
               data-kind={s.kind ?? 'signature'}
               data-scan={scanColor(s) ?? undefined}
               data-wormhole={isIdentifiedWormhole(s) || undefined}
+              data-unlinked={(isIdentifiedWormhole(s) && !s.connectionId) || undefined}
               data-id={s.id}
               data-selected={isSelected || undefined}
               data-bubbled={s.bubbled || undefined}

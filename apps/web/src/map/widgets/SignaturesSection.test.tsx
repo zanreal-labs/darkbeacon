@@ -227,6 +227,7 @@ describe('SignaturesSection', () => {
           signatureFixture('s1', SYSTEM, 'AAA-100'),
           signatureFixture('s2', SYSTEM, 'BBB-200', { group: 'gas' }),
           signatureFixture('s3', SYSTEM, 'CCC-300', { group: 'wormhole', type: 'D845' }),
+          signatureFixture('s5', SYSTEM, 'EEE-500', { group: 'wormhole', type: 'K162', connectionId: 'c1' }),
           signatureFixture('s4', SYSTEM, 'DDD-400', { kind: 'anomaly', group: 'combat', name: 'Solar Cell' }),
         ]}
       />,
@@ -240,7 +241,10 @@ describe('SignaturesSection', () => {
     expect(row('BBB-200').dataset).toMatchObject({ kind: 'signature', scan: 'orange' });
     expect(row('CCC-300').dataset).toMatchObject({ kind: 'signature', scan: 'green', wormhole: 'true' });
     expect(row('CCC-300').getAttribute('data-kind')).toBe('signature');
-    // Only the identified wormhole stands out; sites and unscanned results do not.
+    // Not linked yet: the identified wormhole stands out; once linked it is a row like the others.
+    expect(row('CCC-300').dataset.unlinked).toBe('true');
+    expect(row('EEE-500').dataset).toMatchObject({ wormhole: 'true' });
+    expect(row('EEE-500').dataset.unlinked).toBeUndefined();
     expect(row('AAA-100').dataset.wormhole).toBeUndefined();
     expect(row('BBB-200').dataset.wormhole).toBeUndefined();
     expect(root.style.getPropertyValue('--scan-wormhole')).toMatch(

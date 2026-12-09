@@ -33,9 +33,9 @@ import type { SignatureDto } from '@darkbeacon/shared';
  * wormholes in a colour of their own ("Color signatures by type", on by default: wormholes sky
  * blue, sites lime, unscanned rose; assets/js/hooks/Mapper/components/mapInterface/widgets/
  * SystemSignatures/helpers/rowStyles.ts in our fork). So an identified wormhole (group known,
- * whatever its strength) takes its own colour in the Group cell, its mark included (a narrow
- * window shows only the mark of the group), with a bar at the row's start; how far it was probed
- * stays in the group cell's title. An unscanned result keeps the red bar: it is no wormhole yet.
+ * whatever its strength) not linked to a connection yet takes a bar and a tint in its own colour,
+ * the one thing left to do on it; once linked it is a row like the others. How far it was probed
+ * stays in the group's tooltip. An unscanned result keeps the red bar: it is no wormhole yet.
  * The hue is ours, as no source gives one: the map's W-space class pill (`pill-wormhole`,
  * #7b93ff), a blue-violet clear of the scan reds, oranges, yellows and greens and of the security
  * colours (1.0 is cyan #2fefef, 0.9 teal); on light themes a darker one (#3550d0, 6.5 : 1 on

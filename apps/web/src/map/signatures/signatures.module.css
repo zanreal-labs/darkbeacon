@@ -110,22 +110,21 @@
 
 /*
  * One text colour for every row's ID, group and name, whatever the site: the scan state shows in
- * the row's bar and tint only. An identified wormhole stands out from the sites (see scan.tsx,
- * Wormholes): its group and mark in the wormhole colour (the mark is all a narrow window shows of
- * the group), its ID and group bold, with a bar at the row's start. How far it was scanned stays
- * in the group cell's title.
+ * the row's bar and tint only. A wormhole not linked to a connection yet stands out (see scan.tsx,
+ * Wormholes): a bar in the wormhole colour at the row's start, the row tinted with it, its ID
+ * bold, as the one thing left to do on it. Once linked it is a row like the others, its icon
+ * saying what it is.
  */
-[data-color] .table tr[data-wormhole] td.group {
-  color: var(--scan-wormhole);
+[data-color] .table tbody tr[data-unlinked] td {
+  background: color-mix(in srgb, var(--scan-wormhole) 24%, transparent);
 }
 
-[data-color] .table tr[data-wormhole] td.id,
-[data-color] .table tr[data-wormhole] td.group {
+[data-color] .table tr[data-unlinked] td.id {
   font-weight: 600;
 }
 
 /* A bubbled hole keeps its amber bar: the bubble matters more. */
-[data-color] .table tbody tr[data-wormhole]:not([data-bubbled]) td:first-child {
+[data-color] .table tbody tr[data-unlinked]:not([data-bubbled]) td:first-child {
   box-shadow: inset 3px 0 0 var(--scan-wormhole);
 }
 
@@ -137,34 +136,20 @@
 }
 
 /*
- * A group as CCP's bracket icon at its native 16 px, drawn in the text colour through it (a mask):
- * muted, an identified wormhole in the wormhole colour. An unknown result is a plain "?".
+ * A group as CCP's bracket icon, as the game ships it, at its native 16 px. An unknown result is a
+ * plain "?" in the cell's colour.
  */
 .groupIcon {
   display: inline-block;
   flex: none;
   width: 16px;
   height: 16px;
-  background-color: currentColor;
-  color: var(--dbk-color-text-muted);
-  mask: var(--group-icon) center / 16px 16px no-repeat;
-}
-
-.groupIcon[data-group='wormhole'] {
-  color: var(--scan-wormhole, var(--dbk-pill-wormhole));
 }
 
 .groupIcon[data-unknown] {
-  background: none;
   font-weight: 700;
   line-height: 16px;
   text-align: center;
-  mask: none;
-}
-
-/* In the list the cell decides: muted, a wormhole's in its colour while colour is on. */
-.table td.group .groupIcon {
-  color: inherit;
 }
 
 /* Added cell of new rows: bright under a minute, strong under ten. */
