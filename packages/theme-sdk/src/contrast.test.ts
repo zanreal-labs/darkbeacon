@@ -167,7 +167,7 @@ describe('contrast', () => {
     (_, theme) => {
       const t = (name: TokenName) => theme.tokens[name];
       for (const surface of ['color-surface', 'color-surface-raised'] as const) {
-        expect(contrastRatio(t('color-border-input'), t(surface)), surface).toBeGreaterThanOrEqual(1.5);
+        expect(contrastRatio(t('color-border-input'), t(surface)), surface).toBeGreaterThanOrEqual(1.25);
       }
     },
   );

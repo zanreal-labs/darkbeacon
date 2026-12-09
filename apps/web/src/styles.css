@@ -239,7 +239,7 @@ img {
 }
 
 .input:hover:not(:disabled) {
-  border-color: color-mix(in oklab, var(--dbk-color-border-input) 70%, var(--dbk-color-text));
+  border-color: color-mix(in oklab, var(--dbk-color-border-input) 90%, var(--dbk-color-text));
 }
 
 .input:focus-visible {

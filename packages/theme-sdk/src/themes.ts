@@ -158,9 +158,9 @@ const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
   'color-surface-active': ['#e8ebf0', '#292929'],
   'color-border': ['#e2e5ea', '#1f1f1f'],
   'color-border-strong': ['#c9ced7', '#2e2e2e'],
-  // Inputs and selects keep a visible edge (1.8:1 on panels, 1.6:1 in menus and dialogs in the
-  // dark) while dividers and card outlines stay quiet.
-  'color-border-input': ['#e2e5ea', '#3d3d3d'],
+  // Inputs and selects: in the dark gray-400, as Vercel's gray-alpha-400 input edges (1.46:1 on
+  // panels, 1.3:1 in menus and dialogs), never brighter than the strong border.
+  'color-border-input': ['#e2e5ea', '#2e2e2e'],
   // A switch that is off: a grey track and a light thumb, 3:1 or more apart; on, it takes the
   // accent with the accent's text colour as the thumb (contrast test).
   'switch-track-off': ['#8f8f8f', '#2e2e2e'],
