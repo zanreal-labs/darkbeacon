@@ -1,16 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { MapExitDto, UniverseSystemDto } from '@darkbeacon/shared';
 import { contrastRatio, darkTheme, lightTheme } from '@darkbeacon/theme-sdk';
-import {
-  DEFAULT_ZOOM,
-  MAP_TYPE,
-  PHONE_MIN_ZOOM,
-  PHONE_TEXT_SCALE,
-  READABLE,
-  READABLE_PHONE,
-} from './mapType';
+import { DEFAULT_ZOOM, MAP_TYPE, PHONE_MIN_ZOOM, READABLE, READABLE_PHONE } from './mapType';
 import {
   classPill,
   exitChips,
@@ -147,16 +138,14 @@ describe('node size', () => {
   });
 
   it('keeps the text readable on a phone, zoomed out as far as its opening goes', () => {
-    const phone = PHONE_TEXT_SCALE * PHONE_MIN_ZOOM;
+    // The desktop's text, only a little further out.
+    const phone = PHONE_MIN_ZOOM;
     expect(PHONE_MIN_ZOOM).toBeLessThan(DEFAULT_ZOOM);
     expect(MAP_TYPE.name * phone).toBeGreaterThanOrEqual(READABLE_PHONE.name);
     expect(MAP_TYPE.pill * phone).toBeGreaterThanOrEqual(READABLE_PHONE.pill);
     expect(MAP_TYPE.secondary * phone).toBeGreaterThanOrEqual(READABLE_PHONE.secondary);
     expect(MAP_TYPE.bookmark * phone).toBeGreaterThanOrEqual(READABLE_PHONE.secondary);
     expect(MAP_TYPE.edge * phone).toBeGreaterThanOrEqual(READABLE_PHONE.edge);
-    // The canvas stylesheet writes the same scale on phones (tests run from the repository root).
-    const css = readFileSync(join(process.cwd(), 'apps/web/src/map/MapCanvas.module.css'), 'utf8');
-    expect(css).toContain(`--map-text-phone-scale: ${PHONE_TEXT_SCALE};`);
   });
 });
 

@@ -18,7 +18,7 @@ import { AlertTriangle, Import, PanelRight, Plus, Radio, Waypoints } from 'lucid
 import Link from 'next/link';
 import { ContextMenu, type MenuItem } from '../components/ContextMenu';
 import { chainPresenceHint, useChainPresence } from '../lib/chain-presence';
-import { setMapPeople, useMapPresence } from '../lib/presence';
+import { useMapPresence } from '../lib/presence';
 import { useMaps } from '../lib/maps';
 import { mapPermissions } from '../lib/roles';
 import { useMe } from '../lib/session';
@@ -191,18 +191,8 @@ export function MapView({
   }, []);
   const me = useMe();
   const rf = useReactFlow();
-  // Who else is here: cursors on the canvas, "N on this map" in the top bar.
+  // Who else is here: cursors on the canvas.
   const presence = useMapPresence(`map:${map.id}`);
-  const myId = me.data?.account.id;
-  const peopleHere = presence.people.length + (presence.people.some((p) => p.accountId === myId) ? 0 : 1);
-  const othersHere = presence.people
-    .filter((p) => p.accountId !== myId)
-    .map((p) => p.characterName ?? p.name)
-    .join('\n');
-  useEffect(() => {
-    setMapPeople({ count: peopleHere, others: othersHere ? othersHere.split('\n') : [] });
-  }, [peopleHere, othersHere]);
-  useEffect(() => () => setMapPeople(null), []);
   const settings = useMapSettings();
   const toast = useToast();
   const can = mapPermissions(role);
@@ -806,7 +796,7 @@ export function MapView({
             // What the phone's floating dock covers, up to its top: it sits above the home
             // indicator (window.module.css, .dock), which the reported height leaves out.
             '--covered-bottom': covered.bottom
-              ? `calc(${covered.bottom - 10}px + max(10px, env(safe-area-inset-bottom, 0px) - 8px))`
+              ? `calc(${covered.bottom - 10}px + env(safe-area-inset-bottom, 0px) + 10px)`
               : '0px',
           } as CSSProperties
         }

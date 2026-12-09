@@ -37,7 +37,7 @@ setupMockServer(
   }),
 );
 
-function open(me: MeDto) {
+function render(me: MeDto) {
   const view = renderWithProviders(
     <TooltipProvider>
       <MapSwitcher slug="home-chain" />
@@ -55,20 +55,29 @@ const withAccount = (account: Partial<MeDto['account']>): MeDto => {
   const me = meFixture();
   return { ...me, account: { ...me.account, ...account } };
 };
+const rows = () =>
+  within(screen.getByRole('listbox', { name: 'Maps' }))
+    .getAllByRole('option')
+    .map((o) => o.textContent);
 
 describe('the map switcher', () => {
-  it('lists the maps opened recently, the hub maps and the actions, the current one checked', async () => {
+  it("shows the map's name as text and a chevrons button; no star in the bar", async () => {
+    render(withAccount({ defaultMapId: 'm1' }));
+    const name = screen.getByRole('button', { name: 'Map: Home chain' });
+    expect(name.textContent).toBe('Home chain');
+    expect(screen.getByRole('button', { name: 'Switch map' })).toBeTruthy();
+    expect(screen.queryByLabelText(/default map/i)).toBeNull();
+  });
+
+  it('opens on the name with the search focused: recent maps, hubs, then the actions', async () => {
     const user = userEvent.setup();
-    open(withAccount({ recentMapIds: ['m2', 'm1'], defaultMapId: 'm2' }));
-    const field = screen.getByRole('combobox', { name: 'Map: Home chain. Switch map' });
-    expect(field.getAttribute('placeholder')).toBe('Home chain');
-    await user.click(field);
-    const list = await screen.findByRole('listbox');
-    expect(
-      within(list)
-        .getAllByRole('option')
-        .map((o) => o.textContent),
-    ).toEqual([
+    render(withAccount({ recentMapIds: ['m2', 'm1'], defaultMapId: 'm2' }));
+    await user.click(screen.getByRole('button', { name: 'Map: Home chain' }));
+    const search = await screen.findByRole('combobox', { name: 'Find a map' });
+    expect(document.activeElement).toBe(search);
+    expect(search.getAttribute('placeholder')).toBe('Maps');
+    expect(screen.getByText('Esc')).toBeTruthy();
+    expect(rows()).toEqual([
       'PvP roams',
       'Home chain',
       'Alliance chain',
@@ -78,35 +87,35 @@ describe('the map switcher', () => {
       'All maps',
       'New map',
     ]);
+    // The current map is checked on the right.
+    expect(
+      within(screen.getByRole('option', { name: /Home chain/ })).getByLabelText('Open now'),
+    ).toBeTruthy();
   });
 
-  it('filters every map by what is typed and opens one with the arrows and Enter', async () => {
+  it('filters every map by what is typed and opens one with the arrows and Enter; Esc closes', async () => {
     const user = userEvent.setup();
     const router = useRouter();
     vi.mocked(router.push).mockClear();
-    open(withAccount({ recentMapIds: [] }));
-    const field = screen.getByRole('combobox', { name: /Switch map/ });
-    await user.click(field);
-    await user.type(field, 'chain');
-    const list = await screen.findByRole('listbox');
-    await waitFor(() =>
-      expect(
-        within(list)
-          .getAllByRole('option')
-          .map((o) => o.textContent),
-      ).toEqual(['Alliance chain', 'Home chain']),
-    );
-    await user.keyboard('{Enter}');
+    render(withAccount({ recentMapIds: [] }));
+    await user.click(screen.getByRole('button', { name: 'Switch map' }));
+    await user.keyboard('chain');
+    expect(rows()).toEqual(['Alliance chain', 'Home chain']);
+    await user.keyboard('{ArrowDown}{ArrowUp}{Enter}');
     expect(router.push).toHaveBeenCalledWith('/m/alliance-chain');
+    expect(screen.queryByRole('listbox')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Switch map' }));
+    await screen.findByRole('listbox');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
   });
 
-  it('keeps the star: Open this map first sets the default map', async () => {
+  it('keeps the star as an action: Open this map first sets the default map', async () => {
     const user = userEvent.setup();
     defaults.length = 0;
-    open(withAccount({ recentMapIds: [] }));
-    const field = screen.getByRole('combobox', { name: /Switch map/ });
-    await user.click(field);
-    await user.type(field, 'first');
+    render(withAccount({ recentMapIds: [] }));
+    await user.click(screen.getByRole('button', { name: 'Switch map' }));
     await user.click(await screen.findByRole('option', { name: 'Open this map first' }));
     await waitFor(() => expect(defaults).toEqual(['m1']));
   });

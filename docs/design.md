@@ -140,8 +140,9 @@ Signatures keep only `signal-strength` of their saturation (light 75 %, dark 60 
 - The map opens at one fixed zoom, `DEFAULT_ZOOM` = 0.9 (`apps/web/src/map/mapType.ts`). Canvas type
   sizes are chosen with it: system names 15 px (13.5 px on screen), the security and class pill
   15.6 px (14 px), annotations 13 px (11.7 px), the size letter on a connection 12.5 px (11.25 px). A
-  test keeps the products at or above 13 / 14 / 11.5 / 11 px, and on a phone (its text scale times its
-  furthest opening zoom) at or above 12 / 12.5 / 10.5 / 10 px.
+  test keeps the products at or above 13 / 14 / 11.5 / 11 px. Phones write the canvas exactly as
+  desktops do (no text scale of their own) and open fitted to the chain no further out than 0.81
+  (`PHONE_MIN_ZOOM`), where the products stay at or above 12 / 12.5 / 10.5 / 10 px.
 - It centres on, in order: the viewer's last view of this map (kept on the server per account), the
   viewer's own character, the home system, the system changed last. It never fits the whole chain
   on open, because chains can be huge.
@@ -326,7 +327,8 @@ unless the template places `{tempName}` itself. The chain is walked from the hom
 - Other people's arrow cursors show only while they change something (move or link systems, edit,
   paste a scan), with their name and what they do (`moving`, `editing J014348`) in their colour and
   what they change outlined; they fade 2.5 s after. Moving the mouse or selecting shows nothing. The
-  top bar says `Live · 3 on this map`. No avatar circles for presence.
+  top bar says `Live` with its dot, the round trip (`132 ms`) in its tooltip; how many are on the
+  map is the "On the map" button. No avatar circles for presence.
 
 ### Alerting the map
 

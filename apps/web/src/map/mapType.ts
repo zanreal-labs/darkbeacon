@@ -27,18 +27,15 @@ export const READABLE = { name: 13, pill: 14, secondary: 11.5, edge: 11 } as con
 export const FIT_MIN_ZOOM = 0.5;
 
 /**
- * Phones. A system card at the desktop's opening zoom is half a phone's width, so a phone opens
- * further out, fitting the chain down to `PHONE_MIN_ZOOM` (two columns of a chain side by side),
- * and writes the canvas's text larger by `PHONE_TEXT_SCALE` (MapCanvas.module.css sets it), so
- * that the names still read at that zoom. A test holds them to `READABLE_PHONE`.
+ * Phones. The canvas's text is the desktop's, same sizes and weights; a phone opens fitted to the
+ * chain no further out than `PHONE_MIN_ZOOM`, where the names still read (a test holds the sizes
+ * to `READABLE_PHONE`), so less of a big chain fits than on a desktop.
  */
-export const PHONE_TEXT_SCALE = 1.4;
-export const PHONE_MIN_ZOOM = 0.58;
+export const PHONE_MIN_ZOOM = 0.81;
 export const READABLE_PHONE = { name: 12, pill: 12.5, secondary: 10.5, edge: 10 } as const;
 
-/** A size times the theme's map text scale (large-text themes raise it) and the phone's. */
-const scaled = (px: number) =>
-  `calc(${px}px * var(--dbk-map-text-scale, 1) * var(--map-text-phone-scale, 1))`;
+/** A size times the theme's map text scale (large-text themes raise it). */
+const scaled = (px: number) => `calc(${px}px * var(--dbk-map-text-scale, 1))`;
 
 export const mapTypeVars = {
   '--map-text-name': scaled(MAP_TYPE.name),
