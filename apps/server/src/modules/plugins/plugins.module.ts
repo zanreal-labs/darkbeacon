@@ -162,6 +162,7 @@ export class PluginsLifecycle implements OnModuleInit, OnApplicationBootstrap, O
         return channel ? `#${channel.name}${guild ? ` on ${guild.name}` : ''}` : null;
       },
       send: (channelId, message) => this.bot.send(channelId, message),
+      sendDirect: (userId, message) => this.bot.sendDirect(userId, message),
       sendTo: (guildId, channelId, message) => this.bot.send(channelId, message, guildId),
       userOf: async (accountId) => (await this.accounts.find(accountId))?.discordId ?? null,
       // The bot is public: what an account may bind follows its own Discord user's permissions.

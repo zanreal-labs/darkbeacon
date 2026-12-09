@@ -434,6 +434,17 @@
   width: 5.5ch;
 }
 
+.dmLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dbk-space-2);
+  margin: 0;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
 .watchActions {
   display: flex;
   justify-content: flex-end;

@@ -557,24 +557,37 @@ export interface NewExit {
 /** Only hubs this near home (jumps from home) are listed in the way home. */
 export const WAY_HOME_NEAR_JUMPS = 10;
 
-/** What the known-space part of a route goes through, in short. */
-const SPACE_SHORT: Record<WayHomeDto['routes'][number]['space'], string> = {
-  high: 'HS',
-  low: 'LS/NS',
-  mixed: 'Mixed',
-};
-
 type WayHomeRoute = WayHomeDto['routes'][number];
 
-/** The hubs within 10 jumps of home, nearest first. */
-const nearHubs = (wayHome: WayHomeDto): WayHomeRoute[] =>
-  wayHome.routes
-    .filter((r) => r.jumps <= WAY_HOME_NEAR_JUMPS)
-    .sort((a, b) => a.jumps - b.jumps || a.hub.name.localeCompare(b.hub.name));
+const SPACE_SHORT = { high: 'HS', low: 'LS', null: 'NS' } as const;
+
+/**
+ * The kinds of space a route's known-space part goes through, high-sec first: "HS", "LS, NS".
+ * A way home routed before it carried them reads its summary (no high-sec: low and null).
+ */
+function spacesOf(r: WayHomeRoute): string {
+  const spaces =
+    r.spaces ??
+    (r.space === 'high' ? ['high'] : r.space === 'low' ? ['low', 'null'] : ['high', 'low', 'null']);
+  return (['high', 'low', 'null'] as const)
+    .filter((k) => spaces.includes(k))
+    .map((k) => SPACE_SHORT[k])
+    .join(', ');
+}
+
+const byJumps = (a: WayHomeRoute, b: WayHomeRoute) =>
+  a.jumps - b.jumps || a.hub.name.localeCompare(b.hub.name);
+
+/** Per exit, the nearest hub through it when within 10 jumps of home; nearest first. */
+const nearHubs = (wayHome: WayHomeDto): WayHomeRoute[] => {
+  const best = new Map<number, WayHomeRoute>();
+  for (const r of [...wayHome.routes].sort(byJumps))
+    if (!best.has(r.mouth.solarSystemId)) best.set(r.mouth.solarSystemId, r);
+  return [...best.values()].filter((r) => r.jumps <= WAY_HOME_NEAR_JUMPS).sort(byJumps);
+};
 
 /** The nearest hub when none is within 10 jumps. */
-const nearest = (wayHome: WayHomeDto): WayHomeRoute | undefined =>
-  [...wayHome.routes].sort((a, b) => a.jumps - b.jumps || a.hub.name.localeCompare(b.hub.name))[0];
+const nearest = (wayHome: WayHomeDto): WayHomeRoute | undefined => [...wayHome.routes].sort(byJumps)[0];
 
 /**
  * What a way home says, without when: each listed hub's jumps, exit and space (or the nearest
@@ -587,15 +600,15 @@ export function wayHomeKey(wayHome: WayHomeDto): string {
   return JSON.stringify([
     wayHome.home?.solarSystemId ?? null,
     listed.length > 0,
-    said.map((r) => [r.hub.name, r.jumps, r.mouth.name, SPACE_SHORT[r.space]]),
+    said.map((r) => [r.hub.name, r.jumps, r.mouth.name, spacesOf(r)]),
   ]);
 }
 
 /**
- * The way home in the corp's format: "Way home to Whatever Bay", then a field per hub within 10
- * jumps of home, nearest first: the hub, and under it "6J - Trosquesere (HS)": the jumps from
- * home, the exit where the trip leaves known space, and what the route goes through (HS, LS/NS or
- * Mixed). None within 10 jumps: one line naming the nearest. New exits that just opened make it a
+ * The way home in the corp's format: "Way home to Whatever Bay", then a field per exit's nearest
+ * hub within 10 jumps of home, nearest first: the hub, and under it "6J - Trosquesere (HS)": the
+ * jumps from home, the exit where the trip leaves known space, and the kinds of space the route
+ * goes through (HS, LS, NS in that order: "HS, LS"). None within 10 jumps: one line naming the nearest. New exits that just opened make it a
  * `connections` post. The map is the author; Discord shows the time.
  */
 export function wayHomeNote(
@@ -608,7 +621,7 @@ export function wayHomeNote(
   const home = wayHome.home.solarSystemId;
   const fields = nearHubs(wayHome)
     .slice(0, 25)
-    .map((r) => ({ name: r.hub.name, value: `${r.jumps}J - ${r.mouth.name} (${SPACE_SHORT[r.space]})` }));
+    .map((r) => ({ name: r.hub.name, value: `${r.jumps}J - ${r.mouth.name} (${spacesOf(r)})` }));
   const closest = nearest(wayHome);
   const name = view.systems.get(home)?.customName || wayHome.home.name;
   return {

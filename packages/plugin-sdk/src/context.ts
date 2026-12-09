@@ -99,6 +99,12 @@ export interface DiscordBotPort {
    */
   sendTo?(guildId: string, channelId: string, message: Record<string, unknown>): Promise<void>;
   /**
+   * SDK 1.5: a direct message from the bot to a Discord user (`userOf`), for what is meant for
+   * one person; rejects with Discord's reason ("Cannot send messages to this user" when they take
+   * no direct messages from it).
+   */
+  sendDirect?(discordUserId: string, message: Record<string, unknown>): Promise<void>;
+  /**
    * SDK 1.3. The bot is public: it sits in servers of unrelated people. These say what an
    * account's own Discord user may point the bot at; null when the account has no Discord linked.
    * `include` names servers to look at however many the bot is in (the one just added).

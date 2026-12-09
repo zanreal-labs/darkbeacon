@@ -114,6 +114,7 @@ function world() {
       return roles ? { userId, roleIds: roles } : null;
     },
     send: async () => undefined,
+    openDm: async (_t: string, userId: string) => `dm-${userId}`,
   };
   let now = 0;
   const bot: { token: string; user: DiscordBotUser; error: string | null } = {

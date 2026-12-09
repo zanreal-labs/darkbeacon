@@ -401,7 +401,7 @@ describeEachDialect('Discord notifications of a map', (t) => {
     await owner.json(path, {
       method: 'PUT',
       json: {
-        destinations: [{ guildId: '500', channelId: '601', kinds: ['strategic', 'peacetime', 'routes'] }],
+        destinations: [{ guildId: '500', channelId: '601', kinds: ['strategic', 'peacetime'] }],
       },
     });
     const hook = await owner.json<{ id: string }>(`/api/maps/${map.id}/webhooks`, {
@@ -434,9 +434,11 @@ describeEachDialect('Discord notifications of a map', (t) => {
     });
     const outbox = () =>
       t.db
-        .db<{ discord_notify_outbox: { kind: string; mention_user: string | null } }>()
+        .db<{
+          discord_notify_outbox: { kind: string; mention_user: string | null; destination: string | null };
+        }>()
         .selectFrom('discord_notify_outbox')
-        .select(['kind', 'mention_user'])
+        .select(['kind', 'mention_user', 'destination'])
         .orderBy('kind')
         .execute();
     await vi.waitFor(async () => {
@@ -444,10 +446,11 @@ describeEachDialect('Discord notifications of a map', (t) => {
       expect(await outbox()).toHaveLength(2);
     });
 
-    // Discord got both; the route alert mentions the owner's Discord user.
+    // Discord got both: the alert for the channel, the route alert as a direct message to the
+    // owner's Discord user.
     expect(await outbox()).toEqual([
-      { kind: 'peacetime', mention_user: null },
-      { kind: 'routes', mention_user: '3001' },
+      { kind: 'peacetime', mention_user: null, destination: expect.any(String) },
+      { kind: 'routes', mention_user: '3001', destination: 'dm' },
     ]);
     // The map's stream (what browsers and the events API read) has only the alert for everyone.
     const page = await owner.json<{ events: Array<{ type: string; data: { title: string } }> }>(

@@ -87,6 +87,10 @@ describeEachDialect('discord-notify plugin', (t) => {
     let now = Date.UTC(2026, 9, 12, 12, 0);
     const posts: Array<Record<string, unknown>> = [];
     const botPosts: Array<{ channelId: string; guildId?: string; body: Record<string, unknown> }> = [];
+    /** Direct messages the bot sent, and the Discord users who take none. */
+    const dms: Array<{ userId: string; body: Record<string, unknown> }> = [];
+    const dmClosed = new Set<string>();
+    const warnings: string[] = [];
     // The public bot: on these servers, and these accounts' Discord users may configure these
     // channels (`<account>:<guild>:<channel>`).
     const discordSide = {
@@ -163,6 +167,13 @@ describeEachDialect('discord-notify plugin', (t) => {
           sendTo: async (guildId: string, channelId: string, body: Record<string, unknown>) =>
             void botPosts.push({ channelId, guildId, body }),
           userOf: async (accountId: string) => (accountId === 'pilot' ? '777000111' : null),
+          sendDirect: async (userId: string, body: Record<string, unknown>) => {
+            if (dmClosed.has(userId))
+              throw new Error(
+                "Discord refused: Cannot send messages to this user (check the bot's channel permissions)",
+              );
+            dms.push({ userId, body });
+          },
           guildPresent: async (guildId: string) => discordSide.present.has(guildId),
           bindableGuilds: async (accountId: string) =>
             discordSide.linked.has(accountId)
@@ -215,7 +226,7 @@ describeEachDialect('discord-notify plugin', (t) => {
       },
       provide: () => undefined,
       settings: { get: async () => ({ username: 'Darkbeacon' }), forMap: async () => ({}) },
-      logger: { debug() {}, info() {}, warn() {}, error() {} },
+      logger: { debug() {}, info() {}, warn: (text: string) => void warnings.push(text), error() {} },
       metrics: { delivery: (channel: string, outcome: string) => deliveries.push(`${channel}:${outcome}`) },
     } as unknown as PluginContext<'maps' | 'universe' | 'db' | 'discord' | 'clock'>;
 
@@ -315,6 +326,9 @@ describeEachDialect('discord-notify plugin', (t) => {
       app: app!,
       posts,
       botPosts,
+      dms,
+      dmClosed,
+      warnings,
       discordSide,
       call,
       state,
@@ -548,16 +562,24 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect((embeds[0]!.fields ?? []).map((f) => f.name)).not.toContain('FC');
   });
 
-  it('posts a route alert once, through the bell, mentioning only the member who set it', async () => {
+  it('sends what is for one person only as a direct message to their linked Discord account', async () => {
     const s = await setup();
-    // Members ask whether their route alerts reach Discord; viewers set none.
-    expect((await s.call('GET', '/route-watches', undefined, 'member')).body).toEqual({ posting: false });
+    const watches = async (accountId: string, mapRole = 'member') =>
+      (await s.call('GET', '/route-watches', undefined, mapRole, { accountId })).body;
+    // Members ask whether their route alerts reach them; viewers set none.
     expect((await s.call('GET', '/route-watches', undefined, 'viewer')).status).toBe(403);
+    // No Discord account linked: nothing goes to Discord, and the app says to link one.
+    expect(await watches('a')).toEqual({ posting: false, dm: 'unlinked' });
+    expect(await watches('pilot')).toEqual({ posting: true, dm: 'ok' });
+    // Channels never take route alerts, even settings from before that had them on.
     await s.legacy({
       kinds: ALL,
       mentions: { strategic: { here: true, everyone: false, roles: [] }, peacetime: NOBODY },
     });
-    expect((await s.call('GET', '/route-watches', undefined, 'member')).body).toEqual({ posting: true });
+    expect((await s.state()).destinations[0]!.kinds).not.toContain('routes');
+    expect((await s.call('PUT', '', { destinations: [{ id: 'legacy', kinds: ['routes'] }] })).status).toBe(
+      400,
+    );
 
     let n = 0;
     const routeAlert = (accountId: string, title: string, body: string, exitSystemId = 30002537) => ({
@@ -573,18 +595,6 @@ describeEachDialect('discord-notify plugin', (t) => {
       data: { alertId: 'w1', destinationSystemId: 30002187, exitSystemId, jumps: 3, from: 'chain' },
       createdAt: s.now(),
     });
-    // The old watch events say nothing any more: the route alert comes through the bell, once.
-    const watch = {
-      id: 'w1',
-      accountId: 'pilot',
-      ownerName: 'Pilot',
-      target: { solarSystemId: 30002187, name: 'Amarr' },
-    };
-    await s.emit('routes.watch_opened', {
-      watch,
-      home: { solarSystemId: 31000001, name: 'J100001' },
-      change: 'opened',
-    });
     await s.emit(
       'notification.raised',
       routeAlert('pilot', 'Route to Amarr: 3 jumps, high-sec only', '3 jumps from the exit Amamake (0.7).'),
@@ -592,45 +602,61 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect((await s.state()).status.pending).toBe(1);
     s.advance(10_000);
     await s.app.flush();
-    expect(s.posts).toHaveLength(1);
-    expect(s.posts[0]).toMatchObject({
-      content: '<@777000111>',
-      allowed_mentions: { parse: [], users: ['777000111'] },
-    });
-    expect((s.posts[0]!.embeds as Array<Record<string, unknown>>)[0]).toMatchObject({
+    // A direct message, with no mention; no channel got it.
+    expect(s.posts).toHaveLength(0);
+    expect(s.botPosts).toHaveLength(0);
+    expect(s.dms).toHaveLength(1);
+    expect(s.dms[0]!.userId).toBe('777000111');
+    expect(s.dms[0]!.body).not.toHaveProperty('content');
+    expect(s.dms[0]!.body.allowed_mentions).toEqual({ parse: [] });
+    expect((s.dms[0]!.body.embeds as Array<Record<string, unknown>>)[0]).toMatchObject({
       title: 'Route to Amarr: 3 jumps, high-sec only',
       description: '3 jumps from the exit Amamake (0.7).',
       url: 'https://beacon.example/m/home-chain?system=30002537',
     });
-    expect((s.posts[0]!.embeds as Array<Record<string, unknown>>)[0]).not.toHaveProperty('fields');
 
-    // Counted from Home it reads the same way; a pilot without Discord is not mentioned.
+    // Someone without Discord linked: nothing at all.
     await s.emit(
       'notification.raised',
       routeAlert('alt', 'Route to Amarr: 9 jumps, any route', '9 jumps from Home.'),
     );
-    s.advance(10_000);
-    await s.app.flush();
-    expect(s.posts[1]).not.toHaveProperty('content');
-    expect(s.posts[1]!.allowed_mentions).toEqual({ parse: [] });
+    expect((await s.state()).status.pending).toBe(0);
 
-    // Quiet hours: still posted, without the mention.
+    // Quiet hours: still sent, it is theirs.
     await s.call('PUT', '', { quietHours: { enabled: true, start: '11:00', end: '13:00', timeZone: 'UTC' } });
     await s.emit(
       'notification.raised',
-      routeAlert('pilot', 'Route to Amarr: 4 jumps, no null-sec', '4 jumps from the exit Rens (0.9).'),
+      routeAlert('pilot', 'Route to Amarr: 4 jumps, no null-sec', '4 jumps.'),
     );
     s.advance(10_000);
     await s.app.flush();
-    expect(s.posts).toHaveLength(3);
-    expect(s.posts[2]).not.toHaveProperty('content');
+    expect(s.dms).toHaveLength(2);
 
-    // Unticked by the map's admins: nothing.
-    await s.retick('legacy', ['strategic', 'peacetime']);
-    expect((await s.call('GET', '/route-watches', undefined, 'member')).body).toEqual({ posting: false });
+    // Direct messages refused: given up, logged once, and the app says so.
+    s.dmClosed.add('777000111');
+    for (const title of ['Route to Hek: 5 jumps, any route', 'Route to Rens: 6 jumps, any route']) {
+      await s.emit('notification.raised', routeAlert('pilot', title, 'Soon.'));
+      s.advance(10_000);
+      await s.app.flush();
+    }
+    expect(s.dms).toHaveLength(2);
+    expect(s.warnings.filter((w) => w.includes('777000111'))).toHaveLength(1);
+    expect(await watches('pilot')).toEqual({ posting: false, dm: 'closed' });
+    expect((await s.state()).status).toMatchObject({ pending: 0, lastError: null });
+    // Taken again: sent, and the notice goes away.
+    s.dmClosed.delete('777000111');
+    await s.emit('notification.raised', routeAlert('pilot', 'Route to Jita: 7 jumps, any route', 'Now.'));
+    s.advance(10_000);
+    await s.app.flush();
+    expect(s.dms).toHaveLength(3);
+    expect(await watches('pilot')).toEqual({ posting: true, dm: 'ok' });
+
+    // The map's Discord switched off: nothing.
+    await s.call('PUT', '', { enabled: false });
+    expect(await watches('pilot')).toEqual({ posting: false, dm: 'ok' });
     await s.emit(
       'notification.raised',
-      routeAlert('pilot', 'Route to Amarr: 3 jumps, any route', '3 jumps from Home.'),
+      routeAlert('pilot', 'Route to Amarr: 3 jumps, any route', '3 jumps.'),
     );
     expect((await s.state()).status.pending).toBe(0);
   });
@@ -668,7 +694,7 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect((s.posts[0]!.embeds as Array<{ title: string; description: string }>)[0]).toMatchObject({
       author: { name: 'Home chain' },
       title: 'Way home to J100001',
-      fields: [{ name: 'Jita', value: '7J - Amamake (LS/NS)' }],
+      fields: [{ name: 'Jita', value: '7J - Amamake (LS, NS)' }],
     });
     // The same way home again, after the chain changed and was quiet: nothing new to say, even
     // when what it does not show differs (through Thera now, the hub's security read again).
@@ -692,7 +718,7 @@ describeEachDialect('discord-notify plugin', (t) => {
     await s.app.flush();
     expect(s.posts).toHaveLength(2);
     expect((s.posts[1]!.embeds as Array<{ fields: Array<{ value: string }> }>)[0]!.fields[0]!.value).toBe(
-      '8J - Amamake (LS/NS)',
+      '8J - Amamake (LS, NS)',
     );
     // The test button posts it anyway.
     expect((await s.call('POST', '/test-way-home')).body).toEqual({ ok: true, error: null });
@@ -878,7 +904,7 @@ describeEachDialect('discord-notify plugin', (t) => {
 
   it('posts what the bell keeps: strategic pings urgent, peacetime ones not', async () => {
     const s = await setup();
-    await s.add('601', ['strategic', 'peacetime', 'structures', 'routes'], {
+    await s.add('601', ['strategic', 'peacetime', 'structures'], {
       strategic: { here: false, everyone: false, roles: ['42'] },
       peacetime: NOBODY,
     });
@@ -974,7 +1000,7 @@ describeEachDialect('discord-notify plugin', (t) => {
     await s.call('PUT', '', {
       quietHours: { enabled: false, start: '00:00', end: '23:59', timeZone: 'UTC' },
     });
-    await s.retick((await s.state()).destinations[0]!.id, ['strategic', 'peacetime', 'structures']);
+    await s.retick((await s.state()).destinations[0]!.id, ['strategic', 'peacetime']);
     await s.emit(
       'notification.raised',
       raised({ kind: 'route', severity: 'warning', title: 'Way out closed' }),

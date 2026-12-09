@@ -67,10 +67,6 @@ const KINDS: Record<DiscordDestinationKind, { label: string; hint: string }> = {
   danger: { label: 'Danger', hint: 'A connection marked dangerous or bubbled, a system marked hostile.' },
   arrivals: { label: 'Pilots entering the chain', hint: 'Tracked pilots jumping in from outside.' },
   structures: { label: 'Structures', hint: 'Your structures here: low fuel, reinforced, unanchoring.' },
-  routes: {
-    label: 'Route alerts',
-    hint: 'A route a member asked about opened. Only that member is mentioned.',
-  },
   connections: {
     label: 'New connections',
     hint: 'A hole added to the chain. A new exit posts the way home through it.',
@@ -87,7 +83,6 @@ const SHORT: Record<DiscordDestinationKind, string> = {
   danger: 'Danger',
   arrivals: 'Arrivals',
   structures: 'Structures',
-  routes: 'Route alerts',
   connections: 'New connections',
 };
 
@@ -813,14 +808,7 @@ const COMMON: ReadonlyArray<{ label: string; kinds: readonly DiscordDestinationK
   { label: 'Kills', kinds: ['kills'] },
   { label: 'Way home', kinds: ['wayHome'] },
 ];
-const MORE: readonly DiscordDestinationKind[] = [
-  'eol',
-  'danger',
-  'arrivals',
-  'structures',
-  'routes',
-  'connections',
-];
+const MORE: readonly DiscordDestinationKind[] = ['eol', 'danger', 'arrivals', 'structures', 'connections'];
 
 /** Step three: what goes there, the common choices large, the rest behind "More". */
 function KindsStep({
