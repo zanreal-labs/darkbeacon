@@ -18,7 +18,7 @@ import { whereabouts } from './CharacterBar';
 import styles from './characters.module.css';
 
 /**
- * Wanderer's tracking dialog, in the map's settings (Tracking): each of my characters with a
+ * Wanderer's tracking dialog (Tracking, over the map): each of my characters with a
  * clearly labelled switch for whether this map tracks it, my main on this map and the character
  * the map follows.
  */

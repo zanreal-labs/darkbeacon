@@ -29,10 +29,19 @@ export const MAP_SETTINGS_SECTIONS = [
 export type MapSettingsSection = (typeof MAP_SETTINGS_SECTIONS)[number];
 
 /**
- * What everyone on the map has: tracking their own characters here, their own view of the canvas,
- * and the map's history.
+ * A person's own settings, not the map's: Tracking (from the characters dialog) and Map view (from
+ * the layout menu) open over the map on their own. `?settings=tracking` and `?settings=view`, as
+ * old links have them, still open them.
  */
-const FOR_EVERYONE: readonly MapSettingsSection[] = ['tracking', 'view', 'history'];
+export const PERSONAL_SECTIONS: readonly MapSettingsSection[] = ['tracking', 'view'];
+
+/** Whether `section` is one of a person's own settings (`PERSONAL_SECTIONS`). */
+export function isPersonalSection(section: string | null): section is 'tracking' | 'view' {
+  return (PERSONAL_SECTIONS as readonly (string | null)[]).includes(section);
+}
+
+/** What everyone on the map has: the map's history. */
+const FOR_EVERYONE: readonly MapSettingsSection[] = ['history'];
 
 /** What managers may change; every other section is for the map's admins. */
 const FOR_MANAGERS: readonly MapSettingsSection[] = [
@@ -48,10 +57,11 @@ const FOR_MANAGERS: readonly MapSettingsSection[] = [
   ...FOR_EVERYONE,
 ];
 
-/** The sections someone with these rights sees, in order (viewers: tracking, their view, the history). */
+/** The sections someone with these rights sees in map settings, in order (viewers: the history). */
 export function mapSettingsSections(can: { manage: boolean; admin: boolean }): MapSettingsSection[] {
-  if (can.admin) return [...MAP_SETTINGS_SECTIONS];
-  return MAP_SETTINGS_SECTIONS.filter((s) => (can.manage ? FOR_MANAGERS : FOR_EVERYONE).includes(s));
+  const own = MAP_SETTINGS_SECTIONS.filter((s) => !PERSONAL_SECTIONS.includes(s));
+  if (can.admin) return own;
+  return own.filter((s) => (can.manage ? FOR_MANAGERS : FOR_EVERYONE).includes(s));
 }
 
 /** Tabs of the old settings page (`/m/<slug>/settings?tab=`) that have another name now. */

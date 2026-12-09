@@ -10,7 +10,7 @@ import { Card, CardBody, CardHeader, ErrorState, SkeletonRows } from '../../ui';
 import { TrackingPanel } from './TrackingPanel';
 
 /**
- * Map settings, Tracking: which of my characters this map tracks (a switch each), my main here and
+ * Tracking, over the map on its own: which of my characters this map tracks (a switch each), my main here and
  * the character the map follows, what the top bar's Track button opened before. Everyone signed
  * in has it; only members may turn tracking on.
  */

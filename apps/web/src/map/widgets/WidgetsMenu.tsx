@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, type ReactNode } from 'react';
-import { FoldVertical, Layers, LayoutGrid, RotateCcw, Save } from 'lucide-react';
+import { Eye, FoldVertical, Layers, LayoutGrid, RotateCcw, Save } from 'lucide-react';
 import {
   IconButton,
   Menu,
@@ -19,15 +19,17 @@ import type { WidgetSwitches } from './widgetSwitches';
 
 /**
  * The top bar's layout menu: the quick views as rows (the one on screen ticked, its slot on the
- * right), then Views (all of them, save the screen as one, the map's defaults) and Widgets (Show
+ * right), then Views (all of them, save the screen as one, the map's defaults), Widgets (Show
  * widgets, then a switch per widget in the order the windows stand, the same switches as the map's
- * right-click menu), and last the layout's own actions: fit the heights, reset.
+ * right-click menu) and Map view (how this browser draws the canvas), and last the layout's own
+ * actions: fit the heights, reset.
  */
 export function WidgetsMenu({
   controller,
   switches,
   save,
   viewMenu,
+  onMapView,
   className,
 }: {
   controller: WidgetsController;
@@ -46,6 +48,8 @@ export function WidgetsMenu({
     manage: ReactNode;
     active: { slot: number; name: string; modified: boolean } | null;
   };
+  /** Opens Map view: the canvas settings of this browser. */
+  onMapView?(): void;
   className?: string;
 }) {
   const keepOpen = (e: Event) => e.preventDefault();
@@ -128,6 +132,11 @@ export function WidgetsMenu({
             )}
           </MenuSubContent>
         </MenuSub>
+        {onMapView && (
+          <MenuItem icon={<Eye />} onSelect={onMapView}>
+            Map view
+          </MenuItem>
+        )}
         <MenuSeparator />
         <MenuItem icon={<FoldVertical />} onSelect={() => controller.fit()}>
           Fit heights to content
