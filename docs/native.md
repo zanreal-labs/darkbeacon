@@ -1,9 +1,9 @@
 # Native apps for macOS and iOS
 
-`apps/native` is a Tauri 2 window onto `https://app.darkbeacon.space`, for macOS and iOS. It is a
-developer build for now: bundle id `space.darkbeacon.app.dev`, signed with the ZanReal team
-`BX78M62ADB`, with no TestFlight or store build yet. The model is Zanek's shell
-(zanreal-labs/zanek, `apps/shell`).
+`apps/native` is a Tauri 2 window onto `https://app.darkbeacon.space`, for macOS and iOS. The
+builds are production builds: bundle id `space.darkbeacon.app`, signed for distribution with the
+ZanReal team `BX78M62ADB`, APNs production, shipped through TestFlight (iOS and the Mac). The model
+is Zanek's shell (zanreal-labs/zanek, `apps/shell`).
 
 - **The window shows the site, not a bundled copy.** Sign-in is the site's own: EVE SSO and
   Discord run inside the window, and the session cookie lands there, as in a browser.
@@ -30,12 +30,86 @@ The apps are built on a Mac, never on mothership or northstar. Each step below i
   still missing.
 
 ```bash
-git fetch origin && git checkout feat/native-shell
 cd apps/native
 npm ci
-# The app's icons (not in git), from the PWA's full-bleed icon:
+npm run tauri -- ios init            # iOS only; makes src-tauri/gen/apple (gitignored)
+# The app's icons (not in git), from the PWA's full-bleed icon. AFTER `ios init`: init writes
+# Tauri's placeholder icons into gen/apple, and only a later `tauri icon` replaces them.
 npm run tauri -- icon ../web/public/icons/icon-maskable-512.png
 ```
+
+## What the Apple account has
+
+All under team `BX78M62ADB`. Nothing secret lives in the repo.
+
+| What                                          | Where / id                                                                              |
+| --------------------------------------------- | --------------------------------------------------------------------------------------- |
+| App ID `space.darkbeacon.app`, Push           | developer.apple.com › Identifiers (`G3WWT85T4R`)                                        |
+| Apple Distribution certificate                | the builder's keychain (`Apple Distribution: ZANREAL Mateusz Janota (BX78M62ADB)`)      |
+| Mac Installer certificate                     | the builder's keychain (`3rd Party Mac Developer Installer: …`), signs the `.pkg`       |
+| Profiles "Darkbeacon App Store iOS" / "macOS" | developer.apple.com › Profiles; the macOS one is `src-tauri/embedded.provisionprofile`  |
+| App Store Connect API key                     | `5LJT4DMU4Q`, `~/.appstoreconnect/private_keys/AuthKey_5LJT4DMU4Q.p8` (builds, uploads) |
+| APNs key (team)                               | key id `QQ4U7W66LK`; the `.p8` lives only on the builder's Mac and on the server        |
+| App Store Connect app record                  | App Store Connect › Apps › Darkbeacon (`space.darkbeacon.app`), made by hand            |
+
+The App Store Connect API cannot create the app record: press + › New App in App Store Connect
+(platforms iOS and macOS, name Darkbeacon, bundle id `space.darkbeacon.app`) before the first
+upload.
+
+## Release builds (TestFlight)
+
+Raise `bundle.iOS.bundleVersion` and `bundle.macOS.bundleVersion` in `tauri.conf.json` for every
+upload; App Store Connect refuses a build number it already has.
+
+```bash
+export APPLE_API_KEY=5LJT4DMU4Q APPLE_API_ISSUER=6e657831-ba66-409f-b989-6a944432596d \
+  APPLE_API_KEY_PATH=~/.appstoreconnect/private_keys/AuthKey_5LJT4DMU4Q.p8
+
+# iOS: after `ios init` and `tauri icon`
+./scripts/ios-push.sh                                    # aps-environment=production
+npm run tauri -- ios build --export-method app-store-connect
+xcrun altool --upload-app -t ios -f src-tauri/gen/apple/build/arm64/Darkbeacon.ipa \
+  --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"
+
+# macOS (Mac App Store sandbox, signed .pkg); embedded.provisionprofile = the macOS App Store profile
+APPLE_SIGNING_IDENTITY="Apple Distribution: ZANREAL Mateusz Janota (BX78M62ADB)" \
+  npm run tauri -- build --config src-tauri/tauri.macos-push.conf.json
+productbuild --component src-tauri/target/release/bundle/macos/Darkbeacon.app /Applications \
+  --sign "3rd Party Mac Developer Installer: ZANREAL Mateusz Janota (BX78M62ADB)" Darkbeacon.pkg
+xcrun altool --upload-app -t macos -f Darkbeacon.pkg \
+  --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"
+```
+
+After a Mac build, unregister and remove the built app, or Spotlight lists two Darkbeacons:
+`lsregister -u src-tauri/target/release/bundle/macos/Darkbeacon.app` (lsregister is in
+`/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/`),
+then move it to the Trash.
+
+### Gotcha: SwiftPM 6.4 and `tauri-plugin-notifications` 0.4.6
+
+With Xcode's SwiftPM 6.4, a release (`-c release`) build of the plugin's Swift package leaves
+`_init_plugin_notification` as a local symbol (`nm` shows `t`, not `T`), so the release link fails
+with `Undefined symbols … _init_plugin_notification`. Debug builds of the package are fine. Until
+the plugin or swift-rs is fixed, link the release app against the debug Swift library:
+
+- **macOS:** in the plugin's SwiftPM build folder, point `.build/arm64-apple-macosx/release` at the
+  debug products (`ln -sfn ../out/Products/Debug …/release`), then
+  `cargo clean -p tauri-plugin-notifications --release` and build again.
+- **iOS:** build once with `--debug` (for `Debug-iphoneos/libtauri-plugin-notifications.a`), copy
+  that `.a` over the one in
+  `target/aarch64-apple-ios/release/build/tauri-plugin-notifications/<hash>/out/swift-rs/tauri-plugin-notifications/out/Products/Release-iphoneos/`,
+  delete the plugin library's `fingerprint` folder (the other `<hash>` folder, without `run`) so
+  Cargo re-bundles the `.a` into the rlib, and build again.
+
+Check with `nm -g` on the `.a` that the symbol is `T` before building.
+
+## Development builds
+
+A development build talks to Apple's APNs sandbox: build it with
+`DARKBEACON_APNS_ENVIRONMENT=sandbox`, sign with an Apple Development certificate and a development
+profile, and set `APS_ENVIRONMENT=development` for `ios-push.sh`. The entitlements in the repo are
+the production ones (`Entitlements.push.plist`: aps-environment production, App Sandbox); a Mac
+development build needs a development profile and `aps-environment` development in a local copy.
 
 ## macOS
 
@@ -94,11 +168,11 @@ The first launch after signing in asks for notification permission.
 
 ## Build settings
 
-| Setting                                  | What                                                                                         |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `DARKBEACON_URL` (at build)              | another site for the window (a preview), instead of `https://app.darkbeacon.space`           |
-| `DARKBEACON_APNS_ENVIRONMENT` (at build) | `sandbox` (the default: development builds) or `production` (TestFlight and the stores only) |
-| `APPLE_SIGNING_IDENTITY`                 | the macOS signing certificate                                                                |
+| Setting                                  | What                                                                                    |
+| ---------------------------------------- | --------------------------------------------------------------------------------------- |
+| `DARKBEACON_URL` (at build)              | another site for the window (a preview), instead of `https://app.darkbeacon.space`      |
+| `DARKBEACON_APNS_ENVIRONMENT` (at build) | `production` (the default: TestFlight and the stores) or `sandbox` (development builds) |
+| `APPLE_SIGNING_IDENTITY`                 | the macOS signing certificate                                                           |
 
 The device tells the server which APNs environment its token is for. A development build's token
 works only with Apple's sandbox. The server keeps the environment per token and sends there.
@@ -110,12 +184,12 @@ Notifications service" enabled. It works for every app of the team, sandbox and 
 The App Store Connect API key Zanek uses for releases is a different kind of key and cannot send
 pushes.
 
-| Variable        | What                                                       |
-| --------------- | ---------------------------------------------------------- |
-| `APNS_KEY_ID`   | the key's id (10 characters, from the key's page)          |
-| `APNS_TEAM_ID`  | `BX78M62ADB`                                               |
-| `APNS_KEY_PATH` | the `.p8` file inside the container, read at start         |
-| `APNS_TOPIC`    | the apps' bundle id; `space.darkbeacon.app.dev` by default |
+| Variable        | What                                                                             |
+| --------------- | -------------------------------------------------------------------------------- |
+| `APNS_KEY_ID`   | the key's id: `QQ4U7W66LK`, the team's APNs key                                  |
+| `APNS_TEAM_ID`  | `BX78M62ADB`                                                                     |
+| `APNS_KEY_PATH` | the `.p8` file inside the container, read at start                               |
+| `APNS_TOPIC`    | the apps' bundle id: `space.darkbeacon.app` (the code's default is still `.dev`) |
 
 **APNs stays off unless all three of `APNS_KEY_ID`, `APNS_TEAM_ID` and `APNS_KEY_PATH` are set
 and the file reads as a key.** If only some are set, or the file is missing or unreadable, the
