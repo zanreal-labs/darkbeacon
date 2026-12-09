@@ -1023,7 +1023,7 @@ function QuietHoursEditor({
                 value={quiet.timeZone}
                 options={timeZones(quiet.timeZone).map((z) => ({
                   value: z,
-                  label: z === 'UTC' ? 'UTC (EVE time)' : z.replace(/_/g, ' '),
+                  label: z === 'UTC' ? 'UTC, EVE time' : z.replace(/_/g, ' '),
                 }))}
                 onValueChange={(timeZone) => setQuiet({ ...quiet, timeZone })}
               />

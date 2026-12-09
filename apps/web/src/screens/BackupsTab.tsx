@@ -586,7 +586,7 @@ function AlertSettings({ settings }: { settings: BackupSettingsDto }) {
                 <Input
                   type="url"
                   autoComplete="off"
-                  placeholder="https://discord.com/api/webhooks/…"
+                  placeholder="https://discord.com/api/webhooks/"
                   value={url}
                   onChange={(e) => setUrl(e.target.value)}
                 />

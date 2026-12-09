@@ -1157,7 +1157,7 @@ describe('the widgets', () => {
     const local = region('Local');
     const rows = within(local).getAllByRole('listitem');
     expect(rows.map((r) => r.textContent)).toEqual([
-      `${me.characters[0]!.name} (you)${me.characters[0]!.name}'s Loki`,
+      `${me.characters[0]!.name}, you${me.characters[0]!.name}'s Loki`,
       "Hostile GuyHostile Guy's Loki",
     ]);
     expect(rows[0]!.dataset.mine).toBe('true');

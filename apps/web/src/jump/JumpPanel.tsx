@@ -580,7 +580,7 @@ function PointRow({
         type="button"
         data-grip
         className={styles.grip}
-        aria-label={`Move ${label.toLowerCase()} (drag, or arrow keys)`}
+        aria-label={`Move ${label.toLowerCase()}: drag, or use the arrow keys`}
         title="Drag to reorder"
         {...grip(n)}
       >
@@ -2011,7 +2011,7 @@ function WaypointsControl({
     }
   };
 
-  const partText = part ? ` (part ${part.n} of ${part.of})` : '';
+  const partText = part ? `, part ${part.n} of ${part.of},` : '';
   if (pilots.length === 1) {
     const pilot = pilots[0]!;
     return wide ? (

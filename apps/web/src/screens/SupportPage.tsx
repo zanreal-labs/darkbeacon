@@ -515,7 +515,7 @@ function NewTicket({
             disabled={characters.length < 2}
             options={characters.map((c) => ({
               value: String(c.id),
-              label: c.main ? `${c.name} (main)` : c.name,
+              label: c.main ? `${c.name}, main` : c.name,
               icon: <CharacterAvatar id={c.id} name={c.name} size={20} />,
             }))}
           />

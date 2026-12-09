@@ -35,7 +35,7 @@ export function OnLinkSettings({ open, onOpenChange }: { open: boolean; onOpenCh
   ) => (
     <Field
       label={label}
-      hint={draft[key].trim() ? `Example: ${preview(draft[key]) || '(nothing)'}` : hint}
+      hint={draft[key].trim() ? `Example: ${preview(draft[key]) || 'empty'}` : hint}
       error={unknownVariables(draft[key])}
     >
       <Input

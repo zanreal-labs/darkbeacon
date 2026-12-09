@@ -26,7 +26,7 @@ const MODES: ReadonlyArray<{ mode: Exclude<RouteMode, 'pilot'>; label: string; s
   { mode: 'shortest', label: 'Shortest', short: 'Shortest' },
   { mode: 'safer', label: 'Safer: high-sec where it can', short: 'Safer' },
   { mode: 'highsec', label: 'High-sec only', short: 'High-sec only' },
-  { mode: 'outlaw', label: 'No high-sec (outlaw)', short: 'No high-sec' },
+  { mode: 'outlaw', label: 'No high-sec', short: 'No high-sec' },
 ];
 
 /** Connections the route may use; unchecking one skips it. */
@@ -43,7 +43,7 @@ const AVOID_LINKS: ReadonlyArray<{ skip: RouteSkip; label: string; short: string
 ];
 
 const AVOID_SPACE: ReadonlyArray<{ space: RouteAvoidSpace; label: string; short: string }> = [
-  { space: 'wormholes', label: 'Wormholes (gates and bridges only)', short: 'wormholes' },
+  { space: 'wormholes', label: 'Wormholes', short: 'wormholes' },
   { space: 'pochven', label: 'Pochven', short: 'Pochven' },
   { space: 'edencom', label: 'EDENCOM systems', short: 'EDENCOM' },
   { space: 'triglavian', label: 'Triglavian systems', short: 'Triglavian' },
@@ -132,7 +132,7 @@ export function RouteSettingsMenu({
           onSelect={keep}
           onCheckedChange={(on) => onChange({ thera: on === true })}
         >
-          Thera and Turnur (EVE-Scout)
+          Thera and Turnur
         </MenuCheckboxItem>
         <MenuCheckboxItem
           checked={p.bridges}

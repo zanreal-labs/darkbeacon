@@ -80,8 +80,8 @@ export const SHIP_SIZE_TEXT: Record<ShipSize, string> = {
   small: 'Frigates and destroyers only',
   medium: 'Up to battlecruisers and industrials',
   large: 'Up to battleships',
-  xlarge: 'Up to freighters (1 000 000 t)',
-  capital: 'Capitals and freighters (2 000 000 t)',
+  xlarge: 'Up to freighters, 1 000 000 t',
+  capital: 'Capitals and freighters, 2 000 000 t',
 };
 
 /** Milliseconds of an EOL wormhole's life left, from when it was marked; null when not known. */
@@ -111,7 +111,7 @@ export function edgeVisual(c: ConnectionDto, now = Date.now()): EdgeVisual {
   if (life !== 'day') {
     const left = life === 'expired' || c.timeStatus !== 'eol' ? null : eolRemaining(c.eolAt, now);
     time = life === '4h' ? 'eol' : 'critical';
-    const title = `${GAME_LIFETIME_LABEL[life]}${left ? ` (about ${left.slice(1)})` : ''}`;
+    const title = `${GAME_LIFETIME_LABEL[life]}${left ? `, about ${left.slice(1)}` : ''}`;
     states.push({ kind: time === 'critical' ? 'timeCritical' : 'eol', title });
   }
   if (wormhole && c.massStatus === 'critical')

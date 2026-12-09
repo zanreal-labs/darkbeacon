@@ -136,7 +136,7 @@ export function StructureEditor({
             />
           </Field>
           {timed && (
-            <Field label="Timer ends (EVE time)">
+            <Field label="Timer ends, EVE time">
               <Input type="datetime-local" value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
             </Field>
           )}

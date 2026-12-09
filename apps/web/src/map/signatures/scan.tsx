@@ -112,7 +112,7 @@ export function scanTitle(sig: Parameters<typeof scanStrength>[0]): string | und
   if (kind === 'other') return undefined;
   if (kind === 'anomaly') return 'Cosmic anomaly: no probing needed';
   const strength = scanStrength(sig)!;
-  if (strength < 25) return 'Cosmic signature: not scanned yet (under 25 %)';
-  if (strength < 100) return 'Cosmic signature: group known, not scanned down (under 75 %)';
+  if (strength < 25) return 'Cosmic signature: not scanned yet, under 25 %';
+  if (strength < 100) return 'Cosmic signature: group known, not scanned down, under 75 %';
   return 'Cosmic signature: scanned down';
 }
