@@ -94,6 +94,9 @@ export class FakeNetwork {
   readonly botMembers = new Map<string, string[]>();
   /** Messages posted by the bot (channel id) or through webhooks (`webhook:<id>`). */
   readonly discordMessages: Array<{ to: string; body: Record<string, unknown> }> = [];
+  /** Direct-message channels the bot opened, by Discord user; users who take none. */
+  readonly dmChannels = new Map<string, string>();
+  readonly dmClosed = new Set<string>();
   /** Channel webhooks Discord knows: `<id>/<token>` -> channel and guild. */
   readonly discordWebhooks = new Map<string, { channelId: string; guildId: string; name: string }>();
   private counter = 0;
@@ -288,9 +291,20 @@ export class FakeNetwork {
     if (roles) return json(this.botRoles.get(roles[1]!) ?? []);
     const channels = /^\/guilds\/(\d+)\/channels$/.exec(path);
     if (channels) return json(this.botChannels.get(channels[1]!) ?? []);
+    if (path === '/users/@me/channels' && method === 'POST') {
+      const userId = (JSON.parse(String(init.body)) as { recipient_id: string }).recipient_id;
+      const channelId = this.dmChannels.get(userId) ?? `9${userId}`;
+      this.dmChannels.set(userId, channelId);
+      return json({ id: channelId, type: 1, recipients: [{ id: userId }] });
+    }
     const post = /^\/channels\/(\d+)\/messages$/.exec(path);
     if (post && method === 'POST') {
-      const known = [...this.botChannels.values()].some((list) => list.some((c) => c.id === post[1]));
+      const dmUser = [...this.dmChannels].find(([, id]) => id === post[1])?.[0];
+      if (dmUser && this.dmClosed.has(dmUser))
+        return json({ message: 'Cannot send messages to this user', code: 50007 }, 403);
+      const known =
+        dmUser !== undefined ||
+        [...this.botChannels.values()].some((list) => list.some((c) => c.id === post[1]));
       if (!known) return json({ message: 'Unknown Channel', code: 10003 }, 404);
       this.discordMessages.push({
         to: post[1]!,

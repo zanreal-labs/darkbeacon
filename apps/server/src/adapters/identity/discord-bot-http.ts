@@ -170,6 +170,14 @@ export class DiscordBotHttp implements DiscordBotApi {
     await response.body?.cancel().catch(() => undefined);
   }
 
+  async openDm(token: string, userId: string): Promise<string> {
+    const response = await this.request(token, '/users/@me/channels', {
+      method: 'POST',
+      body: JSON.stringify({ recipient_id: userId }),
+    });
+    return ((await response.json()) as { id: string }).id;
+  }
+
   private async json(token: string, path: string): Promise<unknown> {
     return (await this.request(token, path)).json();
   }

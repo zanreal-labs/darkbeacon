@@ -61,7 +61,6 @@ export const DESTINATION_KINDS: readonly DiscordDestinationKind[] = [
   'danger',
   'arrivals',
   'structures',
-  'routes',
   'connections',
 ];
 /** Most notifications per map (`DISCORD_DESTINATIONS_MAX`). */
@@ -342,7 +341,8 @@ function normalizeDestination(d: Destination): Destination {
     target: d.target,
     label: d.label,
     boundBy: d.boundBy ?? null,
-    kinds: [...new Set(d.kinds ?? [])],
+    // Kinds a channel no longer takes (route alerts go by direct message) are dropped.
+    kinds: [...new Set(d.kinds ?? [])].filter((k) => DESTINATION_KINDS.includes(k as DiscordDestinationKind)),
     mentions: {
       strategic: { ...NO_MENTIONS, ...d.mentions?.strategic },
       peacetime: { ...NO_MENTIONS, ...d.mentions?.peacetime },

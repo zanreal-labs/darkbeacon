@@ -429,6 +429,10 @@ export class PluginHost {
           return providers.discord.send(channelId, message);
         },
         userOf: async (accountId) => (await providers.discord?.userOf?.(accountId)) ?? null,
+        sendDirect: (userId, message) => {
+          if (!providers.discord?.sendDirect) throw new Error('No Discord direct messages on this server');
+          return providers.discord.sendDirect(userId, message);
+        },
         sendTo: (guildId, channelId, message) => {
           if (!providers.discord) throw new Error('No Discord bot on this server');
           return providers.discord.sendTo

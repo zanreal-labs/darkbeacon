@@ -156,7 +156,6 @@ export const DISCORD_DESTINATION_KINDS = [
   'danger',
   'arrivals',
   'structures',
-  'routes',
   'connections',
 ] as const satisfies readonly DiscordNotifyKind[];
 export type DiscordDestinationKind = (typeof DISCORD_DESTINATION_KINDS)[number];
@@ -297,8 +296,13 @@ export const DiscordNotifyTestDto = z.object({
 export type DiscordNotifyTestDto = z.infer<typeof DiscordNotifyTestDto>;
 
 /**
- * GET /api/plugins/discord-notify/maps/:mapId/route-watches (members): whether way-home watches
- * of this map are posted to Discord (switched on, and a notification has route alerts).
+ * GET /api/plugins/discord-notify/maps/:mapId/route-watches (members): whether the caller's route
+ * alerts of this map reach them on Discord. They go as a direct message from the bot, never to a
+ * channel: `dm` says how that stands (`unlinked`: no Discord account linked; `closed`: Discord
+ * refused the last one, they take no direct messages from the bot; `unavailable`: no bot).
  */
-export const DiscordRouteWatchesDto = z.object({ posting: z.boolean() });
+export const DiscordRouteWatchesDto = z.object({
+  posting: z.boolean(),
+  dm: z.enum(['ok', 'unlinked', 'closed', 'unavailable']).optional(),
+});
 export type DiscordRouteWatchesDto = z.infer<typeof DiscordRouteWatchesDto>;

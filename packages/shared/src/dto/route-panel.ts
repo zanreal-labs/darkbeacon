@@ -213,6 +213,11 @@ export const WayHomeRouteDto = z.object({
   mouth: z.object({ solarSystemId: EveId, name: z.string(), security: z.number() }),
   /** The known-space part of the trip, hub to mouth: all high-sec, none of it, or both. */
   space: z.enum(['high', 'low', 'mixed']),
+  /**
+   * The kinds of space that part goes through, high-sec first: ['high'], ['low', 'null']... Absent
+   * in a way home routed before it was told (read `space` then).
+   */
+  spaces: z.array(z.enum(['high', 'low', 'null'])).optional(),
   /** The trip goes through Thera or Turnur. */
   viaEveScout: z.boolean(),
 });

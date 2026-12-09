@@ -20,7 +20,7 @@ import type {
   ServerPlugin,
   WayHomeDto,
 } from '@darkbeacon/plugin-sdk';
-import { deliver, type Fetch } from './deliver.js';
+import { deliver, messageBody, type Fetch } from './deliver.js';
 import {
   arrival,
   connectionAdded,
@@ -54,7 +54,7 @@ import {
   type Destination,
   type StoredSettings,
 } from './settings.js';
-import { Store, type MapConfig, type OutboxRow, type Target } from './store.js';
+import { INSTANCE, Store, type MapConfig, type OutboxRow, type Target } from './store.js';
 
 type Ports = 'maps' | 'universe' | 'db' | 'discord' | 'clock';
 type Ctx = PluginContext<Ports>;
@@ -66,6 +66,9 @@ export interface DiscordNotifyOptions {
   /** How often the outbox is looked at. */
   tickMs?: number;
 }
+
+/** Where a direct message waits in the outbox (its person in `mention_user`). */
+const DM = 'dm';
 
 /** At most this many embeds per Discord message. */
 const EMBEDS_PER_MESSAGE = 10;
@@ -221,7 +224,7 @@ export class DiscordNotify {
         if (!r.accountId) return error(401, 'unauthenticated', 'Sign in first');
         if (r.mapRole === null || r.mapRole === 'blocked') return error(404, 'not_found', 'Map not found');
         if (r.mapRole === 'viewer') return error(403, 'forbidden', 'Only members set way-home watches');
-        return { status: 200, body: await this.routeWatches(r.params.mapId!) };
+        return { status: 200, body: await this.routeWatches(r.params.mapId!, r.accountId) };
       },
     });
     ctx.http.route({
@@ -581,9 +584,19 @@ export class DiscordNotify {
   }
 
   /** Whether route alerts of the map reach Discord: switched on, and a notification takes them. */
-  async routeWatches(mapId: string): Promise<DiscordRouteWatchesDto> {
+  /**
+   * Whether the caller's route alerts reach them on Discord: as a direct message, with the map's
+   * Discord switched on, their Discord account linked and direct messages from the bot taken.
+   */
+  async routeWatches(mapId: string, accountId: string): Promise<DiscordRouteWatchesDto> {
     const config = await this.store.config(mapId);
-    return { posting: Boolean(config?.settings.enabled && wants(config.settings, 'routes')) };
+    const on = config?.settings.enabled ?? DEFAULT_SETTINGS.enabled;
+    const { discord } = this.ctx.ports;
+    const available = Boolean(discord.sendDirect) && (await discord.available().catch(() => false));
+    const user = available ? await this.discordUserOf(accountId) : null;
+    const closed = user ? Boolean(await this.store.remember(INSTANCE, `dm-closed:${user}`)) : false;
+    const dm = !available ? 'unavailable' : !user ? 'unlinked' : closed ? 'closed' : 'ok';
+    return { posting: on && dm === 'ok', dm };
   }
 
   /** Posts one message now to each notification (no batching) and records how it went. */
@@ -664,6 +677,13 @@ export class DiscordNotify {
       await this.store.memorize(mapId, 'wayhome:latest-at', event.occurredAt);
     }
     const config = await this.store.config(mapId);
+    // What is meant for one person goes to them alone, as a direct message, never to a channel.
+    if (event.type === 'notification.raised' && (event.data as NotificationRaisedDto).accountId) {
+      if (config && !config.settings.enabled) return;
+      if (this.now() - event.occurredAt > STALE_MS) return;
+      await this.directMessage(mapId, event.data as NotificationRaisedDto);
+      return;
+    }
     if (!config?.settings.enabled || config.settings.destinations.length === 0) return;
     this.maps.delete(mapId); // the map changed: read it again
     const data = await this.mapData(mapId);
@@ -766,9 +786,10 @@ export class DiscordNotify {
     for (const n of notes) {
       // A note of an urgent kind that is not urgent itself (a peacetime alert) waits out quiet hours.
       if (quiet && !(QUIET_HOURS_KINDS.includes(n.kind) && n.urgent !== false)) continue;
+      // What is for one person goes by direct message (`directMessage`), never to a channel.
+      if (n.ping) continue;
       const targets = settings.destinations.filter((d) => takes(d, n.kind));
       if (targets.length === 0) continue;
-      const user = n.ping && !quiet ? await this.discordUserOf(n.ping.accountId) : null;
       for (const d of targets) {
         // The same way home is not sent to a notification twice in a row.
         if (n.contentKey) {
@@ -782,7 +803,7 @@ export class DiscordNotify {
           kind: n.kind,
           // Only pings mention, whoever the notification chose for their level.
           mention: !quiet && isPingKind(n.kind) && !mentionsNobody(d.mentions[n.kind]),
-          mentionUser: user,
+          mentionUser: null,
           destination: d.id,
           embed: n.embed,
           dedupKey: n.key ? `${channelKey(d)}|${n.key}` : null,
@@ -791,6 +812,81 @@ export class DiscordNotify {
       }
     }
     await this.store.enqueue(rows);
+  }
+
+  /**
+   * Queues a notification for one person as a direct message to their linked Discord account;
+   * without one (or a host before SDK 1.5) nothing goes to Discord.
+   */
+  private async directMessage(mapId: string, n: NotificationRaisedDto): Promise<void> {
+    if (!n.accountId || !this.ctx.ports.discord.sendDirect) return;
+    const user = await this.discordUserOf(n.accountId);
+    if (!user) return;
+    const data = await this.mapData(mapId);
+    if (!data) return;
+    const note = notificationNote(data.view, n);
+    await this.store.enqueue([
+      {
+        id: this.nextId(),
+        mapId,
+        kind: note.kind,
+        mention: false,
+        mentionUser: user,
+        destination: DM,
+        embed: note.embed,
+        dedupKey: `${DM}:${user}|notification:${n.id}`,
+        createdAt: this.now(),
+      },
+    ]);
+  }
+
+  /**
+   * Sends queued direct messages, one message per person. Discord refusing them (the person takes
+   * no direct messages from the bot) is remembered for the app's notice and logged once; what
+   * waits for them is given up.
+   */
+  private async postDirect(mapId: string, rows: readonly OutboxRow[]): Promise<void> {
+    const { discord } = this.ctx.ports;
+    const byUser = new Map<string, OutboxRow[]>();
+    for (const row of rows) {
+      if (!row.mentionUser || !discord.sendDirect) {
+        await this.store.discard([row.id]);
+        continue;
+      }
+      byUser.set(row.mentionUser, [...(byUser.get(row.mentionUser) ?? []), row]);
+    }
+    for (const [user, list] of byUser) {
+      for (let i = 0; i < list.length; i += EMBEDS_PER_MESSAGE) {
+        const batch = list.slice(i, i + EMBEDS_PER_MESSAGE);
+        const ids = batch.map((r) => r.id);
+        const closedKey = `dm-closed:${user}`;
+        try {
+          await discord.sendDirect!(
+            user,
+            messageBody({ embeds: batch.map((r) => r.embed), mention: null }, null),
+          );
+          this.ctx.metrics.delivery('discord', 'ok');
+          await this.store.markSent(ids, mapId, this.now());
+          await this.store.forget(INSTANCE, closedKey);
+        } catch (failure) {
+          const text = message(failure);
+          this.ctx.metrics.delivery('discord', 'failed');
+          if (/Cannot send messages to this user/i.test(text)) {
+            if (!(await this.store.remember(INSTANCE, closedKey)))
+              this.ctx.logger.warn(`Discord user ${user} takes no direct messages from the bot`);
+            await this.store.memorize(INSTANCE, closedKey, this.now());
+            await this.store.discard(ids);
+            continue;
+          }
+          const wait = /try again in (\d+) s/.exec(text);
+          if (wait) await this.store.postpone(ids, this.now() + Number(wait[1]) * 1000);
+          else
+            await this.store.markFailed(batch, mapId, text, this.now(), (row) =>
+              row.attempts < RETRIES.length ? this.now() + RETRIES[row.attempts]! : null,
+            );
+        }
+      }
+    }
   }
 
   /** The Discord user an account signed in with; null without one (or on hosts before SDK 1.2). */
@@ -823,9 +919,13 @@ export class DiscordNotify {
     const rows = await this.store.pending(now);
     const byMap = new Map<string, OutboxRow[]>();
     for (const row of rows) byMap.set(row.mapId, [...(byMap.get(row.mapId) ?? []), row]);
-    for (const [mapId, list] of byMap) {
-      const fresh = list.every((r) => r.attempts === 0 && now - r.createdAt < this.batchMs);
-      if (fresh && list.length < EMBEDS_PER_MESSAGE) continue;
+    for (const [mapId, queued] of byMap) {
+      const fresh = queued.every((r) => r.attempts === 0 && now - r.createdAt < this.batchMs);
+      if (fresh && queued.length < EMBEDS_PER_MESSAGE) continue;
+      const direct = queued.filter((r) => r.destination === DM);
+      if (direct.length > 0) await this.postDirect(mapId, direct);
+      const list = queued.filter((r) => r.destination !== DM);
+      if (list.length === 0) continue;
       const config = await this.store.config(mapId);
       if (!config?.settings.enabled || config.settings.destinations.length === 0) {
         await this.store.drop(mapId);

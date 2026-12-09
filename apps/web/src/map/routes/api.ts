@@ -391,19 +391,20 @@ export function useRouteWatches(mapId: string, enabled = true) {
 }
 
 /**
- * Whether way-home watches of the map reach Discord: false when no channel is connected, the
- * kind is off, or the Discord plugin is not installed.
+ * How the signed-in person's route alerts reach them on Discord: as a direct message from the
+ * bot (`dm`), or not at all (no Discord account linked, direct messages refused, no bot). Null
+ * when the Discord plugin is not installed.
  */
-export function useWatchPosting(mapId: string, enabled = true) {
+export function useWatchDm(mapId: string, enabled = true) {
   return useQuery({
     queryKey: routeKeys.watchPosting(mapId),
     queryFn: async () => {
       try {
-        return (
-          await api<DiscordRouteWatchesDto>(buildPath(routes.discordNotify.routeWatches.path, { mapId }))
-        ).posting;
+        return await api<DiscordRouteWatchesDto>(
+          buildPath(routes.discordNotify.routeWatches.path, { mapId }),
+        );
       } catch (error) {
-        if (error instanceof ApiError && error.status === 404) return false;
+        if (error instanceof ApiError && error.status === 404) return null;
         throw error;
       }
     },

@@ -80,6 +80,8 @@ const MAX_CACHED = 5_000;
  */
 export class DiscordBotService {
   private readonly lists = new Map<string, { value: unknown; at: number }>();
+  /** The direct-message channel with each Discord user the bot wrote to. */
+  private readonly dms = new Map<string, string>();
 
   constructor(private readonly deps: DiscordBotDeps) {}
 
@@ -304,6 +306,20 @@ export class DiscordBotService {
   async send(channelId: string, message: DiscordMessage, guildId?: string): Promise<void> {
     const token = await this.token();
     await this.deps.api.send(token, channelId, message, guildId);
+  }
+
+  /**
+   * Sends a direct message from the bot to a Discord user; throws with Discord's reason when it
+   * cannot (the user takes no direct messages from server members, or shares no server with it).
+   */
+  async sendDirect(userId: string, message: DiscordMessage): Promise<void> {
+    const token = await this.token();
+    let channelId = this.dms.get(userId);
+    if (!channelId) {
+      channelId = await this.deps.api.openDm(token, userId);
+      this.dms.set(userId, channelId);
+    }
+    await this.deps.api.send(token, channelId, message);
   }
 
   private rawChannels(guildId: string, fresh: boolean): Promise<DiscordChannel[]> {

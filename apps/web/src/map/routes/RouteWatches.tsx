@@ -14,7 +14,7 @@ import {
 } from '@darkbeacon/shared';
 import { api } from '../../lib/api';
 import { Button, Input, SearchPicker, Select, type PickerOption, useToast } from '../../ui';
-import { useRouteWatchActions } from './api';
+import { useRouteWatchActions, useWatchDm } from './api';
 import styles from './routes.module.css';
 
 /** A system a route alert leads to, as the picker shows it. */
@@ -160,6 +160,8 @@ export function WatchForm({
 }) {
   const toast = useToast();
   const { create } = useRouteWatchActions(mapId, toast);
+  // Route alerts reach Discord only as a direct message to the person's linked account.
+  const dm = useWatchDm(mapId).data?.dm;
   const [target, setTarget] = useState<SystemOption | null>(initial ? option(initial) : null);
   const [jumps, setJumps] = useState('10');
   const [mode, setMode] = useState<RouteWatchMode>('highsec');
@@ -274,6 +276,23 @@ export function WatchForm({
           onValueChange={setHours}
         />
       </div>
+      {dm === 'unlinked' && (
+        <p className={styles.dmLine}>
+          Link Discord to get this as a DM
+          <Button size="sm" asChild>
+            <a
+              href={`${routes.auth.discordConnect.path}?${new URLSearchParams({
+                returnTo: window.location.pathname + window.location.search,
+              })}`}
+            >
+              Link Discord
+            </a>
+          </Button>
+        </p>
+      )}
+      {dm === 'closed' && (
+        <p className={styles.hint}>Discord refuses DMs from Darkbeacon: allow DMs from server members.</p>
+      )}
       {from === 'home' && home === null && (
         <p className={styles.hint}>The map has no Home yet: mark one, or count from the chain.</p>
       )}

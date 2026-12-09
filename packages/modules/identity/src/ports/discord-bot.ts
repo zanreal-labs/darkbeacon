@@ -65,6 +65,8 @@ export interface DiscordBotApi {
    * paced per server as well as per channel.
    */
   send(token: string, channelId: string, message: DiscordMessage, guildId?: string): Promise<void>;
+  /** `POST /users/@me/channels`: the bot's direct-message channel with a Discord user. */
+  openDm(token: string, userId: string): Promise<string>;
 }
 
 /** The instance's bot. The adapter keeps the token encrypted at rest. */

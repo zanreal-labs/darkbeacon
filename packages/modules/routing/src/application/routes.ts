@@ -38,7 +38,7 @@ import type { BridgePilot } from '../domain/bridges.js';
 import { isLowSec, MAX_HUBS, TRADE_HUBS } from '../domain/hubs.js';
 import { isWormholeSpace, policyFor, routeSpace, type RouteNode, type RoutePolicy } from '../domain/modes.js';
 import { DEFAULT_ROUTE_OPTIONS, routeOptions, withAvoidance, type RouteOptions } from '../domain/options.js';
-import { closedLevels, HIGH_SEC_MIN } from '../domain/security.js';
+import { closedLevels, HIGH_SEC_MIN, isHighSec } from '../domain/security.js';
 import type {
   AllianceDirectory,
   HubRepository,
@@ -233,11 +233,16 @@ export class RouteQueries {
       if (!mouth) continue;
       const known = nodes.slice(at).filter((n) => !isWormholeSpace(n));
       const high = known.filter((n) => n.security >= HIGH_SEC_MIN).length;
+      // Which kinds of space it goes through: null-sec pilots keep out of low-sec, and so on.
+      const kindOf = (n: { security: number }) =>
+        isHighSec(n.security) ? 'high' : n.security > 0 ? 'low' : 'null';
+      const spaces = (['high', 'low', 'null'] as const).filter((k) => known.some((n) => kindOf(n) === k));
       routes.push({
         hub,
         jumps: steps.length - 1,
         mouth: { solarSystemId: mouth.id, name: mouth.name, security: mouth.security },
         space: high === known.length ? 'high' : high === 0 ? 'low' : 'mixed',
+        spaces,
         viaEveScout: steps.some((s) => s.origin === 'eve-scout'),
       });
     }
