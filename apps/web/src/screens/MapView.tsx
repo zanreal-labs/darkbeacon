@@ -862,7 +862,6 @@ export function MapView({
             </span>
           )}
           <span className={styles.spacer} />
-          {characters.onMap}
           <SourceFilter
             sources={filterableSources(store.state.sources)}
             hidden={sourceFilter.hidden}
@@ -881,6 +880,7 @@ export function MapView({
               className={styles.toolButton}
             />
           )}
+          {characters.onMap}
           {/* Desktop: the quick views next to the layout menu; on a phone they are in it. */}
           {!phone && <QuickViewButtons views={views} className={styles.toolButton} />}
           <WidgetsMenu

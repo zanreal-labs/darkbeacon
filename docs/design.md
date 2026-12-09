@@ -302,8 +302,8 @@ unless the template places `{tempName}` itself. The chain is walked from the hom
   on in the layout menu (the defaults are System info, Signatures, Routes and Kills): who is on the
   map is the top bar's "On the map".
 - The top bar holds the search and pinned systems on the left, and the map's own controls at its
-  right end: "On the map" (everyone tracked here, the online ones counted on it, the list in a
-  popover; members only), the megaphone, on desktops the quick views 1, 2, 3, and one layout
+  right end: the megaphone, then "On the map" (everyone tracked here, the online ones counted on
+  it, the list in a popover; members only), on desktops the quick views 1, 2, 3, and one layout
   control. On phones the search's placeholder is "Search", which fits. Every
   one of them is the same button (`IconButton` secondary, `toolButton`): one size, radius, border,
   icon size and the same hover, open and pressed states; the view on screen is the pressed quick
