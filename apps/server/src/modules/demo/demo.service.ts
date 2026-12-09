@@ -22,7 +22,8 @@ import { TRACKING_REPOSITORY } from '../tracking/tracking.module.js';
 
 /**
  * Demo mode: signs a visit in as the demo account and seeds the demo map the first time that
- * account has no map at all (so it comes back if every map was deleted).
+ * account has no map of its own (so it comes back if every map was deleted). The Thera and Turnur
+ * hub maps every account sees do not count: they often arrive before the first visit.
  */
 @Injectable()
 export class DemoService {
@@ -55,7 +56,7 @@ export class DemoService {
     const signedIn = await this.login.signInDemo(userAgent);
     const actor = await this.accounts.actorFor(signedIn.account);
     const run = this.seeding.then(async () => {
-      if ((await this.maps.list(actor)).length > 0) return;
+      if ((await this.maps.list(actor)).some((m) => m.kind !== 'hub')) return;
       // The demo map is made by the server, not by whoever happened to visit first.
       const mapping = {
         maps: this.maps,
