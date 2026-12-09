@@ -236,7 +236,10 @@
 }
 
 .groupIcon[data-tint]:not([data-unknown]) {
-  mask: var(--group-icon) center / 16px 16px no-repeat;
+  mask-image: var(--group-icon);
+  mask-size: contain;
+  mask-position: center;
+  mask-repeat: no-repeat;
 }
 
 .groupIcon[data-unknown] {

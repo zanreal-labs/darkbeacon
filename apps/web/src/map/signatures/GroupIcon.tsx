@@ -17,6 +17,14 @@ const ICON: Record<Exclude<SignatureGroup, 'unknown'>, string> = {
 };
 
 /**
+ * The same glyphs as tint masks (public/eve-icons/tint, see its README): the grey becomes the
+ * opacity and the baked drop shadow is gone (as an alpha mask it showed as a second, offset copy),
+ * at 1x, 2x and 3x (nearest-neighbour) so phones get sharp pixels instead of a blurred upscale.
+ */
+const mask = (group: Exclude<SignatureGroup, 'unknown'>) =>
+  `image-set(url(/eve-icons/tint/${group}.png) 1x, url(/eve-icons/tint/${group}@2x.png) 2x, url(/eve-icons/tint/${group}@3x.png) 3x)`;
+
+/**
  * A signature group's icon at its native 16 px. CCP ships these glyphs grey and the client tints
  * them: the probe scanner, the solar system map and the Agency colour each result's icon by how far
  * it was scanned, never by its group (mapMarkerUtil.GetResultColor, used by scannerListEntries,
@@ -44,7 +52,7 @@ export function GroupIcon({ group, tint }: { group: SignatureGroup; tint?: ScanC
     <span
       className={styles.groupIcon}
       data-tint={tint}
-      style={{ '--group-icon': `url(${ICON[group]})`, backgroundColor: color } as CSSProperties}
+      style={{ '--group-icon': mask(group), backgroundColor: color } as CSSProperties}
       aria-hidden
     />
   );
