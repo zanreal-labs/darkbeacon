@@ -63,7 +63,7 @@ const rows = () =>
 describe('the map switcher', () => {
   it("shows the map's name as text and a chevrons button; no star in the bar", async () => {
     render(withAccount({ defaultMapId: 'm1' }));
-    const name = screen.getByRole('button', { name: 'Map: Home chain' });
+    const name = await screen.findByRole('button', { name: 'Map: Home chain' });
     expect(name.textContent).toBe('Home chain');
     expect(screen.getByRole('button', { name: 'Switch map' })).toBeTruthy();
     expect(screen.queryByLabelText(/default map/i)).toBeNull();
@@ -72,7 +72,7 @@ describe('the map switcher', () => {
   it('opens on the name with the search focused: recent maps, hubs, then the actions', async () => {
     const user = userEvent.setup();
     render(withAccount({ recentMapIds: ['m2', 'm1'], defaultMapId: 'm2' }));
-    await user.click(screen.getByRole('button', { name: 'Map: Home chain' }));
+    await user.click(await screen.findByRole('button', { name: 'Map: Home chain' }));
     const search = await screen.findByRole('combobox', { name: 'Find a map' });
     expect(document.activeElement).toBe(search);
     expect(search.getAttribute('placeholder')).toBe('Maps');

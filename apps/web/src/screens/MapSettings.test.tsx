@@ -83,7 +83,7 @@ describe('map settings dialog', () => {
     open('/m/home-chain');
     expect(screen.queryByRole('dialog')).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: 'Map settings' }));
+    await user.click(await screen.findByRole('button', { name: 'Map settings' }));
     const dialog = await screen.findByRole('dialog', { name: 'Map settings' });
     expect(dialog).toHaveProperty('textContent', expect.stringContaining('Home chain'));
     expect(screen.getByRole('tab', { name: 'General', selected: true })).toBeTruthy();
@@ -206,7 +206,7 @@ describe('map settings dialog', () => {
   it('gives members and viewers tracking, their own view and the history, and nothing off a map', async () => {
     const user = userEvent.setup();
     const view = open('/m/home-chain', 'viewer');
-    await user.click(screen.getByRole('button', { name: 'Map settings' }));
+    await user.click(await screen.findByRole('button', { name: 'Map settings' }));
     await screen.findByRole('dialog', { name: 'Map settings' });
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
       'Tracking',
