@@ -725,7 +725,9 @@ export class DiscordNotify {
         const c = event.data as ConnectionDto;
         const before = await this.store.remember<Flags>(mapId, `c:${c.id}`);
         await this.store.memorize(mapId, `c:${c.id}`, flags(c));
-        return connectionChanged(view, before, c, at);
+        const notes = connectionChanged(view, before, c, at);
+        // End of life (and critical mass) is told only for connections set to notify when EOL.
+        return c.notifyEol ? notes : notes.filter((n) => n.kind !== 'eol');
       }
       case 'connection.removed':
         await this.store.forget(mapId, `c:${(event.data as { id: string }).id}`);
@@ -789,7 +791,10 @@ export class DiscordNotify {
       if (quiet && !(QUIET_HOURS_KINDS.includes(n.kind) && n.urgent !== false)) continue;
       // What is for one person goes by direct message (`directMessage`), never to a channel.
       if (n.ping) continue;
-      const targets = settings.destinations.filter((d) => takes(d, n.kind));
+      // EOL has no kind to pick: its notes come only from connections someone set to notify when
+      // EOL, and go to every notification of the map.
+      const targets =
+        n.kind === 'eol' ? settings.destinations : settings.destinations.filter((d) => takes(d, n.kind));
       if (targets.length === 0) continue;
       for (const d of targets) {
         // The same way home is not sent to a notification twice in a row.

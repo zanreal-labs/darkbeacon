@@ -64,7 +64,6 @@ const KINDS: Record<DiscordDestinationKind, { label: string; hint: string }> = {
     label: 'Way home from the hubs',
     hint: 'Jumps from home to each hub and the exit to take, once the chain is quiet for 10 minutes.',
   },
-  eol: { label: 'End of life or critical', hint: 'A connection marked EOL or at critical mass.' },
   danger: { label: 'Danger', hint: 'A connection marked dangerous or bubbled, a system marked hostile.' },
   arrivals: { label: 'Pilots entering the chain', hint: 'Tracked pilots jumping in from outside.' },
   structures: { label: 'Structures', hint: 'Your structures here: low fuel, reinforced, unanchoring.' },
@@ -80,7 +79,6 @@ const SHORT: Record<DiscordDestinationKind, string> = {
   peacetime: 'Peacetime pings',
   kills: 'Kills',
   wayHome: 'Way home',
-  eol: 'EOL',
   danger: 'Danger',
   arrivals: 'Arrivals',
   structures: 'Structures',
@@ -817,7 +815,8 @@ const COMMON: ReadonlyArray<{ label: string; kinds: readonly DiscordDestinationK
   { label: 'Kills', kinds: ['kills'] },
   { label: 'Way home', kinds: ['wayHome'] },
 ];
-const MORE: readonly DiscordDestinationKind[] = ['eol', 'danger', 'arrivals', 'structures', 'connections'];
+// End of life is not here: it is set per connection, from the connection's menu (Notify when EOL).
+const MORE: readonly DiscordDestinationKind[] = ['danger', 'arrivals', 'structures', 'connections'];
 
 /** Step three: what goes there, the common choices large, the rest behind "More". */
 function KindsStep({

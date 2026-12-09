@@ -47,7 +47,7 @@ export function ChainCleanupCard({
             disabled={busy}
             onCheckedChange={(autoEol) => onSave({ autoEol })}
             label="Mark wormholes end of life on time"
-            description="When the last 4 hours of a hole’s lifetime begin, it turns EOL and the map’s notifications say so. The lifetime is its type’s, else the usual one for the classes it joins."
+            description="When the last 4 hours of a hole’s lifetime begin, it turns EOL. The lifetime is its type’s, else the usual one for the classes it joins."
           />
           <Switch
             checked={deleteAfter !== null}

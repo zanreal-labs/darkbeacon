@@ -57,7 +57,6 @@ export const DESTINATION_KINDS: readonly DiscordDestinationKind[] = [
   'peacetime',
   'kills',
   'wayHome',
-  'eol',
   'danger',
   'arrivals',
   'structures',

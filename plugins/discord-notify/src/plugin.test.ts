@@ -395,6 +395,47 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect((await s.state()).status.lastSentAt).toBe(s.now());
   });
 
+  it('posts end of life and critical mass only for connections set to notify when EOL', async () => {
+    const s = await setup();
+    // No notification picks EOL any more: the connection decides, and its notes go to every one.
+    expect((await s.add('603', ['eol'])).status).toBe(400);
+    expect((await s.add('601', ['kills'])).status).toBe(200);
+    expect((await s.add('602', ['danger'])).status).toBe(200);
+    await s.emit('connection.added', connection('c1', 31000001, 31000002));
+    await s.emit('connection.added', connection('c2', 31000001, 30002537, { notifyEol: true }));
+    expect((await s.state()).status.pending).toBe(0);
+
+    // Not flagged: nothing, whatever happens to it.
+    await s.emit('connection.updated', connection('c1', 31000001, 31000002, { timeStatus: 'eol' }));
+    await s.emit(
+      'connection.updated',
+      connection('c1', 31000001, 31000002, { timeStatus: 'eol', massStatus: 'critical' }),
+    );
+    expect((await s.state()).status.pending).toBe(0);
+
+    // Flagged: its end of life, then its critical mass, once for each channel.
+    const eol = { timeStatus: 'eol', notifyEol: true } as const;
+    await s.emit('connection.updated', connection('c2', 31000001, 30002537, eol));
+    expect((await s.state()).status.pending).toBe(2);
+    await s.emit(
+      'connection.updated',
+      connection('c2', 31000001, 30002537, { ...eol, massStatus: 'critical' }),
+    );
+    expect((await s.state()).status.pending).toBe(4);
+
+    // Turning it on for a hole already EOL says nothing; only the change to EOL is told.
+    await s.emit(
+      'connection.updated',
+      connection('c1', 31000001, 31000002, { ...eol, massStatus: 'critical' }),
+    );
+    expect((await s.state()).status.pending).toBe(4);
+
+    s.advance(10_000);
+    await s.app.flush();
+    expect(s.botPosts).toHaveLength(2);
+    expect((await s.state()).status.pending).toBe(0);
+  });
+
   it('turns map events into batched embeds, with mentions only for pings', async () => {
     const s = await setup();
     // Nothing is kept before a channel is connected.
@@ -406,9 +447,10 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect((await s.state()).status.pending).toBe(0);
 
     await s.emit('connection.added', connection('c2', 31000001, 30002537));
-    await s.emit('connection.updated', connection('c2', 31000001, 30002537, { timeStatus: 'eol' }));
+    const eol = { timeStatus: 'eol', notifyEol: true } as const;
+    await s.emit('connection.updated', connection('c2', 31000001, 30002537, eol));
     // The same state again says nothing new.
-    await s.emit('connection.updated', connection('c2', 31000001, 30002537, { timeStatus: 'eol' }));
+    await s.emit('connection.updated', connection('c2', 31000001, 30002537, eol));
     await s.emit('character.jumped', { characterId: 2112000001, from: 30000142, to: 31000002 });
     // Moving inside the chain is not an arrival.
     await s.emit('character.jumped', { characterId: 2112000001, from: 31000002, to: 31000001 });

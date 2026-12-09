@@ -10,7 +10,10 @@ import { Timestamp } from './common.js';
 export const DiscordNotifyKind = z.enum([
   /** A new connection, called out louder when it opens an exit to known space. */
   'connections',
-  /** A connection marked end of life or critical mass. */
+  /**
+   * A connection marked end of life or critical mass, posted only for connections set to notify
+   * when EOL (`ConnectionDto.notifyEol`, from their menu); this switch is no longer shown or read.
+   */
   'eol',
   /** A connection marked dangerous or bubbled, a system marked hostile. */
   'danger',
@@ -152,7 +155,6 @@ export const DISCORD_DESTINATION_KINDS = [
   'peacetime',
   'kills',
   'wayHome',
-  'eol',
   'danger',
   'arrivals',
   'structures',

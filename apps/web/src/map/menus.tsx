@@ -24,6 +24,7 @@ import {
 } from '@darkbeacon/shared';
 import { cssVar } from '@darkbeacon/theme-sdk';
 import {
+  Bell,
   CircleDashed,
   CircleDot,
   ClipboardPaste,
@@ -574,6 +575,15 @@ export function connectionMenu(ctx: ConnectionMenuContext): MenuItem[] {
         icon: <RefreshCw />,
         checked: c.rolling === true,
         onSelect: () => update({ rolling: !c.rolling }),
+      });
+    // Kept on the map's own connections; a merged map's connections belong to their sources.
+    if (wormhole && !c.provenance)
+      flags.push({
+        kind: 'check',
+        label: 'Notify when EOL',
+        icon: <Bell />,
+        checked: c.notifyEol === true,
+        onSelect: () => update({ notifyEol: !c.notifyEol }),
       });
   }
   flags.push(...lockItems(c, can, ctx.managesSource, (locked) => update({ locked }), 'connection'));

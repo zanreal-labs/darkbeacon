@@ -332,6 +332,7 @@ describe('connection menu', () => {
       'Dangerous',
       'Mass saved',
       'Rolling',
+      'Notify when EOL',
       'Link signatures',
       '—',
       'Remove connection',
@@ -449,6 +450,27 @@ describe('connection menu', () => {
       ['c1', { dangerous: true }],
     ]);
     expect(commands.removeConnection).toHaveBeenCalledWith('c1', { withSignatures: false });
+  });
+
+  it('toggles Notify when EOL in one click, checked while on; not on a merged map', () => {
+    const notify = (items: MenuItem[]) =>
+      items.find((i) => i.kind === 'check' && i.label === 'Notify when EOL') as
+        Extract<MenuItem, { kind: 'check' }> | undefined;
+    const off = menu('member');
+    expect(notify(off.items)?.checked).toBe(false);
+    pick(off.items, 'Notify when EOL');
+    expect(off.commands.updateConnection.mock.calls).toEqual([['c1', { notifyEol: true }]]);
+    const on = menu('member', { notifyEol: true });
+    expect(notify(on.items)?.checked).toBe(true);
+    pick(on.items, 'Notify when EOL');
+    expect(on.commands.updateConnection.mock.calls).toEqual([['c1', { notifyEol: false }]]);
+    // Viewers, a member on a connection locked here, and a merged map's connections: not offered.
+    expect(rows(menu('viewer').items)).not.toContain('Notify when EOL');
+    expect(rows(menu('member', { locked: true }).items)).not.toContain('Notify when EOL');
+    const merged = menu('member', {
+      provenance: { sources: ['a'], updatedBy: 'a', updatedAt: 0, writable: true },
+    });
+    expect(rows(merged.items)).not.toContain('Notify when EOL');
   });
 
   it('leaves out wormhole states on a gate, and everything for a viewer', () => {
