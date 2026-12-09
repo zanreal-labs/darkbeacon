@@ -138,6 +138,9 @@ Every rule is a yes/no check. `docs/design.md` has the reasoning; where they dis
 
 1. Lint, typecheck, the tests of the touched files, `uiCopy.test.ts` and `pnpm ui:guard` green.
 2. Screenshots at 390 and 1440 of the changed screen, origin/main and branch side by side.
+   Take them against the production CSS order (`next build` + `next start`: the dev server loads
+   stylesheets in another order, so a one-class override can win in dev and lose in prod) and in
+   WebKit too (Playwright `webkit`, or the `mcr.microsoft.com/playwright` image), not only Chromium.
 3. Before/after of the main screens you did not mean to touch (map, map settings, Account, Admin):
    any difference is explained or reverted.
 4. Count: same card anatomy, one primary, no "·"/"…"/"(A)", buttons not links, Ping first or last,

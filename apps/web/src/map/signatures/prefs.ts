@@ -68,10 +68,36 @@ export const DEFAULT_SIGNATURE_PREFS: SignaturePrefs = {
   onLink: { copyLabel: true, tempName: '', customLabel: '', label: '' },
 };
 
-/** Older preferences could hide the group column, which is now always shown. */
-function withoutGroup(columns: SignaturePrefs['columns'] & { group?: boolean }): SignaturePrefs['columns'] {
-  const { group: _group, ...rest } = columns;
-  return rest;
+const SORT_FIELDS: readonly SignatureSortField[] = [
+  'eveId',
+  'group',
+  'info',
+  'description',
+  'added',
+  'updated',
+  'author',
+];
+
+/**
+ * The saved columns, each a yes or no; anything else (missing, a list, an unknown key such as the
+ * old `group`, which is now always shown) is the default.
+ */
+function savedColumns(stored: unknown): SignaturePrefs['columns'] {
+  const columns = { ...DEFAULT_SIGNATURE_PREFS.columns };
+  if (typeof stored !== 'object' || stored === null || Array.isArray(stored)) return columns;
+  for (const key of Object.keys(columns) as SignatureColumn[]) {
+    const value = (stored as Record<string, unknown>)[key];
+    if (typeof value === 'boolean') columns[key] = value;
+  }
+  return columns;
+}
+
+/** The saved sort when it names a column and a direction; the default otherwise. */
+function savedSort(stored: unknown): SignaturePrefs['sort'] {
+  const sort = (typeof stored === 'object' && stored !== null ? stored : {}) as Record<string, unknown>;
+  const field = SORT_FIELDS.find((f) => f === sort.field) ?? DEFAULT_SIGNATURE_PREFS.sort.field;
+  const dir = sort.dir === 'asc' || sort.dir === 'desc' ? sort.dir : DEFAULT_SIGNATURE_PREFS.sort.dir;
+  return { field, dir };
 }
 
 let cache: SignaturePrefs | null = null;
@@ -80,8 +106,9 @@ const listeners = new Set<() => void>();
 function read(): SignaturePrefs {
   try {
     const raw = window.localStorage.getItem(SIGNATURE_PREFS_KEY);
-    const stored = raw ? (JSON.parse(raw) as Partial<SignaturePrefs>) : {};
-    const columns = withoutGroup({ ...DEFAULT_SIGNATURE_PREFS.columns, ...stored.columns });
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    const stored = (typeof parsed === 'object' && parsed !== null ? parsed : {}) as Partial<SignaturePrefs>;
+    const columns = savedColumns(stored.columns);
     if ((stored.columnsRev ?? 1) < COLUMNS_REV) Object.assign(columns, { updated: true, author: true });
     return {
       ...DEFAULT_SIGNATURE_PREFS,
@@ -90,7 +117,7 @@ function read(): SignaturePrefs {
       columnsRev: COLUMNS_REV,
       groups: { ...stored.groups },
       kinds: { ...stored.kinds },
-      sort: { ...DEFAULT_SIGNATURE_PREFS.sort, ...stored.sort },
+      sort: savedSort(stored.sort),
       onLink: { ...DEFAULT_SIGNATURE_PREFS.onLink, ...stored.onLink },
     };
   } catch {

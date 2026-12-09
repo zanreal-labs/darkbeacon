@@ -423,6 +423,9 @@
 }
 
 .hiddenNote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 6px 16px 0;
   color: var(--dbk-color-text-subtle);
   font-size: var(--dbk-font-size-xs);

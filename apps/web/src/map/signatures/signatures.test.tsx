@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor } from '@testing-library/react';
@@ -253,6 +255,90 @@ describe('Updated and By columns', () => {
     vi.resetModules();
     const again = await import('./prefs');
     expect(again.signaturePrefs().columns).toMatchObject({ updated: true, author: false });
+  });
+});
+
+describe('saved signature settings', () => {
+  const load = async (saved: unknown) => {
+    window.localStorage.setItem(SIGNATURE_PREFS_KEY, JSON.stringify(saved));
+    vi.resetModules();
+    return (await import('./prefs')).signaturePrefs();
+  };
+
+  it('falls back to the default columns and sort for anything it cannot read', async () => {
+    for (const columns of [[], null, 'added', 7]) {
+      expect((await load({ columns })).columns).toEqual(DEFAULT_SIGNATURE_PREFS.columns);
+    }
+    expect((await load({ columns: { group: false, added: 'yes', bogus: true } })).columns).toEqual(
+      DEFAULT_SIGNATURE_PREFS.columns,
+    );
+    expect((await load([1, 2])).columns).toEqual(DEFAULT_SIGNATURE_PREFS.columns);
+    expect((await load({ sort: { field: 'nope', dir: 'up' } })).sort).toEqual(DEFAULT_SIGNATURE_PREFS.sort);
+    expect((await load({ sort: { field: 'updated', dir: 'asc' } })).sort).toEqual({
+      field: 'updated',
+      dir: 'asc',
+    });
+  });
+
+  it('shows every column of settings saved before Updated and By, in a wide window too', async () => {
+    // As main saved them before: no columnsRev, the old `group` key, Notes on, two groups hidden.
+    const prefs = await load({
+      columns: { group: true, description: true, added: true, updated: false, author: false },
+      groups: { combat: false, ore: false },
+      sort: { field: 'added', dir: 'desc' },
+    });
+    act(() => setSignaturePrefs(prefs));
+    const at = Date.now() - 60_000;
+    const rows = [
+      signatureFixture('s1', SYSTEM, 'AAA-111', {
+        group: 'relic',
+        name: 'Forgotten Frontier Conversion Module',
+        createdAt: at,
+        updatedAt: at,
+      }),
+      signatureFixture('s2', SYSTEM, 'BBB-222', {
+        group: 'combat',
+        name: 'Sansha Military Outpost',
+        createdAt: at,
+        updatedAt: at,
+      }),
+    ];
+    const { container } = render(
+      <div style={{ width: 1200 }}>
+        <Section signatures={rows} />
+      </div>,
+    );
+    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent);
+    expect(headers).toEqual(['ID', 'Group', 'Info', 'Notes', 'Added', 'Updated', 'By']);
+    expect(screen.getByText('Forgotten Frontier Conversion Module')).toBeTruthy();
+    expect(screen.getByText('1 hidden by filters')).toBeTruthy();
+    expect(container.querySelector('[data-signatures] table')).not.toBeNull();
+  });
+});
+
+describe('signature table CSS', () => {
+  // Production loads the stylesheets in another order than dev: the widgets' shared `.table` is
+  // `table-layout: fixed`, one class. A one-class override of it is a coin toss, and a fixed layout
+  // takes `width: 1px` cells as they are (the 0bd26d9d collapse).
+  const css = readFileSync(
+    join(process.cwd(), 'apps/web/src/map/signatures/signatures.module.css'),
+    'utf8',
+  ).replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({
+    selector: selector!.trim(),
+    body: body!,
+  }));
+
+  it('sets the table layout under [data-signatures], never on one class', () => {
+    const layout = rules.filter((r) => /table-layout\s*:/.test(r.body));
+    expect(layout.length).toBeGreaterThan(0);
+    for (const r of layout) expect(r.selector).toMatch(/^\[data-signatures\]\s/);
+  });
+
+  it('gives no table cell a 1 px width', () => {
+    // The ID's hairline (::after) is 1 px wide on purpose: it is not a cell.
+    for (const r of rules.filter((r) => /\b(th|td|col)\b/.test(r.selector) && !r.selector.includes('::')))
+      expect(r.body, r.selector).not.toMatch(/(^|[\s;])width\s*:\s*1px/);
   });
 });
 
