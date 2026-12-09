@@ -160,6 +160,16 @@ export class MemoryCharacters implements CharacterRepository {
       new Map(ids.flatMap((id) => (this.tokens.has(id) ? [[id, this.tokens.get(id)!.scopes] as const] : []))),
     );
   }
+  droppedScopesOf(ids: readonly number[]) {
+    return Promise.resolve(
+      new Map(
+        ids.flatMap((id) => {
+          const dropped = this.tokens.get(id)?.droppedScopes ?? [];
+          return dropped.length > 0 ? [[id, dropped] as const] : [];
+        }),
+      ),
+    );
+  }
 }
 
 export class MemoryDiscordLinks implements DiscordLinkRepository {

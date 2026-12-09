@@ -1,4 +1,5 @@
 import {
+  EVE_ACCESS_FEATURES,
   eveScopeLabel,
   routes,
   type CharacterDto,
@@ -11,17 +12,29 @@ export interface CharacterAttention {
   character: CharacterDto;
   /** The sign-in no longer works: tracking and everything else stopped. */
   expired: boolean;
-  /** Scopes Darkbeacon asks for that the grant lacks, in words. */
+  /** Scopes Darkbeacon asks for that the grant lacks, and those a sign-in lost, in words. */
   missing: string[];
 }
 
-/** Characters whose grant needs attention: expired first, then those missing scopes. */
+/** The scopes of the extras a sign-in lost (EVE refused the earlier grant). */
+function droppedScopes(character: CharacterDto): string[] {
+  const dropped = character.droppedExtras ?? [];
+  const features = EVE_ACCESS_FEATURES.filter((f) => f.extra !== null && dropped.includes(f.extra));
+  return features.flatMap((f) => f.scopes);
+}
+
+/**
+ * Characters whose grant needs attention: expired first, then those missing scopes, required ones
+ * or extras a sign-in lost.
+ */
 export function charactersNeedingAttention(me: MeDto | null | undefined): CharacterAttention[] {
   return (me?.characters ?? [])
     .map((character) => ({
       character,
       expired: !character.tokenValid,
-      missing: character.tokenValid ? (character.missingScopes ?? []).map(eveScopeLabel) : [],
+      missing: character.tokenValid
+        ? [...(character.missingScopes ?? []), ...droppedScopes(character)].map(eveScopeLabel)
+        : [],
     }))
     .filter((a) => a.expired || a.missing.length > 0)
     .sort(

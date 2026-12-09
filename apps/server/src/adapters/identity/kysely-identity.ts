@@ -83,6 +83,7 @@ export interface IdentityTables {
     refresh_token: string;
     expires_at: number;
     scopes: string;
+    dropped_scopes: string | null;
   };
   discord_bot: {
     id: string;
@@ -543,6 +544,7 @@ export class KyselyCharacterRepository implements CharacterRepository {
       refresh_token: this.box.seal(tokens.refreshToken),
       expires_at: tokens.expiresAt,
       scopes: json.encode(tokens.scopes),
+      dropped_scopes: tokens.droppedScopes?.length ? json.encode(tokens.droppedScopes) : null,
     };
     const { character_id: _, ...update } = row;
     await this.db
@@ -559,11 +561,13 @@ export class KyselyCharacterRepository implements CharacterRepository {
       .where('character_id', '=', characterId)
       .executeTakeFirst();
     if (!row) return null;
+    const droppedScopes = json.decode<string[]>(row.dropped_scopes) ?? [];
     return {
       accessToken: this.box.openOrThrow(row.access_token),
       refreshToken: this.box.openOrThrow(row.refresh_token),
       expiresAt: Number(row.expires_at),
       scopes: json.decode<string[]>(row.scopes) ?? [],
+      ...(droppedScopes.length > 0 ? { droppedScopes } : {}),
     };
   }
 
@@ -575,6 +579,22 @@ export class KyselyCharacterRepository implements CharacterRepository {
       .where('character_id', 'in', [...characterIds])
       .execute();
     return new Map(rows.map((r) => [Number(r.character_id), json.decode<string[]>(r.scopes) ?? []]));
+  }
+
+  async droppedScopesOf(characterIds: readonly number[]): Promise<Map<number, string[]>> {
+    if (characterIds.length === 0) return new Map();
+    const rows = await this.db
+      .selectFrom('eve_character_token')
+      .select(['character_id', 'dropped_scopes'])
+      .where('character_id', 'in', [...characterIds])
+      .where('dropped_scopes', 'is not', null)
+      .execute();
+    return new Map(
+      rows.flatMap((r) => {
+        const dropped = json.decode<string[]>(r.dropped_scopes) ?? [];
+        return dropped.length > 0 ? [[Number(r.character_id), dropped] as const] : [];
+      }),
+    );
   }
 }
 

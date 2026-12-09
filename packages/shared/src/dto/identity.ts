@@ -57,6 +57,11 @@ export const CharacterDto = z.object({
   missingScopes: z.array(z.string()).optional(),
   /** Opt-in scopes the grant holds (`assets`, `wallet`, `structures`, `jumps`). */
   extras: z.array(OptionalEveScope).optional(),
+  /**
+   * Opt-in extras the character had granted that a later EVE sign-in lost (EVE refused the
+   * earlier grant); linking it again with them restores them. Absent when none.
+   */
+  droppedExtras: z.array(OptionalEveScope).optional(),
 });
 export type CharacterDto = z.infer<typeof CharacterDto>;
 

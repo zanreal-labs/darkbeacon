@@ -30,6 +30,7 @@ import {
   EVE_SEARCH_SCOPE,
   initialInstanceRole,
   WAYPOINT_SCOPE,
+  extrasOf,
   grantedExtras,
   missingScopes,
   withRecentMap,
@@ -107,7 +108,12 @@ export function toAccountDto(account: Account, instanceRole: InstanceRole): Acco
   };
 }
 
-export function toCharacterDto(character: LinkedCharacter, scopes?: readonly string[]): CharacterDto {
+export function toCharacterDto(
+  character: LinkedCharacter,
+  scopes?: readonly string[],
+  droppedScopes: readonly string[] = [],
+): CharacterDto {
+  const dropped = extrasOf(droppedScopes);
   return {
     id: character.id,
     name: character.name,
@@ -118,6 +124,7 @@ export function toCharacterDto(character: LinkedCharacter, scopes?: readonly str
     ...(scopes ? { canSearch: character.tokenValid && scopes.includes(EVE_SEARCH_SCOPE) } : {}),
     canSetWaypoints: character.tokenValid && (scopes?.includes(WAYPOINT_SCOPE) ?? false),
     ...(scopes ? { missingScopes: missingScopes(scopes), extras: grantedExtras(scopes) } : {}),
+    ...(dropped.length > 0 ? { droppedExtras: dropped } : {}),
     linkedAt: character.linkedAt,
   };
 }
@@ -151,12 +158,14 @@ export class AccountService {
     if (!found) throw new NotFoundError('Account');
     const account = await this.withDiscordName(found);
     const characters = await this.deps.characters.listForAccount(id);
-    const scopes = await this.deps.characters.scopesOf(characters.map((c) => c.id));
+    const ids = characters.map((c) => c.id);
+    const scopes = await this.deps.characters.scopesOf(ids);
+    const dropped = await this.deps.characters.droppedScopesOf(ids);
     // A main character that was unlinked since no longer counts.
     const main = characters.some((c) => c.id === account.mainCharacterId) ? account.mainCharacterId : null;
     return {
       account: { ...toAccountDto(account, instanceRole), mainCharacterId: main ?? null },
-      characters: characters.map((c) => toCharacterDto(c, scopes.get(c.id))),
+      characters: characters.map((c) => toCharacterDto(c, scopes.get(c.id), dropped.get(c.id))),
     };
   }
 

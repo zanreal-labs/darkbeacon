@@ -40,7 +40,7 @@ export function enabledFeatures(
 
 /**
  * What a character's Access page could still turn on: every feature its sign-in does not cover.
- * Nothing for an expired sign-in (the top bar's Re-link says that) or a character without an EVE
+ * Nothing for an expired sign-in (the map's access notice says that) or a character without an EVE
  * grant (demo and fake characters carry no scopes).
  */
 export function lockedFeatures(

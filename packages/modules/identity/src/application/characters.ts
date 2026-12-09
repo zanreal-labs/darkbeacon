@@ -185,6 +185,7 @@ export class CharacterService {
     );
     const { identity } = tokens;
     const affiliation = await eve.affiliation(identity.characterId);
+    const stored = await this.signInTokens(eve, tokens);
 
     return this.deps.uow.transaction(async () => {
       const existing = await this.deps.characters.findById(identity.characterId);
@@ -227,7 +228,7 @@ export class CharacterService {
         updatedAt: now,
       };
       await this.deps.characters.upsert(character);
-      await this.deps.characters.saveTokens(character.id, storedTokens(tokens));
+      await this.deps.characters.saveTokens(character.id, stored);
       if (
         existing?.accountId !== accountId ||
         existing?.corporationId !== character.corporationId ||
@@ -237,6 +238,43 @@ export class CharacterService {
       }
       return { accountId, character, created, returnTo: pending.returnTo };
     });
+  }
+
+  /**
+   * What an EVE sign-in stores for the character. Sign-in asks EVE for the required scopes only
+   * (the character is picked on EVE's page, after the request is made), so its token may hold
+   * fewer than the character granted before, and storing it would drop the rest. A sign-in never
+   * narrows a grant: while the stored grant still refreshes and covers the new token, it is kept
+   * (refreshed), even one given up as expired. When EVE refuses it, the new token is stored and
+   * the scopes it lacks are recorded (`droppedScopes`) so they are asked for again. When EVE
+   * cannot be asked right now, a working stored grant stays as it is.
+   */
+  private async signInTokens(eve: EveSso, tokens: EveTokenSet): Promise<CharacterTokens> {
+    const { identity } = tokens;
+    const existing = await this.deps.characters.findById(identity.characterId);
+    // A sold character (new EVE owner) starts afresh; an expired grant is tried once more below.
+    if (!existing || existing.ownerHash !== identity.ownerHash) return storedTokens(tokens);
+    // EVE rotates refresh tokens: let a refresh already running for the character finish first.
+    await this.refreshing.get(identity.characterId)?.catch(() => null);
+    const stored = await this.deps.characters.getTokens(identity.characterId);
+    if (!stored) return storedTokens(tokens);
+    const lacking = [...new Set([...stored.scopes, ...(stored.droppedScopes ?? [])])].filter(
+      (scope) => !identity.scopes.includes(scope),
+    );
+    if (lacking.length === 0) return storedTokens(tokens);
+    let wider: EveTokenSet;
+    try {
+      wider = await eve.refresh(stored.refreshToken);
+    } catch (error) {
+      if (error instanceof ExternalAuthError || !existing.tokenValid) return storedTokens(tokens, lacking);
+      return stored;
+    }
+    const covers =
+      wider.identity.characterId === identity.characterId &&
+      identity.scopes.every((scope) => wider.identity.scopes.includes(scope));
+    if (!covers) return storedTokens(tokens, lacking);
+    this.strikes.delete(identity.characterId);
+    return storedTokens(wider, stored.droppedScopes);
   }
 
   /**
@@ -376,7 +414,7 @@ export class CharacterService {
         updatedAt: this.deps.clock.now(),
       });
       if (!kept) return null;
-      await this.deps.characters.saveTokens(characterId, storedTokens(refreshed));
+      await this.deps.characters.saveTokens(characterId, storedTokens(refreshed, tokens.droppedScopes));
       if (
         affiliation &&
         (affiliation.corporationId !== character.corporationId ||
@@ -406,11 +444,17 @@ export class CharacterService {
   }
 }
 
-function storedTokens(tokens: EveTokenSet): CharacterTokens {
+/**
+ * The tokens to store, with the scopes a sign-in lost (`dropped`) minus those the token holds.
+ * Without `dropped` (linking, which asks for exactly what the owner chose) the record is cleared.
+ */
+function storedTokens(tokens: EveTokenSet, dropped: readonly string[] = []): CharacterTokens {
+  const droppedScopes = dropped.filter((scope) => !tokens.identity.scopes.includes(scope));
   return {
     accessToken: tokens.accessToken,
     refreshToken: tokens.refreshToken,
     expiresAt: tokens.expiresAt,
     scopes: tokens.identity.scopes,
+    ...(droppedScopes.length > 0 ? { droppedScopes } : {}),
   };
 }

@@ -53,7 +53,7 @@ describe('character access', () => {
         }),
       ),
     ).toEqual(['standings']);
-    // An expired sign-in is the top bar's Re-link; a fake character has no grant to extend.
+    // An expired sign-in is the map's access notice; a fake character has no grant to extend.
     expect(ids(character({ tokenValid: false }))).toEqual([]);
     expect(ids({ tokenValid: true })).toEqual([]);
   });

@@ -2,6 +2,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { describeEachDialect, type TestDatabase } from '@darkbeacon/db/testing';
+import { EVE_SCOPES, OPTIONAL_EVE_SCOPES } from '@darkbeacon/identity';
 import type {
   AccessRuleDto,
   AccountSummaryDto,
@@ -403,5 +404,61 @@ describeEachDialect('accounts, EVE sign-in, pickers and the landing map', (t) =>
     expect((await pilot2.request('/api/discord/guilds')).status).toBe(403);
     expect((await owner.request('/api/admin/discord-bot', { method: 'DELETE' })).status).toBe(204);
     expect(await owner.json<DiscordBotDto>('/api/admin/discord-bot')).toMatchObject({ configured: false });
+  });
+
+  it('asks for optional access once: a later sign-in, web or native, only signs in', async () => {
+    await start(t.db, {});
+    // EVE grants what it is asked for: the required scopes, and the extras when linked with them.
+    const base = [...EVE_SCOPES];
+    const wide = [...base, ...OPTIONAL_EVE_SCOPES.wallet, ...OPTIONAL_EVE_SCOPES.jumps];
+    network.eveScopes = base;
+    const z = pilot(2121597908, 'Z4NR34L');
+    const grantOf = async (who: Browser) => {
+      const [character] = (await who.json<MeDto>('/api/accounts/me')).characters;
+      return {
+        extras: character?.extras,
+        droppedExtras: character?.droppedExtras,
+        missingScopes: character?.missingScopes,
+      };
+    };
+    const intact = { extras: ['wallet', 'jumps'], droppedExtras: undefined, missingScopes: [] };
+
+    // On the web: signed in, then wallet and skills granted once.
+    const web = browser();
+    await web.oauth('/api/auth/eve/signin', (c) => network.approveEve(z, c));
+    network.eveScopes = wide;
+    await web.oauth('/api/auth/eve/login?extras=wallet,jumps', (c) => network.approveEve(z, c));
+    expect(await grantOf(web)).toEqual(intact);
+
+    // The native app's fresh web view signs in, signed out; EVE grants the required scopes only.
+    network.eveScopes = base;
+    const native = browser(
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+    );
+    const begin = await native.request('/api/auth/eve/signin?returnTo=%2F');
+    expect(new URL(begin.headers.get('location')!).searchParams.get('scope')).toBe(base.join(' '));
+    // Straight back to the map: the grant is intact, so nothing for the app to ask or point out.
+    expect(await native.oauth('/api/auth/eve/signin?returnTo=%2F', (c) => network.approveEve(z, c))).toBe(
+      '/',
+    );
+    expect(await grantOf(native)).toEqual(intact);
+    expect(await grantOf(web)).toEqual(intact);
+    // Signing in on the web again is the same.
+    expect(await browser().oauth('/api/auth/eve/signin', (c) => network.approveEve(z, c))).toBe('/');
+    expect(await grantOf(web)).toEqual(intact);
+
+    // Only when EVE refuses the earlier grant does a sign-in lose it, and then it says what.
+    network.eveRefresh.clear();
+    await native.oauth('/api/auth/eve/signin', (c) => network.approveEve(z, c));
+    expect(await grantOf(native)).toEqual({
+      extras: [],
+      droppedExtras: ['wallet', 'jumps'],
+      missingScopes: [],
+    });
+
+    // One link with them brings them back.
+    network.eveScopes = wide;
+    await native.oauth('/api/auth/eve/login?extras=wallet,jumps', (c) => network.approveEve(z, c));
+    expect(await grantOf(native)).toEqual(intact);
   });
 });

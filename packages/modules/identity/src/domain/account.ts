@@ -92,4 +92,10 @@ export interface CharacterTokens {
   refreshToken: string;
   expiresAt: number;
   scopes: string[];
+  /**
+   * Scopes the character had granted that a later EVE sign-in did not bring back (EVE refused the
+   * earlier, wider grant): recorded so the app can ask for them again instead of losing them
+   * silently. Linking the character again replaces the record. Absent or empty when none.
+   */
+  droppedScopes?: string[];
 }

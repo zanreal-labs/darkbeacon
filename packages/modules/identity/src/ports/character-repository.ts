@@ -24,4 +24,6 @@ export interface CharacterRepository {
   getTokens(characterId: number): Promise<CharacterTokens | null>;
   /** The scopes each character's token was granted (no secrets are read). */
   scopesOf(characterIds: readonly number[]): Promise<Map<number, string[]>>;
+  /** Scopes a sign-in lost per character (`CharacterTokens.droppedScopes`); only those with some. */
+  droppedScopesOf(characterIds: readonly number[]): Promise<Map<number, string[]>>;
 }

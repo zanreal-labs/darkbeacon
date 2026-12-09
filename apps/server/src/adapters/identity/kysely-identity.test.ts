@@ -186,6 +186,14 @@ describeEachDialect('identity repositories', (t) => {
     expect(await repo.getTokens(pilot.id)).toEqual({ ...tokens, accessToken: 'newer' });
     expect(await repo.scopesOf([pilot.id, 404])).toEqual(new Map([[pilot.id, ['x']]]));
     expect(await repo.scopesOf([])).toEqual(new Map());
+    // What a sign-in lost is kept beside the scopes, and cleared by tokens without it.
+    expect(await repo.droppedScopesOf([pilot.id])).toEqual(new Map());
+    await repo.saveTokens(pilot.id, { ...tokens, droppedScopes: ['y', 'z'] });
+    expect(await repo.getTokens(pilot.id)).toEqual({ ...tokens, droppedScopes: ['y', 'z'] });
+    expect(await repo.droppedScopesOf([pilot.id, 404])).toEqual(new Map([[pilot.id, ['y', 'z']]]));
+    expect(await repo.droppedScopesOf([])).toEqual(new Map());
+    await repo.saveTokens(pilot.id, { ...tokens, accessToken: 'newer' });
+    expect(await repo.droppedScopesOf([pilot.id])).toEqual(new Map());
     const raw = await t.db
       .db<IdentityTables>()
       .selectFrom('eve_character_token')

@@ -24,77 +24,8 @@
   letter-spacing: 0.02em;
 }
 
-.notice {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 var(--dbk-space-2);
-  border: 1px solid color-mix(in oklab, var(--notice) 45%, var(--dbk-color-border));
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--notice) 10%, var(--dbk-color-surface));
-  color: var(--dbk-color-text);
-  font: inherit;
-  font-size: var(--dbk-font-size-small);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.notice[data-tone='warning'] {
-  --notice: var(--dbk-color-warning);
-}
-
-.notice[data-tone='danger'] {
-  --notice: var(--dbk-color-danger);
-}
-
-.notice svg {
-  width: 14px;
-  height: 14px;
-  color: var(--notice);
-}
-
-.notice:hover,
-.notice[data-state='open'] {
-  background: color-mix(in oklab, var(--notice) 18%, var(--dbk-color-surface));
-}
-
-.noticeMenu {
-  max-width: min(360px, calc(100vw - 32px));
-}
-
-.attention {
-  display: grid;
-  gap: 1px;
-  min-width: 0;
-}
-
-.attention strong {
-  font-weight: 600;
-}
-
-.attentionWhy {
-  color: var(--dbk-color-text-muted);
-  font-size: var(--dbk-font-size-small);
-  white-space: normal;
-}
-
-.attentionAction {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--dbk-color-accent-text);
-  font-size: var(--dbk-font-size-small);
-}
-
-.attentionAction svg {
-  width: 12px;
-  height: 12px;
-}
-
 @media (max-width: 767px) {
-  .tqName,
-  .noticeLabel {
+  .tqName {
     display: none;
   }
 
@@ -105,9 +36,5 @@
   /* Phones have little room: Tranquility shows up only when it is down or in VIP. */
   .tq[data-quiet] {
     display: none;
-  }
-
-  .notice {
-    padding: 0 6px;
   }
 }

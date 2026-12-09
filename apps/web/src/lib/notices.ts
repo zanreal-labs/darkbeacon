@@ -42,7 +42,11 @@ export function linkDiscordHref(returnTo: string): string {
   return `${routes.auth.discordConnect.path}?${new URLSearchParams({ returnTo })}`;
 }
 
-/** The characters whose EVE access is missing something Darkbeacon asks for (or expired). */
+/**
+ * The characters whose EVE access is missing something Darkbeacon asks for, expired, or lost
+ * optional access to a sign-in (EVE refused the earlier grant). Optional access never granted is
+ * not missing: it is asked for once, on the Access page, and a later sign-in keeps what was granted.
+ */
 export function charactersNeedingAccess(me: MeDto | null | undefined): CharacterDto[] {
   return charactersNeedingAttention(me).map((a) => a.character);
 }

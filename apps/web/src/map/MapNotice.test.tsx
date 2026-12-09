@@ -16,6 +16,8 @@ vi.mock('../lib/grant', async (original) => ({
   startGrant: (ids: readonly number[], returnTo: string) => assign(ids, returnTo),
 }));
 
+type Character = MeDto['characters'][number];
+
 let me: MeDto = meFixture();
 let stored: Record<string, unknown> = {};
 let pings = true;
@@ -95,5 +97,40 @@ describe("the map's notice", () => {
     expect(until).toBeGreaterThanOrEqual(before + NOTICE_SNOOZE_MS);
     expect(until).toBeLessThanOrEqual(Date.now() + NOTICE_SNOOZE_MS);
     await waitFor(() => expect(screen.queryByText('Link Discord to be mentioned in pings')).toBeNull());
+  });
+
+  it('a signed-out sign-in with optional access kept lands on the map with no access notice', async () => {
+    const base = meFixture();
+    me = {
+      ...base,
+      characters: base.characters.map((c): Character => ({
+        ...c,
+        extras: ['wallet', 'jumps'],
+        missingScopes: [],
+      })),
+    };
+    pings = false;
+    render();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.queryByText(/needs access/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Grant access' })).toBeNull();
+  });
+
+  it('access EVE took back is the same notice, granted again with one click', async () => {
+    const base = meFixture();
+    me = {
+      ...base,
+      characters: base.characters.map((c): Character => ({
+        ...c,
+        extras: [],
+        droppedExtras: ['wallet', 'jumps'],
+        missingScopes: [],
+      })),
+    };
+    pings = false;
+    render();
+    expect(await screen.findByText('Ayla Vex needs access')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    expect(assign).toHaveBeenCalledWith([base.characters[0]!.id], '/m/home');
   });
 });

@@ -1,7 +1,16 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ManualClock, type AccountActor } from '@darkbeacon/core';
 import { ExternalAuthError } from '../domain/errors.js';
-import { SESSION_TOUCH_MS, SESSION_TTL_MS, safeReturnTo, GUILD_ROLES_TTL_MS } from '../domain/rules.js';
+import {
+  EVE_SCOPES,
+  FATIGUE_SCOPE,
+  GUILD_ROLES_TTL_MS,
+  OPTIONAL_EVE_SCOPES,
+  SESSION_TOUCH_MS,
+  SESSION_TTL_MS,
+  safeReturnTo,
+  SKILLS_SCOPE,
+} from '../domain/rules.js';
 import type { EveSso, EveTokenSet } from '../ports/eve-sso.js';
 import type { DiscordGrant, IdentityProvider } from '../ports/identity-provider.js';
 import {
@@ -13,7 +22,7 @@ import {
   MemorySessions,
   StaticGuildPolicy,
 } from './testing.js';
-import { AccountService } from './accounts.js';
+import { AccountService, toCharacterDto } from './accounts.js';
 import { CharacterService } from './characters.js';
 import { pkceChallenge } from './crypto.js';
 import { GuildRoleSync } from './guild-roles.js';
@@ -412,6 +421,10 @@ class FakeEve implements EveSso {
   readonly codes = new Map<string, EveTokenSet>();
   affiliations = new Map<number, { corporationId: number; allianceId: number | null }>();
   rejectRefresh = false;
+  /** When set, refreshes fail with it, as when EVE cannot be reached. */
+  refreshError: Error | null = null;
+  /** The scopes of the grant each refresh token belongs to; a refresh keeps them, as EVE does. */
+  readonly grants = new Map<string, string[]>();
   refreshes = 0;
   /** When set, refreshes wait for it (to change things while one is under way). */
   hold: Promise<void> | null = null;
@@ -421,13 +434,25 @@ class FakeEve implements EveSso {
   }
   exchangeCode(input: { code: string }) {
     const tokens = this.codes.get(input.code);
-    return tokens ? Promise.resolve(tokens) : Promise.reject(new ExternalAuthError('eve', 'bad code'));
+    if (!tokens) return Promise.reject(new ExternalAuthError('eve', 'bad code'));
+    this.grants.set(tokens.refreshToken, tokens.identity.scopes);
+    return Promise.resolve(tokens);
   }
   async refresh(refreshToken: string) {
     this.refreshes++;
     await (this.hold ?? Promise.resolve());
+    if (this.refreshError) throw this.refreshError;
     if (this.rejectRefresh) throw new ExternalAuthError('eve', 'invalid_grant');
-    return eveTokens(1001, 'h1', `access-${this.refreshes}`, `${refreshToken}+`, Date.UTC(2027, 0, 1));
+    const tokens = eveTokens(
+      1001,
+      'h1',
+      `access-${this.refreshes}`,
+      `${refreshToken}+`,
+      Date.UTC(2027, 0, 1),
+      this.grants.get(refreshToken),
+    );
+    this.grants.set(tokens.refreshToken, tokens.identity.scopes);
+    return tokens;
   }
   affiliation(characterId: number) {
     return Promise.resolve(
@@ -442,6 +467,7 @@ function eveTokens(
   access = 'access',
   refresh = 'refresh',
   expiresAt = 0,
+  scopes: string[] = ['esi-location.read_location.v1'],
 ): EveTokenSet {
   return {
     accessToken: access,
@@ -451,7 +477,7 @@ function eveTokens(
       characterId: id,
       characterName: `Pilot ${id}`,
       ownerHash,
-      scopes: ['esi-location.read_location.v1'],
+      scopes,
     },
   };
 }
@@ -476,6 +502,120 @@ describe('CharacterService', () => {
     const { pending } = await t.service.startLink(actor, '/settings');
     return t.service.completeLink(actor, { code, state: pending.state, pending });
   }
+
+  /** Signs in with EVE as the web view of the native app does: signed out, base scopes asked. */
+  async function signIn(t: ReturnType<typeof withEve>, code: string) {
+    const { url, pending } = await t.service.startSignIn('/');
+    const result = await t.service.completeSignIn(
+      { code, state: pending.state, pending },
+      { signedInAccountId: null, createAccount: () => Promise.resolve({ id: 'acc-new' }) },
+    );
+    return { url, ...result };
+  }
+
+  const WALLET = OPTIONAL_EVE_SCOPES.wallet[0];
+  const WIDE = [...EVE_SCOPES, WALLET, SKILLS_SCOPE];
+  const BASE = [...EVE_SCOPES];
+
+  it('never narrows a grant on sign-in: the wider grant is kept while it still refreshes', async () => {
+    const t = withEve();
+    t.eve.codes.set('c1', eveTokens(1001, 'h1', 'a1', 'r1', t.clock.now() + 3_600_000, WIDE));
+    t.eve.codes.set('c2', eveTokens(1001, 'h1', 'a2', 'r2', t.clock.now() + 3_600_000, BASE));
+    await link(t, 'acc-a', 'c1');
+
+    const signedIn = await signIn(t, 'c2');
+    // Sign-in cannot know the character before EVE's page, so it asks for the required scopes.
+    expect(signedIn.url).not.toContain(WALLET);
+    expect(signedIn.accountId).toBe('acc-a');
+    expect(t.eve.refreshes).toBe(1);
+    const tokens = t.characters.tokens.get(1001);
+    expect(tokens).toMatchObject({ refreshToken: 'r1+', scopes: WIDE });
+    expect(tokens?.droppedScopes).toBeUndefined();
+    const dto = toCharacterDto((await t.characters.findById(1001))!, tokens!.scopes);
+    expect(dto.extras).toEqual(['wallet', 'jumps']);
+    expect(dto.droppedExtras).toBeUndefined();
+
+    // Nothing to keep: the new token is stored as it came, without asking EVE again.
+    t.eve.codes.set('c3', eveTokens(1001, 'h1', 'a3', 'r3', t.clock.now() + 3_600_000, WIDE));
+    await signIn(t, 'c3');
+    expect(t.eve.refreshes).toBe(1);
+    expect(t.characters.tokens.get(1001)).toMatchObject({ refreshToken: 'r3', scopes: WIDE });
+  });
+
+  it('records what a sign-in lost when EVE refuses the earlier grant, until a link asks again', async () => {
+    const t = withEve();
+    t.eve.codes.set('c1', eveTokens(1001, 'h1', 'a1', 'r1', t.clock.now() + 3_600_000, WIDE));
+    t.eve.codes.set('c2', eveTokens(1001, 'h1', 'a2', 'r2', t.clock.now() + 30_000, BASE));
+    await link(t, 'acc-a', 'c1');
+
+    t.eve.rejectRefresh = true;
+    await signIn(t, 'c2');
+    const lost = t.characters.tokens.get(1001);
+    expect(lost).toMatchObject({
+      refreshToken: 'r2',
+      scopes: BASE,
+      droppedScopes: [WALLET, SKILLS_SCOPE],
+    });
+    expect((await t.characters.findById(1001))?.tokenValid).toBe(true);
+    expect(await t.characters.droppedScopesOf([1001])).toEqual(new Map([[1001, [WALLET, SKILLS_SCOPE]]]));
+    const dto = toCharacterDto((await t.characters.findById(1001))!, lost!.scopes, lost!.droppedScopes);
+    expect(dto.extras).toEqual([]);
+    expect(dto.droppedExtras).toEqual(['wallet', 'jumps']);
+
+    // A refresh keeps the record.
+    t.eve.rejectRefresh = false;
+    expect(await t.service.accessToken(1001)).toBe('access-2');
+    expect(t.characters.tokens.get(1001)).toMatchObject({
+      scopes: BASE,
+      droppedScopes: [WALLET, SKILLS_SCOPE],
+    });
+
+    // Linking again with the extras brings them back and clears the record.
+    const all = [...WIDE, FATIGUE_SCOPE];
+    t.eve.codes.set('c3', eveTokens(1001, 'h1', 'a3', 'r3', t.clock.now() + 3_600_000, all));
+    await link(t, 'acc-a', 'c3');
+    expect(t.characters.tokens.get(1001)?.droppedScopes).toBeUndefined();
+    expect(await t.characters.droppedScopesOf([1001])).toEqual(new Map());
+
+    // Revoking optional access is a link without them: that one narrows, as asked.
+    t.eve.codes.set('c4', eveTokens(1001, 'h1', 'a4', 'r4', t.clock.now() + 3_600_000, BASE));
+    await link(t, 'acc-a', 'c4');
+    expect(t.characters.tokens.get(1001)).toMatchObject({ refreshToken: 'r4', scopes: BASE });
+    expect(t.characters.tokens.get(1001)?.droppedScopes).toBeUndefined();
+  });
+
+  it('keeps a working grant when EVE cannot be asked during sign-in, not an expired one', async () => {
+    const t = withEve();
+    t.eve.codes.set('c1', eveTokens(1001, 'h1', 'a1', 'r1', t.clock.now() + 3_600_000, WIDE));
+    t.eve.codes.set('c2', eveTokens(1001, 'h1', 'a2', 'r2', t.clock.now() + 3_600_000, BASE));
+    await link(t, 'acc-a', 'c1');
+
+    t.eve.refreshError = new Error('ECONNRESET');
+    await signIn(t, 'c2');
+    expect(t.characters.tokens.get(1001)).toMatchObject({ refreshToken: 'r1', scopes: WIDE });
+
+    // A grant given up as expired is not kept on a guess: the new token, with what it lacks.
+    await t.characters.updateState(1001, 'acc-a', { tokenValid: false, updatedAt: t.clock.now() });
+    await signIn(t, 'c2');
+    expect(t.characters.tokens.get(1001)).toMatchObject({
+      refreshToken: 'r2',
+      scopes: BASE,
+      droppedScopes: [WALLET, SKILLS_SCOPE],
+    });
+    expect((await t.characters.findById(1001))?.tokenValid).toBe(true);
+  });
+
+  it('starts afresh when a sold character signs in', async () => {
+    const t = withEve();
+    t.eve.codes.set('c1', eveTokens(1001, 'h1', 'a1', 'r1', t.clock.now() + 3_600_000, WIDE));
+    t.eve.codes.set('c2', eveTokens(1001, 'h2', 'a2', 'r2', t.clock.now() + 3_600_000, BASE));
+    await link(t, 'acc-a', 'c1');
+    const signedIn = await signIn(t, 'c2');
+    expect(signedIn.accountId).toBe('acc-new');
+    expect(t.eve.refreshes).toBe(0);
+    expect(t.characters.tokens.get(1001)).toMatchObject({ refreshToken: 'r2', scopes: BASE });
+    expect(t.characters.tokens.get(1001)?.droppedScopes).toBeUndefined();
+  });
 
   it('links a character with its affiliation and encrypted-at-rest tokens', async () => {
     const t = withEve();

@@ -42,9 +42,13 @@ export class FakeNetwork {
   readonly guildRoles = new Map<string, string[]>();
 
   readonly eveCodes = new Map<string, PendingCode<EveCharacter>>();
-  readonly eveRefresh = new Map<string, EveCharacter>();
+  /** Refresh tokens EVE accepts, with the character and the scopes of the grant they belong to. */
+  readonly eveRefresh = new Map<string, { character: EveCharacter; scopes: string[] }>();
   readonly characters = new Map<number, EveCharacter>();
-  /** Scopes EVE SSO grants (the `scp` claim of new tokens). */
+  /**
+   * Scopes EVE SSO grants on an authorization (the `scp` claim of its tokens). A refresh keeps
+   * the scopes of the grant it belongs to, as EVE does, whatever this says by then.
+   */
   eveScopes = [
     'esi-location.read_location.v1',
     'esi-location.read_ship_type.v1',
@@ -326,18 +330,19 @@ export class FakeNetwork {
 
   private eveToken(auth: string, form: URLSearchParams): Response {
     if (auth !== basic(EVE_CLIENT)) return json({ error: 'invalid_client' }, 401);
-    let character: EveCharacter | undefined;
+    let grant: { character: EveCharacter; scopes: string[] } | undefined;
     if (form.get('grant_type') === 'authorization_code') {
-      character = this.redeem(this.eveCodes, form);
+      const character = this.redeem(this.eveCodes, form);
+      if (character) grant = { character, scopes: [...this.eveScopes] };
     } else if (form.get('grant_type') === 'refresh_token') {
-      character = this.eveRefresh.get(form.get('refresh_token') ?? '');
+      grant = this.eveRefresh.get(form.get('refresh_token') ?? '');
       this.eveRefresh.delete(form.get('refresh_token') ?? '');
     }
-    if (!character) return json({ error: 'invalid_grant', error_description: 'Invalid code' }, 400);
+    if (!grant) return json({ error: 'invalid_grant', error_description: 'Invalid code' }, 400);
     const refresh = `er-${++this.counter}`;
-    this.eveRefresh.set(refresh, character);
+    this.eveRefresh.set(refresh, grant);
     return json({
-      access_token: this.eveJwt(character),
+      access_token: this.eveJwt(grant.character, { scp: grant.scopes }),
       token_type: 'Bearer',
       expires_in: 1199,
       refresh_token: refresh,

@@ -84,6 +84,23 @@ describe("the map's notice", () => {
     expect(pick(meFixture(), { pingsToDiscord: false })).toBeNull();
   });
 
+  it('never asks again for optional access a sign-in kept, only for what EVE took back', () => {
+    const me = meFixture();
+    const ayla: MeDto['characters'][number] = { ...me.characters[0]!, missingScopes: [] };
+    // Signed in again with the grant intact, or with no optional access ever granted: nothing.
+    const intact: MeDto = { ...me, characters: [{ ...ayla, extras: ['wallet', 'jumps'] }] };
+    expect(pick(intact, { pingsToDiscord: false })).toBeNull();
+    expect(pick({ ...me, characters: [{ ...ayla, extras: [] }] }, { pingsToDiscord: false })).toBeNull();
+    // EVE refused the earlier grant: the same notice, one Grant access.
+    const lost: MeDto = { ...me, characters: [{ ...ayla, extras: [], droppedExtras: ['wallet'] }] };
+    expect(pick(lost, { pingsToDiscord: false })).toEqual({
+      kind: 'access',
+      text: 'Ayla Vex needs access',
+      action: 'Grant access',
+      characterIds: [ayla.id],
+    });
+  });
+
   it('stays away a week after it was dismissed, and the next one shows meanwhile', () => {
     const snoozed = snooze(NO_SNOOZES, 'access', NOW);
     expect(snoozed.snoozed.access).toBe(NOW + NOTICE_SNOOZE_MS);

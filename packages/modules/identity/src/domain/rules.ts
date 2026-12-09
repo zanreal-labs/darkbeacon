@@ -99,6 +99,13 @@ export function missingScopes(granted: readonly string[]): string[] {
   return EVE_SCOPES.filter((s) => !granted.includes(s));
 }
 
+/** The opt-in extras any of these scopes belongs to (what a dropped scope takes away). */
+export function extrasOf(scopes: readonly string[]): OptionalEveScope[] {
+  return (Object.keys(OPTIONAL_EVE_SCOPES) as OptionalEveScope[]).filter((k) =>
+    OPTIONAL_EVE_SCOPES[k].some((scope) => scopes.includes(scope)),
+  );
+}
+
 /** The opt-in extras a grant holds (every scope of each). */
 export function grantedExtras(granted: readonly string[]): OptionalEveScope[] {
   return (Object.keys(OPTIONAL_EVE_SCOPES) as OptionalEveScope[]).filter((k) =>
