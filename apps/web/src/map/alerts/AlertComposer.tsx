@@ -23,7 +23,6 @@ import {
   Plus,
   Settings2,
   Trash2,
-  X,
 } from 'lucide-react';
 import {
   ALERT_LEVEL_SEVERITY,
@@ -58,9 +57,7 @@ import {
   Checkbox,
   ConfirmDialog,
   Dialog,
-  DialogClose,
   DialogPanel,
-  DialogTitle,
   Field,
   IconButton,
   Input,
@@ -68,6 +65,7 @@ import {
   Kbd,
   SearchPicker,
   Select,
+  SheetHeader,
   SkeletonRows,
   Textarea,
   useToast,
@@ -668,13 +666,10 @@ const EMPTY: SaveAlertPresetInput = { title: '', message: '', level: 'peacetime'
 function Panel({ title, onBack, children }: { title: string; onBack?(): void; children: ReactNode }) {
   return (
     <div className={styles.step}>
-      <header className={styles.head}>
-        {onBack && <IconButton size="sm" label="Back" icon={<ArrowLeft />} onClick={onBack} />}
-        <DialogTitle className={styles.title}>{title}</DialogTitle>
-        <DialogClose asChild>
-          <IconButton size="sm" label="Close" icon={<X />} tooltip={false} className={styles.close} />
-        </DialogClose>
-      </header>
+      <SheetHeader
+        title={title}
+        start={onBack && <IconButton size="sm" label="Back" icon={<ArrowLeft />} onClick={onBack} />}
+      />
       {children}
     </div>
   );

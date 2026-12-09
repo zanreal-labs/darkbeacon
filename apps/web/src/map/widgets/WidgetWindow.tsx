@@ -14,9 +14,9 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { EyeOff, X } from 'lucide-react';
+import { EyeOff } from 'lucide-react';
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu';
-import { IconButton } from '../../ui';
+import { Sheet, SheetHeader } from '../../ui';
 import { useLongPress } from '../signatures/longPress';
 import {
   clampBox,
@@ -185,7 +185,7 @@ function measure(
  * its buttons) and its content below, as tall as the content up to its cap, then scrolling. In the column it
  * stays docked; dragged by the title bar it floats where it is left. It is resized from its
  * corners, brought to the front when touched, and moved or resized with the arrow keys (Shift)
- * while it has the focus. On phones the same content opens in the bottom sheet.
+ * while it has the focus. On phones the same content opens in the phone sheet (ui's Sheet).
  */
 export function WidgetWindow({
   id,
@@ -303,7 +303,7 @@ export function WidgetWindow({
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
   }, [resetKey]);
 
-  const titleBar = (extra?: ReactNode) => (
+  const titleBar = () => (
     <>
       <div className={styles.title}>
         {heading ?? <h2 className={styles.titleText}>{title}</h2>}
@@ -323,12 +323,11 @@ export function WidgetWindow({
           </span>
         ) : null}
       </div>
-      {(actions || extra) && (
+      {actions && (
         <div className={styles.actions} data-no-drag>
           <span ref={actionsRef} className={styles.ownActions}>
             {actions}
           </span>
-          {extra}
         </div>
       )}
     </>
@@ -361,25 +360,40 @@ export function WidgetWindow({
       </section>
     );
 
+  // On phones the one panel over the map (ui's Sheet), above the pill: its header as every
+  // panel's, small tabs (Routes) in a row under it.
   if (host.mode === 'phone') {
     if (host.open !== id) return null;
     return (
-      <section className={styles.sheet} aria-label={title} data-widget={id} data-sheet>
-        <header ref={headerRef} className={styles.titleBar} {...headerHandlers} {...longPress.handlers(id)}>
-          {titleBar(
-            <IconButton
-              size="sm"
-              label={`Close ${title}`}
-              tooltip={false}
-              icon={<X />}
-              onClick={() => host.setOpen(null)}
-            />,
-          )}
-        </header>
+      <Sheet anchor="pill" className={styles.sheet} aria-label={title} data-widget={id} data-sheet>
+        <SheetHeader
+          ref={headerRef}
+          title={title}
+          heading={heading}
+          count={count}
+          summary={summary}
+          alert={alert}
+          actions={
+            actions ? (
+              <span ref={actionsRef} className={styles.ownActions}>
+                {actions}
+              </span>
+            ) : undefined
+          }
+          onClose={() => host.setOpen(null)}
+          closeLabel={`Close ${title}`}
+          {...headerHandlers}
+          {...longPress.handlers(id)}
+        />
+        {tabs && (
+          <div className={styles.sheetTabs} data-no-drag>
+            {tabs}
+          </div>
+        )}
         {body}
         {band}
         {contextMenu}
-      </section>
+      </Sheet>
     );
   }
 

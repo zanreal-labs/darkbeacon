@@ -259,24 +259,60 @@
   }
 }
 
-/* A dialog laid out by its caller (DialogPanel): on phones a bottom sheet, its grabber on top. */
+/*
+ * The one panel over the map on phones (Sheet; DialogPanel's content): a bottom sheet on the
+ * raised surface, a grabber on top, a SheetHeader under it. At the bottom edge (`edge`) it is full
+ * width with its top corners rounded; above the map widgets' pill (`pill`) it is as wide, all four
+ * corners rounded, the pill below it in reach: titles and the X line up in every panel. Wider screens keep their own dialogs and windows.
+ */
 .grabber {
   display: none;
 }
 
 @media (max-width: 767px) {
   .bottomSheet {
+    position: fixed;
+    z-index: 50;
     top: auto;
+    right: auto;
     bottom: 0;
     left: 0;
+    display: flex;
+    flex-direction: column;
     width: 100vw;
     max-height: calc(var(--dbk-app-height, 100dvh) - 48px - env(safe-area-inset-top, 0px));
     margin-top: 0;
     padding-bottom: env(safe-area-inset-bottom, 0px);
+    overflow: hidden;
+    border: 1px solid var(--dbk-color-border);
     border-width: 1px 0 0;
     border-radius: var(--dbk-radius-large) var(--dbk-radius-large) 0 0;
+    background: var(--dbk-color-surface-raised);
+    box-shadow: var(--dbk-shadow-large);
+    color: var(--dbk-color-text);
+    font-size: var(--dbk-font-size);
     transform: none;
     animation: sheetIn var(--dbk-motion-normal) var(--dbk-motion-easing);
+  }
+
+  .bottomSheet:focus {
+    outline: none;
+  }
+
+  /* Over the map, under its top bar's menus: the pill (z-index 10) and the dim behind (8) frame it. */
+  .bottomSheet[data-anchor='pill'] {
+    position: absolute;
+    z-index: 9;
+    right: 0;
+    /* Above the floating pill (map/widgets/window.module.css .dock), with a gap. */
+    bottom: calc(56px + calc(env(safe-area-inset-bottom, 0px) + 10px) + 8px);
+    left: 0;
+    width: auto;
+    height: 62%;
+    max-height: none;
+    padding-bottom: 0;
+    border-width: 1px 0;
+    border-radius: var(--dbk-radius-large);
   }
 
   .bottomSheet .grabber {
@@ -287,6 +323,112 @@
     margin: var(--dbk-space-2) auto 0;
     border-radius: 999px;
     background: var(--dbk-color-border-strong);
+  }
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: reduce) {
+  .bottomSheet {
+    animation: none;
+  }
+}
+
+/* A panel's header (SheetHeader): Back, the title with its count and a few words, buttons, the X. */
+.sheetHeader {
+  container-type: inline-size;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--dbk-space-2);
+  min-height: 52px;
+  padding: var(--dbk-space-2) var(--dbk-space-3) var(--dbk-space-2) var(--dbk-space-4);
+  border-bottom: 1px solid var(--dbk-color-border);
+}
+
+.sheetHeader > :first-child:not(.sheetHeading) {
+  margin-left: calc(-1 * var(--dbk-space-2));
+}
+
+.sheetHeading {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--dbk-space-2);
+  min-width: 0;
+}
+
+.sheetTitle {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--dbk-color-text);
+  font-size: var(--dbk-font-size-large);
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sheetCount {
+  flex: none;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--dbk-color-surface-active);
+  color: var(--dbk-color-text);
+  font-family: var(--dbk-font-family-mono);
+  font-size: var(--dbk-font-size-small);
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.sheetCount[data-zero] {
+  background: none;
+  color: var(--dbk-color-text-subtle);
+}
+
+.sheetSummary {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.sheetSummary[data-alert] {
+  color: var(--dbk-status-warning);
+  font-weight: 600;
+}
+
+.sheetActions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.sheetClose {
+  flex: none;
+}
+
+/* On phones its buttons are a finger's size (44 px), the X last at the same place in every panel. */
+@media (max-width: 767px) {
+  .bottomSheet .sheetHeader {
+    --dbk-control-height-small: 44px;
+    gap: var(--dbk-space-1);
+    padding: var(--dbk-space-1) var(--dbk-space-1) var(--dbk-space-1) var(--dbk-space-4);
+  }
+
+  .bottomSheet .sheetHeader > :first-child:not(.sheetHeading) {
+    margin-left: calc(-1 * var(--dbk-space-3));
+  }
+
+  .bottomSheet .sheetActions {
+    gap: 0;
   }
 }
 

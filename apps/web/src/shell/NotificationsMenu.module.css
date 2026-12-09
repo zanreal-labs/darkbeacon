@@ -41,6 +41,7 @@
 
 .list {
   flex: 1;
+  min-height: 0;
   margin: 0;
   padding: var(--dbk-space-1);
   overflow-y: auto;

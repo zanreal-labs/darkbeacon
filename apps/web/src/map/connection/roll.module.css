@@ -1,32 +1,8 @@
 /*
- * "Plan a roll": the ping composer's panel (its header, body and spacing), then the crew, what is
- * left of the hole and the plan. On phones it is a bottom sheet whose body scrolls.
+ * "Plan a roll": the ping composer's panel (its body and spacing; the header is ui's SheetHeader),
+ * then the crew, what is left of the hole and the plan. On phones it is the phone sheet, its body
+ * scrolling.
  */
-
-.head {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--dbk-space-2);
-  min-height: 52px;
-  padding: var(--dbk-space-2) var(--dbk-space-3) var(--dbk-space-2) var(--dbk-space-4);
-  border-bottom: 1px solid var(--dbk-color-border);
-}
-
-.title {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  font-size: var(--dbk-font-size-large);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.close {
-  flex: none;
-}
 
 .body {
   display: grid;

@@ -5,7 +5,7 @@ import { BarChart3, Search } from 'lucide-react';
 import type { CharacterPresenceDto, UniverseSystemDto } from '@darkbeacon/shared';
 import { useEveEntities } from '../../lib/characters';
 import { usePreference } from '../../lib/preferences';
-import { CharacterAvatar, Input, Switch } from '../../ui';
+import { CharacterAvatar, Dialog, DialogPanel, Input, SheetHeader, Switch } from '../../ui';
 import styles from './characters.module.css';
 
 /** "On the map" options, kept with my preferences. */
@@ -15,6 +15,13 @@ export interface OnTheMapPrefs {
 const isPrefs = (v: unknown): v is OnTheMapPrefs =>
   typeof v === 'object' && v !== null && typeof (v as OnTheMapPrefs).showOffline === 'boolean';
 
+/** "1 online, 11 offline": the list's counts, under its title. */
+export function onTheMapSummary(characters: ReadonlyMap<number, CharacterPresenceDto>): string {
+  const all = [...characters.values()];
+  const offline = all.filter((c) => !c.online).length;
+  return `${all.length - offline} online${offline > 0 ? `, ${offline} offline` : ''}`;
+}
+
 /** Lower-case words a row is found by: name, corporation and alliance names and tickers, system. */
 function haystack(...parts: (string | null | undefined)[]): string {
   return parts.filter(Boolean).join(' ').toLowerCase();
@@ -23,7 +30,8 @@ function haystack(...parts: (string | null | undefined)[]): string {
 /**
  * Everyone tracked on the map (Wanderer's "On the map"): where they are and in what, searchable
  * by name, corporation, alliance, ticker or system, offline ones hidden unless asked for. A click
- * centres the map on the character's system.
+ * centres the map on the character's system. `header={false}` leaves its title to the phone
+ * sheet it is in.
  */
 export function OnTheMapPanel({
   characters,
@@ -31,12 +39,14 @@ export function OnTheMapPanel({
   shipName,
   onCenter,
   onShowActivity,
+  header = true,
 }: {
   characters: ReadonlyMap<number, CharacterPresenceDto>;
   universe: ReadonlyMap<number, UniverseSystemDto>;
   shipName(typeId: number): string | undefined;
   onCenter(solarSystemId: number): void;
   onShowActivity(): void;
+  header?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const [prefs, setPrefs] = usePreference<OnTheMapPrefs>('on-the-map', { showOffline: false }, isPrefs);
@@ -58,16 +68,15 @@ export function OnTheMapPanel({
         haystack(c.name, corp?.name, corp?.ticker, alliance?.name, alliance?.ticker, system).includes(q),
     )
     .sort((a, b) => Number(b.c.online) - Number(a.c.online) || a.c.name.localeCompare(b.c.name));
-  const offline = all.filter((c) => !c.online).length;
 
   return (
-    <div className={styles.panel}>
-      <div className={styles.panelHeader}>
-        <strong>On the map</strong>
-        <span className="muted">
-          {all.length - offline} online{offline > 0 ? ` · ${offline} offline` : ''}
-        </span>
-      </div>
+    <div className={styles.panel} data-bare={!header || undefined}>
+      {header && (
+        <div className={styles.panelHeader}>
+          <strong>On the map</strong>
+          <span className="muted">{onTheMapSummary(characters)}</span>
+        </div>
+      )}
       <div className={styles.panelTools}>
         <Input
           value={query}
@@ -137,5 +146,35 @@ export function OnTheMapPanel({
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * On the map on phones: the list in the phone sheet every panel over the map is, its title and
+ * counts in the sheet's header. Wider screens keep the popover under the button.
+ */
+export function OnTheMapSheet({
+  open,
+  onOpenChange,
+  ...panel
+}: Omit<Parameters<typeof OnTheMapPanel>[0], 'header'> & {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogPanel
+        width={360}
+        aria-describedby={undefined}
+        // The sheet itself takes the focus: no keyboard popping up for the search field.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          (e.currentTarget as HTMLElement | null)?.focus();
+        }}
+      >
+        <SheetHeader title="On the map" summary={onTheMapSummary(panel.characters)} />
+        <OnTheMapPanel {...panel} header={false} />
+      </DialogPanel>
+    </Dialog>
   );
 }

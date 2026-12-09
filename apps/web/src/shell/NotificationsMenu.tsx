@@ -21,10 +21,13 @@ import { useCachedData } from '../lib/maps';
 import { mapsKey, meKey } from '../lib/session-keys';
 import {
   Button,
+  Dialog,
+  DialogPanel,
   IconButton,
   Popover,
   PopoverContent,
   PopoverTrigger,
+  SheetHeader,
   SkeletonRows,
   Tooltip,
   useToast,
@@ -35,6 +38,7 @@ import { pushState, turnPushOff, turnPushOn, type PushState } from '../lib/push'
 import { centreSystem, openAlertComposer, useAcknowledge, useBellSync, useIsFc } from '../map/alerts/api';
 import { PingCard } from '../map/alerts/PingDetails';
 import { useCardUndo } from '../map/alerts/usePingNow';
+import { usePhone } from '../map/widgets/storage';
 import styles from './NotificationsMenu.module.css';
 
 export const notificationsKey = ['notifications'] as const;
@@ -68,11 +72,12 @@ function useAlertableMap(): MapSummaryDto | null {
 /**
  * The bell, under Help in the rail (in the top bar on phones): the notifications of the maps I may
  * see (alerts members sent, structures in trouble), this device's Web Push switch, and the way to
- * alert the map open now.
+ * alert the map open now. On phones it opens in the phone sheet every panel over the map is.
  */
 export function NotificationsMenu({ placement = 'rail' }: { placement?: 'rail' | 'topbar' }) {
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
+  const phone = usePhone();
   // Set while the bell hands over to the ping composer: the focus must not go back to the bell's
   // button as the bell closes, or the composer, opened that moment, takes it as a focus outside
   // itself and closes again (the bell's ping button did nothing).
@@ -125,68 +130,96 @@ export function NotificationsMenu({ placement = 'rail' }: { placement?: 'rail' |
 
   const label = unread > 0 ? `Notifications, ${unread} new` : 'Notifications';
   const icon = unread > 0 ? <BellRing /> : <Bell />;
-  return (
-    <Popover open={open} onOpenChange={onOpenChange}>
-      <span className={placement === 'rail' ? shell.railHelp : shell.topbarHelp}>
-        {placement === 'rail' ? (
-          <Tooltip content={label} side="right">
-            <PopoverTrigger ref={trigger} className={shell.railLink} aria-label={label}>
-              {icon}
-            </PopoverTrigger>
-          </Tooltip>
-        ) : (
-          <PopoverTrigger asChild>
-            <IconButton ref={trigger} label={label} icon={icon} tooltip={false} />
-          </PopoverTrigger>
-        )}
-        {unread > 0 && (
-          <span className={styles.badge} aria-hidden>
-            {unread > 9 ? '9+' : unread}
-          </span>
-        )}
-      </span>
-      <PopoverContent
-        width={360}
-        side={placement === 'rail' ? 'right' : 'bottom'}
-        align="end"
-        className={styles.panel}
-        aria-label="Notifications"
-        onCloseAutoFocus={(e) => {
-          if (!handingOver.current) return;
-          handingOver.current = false;
-          e.preventDefault();
+  const headActions = (
+    <>
+      {(list.data?.notifications.length ?? 0) > 0 && (
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => dismiss.clearAll(list.data!.notifications.map((n) => n.id))}
+        >
+          Clear all
+        </Button>
+      )}
+      <PushSwitch />
+    </>
+  );
+  const content = (
+    <>
+      <NotificationList
+        data={list.data}
+        loading={list.isLoading}
+        onNavigate={() => onOpenChange(false)}
+        onDismiss={dismiss.one}
+      />
+      <SendAlertButton
+        onClick={() => {
+          handingOver.current = true;
+          onOpenChange(false);
         }}
-      >
-        <header className={styles.head}>
-          <h2>Notifications</h2>
-          <span className={styles.headActions}>
-            {(list.data?.notifications.length ?? 0) > 0 && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => dismiss.clearAll(list.data!.notifications.map((n) => n.id))}
-              >
-                Clear all
-              </Button>
-            )}
-            <PushSwitch />
-          </span>
-        </header>
-        <NotificationList
-          data={list.data}
-          loading={list.isLoading}
-          onNavigate={() => onOpenChange(false)}
-          onDismiss={dismiss.one}
-        />
-        <SendAlertButton
-          onClick={() => {
-            handingOver.current = true;
-            onOpenChange(false);
+        returnFocus={() => trigger.current}
+      />
+    </>
+  );
+  /** Handing over to the ping composer: the focus stays where the composer puts it. */
+  const onCloseAutoFocus = (e: Event) => {
+    if (!handingOver.current) return;
+    handingOver.current = false;
+    e.preventDefault();
+  };
+  return (
+    <>
+      {/* On phones the button opens the sheet below; the popover stays closed. */}
+      <Popover open={open && !phone} onOpenChange={onOpenChange}>
+        <span className={placement === 'rail' ? shell.railHelp : shell.topbarHelp}>
+          {placement === 'rail' ? (
+            <Tooltip content={label} side="right">
+              <PopoverTrigger ref={trigger} className={shell.railLink} aria-label={label}>
+                {icon}
+              </PopoverTrigger>
+            </Tooltip>
+          ) : (
+            <PopoverTrigger asChild>
+              <IconButton ref={trigger} label={label} icon={icon} tooltip={false} />
+            </PopoverTrigger>
+          )}
+          {unread > 0 && (
+            <span className={styles.badge} aria-hidden>
+              {unread > 9 ? '9+' : unread}
+            </span>
+          )}
+        </span>
+        <PopoverContent
+          width={360}
+          side={placement === 'rail' ? 'right' : 'bottom'}
+          align="end"
+          className={styles.panel}
+          aria-label="Notifications"
+          onCloseAutoFocus={onCloseAutoFocus}
+        >
+          <header className={styles.head}>
+            <h2>Notifications</h2>
+            <span className={styles.headActions}>{headActions}</span>
+          </header>
+          {content}
+        </PopoverContent>
+      </Popover>
+      <Dialog open={open && phone} onOpenChange={onOpenChange}>
+        <DialogPanel
+          width={360}
+          aria-describedby={undefined}
+          // The sheet itself takes the focus: no focus ring greets a tap.
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            (e.currentTarget as HTMLElement | null)?.focus();
           }}
-          returnFocus={() => trigger.current}
-        />
-      </PopoverContent>
-    </Popover>
+          onCloseAutoFocus={onCloseAutoFocus}
+        >
+          <SheetHeader title="Notifications" actions={headActions} />
+          {content}
+        </DialogPanel>
+      </Dialog>
+    </>
   );
 }
 

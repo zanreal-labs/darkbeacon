@@ -98,22 +98,121 @@ export interface DialogPanelProps extends Omit<ComponentProps<typeof D.Content>,
 
 /**
  * A modal whose inside the caller lays out, as tall as its content: centred on wider screens, on
- * phones a bottom sheet like the context menu's (full width, rounded top, a grabber). Escape, a
- * click outside and `DialogClose` close it. It needs a `DialogTitle`.
+ * phones the one panel over the map (`Sheet`, at the bottom edge). Escape, a click outside and
+ * `DialogClose` close it. It needs a `DialogTitle`, which `SheetHeader` gives it.
  */
 export function DialogPanel({ width, className, children, ...props }: DialogPanelProps) {
   return (
     <D.Portal>
       <D.Overlay className={styles.overlay} />
       <D.Content
-        className={cx(styles.dialog, styles.bottomSheet, className)}
+        asChild
+        className={cx(styles.dialog, className)}
         style={width ? ({ '--dialog-width': `${width}px` } as CSSProperties) : undefined}
         {...props}
       >
-        <span className={styles.grabber} aria-hidden />
-        {children}
+        <Sheet>{children}</Sheet>
       </D.Content>
     </D.Portal>
+  );
+}
+
+export interface SheetProps extends ComponentProps<'section'> {
+  /**
+   * `edge` (DialogPanel): full width at the bottom of the screen, over a dimmed page. `pill`: a
+   * card above the map widgets' pill, which stays in reach.
+   */
+  anchor?: 'edge' | 'pill';
+}
+
+/**
+ * The one panel over the map on phones: a bottom sheet with a grabber, its header a `SheetHeader`.
+ * Every panel opened over the map uses it there (the ping composer, On the map, the bell, the
+ * widgets opened from the pill); wider screens keep their dialogs, popovers and windows, so its
+ * look applies at phone widths only.
+ */
+export function Sheet({ anchor = 'edge', className, children, ...props }: SheetProps) {
+  return (
+    <section className={cx(styles.bottomSheet, className)} data-anchor={anchor} {...props}>
+      <span className={styles.grabber} aria-hidden />
+      {children}
+    </section>
+  );
+}
+
+export interface SheetHeaderProps extends Omit<ComponentProps<'header'>, 'title'> {
+  /** Sentence case, as everywhere ("Signatures", "On the map"). */
+  title: string;
+  /** What stands for the title when it says more than a word (System info: the system). */
+  heading?: ReactNode;
+  /** Right after the title (signatures, pilots). */
+  count?: number;
+  /** A few muted words after the count ("1 online, 11 offline", "3 unscanned"). */
+  summary?: ReactNode;
+  /** Draws the summary in the warning colour: something there needs a look. */
+  alert?: boolean;
+  /** Before the title: Back, when there is a way back. */
+  start?: ReactNode;
+  /** Buttons between the title and the X. */
+  actions?: ReactNode;
+  /** The X. Without it the header is a dialog's (DialogPanel): its title names it, the X closes it. */
+  onClose?(): void;
+  /** The X's name (default "Close"). */
+  closeLabel?: string;
+}
+
+/**
+ * A panel's header, the same in every panel: Back if any, the title, its count and a few words,
+ * the panel's buttons, then the X, always last and the same size. In a dialog the title is the
+ * dialog's title and the X closes it.
+ */
+export function SheetHeader({
+  title,
+  heading,
+  count,
+  summary,
+  alert,
+  start,
+  actions,
+  onClose,
+  closeLabel = 'Close',
+  className,
+  ...props
+}: SheetHeaderProps) {
+  const close = (
+    <IconButton
+      size="sm"
+      label={closeLabel}
+      icon={<X />}
+      tooltip={false}
+      className={styles.sheetClose}
+      {...(onClose ? { onClick: onClose } : {})}
+    />
+  );
+  return (
+    <header className={cx(styles.sheetHeader, className)} {...props}>
+      {start}
+      <div className={styles.sheetHeading}>
+        {heading ??
+          (onClose ? (
+            <h2 className={styles.sheetTitle}>{title}</h2>
+          ) : (
+            <D.Title className={styles.sheetTitle}>{title}</D.Title>
+          ))}
+        {count !== undefined && (
+          <span className={styles.sheetCount} data-zero={count === 0 || undefined}>
+            {count}
+          </span>
+        )}
+        {summary ? (
+          <span className={styles.sheetSummary} data-alert={alert || undefined}>
+            {summary}
+          </span>
+        ) : null}
+      </div>
+      {actions && <div className={styles.sheetActions}>{actions}</div>}
+      {onClose ? close : <D.Close asChild>{close}</D.Close>}
+    </header>
   );
 }
 
