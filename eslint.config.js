@@ -14,6 +14,8 @@ export default tseslint.config(
       '**/*.d.ts',
       '.claude/**',
       'site/**',
+      'apps/native/src-tauri/target/**',
+      'apps/native/src-tauri/gen/**',
     ],
   },
   js.configs.recommended,
@@ -26,6 +28,11 @@ export default tseslint.config(
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       '@typescript-eslint/consistent-type-imports': ['error', { fixStyle: 'inline-type-imports' }],
     },
+  },
+  {
+    // The page's bridge in the native apps: a plain script the app puts on the site's pages.
+    files: ['apps/native/src-tauri/src/**/*.js'],
+    languageOptions: { sourceType: 'script', globals: globals.browser },
   },
   {
     files: ['apps/web/src/**/*.{ts,tsx}'],

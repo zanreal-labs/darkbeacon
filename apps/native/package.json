@@ -1,0 +1,11 @@
+{
+  "name": "darkbeacon-native",
+  "private": true,
+  "description": "Darkbeacon for macOS and iOS: a Tauri 2 window onto https://app.darkbeacon.space (docs/native.md). Outside the pnpm workspace; npm ci here.",
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}

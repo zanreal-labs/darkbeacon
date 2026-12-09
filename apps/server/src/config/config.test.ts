@@ -48,6 +48,26 @@ describe('config', () => {
     );
   });
 
+  it('turns APNs on only with all three APNS_* variables, and never refuses to start over them', () => {
+    expect(parseEnv({})).toMatchObject({ apns: null, apnsMissing: [] });
+    const on = parseEnv({
+      APNS_KEY_ID: 'K',
+      APNS_TEAM_ID: 'T',
+      APNS_KEY_PATH: '/run/secrets/apns/AuthKey.p8',
+    });
+    expect(on.apns).toEqual({
+      keyId: 'K',
+      teamId: 'T',
+      keyPath: '/run/secrets/apns/AuthKey.p8',
+      topic: 'space.darkbeacon.app.dev',
+    });
+    expect(
+      parseEnv({ APNS_KEY_ID: 'K', APNS_TEAM_ID: 'T', APNS_KEY_PATH: '/k', APNS_TOPIC: 'x.y' }).apns?.topic,
+    ).toBe('x.y');
+    const half = parseEnv({ NODE_ENV: 'production', APNS_KEY_ID: 'K', APNS_TEAM_ID: '' });
+    expect(half).toMatchObject({ apns: null, apnsMissing: ['APNS_TEAM_ID', 'APNS_KEY_PATH'] });
+  });
+
   it('keeps DEV_LOGIN and ALLOW_DEV_LOGIN as deprecated aliases', () => {
     const config = parseEnv({ NODE_ENV: 'production', DEV_LOGIN: 'true', ALLOW_DEV_LOGIN: 'true' });
     expect(config.demoMode).toBe(true);

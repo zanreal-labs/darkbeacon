@@ -7,3 +7,6 @@ packages/sde/data
 .next
 next-env.d.ts
 site
+apps/native/package-lock.json
+apps/native/src-tauri/target
+apps/native/src-tauri/gen

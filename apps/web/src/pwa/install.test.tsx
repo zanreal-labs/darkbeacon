@@ -131,6 +131,23 @@ describe('useInstallApp', () => {
     expect(screen.getByText('File › Add to Dock')).toBeTruthy();
   });
 
+  it('is not offered inside the native apps (docs/native.md)', () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(UA.iphone);
+    window.__DARKBEACON_NATIVE__ = {
+      platform: 'ios',
+      environment: 'sandbox',
+      version: '0.1.0',
+      pushToken: async () => 'ab'.repeat(32),
+    };
+    try {
+      render(<Item />);
+      act(() => setInstallEnabled(true));
+      expect(screen.queryByText('Install app')).toBeNull();
+    } finally {
+      delete window.__DARKBEACON_NATIVE__;
+    }
+  });
+
   // Last: the installed flag stays for the page's life.
   it('goes once the app is installed', () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(UA.macSafari);

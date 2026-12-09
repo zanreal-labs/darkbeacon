@@ -13,6 +13,7 @@ import { NotificationsMenu } from './NotificationsMenu';
 import { JumpIcon } from './JumpIcon';
 import { LogoMark } from './Logo';
 import { MapSettingsRailButton } from './MapSettingsButton';
+import { NativePush } from './NativePush';
 import { NavLink } from './NavLink';
 import { NewVersion } from './NewVersion';
 import { TelemetryRoot } from './Telemetry';
@@ -167,6 +168,7 @@ export function AppShell({
             <TelemetryRoot />
           </Suspense>
           <NewVersion />
+          <NativePush />
           <WormholeReferenceHost />
         </div>
       </BreadcrumbProvider>

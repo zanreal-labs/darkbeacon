@@ -1,0 +1,7 @@
+/node_modules
+/src-tauri/target
+# Made by `tauri ios init` (and `tauri icon`) on the Mac; docs/native.md.
+/src-tauri/gen
+/src-tauri/icons
+# The Mac's development provisioning profile (push), downloaded by whoever builds.
+/src-tauri/embedded.provisionprofile

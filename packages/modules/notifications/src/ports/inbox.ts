@@ -1,4 +1,4 @@
-import type { MapNotification, PushSubscription } from '../domain/inbox.js';
+import type { MapNotification, NativeDevice, PushContent, PushSubscription } from '../domain/inbox.js';
 
 export interface NotificationRepository {
   insert(notification: MapNotification): Promise<void>;
@@ -33,6 +33,22 @@ export interface PushSubscriptionRepository {
 export interface PushSender {
   readonly publicKey: string;
   send(subscription: PushSubscription, payload: string): Promise<'sent' | 'gone'>;
+}
+
+/** The native apps' devices (APNs tokens), per account. */
+export interface NativeDeviceRepository {
+  /** Keeps the token for this account; the same token under another account goes. */
+  save(device: NativeDevice, at: number): Promise<void>;
+  /** Removes it for this account. */
+  remove(accountId: string, token: string): Promise<void>;
+  /** Forgets a token APNs no longer knows. */
+  forget(token: string): Promise<void>;
+  all(): Promise<NativeDevice[]>;
+}
+
+/** Sends to a native app through APNs; `gone` when APNs no longer knows the token. */
+export interface NativePushSender {
+  send(device: NativeDevice, content: PushContent): Promise<'sent' | 'gone'>;
 }
 
 /** Maps' names and slugs (their page is `/m/<slug>`), for lists across maps and devices. */

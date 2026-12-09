@@ -1683,6 +1683,21 @@ export const routes = {
       scope: { resource: 'account', action: 'write' },
       body: dto.PushSubscriptionRequest.pick({ endpoint: true }),
     }),
+    /** A native app (docs/native.md) gets the account's notifications through APNs. */
+    nativeSubscribe: route({
+      method: 'PUT',
+      path: '/api/notifications/push/native',
+      auth: 'account',
+      scope: { resource: 'account', action: 'write' },
+      body: dto.NativePushRequest,
+    }),
+    nativeUnsubscribe: route({
+      method: 'POST',
+      path: '/api/notifications/push/native/unsubscribe',
+      auth: 'account',
+      scope: { resource: 'account', action: 'write' },
+      body: dto.NativePushRequest.pick({ token: true }),
+    }),
   },
 
   webhooks: {

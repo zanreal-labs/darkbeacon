@@ -5,6 +5,7 @@ import {
   AddMapFcRequest,
   DismissNotificationsRequest,
   MapFcSubjectKind,
+  NativePushRequest,
   nestPath,
   PushSubscriptionRequest,
   routes,
@@ -21,7 +22,10 @@ import { ZodPipe } from '../../platform/http.js';
 
 const r = routes.notifications;
 
-/** The bell: notifications of my maps, alerts to a map and its ping presets, Web Push to my devices. */
+/**
+ * The bell: notifications of my maps, alerts to a map and its ping presets, Web Push and the native
+ * apps' APNs to my devices.
+ */
 @Controller()
 export class NotificationsController {
   constructor(
@@ -139,7 +143,7 @@ export class NotificationsController {
 
   @Get(nestPath(r.pushKey.path))
   pushKey(): PushKeyDto {
-    return { publicKey: this.inbox.publicKey() };
+    return { publicKey: this.inbox.publicKey(), native: this.inbox.nativePushOn() };
   }
 
   @Put(nestPath(r.subscribe.path))
@@ -158,5 +162,23 @@ export class NotificationsController {
     @Body(new ZodPipe(PushSubscriptionRequest.pick({ endpoint: true }))) body: { endpoint: string },
   ): Promise<void> {
     return this.inbox.unsubscribe(actor, body.endpoint);
+  }
+
+  @Put(nestPath(r.nativeSubscribe.path))
+  @HttpCode(204)
+  nativeSubscribe(
+    @CurrentActor() actor: Actor | null,
+    @Body(new ZodPipe(NativePushRequest)) body: NativePushRequest,
+  ): Promise<void> {
+    return this.inbox.subscribeDevice(actor, body);
+  }
+
+  @Post(nestPath(r.nativeUnsubscribe.path))
+  @HttpCode(204)
+  nativeUnsubscribe(
+    @CurrentActor() actor: Actor | null,
+    @Body(new ZodPipe(NativePushRequest.pick({ token: true }))) body: { token: string },
+  ): Promise<void> {
+    return this.inbox.unsubscribeDevice(actor, body.token);
   }
 }

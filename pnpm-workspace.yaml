@@ -1,5 +1,7 @@
 packages:
   - apps/*
+  # The native apps' Tauri shell: npm, Rust and Xcode on a Mac (docs/native.md), not this workspace.
+  - '!apps/native'
   - packages/*
   - packages/modules/*
   - plugins/*

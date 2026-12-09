@@ -29,6 +29,7 @@ import {
   useToast,
 } from '../ui';
 import shell from './AppShell.module.css';
+import { nativeApp } from '../lib/native';
 import { pushState, turnPushOff, turnPushOn, type PushState } from '../lib/push';
 import { centreSystem, openAlertComposer, useIsFc } from '../map/alerts/api';
 import { PingMeta } from '../map/alerts/PingDetails';
@@ -394,7 +395,10 @@ const PUSH_TEXT: Record<PushState, string> = {
   on: 'This device gets these',
 };
 
-/** This device's Web Push: on, off, or why it cannot be. */
+/** In the native apps the blocking is the system's, not a site's. */
+const NATIVE_DENIED = 'Notifications are off for Darkbeacon in the system settings';
+
+/** This device's notifications (Web Push, or APNs in the native apps): on, off, or why it cannot be. */
 function PushSwitch() {
   const toast = useToast();
   const [state, setState] = useState<PushState | null>(null);
@@ -424,14 +428,15 @@ function PushSwitch() {
     }
   };
   const can = state === 'on' || state === 'off';
+  const text = state === 'denied' && nativeApp() ? NATIVE_DENIED : PUSH_TEXT[state];
   return (
-    <Tooltip content={PUSH_TEXT[state]} side="bottom">
+    <Tooltip content={text} side="bottom">
       <Button
         size="sm"
         variant={state === 'on' ? 'secondary' : 'ghost'}
         icon={state === 'on' ? <Smartphone /> : <BellOff />}
         aria-pressed={state === 'on'}
-        aria-label={PUSH_TEXT[state]}
+        aria-label={text}
         disabled={!can || busy}
         onClick={() => void toggle()}
       >

@@ -18,6 +18,12 @@ const EnvSchema = z
     DISCORD_CLIENT_SECRET: z.string().optional(),
     EVE_CLIENT_ID: z.string().optional(),
     EVE_CLIENT_SECRET: z.string().optional(),
+    /** APNs for the native apps (docs/native.md): all three, or none and APNs is off. */
+    APNS_KEY_ID: z.string().optional(),
+    APNS_TEAM_ID: z.string().optional(),
+    APNS_KEY_PATH: z.string().optional(),
+    /** The apps' bundle id. */
+    APNS_TOPIC: z.string().default('space.darkbeacon.app.dev'),
     DATABASE_URL: z
       .string()
       .regex(/^postgres(ql)?:\/\//, 'must be a postgres:// URL; leave it empty to use SQLite')
@@ -67,6 +73,16 @@ export interface OAuthClient {
   clientSecret: string;
 }
 
+/** APNs token auth (a .p8 key of the Apple developer team), for the native apps. */
+export interface ApnsConfig {
+  keyId: string;
+  teamId: string;
+  /** The .p8 file; read at start. A missing or unreadable file leaves APNs off. */
+  keyPath: string;
+  /** The apps' bundle id (`apns-topic`). */
+  topic: string;
+}
+
 export interface AppConfig {
   env: 'development' | 'production' | 'test';
   /** Origin the instance is reached at, without trailing slash. OAuth redirects are built from it. */
@@ -98,6 +114,10 @@ export interface AppConfig {
   deprecated: string[];
   /** Requests a minute from one client address; 0 turns the limit off; absent: the default. */
   rateLimitPerAddress?: number;
+  /** Null (APNs off) unless APNS_KEY_ID, APNS_TEAM_ID and APNS_KEY_PATH are all set. */
+  apns?: ApnsConfig | null;
+  /** The APNS_* variables missing when only some are set (warned about at start; APNs stays off). */
+  apnsMissing?: string[];
 }
 
 export class ConfigError extends Error {
@@ -122,6 +142,18 @@ export function parseEnv(
   const e = parsed.data;
   const client = (id?: string, secret?: string) =>
     id && secret ? { clientId: id, clientSecret: secret } : null;
+  const apnsVars = {
+    APNS_KEY_ID: e.APNS_KEY_ID,
+    APNS_TEAM_ID: e.APNS_TEAM_ID,
+    APNS_KEY_PATH: e.APNS_KEY_PATH,
+  };
+  const apnsMissing = Object.entries(apnsVars)
+    .filter(([, value]) => !value)
+    .map(([name]) => name);
+  const apns =
+    e.APNS_KEY_ID && e.APNS_TEAM_ID && e.APNS_KEY_PATH
+      ? { keyId: e.APNS_KEY_ID, teamId: e.APNS_TEAM_ID, keyPath: e.APNS_KEY_PATH, topic: e.APNS_TOPIC }
+      : null;
   return {
     env: e.NODE_ENV,
     publicUrl: e.PUBLIC_URL.replace(/\/+$/, ''),
@@ -135,6 +167,9 @@ export function parseEnv(
     cluster: e.CLUSTER,
     demoMode: e.DEMO_MODE || e.DEV_LOGIN,
     ...(e.RATE_LIMIT_PER_ADDRESS !== undefined ? { rateLimitPerAddress: e.RATE_LIMIT_PER_ADDRESS } : {}),
+    apns,
+    // Some set and some not: a mistake to warn about, never a reason not to start.
+    apnsMissing: apnsMissing.length < 3 ? apnsMissing : [],
     deprecated: [
       ...(cleaned.DEV_LOGIN !== undefined ? ['DEV_LOGIN (use DEMO_MODE)'] : []),
       ...(cleaned.ALLOW_DEV_LOGIN !== undefined ? ['ALLOW_DEV_LOGIN (use ALLOW_DEMO_MODE)'] : []),

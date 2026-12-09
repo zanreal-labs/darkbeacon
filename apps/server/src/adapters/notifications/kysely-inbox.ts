@@ -1,6 +1,8 @@
 import { json, type Database } from '@darkbeacon/db';
 import type {
   MapNotification,
+  NativeDevice,
+  NativeDeviceRepository,
   NotificationRepository,
   PushSubscription,
   PushSubscriptionRepository,
@@ -45,6 +47,14 @@ interface InboxTables {
     created_at: number;
   };
   notification_push_key: { id: number; public_key: string; private_key: string; created_at: number };
+  /** The native apps' APNs tokens (notifications/0011). */
+  notification_native_device: {
+    account_id: string;
+    token: string;
+    platform: string;
+    environment: string;
+    created_at: number;
+  };
 }
 
 type NotificationRow = InboxTables['notification'];
@@ -215,6 +225,59 @@ export class KyselyPushSubscriptionRepository implements PushSubscriptionReposit
       endpoint: r.endpoint,
       p256dh: r.p256dh,
       auth: r.auth,
+    }));
+  }
+}
+
+/** The native apps' devices (APNs tokens), per account: a token belongs to its latest account. */
+export class KyselyNativeDeviceRepository implements NativeDeviceRepository {
+  constructor(private readonly database: Database) {}
+
+  private get db() {
+    return this.database.db<InboxTables>();
+  }
+
+  async save(d: NativeDevice, at: number): Promise<void> {
+    // Someone else signed in on the device: it stops getting the previous account's notifications.
+    await this.db
+      .deleteFrom('notification_native_device')
+      .where('token', '=', d.token)
+      .where('account_id', '!=', d.accountId)
+      .execute();
+    await this.db
+      .insertInto('notification_native_device')
+      .values({
+        account_id: d.accountId,
+        token: d.token,
+        platform: d.platform,
+        environment: d.environment,
+        created_at: at,
+      })
+      .onConflict((oc) =>
+        oc.columns(['account_id', 'token']).doUpdateSet({ platform: d.platform, environment: d.environment }),
+      )
+      .execute();
+  }
+
+  async remove(accountId: string, token: string): Promise<void> {
+    await this.db
+      .deleteFrom('notification_native_device')
+      .where('account_id', '=', accountId)
+      .where('token', '=', token)
+      .execute();
+  }
+
+  async forget(token: string): Promise<void> {
+    await this.db.deleteFrom('notification_native_device').where('token', '=', token).execute();
+  }
+
+  async all(): Promise<NativeDevice[]> {
+    const rows = await this.db.selectFrom('notification_native_device').selectAll().execute();
+    return rows.map((r) => ({
+      accountId: r.account_id,
+      token: r.token,
+      platform: r.platform === 'macos' ? 'macos' : 'ios',
+      environment: r.environment === 'production' ? 'production' : 'sandbox',
     }));
   }
 }

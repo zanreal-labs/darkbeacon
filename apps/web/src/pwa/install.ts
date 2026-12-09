@@ -1,6 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import { nativeApp } from '../lib/native';
 
 /**
  * How this browser can install Darkbeacon, if at all:
@@ -109,12 +110,12 @@ function useInstallState(): InstallState {
   );
 }
 
-/** What the "Install app" menu item offers in this browser right now. */
+/** What the "Install app" menu item offers in this browser right now (nothing in the native apps). */
 export function useInstallOption(): InstallOption {
   const s = useInstallState();
   if (typeof navigator === 'undefined') return null;
   return installOption({
-    enabled: s.enabled,
+    enabled: s.enabled && !nativeApp(),
     standalone: s.installed || isStandalone(),
     canPrompt: !!s.prompt,
     userAgent: navigator.userAgent,

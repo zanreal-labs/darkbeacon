@@ -19,6 +19,7 @@ import {
   PINGS_PER_MINUTE,
   STRATEGIC_PINGS_PER_MINUTE,
   type NotificationDto,
+  type NativePushRequest,
   type NotificationsDto,
   type PingRoles,
   type PushSubscriptionRequest,
@@ -27,13 +28,15 @@ import {
 import {
   KEEP_NOTIFICATIONS_MS,
   NOTIFICATIONS_SHOWN,
-  pushPayload,
+  pushContent,
   type MapNotification,
 } from '../domain/inbox.js';
 import { PingLimit } from '../domain/ping-limit.js';
 import type { Notification } from '../domain/notification.js';
 import type {
   MapNames,
+  NativeDeviceRepository,
+  NativePushSender,
   NotificationRepository,
   PushSender,
   PushSubscriptionRepository,
@@ -43,8 +46,12 @@ import type { Notifier } from '../ports/notifier.js';
 export interface InboxDeps {
   notifications: NotificationRepository;
   subscriptions: PushSubscriptionRepository;
-  /** Web Push; without it notifications stay in the bell. */
+  /** Web Push; without it browsers get nothing on their devices. */
   push?: PushSender;
+  /** The native apps' devices (docs/native.md); without it none can sign up. */
+  devices?: NativeDeviceRepository;
+  /** APNs; without it (APNS_* not set) the native apps get nothing on their devices. */
+  nativePush?: NativePushSender;
   access: MapAccess;
   maps: MapNames;
   /** The name an alert is signed with (the account's main character). */
@@ -73,7 +80,8 @@ export type RaisedNotification = Omit<MapNotification, 'id' | 'createdAt'>;
  * The bell: notifications of a map are kept for it, every account that may view the map sees
  * them (no list of recipients: what an account sees follows its access) unless one is for a single
  * account (`accountId`, still only while it may view the map), and each of their devices that
- * subscribed gets them through Web Push. A notifier like the others, so plugins and the
+ * subscribed gets them: browsers through Web Push, the native apps through APNs, with the same
+ * content. A notifier like the others, so plugins and the
  * server raise them through the registry.
  */
 export class Inbox implements Notifier {
@@ -241,17 +249,50 @@ export class Inbox implements Notifier {
     await this.deps.subscriptions.remove(account.id, endpoint);
   }
 
+  /** Whether the native apps get notifications on their devices (APNs is configured). */
+  nativePushOn(): boolean {
+    return !!this.deps.nativePush;
+  }
+
+  /** A native app's device token for the signed-in account (kept even while APNs is off). */
+  async subscribeDevice(actor: Actor | null, request: NativePushRequest): Promise<void> {
+    const account = requireAccount(actor);
+    if (!this.deps.devices) throw new ConflictError('This server does not keep native devices');
+    await this.deps.devices.save(
+      {
+        accountId: account.id,
+        token: request.token.toLowerCase(),
+        platform: request.platform,
+        environment: request.environment,
+      },
+      this.deps.clock.now(),
+    );
+  }
+
+  async unsubscribeDevice(actor: Actor | null, token: string): Promise<void> {
+    const account = requireAccount(actor);
+    await this.deps.devices?.remove(account.id, token.toLowerCase());
+  }
+
   prune(): Promise<void> {
     return this.deps.notifications.prune(this.deps.clock.now() - KEEP_NOTIFICATIONS_MS);
   }
 
+  /**
+   * Sends a notification to every device of the accounts that may view its map (or of the one
+   * account it is for): browsers through Web Push, native apps through APNs, the same content.
+   * A subscription or token its push service no longer knows is forgotten.
+   */
   private async pushOut(notification: MapNotification): Promise<void> {
-    const push = this.deps.push;
-    if (!push) return;
-    const subscriptions = await this.deps.subscriptions.all();
-    if (subscriptions.length === 0) return;
+    const { push, nativePush, devices: deviceRepository } = this.deps;
+    const [subscriptions, devices] = await Promise.all([
+      push ? this.deps.subscriptions.all() : [],
+      nativePush && deviceRepository ? deviceRepository.all() : [],
+    ]);
+    if (subscriptions.length === 0 && devices.length === 0) return;
     const map = (await this.deps.maps.namesOf([notification.mapId])).get(notification.mapId);
-    const payload = pushPayload(notification, map ?? { name: 'Darkbeacon', slug: '' });
+    const content = pushContent(notification, map ?? { name: 'Darkbeacon', slug: '' });
+    const payload = JSON.stringify(content);
     const mayView = new Map<string, Promise<boolean>>();
     const allowed = (accountId: string) => {
       let answer = mayView.get(accountId);
@@ -265,18 +306,35 @@ export class Inbox implements Notifier {
       return answer;
     };
     const recipient = notification.accountId ?? null;
-    await Promise.all(
-      subscriptions.map(async (subscription) => {
-        if (recipient !== null && subscription.accountId !== recipient) return;
-        if (!(await allowed(subscription.accountId))) return;
-        try {
-          if ((await push.send(subscription, payload)) === 'gone')
-            await this.deps.subscriptions.forget(subscription.endpoint);
-        } catch (error) {
-          this.deps.onPushError?.(error);
-        }
-      }),
-    );
+    const deliver = async (
+      accountId: string,
+      send: () => Promise<'sent' | 'gone'>,
+      forget: () => Promise<void>,
+    ) => {
+      if (recipient !== null && accountId !== recipient) return;
+      if (!(await allowed(accountId))) return;
+      try {
+        if ((await send()) === 'gone') await forget();
+      } catch (error) {
+        this.deps.onPushError?.(error);
+      }
+    };
+    await Promise.all([
+      ...subscriptions.map((subscription) =>
+        deliver(
+          subscription.accountId,
+          () => push!.send(subscription, payload),
+          () => this.deps.subscriptions.forget(subscription.endpoint),
+        ),
+      ),
+      ...devices.map((device) =>
+        deliver(
+          device.accountId,
+          () => nativePush!.send(device, content),
+          () => deviceRepository!.forget(device.token),
+        ),
+      ),
+    ]);
   }
 }
 

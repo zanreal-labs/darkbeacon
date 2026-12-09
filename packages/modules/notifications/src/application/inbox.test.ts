@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { ManualClock, type Actor, type MapAccess, type MapRole } from '@darkbeacon/core';
 import { PING_UNDO_MS, type PingRoles } from '@darkbeacon/shared';
-import type { MapNotification, PushSubscription } from '../domain/inbox.js';
-import type { NotificationRepository, PushSender, PushSubscriptionRepository } from '../ports/inbox.js';
+import type { MapNotification, NativeDevice, PushContent, PushSubscription } from '../domain/inbox.js';
+import type {
+  NativeDeviceRepository,
+  NativePushSender,
+  NotificationRepository,
+  PushSender,
+  PushSubscriptionRepository,
+} from '../ports/inbox.js';
 import { Inbox } from './inbox.js';
 
 class MemoryNotifications implements NotificationRepository {
@@ -62,10 +68,26 @@ class MemorySubscriptions implements PushSubscriptionRepository {
   }
 }
 
+class MemoryDevices implements NativeDeviceRepository {
+  rows: NativeDevice[] = [];
+  async save(d: NativeDevice) {
+    this.rows = [...this.rows.filter((r) => r.token !== d.token), d];
+  }
+  async remove(accountId: string, token: string) {
+    this.rows = this.rows.filter((r) => r.token !== token || r.accountId !== accountId);
+  }
+  async forget(token: string) {
+    this.rows = this.rows.filter((r) => r.token !== token);
+  }
+  async all() {
+    return this.rows;
+  }
+}
+
 const account = (id: string): Actor => ({ kind: 'account', id, instanceRole: 'user' });
 
 /** Alice is a member of map A; Bob views A and B; Carol is blocked on A. */
-function setup(pings: Record<string, PingRoles> = {}, fcs: string[] = []) {
+function setup(pings: Record<string, PingRoles> = {}, fcs: string[] = [], withNative = true) {
   const roles: Record<string, Record<string, MapRole>> = {
     alice: { A: 'member' },
     bob: { A: 'viewer', B: 'viewer' },
@@ -92,11 +114,23 @@ function setup(pings: Record<string, PingRoles> = {}, fcs: string[] = []) {
       return 'sent';
     },
   };
+  const devices = new MemoryDevices();
+  const native: Array<[NativeDevice, PushContent]> = [];
+  const goneTokens = new Set<string>();
+  const nativePush: NativePushSender = {
+    send: async (device, content) => {
+      if (goneTokens.has(device.token)) return 'gone';
+      native.push([device, content]);
+      return 'sent';
+    },
+  };
   const clock = new ManualClock(1_000);
   const inbox = new Inbox({
     notifications,
     subscriptions,
     push,
+    devices,
+    ...(withNative ? { nativePush } : {}),
     access,
     clock,
     maps: {
@@ -107,8 +141,10 @@ function setup(pings: Record<string, PingRoles> = {}, fcs: string[] = []) {
     pingRoles: async (mapId) => pings[mapId] ?? null,
     isFc: async (actor) => fcs.includes(actor.id),
   });
-  return { inbox, notifications, subscriptions, pushed, gone, clock };
+  return { inbox, notifications, subscriptions, pushed, gone, clock, devices, native, goneTokens };
 }
+
+const token = (n: number) => n.toString(16).padStart(2, '0').repeat(32);
 
 describe('the bell', () => {
   it("sends a member's alert to everyone who may view the map, in the list and on their devices", async () => {
@@ -356,5 +392,108 @@ describe('the bell', () => {
     expect((await inbox.list(account('bob'))).notifications).toHaveLength(2);
     // A notification of a map Carol may not see is not hers to dismiss.
     await inbox.dismiss(account('carol'), [ping.id]);
+  });
+});
+
+describe('the native apps (APNs)', () => {
+  it('sends the same content as Web Push to the devices of everyone who may view the map', async () => {
+    const { inbox, pushed, native, devices, goneTokens } = setup();
+    await inbox.subscribe(account('bob'), {
+      endpoint: 'https://push.test/bob',
+      keys: { p256dh: 'p', auth: 'a' },
+    });
+    await inbox.subscribeDevice(account('alice'), {
+      token: token(1).toUpperCase(),
+      platform: 'ios',
+      environment: 'sandbox',
+    });
+    await inbox.subscribeDevice(account('bob'), {
+      token: token(2),
+      platform: 'macos',
+      environment: 'sandbox',
+    });
+    await inbox.subscribeDevice(account('carol'), {
+      token: token(3),
+      platform: 'ios',
+      environment: 'sandbox',
+    });
+    await inbox.subscribeDevice(account('bob'), {
+      token: token(4),
+      platform: 'ios',
+      environment: 'production',
+    });
+    goneTokens.add(token(4));
+
+    const sent = await inbox.alert(account('alice'), 'A', { title: 'Hostiles in home', body: 'Loki fleet' });
+
+    // Tokens are kept in lower case; Carol may not view map A; Bob's old token is gone.
+    expect(native.map(([d]) => [d.accountId, d.token, d.platform]).sort()).toEqual([
+      ['alice', token(1), 'ios'],
+      ['bob', token(2), 'macos'],
+    ]);
+    // The same content as the browser's Web Push.
+    expect(native[0]![1]).toEqual(pushed[0]![1]);
+    expect(native[0]![1]).toEqual({
+      title: 'Hostiles in home',
+      body: 'Loki fleet\nMap A',
+      url: '/m/map-a',
+      tag: sent.id,
+      severity: 'danger',
+    });
+    expect(devices.rows.map((d) => d.token)).not.toContain(token(4));
+  });
+
+  it("keeps a personal notification to its account's devices", async () => {
+    const { inbox, native } = setup();
+    await inbox.subscribeDevice(account('alice'), {
+      token: token(1),
+      platform: 'ios',
+      environment: 'sandbox',
+    });
+    await inbox.subscribeDevice(account('bob'), { token: token(2), platform: 'ios', environment: 'sandbox' });
+    await inbox.raise({
+      mapId: 'A',
+      kind: 'route',
+      severity: 'info',
+      title: 'Exit to Jita',
+      body: '',
+      url: null,
+      author: null,
+      accountId: 'bob',
+    });
+    expect(native.map(([d]) => d.accountId)).toEqual(['bob']);
+  });
+
+  it('gives a device to the account that signed in on it last, and lets it sign off', async () => {
+    const { inbox, native } = setup();
+    await inbox.subscribeDevice(account('alice'), {
+      token: token(1),
+      platform: 'ios',
+      environment: 'sandbox',
+    });
+    await inbox.subscribeDevice(account('bob'), { token: token(1), platform: 'ios', environment: 'sandbox' });
+    await inbox.alert(account('alice'), 'A', { title: 'One' });
+    expect(native.map(([d]) => d.accountId)).toEqual(['bob']);
+    await inbox.unsubscribeDevice(account('bob'), token(1).toUpperCase());
+    await inbox.alert(account('alice'), 'A', { title: 'Two' });
+    expect(native).toHaveLength(1);
+    await expect(
+      inbox.subscribeDevice(null, { token: token(1), platform: 'ios', environment: 'sandbox' }),
+    ).rejects.toThrow();
+  });
+
+  it('keeps devices but sends nothing to them while APNs is off', async () => {
+    const { inbox, native, devices, pushed } = setup({}, [], false);
+    expect(inbox.nativePushOn()).toBe(false);
+    await inbox.subscribe(account('bob'), {
+      endpoint: 'https://push.test/bob',
+      keys: { p256dh: 'p', auth: 'a' },
+    });
+    await inbox.subscribeDevice(account('bob'), { token: token(2), platform: 'ios', environment: 'sandbox' });
+    await inbox.alert(account('alice'), 'A', { title: 'Hostiles' });
+    expect(native).toEqual([]);
+    expect(devices.rows).toHaveLength(1);
+    // Web Push goes on as before.
+    expect(pushed.map(([endpoint]) => endpoint)).toEqual(['https://push.test/bob']);
   });
 });

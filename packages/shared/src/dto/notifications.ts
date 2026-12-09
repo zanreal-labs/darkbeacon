@@ -479,5 +479,19 @@ export type PushSubscriptionRequest = z.infer<typeof PushSubscriptionRequest>;
 export const PushKeyDto = z.object({
   /** The server's VAPID public key (base64url) for `PushManager.subscribe`; null: push is off. */
   publicKey: z.string().nullable(),
+  /** Whether the server sends to the native apps (APNs is configured); absent on older servers. */
+  native: z.boolean().optional(),
 });
 export type PushKeyDto = z.infer<typeof PushKeyDto>;
+
+/** Where a native app's notifications go: Apple's push service, the sandbox for development builds. */
+export const NativePushEnvironment = z.enum(['sandbox', 'production']);
+export type NativePushEnvironment = z.infer<typeof NativePushEnvironment>;
+
+/** A native app's device token (APNs, hex), sent by the app's window after sign-in. */
+export const NativePushRequest = z.object({
+  token: z.string().regex(/^[0-9a-fA-F]{64,200}$/, 'an APNs device token (hex)'),
+  platform: z.enum(['ios', 'macos']),
+  environment: NativePushEnvironment,
+});
+export type NativePushRequest = z.infer<typeof NativePushRequest>;

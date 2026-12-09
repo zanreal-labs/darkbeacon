@@ -33,7 +33,9 @@ import { isEventOfType, isMergedCopy, PingRoles } from '@darkbeacon/shared';
 import { countingDeliveries, HttpWebhookSender } from '../../adapters/notifications/http-webhook-sender.js';
 import { KyselyAlertPresetRepository } from '../../adapters/notifications/kysely-alert-presets.js';
 import { charactersOfAccount, KyselyMapFcRepository } from '../../adapters/notifications/kysely-map-fcs.js';
+import { loadApnsSender } from '../../adapters/notifications/apns-sender.js';
 import {
+  KyselyNativeDeviceRepository,
   KyselyNotificationRepository,
   KyselyPushSubscriptionRepository,
   vapidKeys,
@@ -269,11 +271,19 @@ function every(ms: number, work: () => Promise<unknown>, logger: Logger): () => 
           logger.warn(`Web Push off: ${error instanceof Error ? error.message : String(error)}`);
           return null;
         });
+        // APNs for the native apps: off unless APNS_KEY_ID, APNS_TEAM_ID and APNS_KEY_PATH are set
+        // and the key file reads as a .p8 key (docs/native.md).
+        if (config.apnsMissing?.length)
+          logger.warn(`APNs off: set ${config.apnsMissing.join(', ')} too (or none of APNS_*)`);
+        const apns = config.apns ? await loadApnsSender(config.apns, (m) => logger.warn(m)) : null;
+        if (apns) logger.log(`APNs on for ${config.apns!.topic}`);
         const maps = database.db<{ maps: { id: string; name: string; slug: string } }>();
         return new Inbox({
           notifications: new KyselyNotificationRepository(database),
           subscriptions: new KyselyPushSubscriptionRepository(database),
           ...(keys ? { push: new WebPushSender(keys, config.publicUrl) } : {}),
+          devices: new KyselyNativeDeviceRepository(database),
+          ...(apns ? { nativePush: apns } : {}),
           access,
           clock,
           maps: {

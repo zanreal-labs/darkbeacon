@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- APNs on the Mac (development: Apple's sandbox). Needs the provisioning profile bundled
+	     with it (tauri.macos-push.conf.json), or macOS refuses to start the app. -->
+	<key>com.apple.developer.aps-environment</key>
+	<string>development</string>
+	<key>com.apple.application-identifier</key>
+	<string>BX78M62ADB.space.darkbeacon.app.dev</string>
+	<key>com.apple.developer.team-identifier</key>
+	<string>BX78M62ADB</string>
+</dict>
+</plist>

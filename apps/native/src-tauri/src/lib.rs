@@ -1,0 +1,153 @@
+//! Darkbeacon for macOS and iOS: one window onto the site (https://app.darkbeacon.space), the
+//! site's sign-in inside it (the session is the window's cookie, as in a browser), links to other
+//! sites in the browser, and notifications through APNs, which a web view cannot get by Web Push.
+//! docs/native.md is the map; Zanek's shell (zanreal-labs/zanek, apps/shell) is the model.
+
+mod route;
+
+use std::sync::{Arc, Mutex};
+
+#[cfg(desktop)]
+use tauri::Manager;
+use tauri::ipc::CapabilityBuilder;
+use tauri::webview::PageLoadEvent;
+use tauri::{App, AppHandle, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_opener::OpenerExt;
+use url::Url;
+
+use crate::route::Route;
+
+const MAIN: &str = "main";
+
+/// The site the window shows; another one (a preview) for a build: `DARKBEACON_URL=… tauri build`.
+const SITE: &str = match option_env!("DARKBEACON_URL") {
+    Some(url) => url,
+    None => "https://app.darkbeacon.space",
+};
+
+/// Apple's push environment of the build's provisioning profile: `sandbox` for development builds
+/// (this app), `production` only for TestFlight and the stores (`DARKBEACON_APNS_ENVIRONMENT`).
+const APNS_ENVIRONMENT: &str = match option_env!("DARKBEACON_APNS_ENVIRONMENT") {
+    Some(environment) => environment,
+    None => "sandbox",
+};
+
+const PLATFORM: &str = if cfg!(target_os = "ios") { "ios" } else { "macos" };
+
+/// What the page may call: the app's one command, and the notifications plugin's push commands.
+const SITE_PERMISSIONS: &[&str] = &[
+    "allow-open-external",
+    "notifications:allow-register-for-push-notifications",
+    "notifications:allow-is-permission-granted",
+    "notifications:allow-register-listener",
+    "notifications:allow-remove-listener",
+    "notifications:allow-set-click-listener-active",
+];
+
+/// Opens another site (or mail) in the system's browser, for the page's bridge (bridge.js).
+#[tauri::command]
+fn open_external(app: AppHandle, url: String) -> Result<(), String> {
+    let url = Url::parse(&url).map_err(|error| error.to_string())?;
+    if !route::can_open_outside(&url) {
+        return Err("not an address to open".into());
+    }
+    app.opener()
+        .open_url(url.as_str(), None::<&str>)
+        .map_err(|error| error.to_string())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    #[allow(unused_mut)]
+    let mut builder = tauri::Builder::default()
+        .plugin(tauri_plugin_log::Builder::new().level(log::LevelFilter::Info).build())
+        .plugin(tauri_plugin_opener::init());
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    {
+        builder = builder.plugin(tauri_plugin_notifications::init());
+    }
+    builder
+        .invoke_handler(tauri::generate_handler![open_external])
+        .setup(setup)
+        .run(tauri::generate_context!())
+        .expect("Darkbeacon could not start");
+}
+
+fn bridge_script(site: &Url, version: &str) -> String {
+    include_str!("bridge.js")
+        .replace("__SITE_ORIGIN__", &site.origin().ascii_serialization())
+        .replace("__PLATFORM__", PLATFORM)
+        .replace("__ENVIRONMENT__", APNS_ENVIRONMENT)
+        .replace("__VERSION__", version)
+}
+
+fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
+    let site = Url::parse(SITE)?;
+    log::info!("Darkbeacon {} ({PLATFORM}, APNs {APNS_ENVIRONMENT}): {site}", app.package_info().version);
+
+    // Only the site's own pages in the main window may call the app, and only for the above.
+    let mut capability = CapabilityBuilder::new("site")
+        .remote(format!("{}/*", site.origin().ascii_serialization()))
+        .window(MAIN)
+        .webview(MAIN);
+    for permission in SITE_PERMISSIONS {
+        capability = capability.permission(*permission);
+    }
+    app.add_capability(capability)?;
+
+    // The page the window shows (its last main-frame load), for the navigation rule.
+    let page: Arc<Mutex<Option<Url>>> = Arc::default();
+    let shown = page.clone();
+    let rule_site = site.clone();
+    let handle = app.handle().clone();
+
+    let builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::External(site.clone()))
+        .title("Darkbeacon")
+        .initialization_script(bridge_script(&site, &app.package_info().version.to_string()))
+        .on_navigation(move |url| {
+            let current = page.lock().unwrap().clone();
+            match route::decide(url, current.as_ref(), &rule_site) {
+                Route::Allow => true,
+                Route::Outside(url) => {
+                    if let Err(error) = handle.opener().open_url(url.as_str(), None::<&str>) {
+                        log::warn!("could not open {} outside: {error}", url.scheme());
+                    }
+                    false
+                }
+                Route::Cancel => {
+                    log::info!("not opened in the window: {}", url.host_str().unwrap_or(url.scheme()));
+                    false
+                }
+            }
+        })
+        .on_page_load(move |_window, payload| {
+            if matches!(payload.event(), PageLoadEvent::Started) {
+                *shown.lock().unwrap() = Some(payload.url().clone());
+            }
+        });
+
+    #[cfg(desktop)]
+    let builder = {
+        let opener = app.handle().clone();
+        let new_window_site = site.clone();
+        builder
+            .inner_size(1280.0, 820.0)
+            .min_inner_size(720.0, 520.0)
+            .center()
+            // `target="_blank"` and `window.open` the bridge did not catch: the site's own pages in
+            // this window, everything else in the browser.
+            .on_new_window(move |url, _features| {
+                if route::same_origin(&url, &new_window_site) {
+                    if let Some(window) = opener.get_webview_window(MAIN) {
+                        let _ = window.navigate(url);
+                    }
+                } else if route::can_open_outside(&url) {
+                    let _ = opener.opener().open_url(url.as_str(), None::<&str>);
+                }
+                tauri::webview::NewWindowResponse::Deny
+            })
+    };
+
+    builder.build()?;
+    Ok(())
+}
