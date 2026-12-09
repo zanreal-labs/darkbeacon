@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { renderHook, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { CharacterDto, CharacterPresenceDto, MeDto } from '@darkbeacon/shared';
 import { charactersNeedingAttention, relinkHref } from '../../lib/scope-health';
 import {
@@ -12,7 +13,9 @@ import {
 import { isOutdated } from '../../shell/NewVersion';
 import { latencyColor } from '../../shell/ConnectionIndicator';
 import { describeTq } from '../../shell/EveStatus';
-import { ownOnMap, whereabouts } from './CharacterBar';
+import { renderWithProviders } from '../../test/setup';
+import { TooltipProvider } from '../../ui';
+import { OnTheMapButton, ownOnMap, whereabouts } from './CharacterBar';
 import { useFollowCharacter } from './useFollow';
 
 const character = (id: number, over: Partial<CharacterDto> = {}): CharacterDto => ({
@@ -188,5 +191,34 @@ describe('shell status', () => {
     expect(describeTq({ ...base, online: false, vip: true }).label).toBe('TQ VIP');
     expect(describeTq({ ...base, online: false, vip: false }).label).toBe('TQ down');
     expect(describeTq(undefined).label).toBe('TQ');
+  });
+});
+
+describe('On the map in the top bar', () => {
+  it('counts who is online and lists everyone tracked here in its popover', async () => {
+    const user = userEvent.setup();
+    const onCenter = vi.fn();
+    renderWithProviders(
+      <TooltipProvider>
+        <OnTheMapButton
+          mapId="m"
+          characters={
+            new Map([
+              [1, presence(1)],
+              [2, presence(2)],
+              [3, presence(3, { online: false })],
+            ])
+          }
+          universe={new Map()}
+          shipName={() => 'Rifter'}
+          onCenter={onCenter}
+        />
+      </TooltipProvider>,
+    );
+    const button = screen.getByRole('button', { name: 'On the map: 2 online' });
+    expect(button.textContent).toBe('2');
+    await user.click(button);
+    expect(await screen.findByText('Pilot 1')).toBeTruthy();
+    expect(screen.getByText('Pilot 2')).toBeTruthy();
   });
 });

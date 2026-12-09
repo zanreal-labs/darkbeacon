@@ -8,7 +8,7 @@ import { useMe } from '../../lib/session';
 import { useUniverseSystems } from '../../lib/universe';
 import { Button, Dialog, DialogContent } from '../../ui';
 import type { MapState } from '../mapState';
-import { CharacterBar, ownOnMap } from './CharacterBar';
+import { CharacterBar, OnTheMapButton, ownOnMap } from './CharacterBar';
 import { useFollowCharacter } from './useFollow';
 
 /** Opens "Characters on this map" (the avatar menu's item) on the map open now. */
@@ -26,13 +26,16 @@ export function useMapCharacters({
   state,
   select,
   openTracking,
+  buttonClassName,
 }: {
   map: MapDto;
   can: MapPermissions;
   state: Pick<MapState, 'characters'> & Partial<Pick<MapState, 'systems'>>;
   select(solarSystemId: number): void;
   openTracking(): void;
-}): { panel: ReactNode } {
+  /** The top bar's button style, for "On the map". */
+  buttonClassName?: string;
+}): { panel: ReactNode; onMap: ReactNode } {
   const me = useMe();
   const signedIn = !!me.data;
   const { settings, loaded: settingsLoaded } = useMapTrackingSettings(map.id, { enabled: signedIn });
@@ -71,9 +74,20 @@ export function useMapCharacters({
     onMap: (id) => systems?.has(id) ?? false,
   });
 
-  if (!signedIn) return { panel: null };
+  if (!signedIn) return { panel: null, onMap: null };
   const own = ownOnMap(myCharacters, presence, main, settings.followCharacterId, problems);
   return {
+    // Everyone tracked here, for members, in the top bar (the avatar menu keeps the full dialog).
+    onMap: can.edit ? (
+      <OnTheMapButton
+        mapId={map.id}
+        characters={presence}
+        universe={universe}
+        shipName={shipName}
+        onCenter={select}
+        className={buttonClassName}
+      />
+    ) : null,
     panel: (
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent

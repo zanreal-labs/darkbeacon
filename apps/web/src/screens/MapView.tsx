@@ -297,6 +297,7 @@ export function MapView({
     state: store.state,
     select: (id) => select(id, true),
     openTracking: () => settings.show('tracking'),
+    buttonClassName: styles.toolButton,
   });
 
   // Tags (`labels` in the data) and Labels (WH1...) of the map.
@@ -826,6 +827,7 @@ export function MapView({
             </span>
           )}
           <span className={styles.spacer} />
+          {characters.onMap}
           <SourceFilter
             sources={filterableSources(store.state.sources)}
             hidden={sourceFilter.hidden}

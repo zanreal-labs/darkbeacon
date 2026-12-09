@@ -8,7 +8,7 @@ import type {
   TrackingProblemDto,
   UniverseSystemDto,
 } from '@darkbeacon/shared';
-import { cx, CharacterAvatar, Popover, PopoverContent, PopoverTrigger, Tooltip } from '../../ui';
+import { Button, cx, CharacterAvatar, Popover, PopoverContent, PopoverTrigger, Tooltip } from '../../ui';
 import { ActivityDialog } from './ActivityDialog';
 import { OnTheMapPanel } from './OnTheMapPanel';
 import styles from './characters.module.css';
@@ -208,5 +208,62 @@ export function CharacterBar({
       )}
       <ActivityDialog mapId={mapId} open={activity} onOpenChange={setActivity} />
     </div>
+  );
+}
+
+/**
+ * "On the map" in the map's top bar: everyone tracked here, online ones counted on the button, the
+ * list in a popover (a click centres the map on one), as it was before the characters moved into
+ * the avatar menu. The top bar's own button style (`className`).
+ */
+export function OnTheMapButton({
+  mapId,
+  characters,
+  universe,
+  shipName,
+  onCenter,
+  className,
+}: {
+  mapId: string;
+  characters: ReadonlyMap<number, CharacterPresenceDto>;
+  universe: ReadonlyMap<number, UniverseSystemDto>;
+  shipName(typeId: number): string | undefined;
+  onCenter(solarSystemId: number): void;
+  className?: string;
+}) {
+  const [listOpen, setListOpen] = useState(false);
+  const [activity, setActivity] = useState(false);
+  const online = [...characters.values()].filter((c) => c.online).length;
+  return (
+    <>
+      <Popover open={listOpen} onOpenChange={setListOpen}>
+        <Tooltip content="Everyone tracked on this map">
+          <PopoverTrigger asChild>
+            <Button
+              variant="secondary"
+              className={className}
+              icon={<UsersRound />}
+              aria-label={`On the map: ${online} online`}
+            >
+              {online}
+            </Button>
+          </PopoverTrigger>
+        </Tooltip>
+        {/* Opening it leaves focus on the button: no keyboard popping up on phones. */}
+        <PopoverContent align="end" width={360} onOpenAutoFocus={(e) => e.preventDefault()}>
+          <OnTheMapPanel
+            characters={characters}
+            universe={universe}
+            shipName={shipName}
+            onCenter={onCenter}
+            onShowActivity={() => {
+              setListOpen(false);
+              setActivity(true);
+            }}
+          />
+        </PopoverContent>
+      </Popover>
+      <ActivityDialog mapId={mapId} open={activity} onOpenChange={setActivity} />
+    </>
   );
 }
