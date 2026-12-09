@@ -70,7 +70,7 @@ import {
   useSignaturePaste,
 } from './SignaturesSection';
 import { firstSightOfMotd, MotdWidget, type MotdState } from './MotdWidget';
-import { PanelDrawer, usePhone, type DrawerStop } from '../../ui';
+import { PanelDrawer, usePhone } from '../../ui';
 import { StructuresSection, useStructurePaste } from './StructuresSection';
 import { useMapPaste } from './useMapPaste';
 import { SystemInfoWidget } from './SystemDetails';
@@ -204,10 +204,9 @@ export function MapWidgets(props: Props) {
   const [area, setArea] = useState<Area | null>(null);
   const [layerTop, setLayerTop] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
-  // Phones: the panel sheet the widgets open in, its stop, and the last widget it showed (it keeps
-  // showing it while it slides away).
+  // Phones: the panel sheet the widgets open in, and the last widget it showed (it keeps showing it
+  // while it slides away).
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const [stop, setStop] = useState<DrawerStop>('half');
   const [shownInSheet, setShownInSheet] = useState(open);
   if (open && open !== shownInSheet) setShownInSheet(open);
   const [badges, setBadges] = useState<Record<string, WidgetBadge>>({});
@@ -376,8 +375,6 @@ export function MapWidgets(props: Props) {
               onOpenChange={(next) => {
                 if (!next) setOpen(null);
               }}
-              stop={stop}
-              onStopChange={setStop}
               title={titles.get(open ?? shownInSheet ?? '') ?? 'Widget'}
               className={win.sheetDrawer}
             >

@@ -256,7 +256,7 @@ unless the template places `{tempName}` itself. The chain is walked from the hom
   it shows everything at once, stacked: the system's header (always in view), System, Signatures,
   Activity, Kills, Local and plugin widgets. Each section has a compact header (title, count, at most one action)
   and folds; folded sections stay folded. Phones get the same content in a bottom sheet with a
-  handle (peek shows the header, then half and full).
+  handle, open or closed and nothing between: a drag or flick down closes it.
 - The header carries what is needed at a glance: the designation pill (the node's), the name and
   custom name, region › constellation, the kind of space ("Class 3 wormhole", "High-sec 0.82"),
   the effect (its summary on hover) and the statics as plain text (`D845 HS`) and the lock. The

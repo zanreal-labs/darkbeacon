@@ -1,6 +1,6 @@
 /*
- * The connection panel: docked to the right edge on wide screens (resizable), a bottom sheet with
- * peek, half and full stops on phones; sections with sticky title bars that fold.
+ * The connection panel: docked to the right edge on wide screens (resizable), a bottom sheet as tall
+ * as its content on phones; sections with sticky title bars that fold.
  */
 
 .sidebar {
