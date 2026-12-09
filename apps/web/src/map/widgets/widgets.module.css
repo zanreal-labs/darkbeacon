@@ -800,8 +800,10 @@ footer:has(> .bandGap) {
   background: var(--dbk-color-accent-subtle);
 }
 
-.pilot[data-online='false'] {
-  color: var(--dbk-color-text-muted);
+/* Offline: the whole line steps back, its place included. */
+.pilot[data-online='false'],
+.pilot[data-online='false'] .pilotShip {
+  color: var(--dbk-color-text-subtle);
 }
 
 .pilotName {
@@ -970,11 +972,40 @@ footer:has(> .bandGap) {
   white-space: nowrap;
 }
 
-/* The ship's type, as wide as Wanderer's (120 px), then cut. */
+/* The ship's type, as wide as Wanderer's (120 px), then cut. A place is never cut. */
 .pilotShipName {
   max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.pilotShipName[data-where] {
+  max-width: none;
+}
+
+/* On the map: the name is a button that centres the map on the pilot. */
+.pilotSelect {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pilot:has(.pilotSelect:hover) {
+  background: var(--dbk-color-surface-hover);
+}
+
+.pilotDocked {
+  display: inline-flex;
+  color: var(--dbk-color-text-subtle);
+}
+
+.pilotDocked svg {
+  width: 13px;
+  height: 13px;
 }
 
 .pilotShip img {

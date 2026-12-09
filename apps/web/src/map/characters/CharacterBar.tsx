@@ -178,6 +178,7 @@ export function CharacterBar({
       {canSeeAll && inline && (
         <div className={styles.inlineList}>
           <OnTheMapPanel
+            mapId={mapId}
             characters={characters}
             universe={universe}
             shipName={shipName}
@@ -197,6 +198,7 @@ export function CharacterBar({
           {/* Opening it leaves focus on the button: no keyboard popping up on phones. */}
           <PopoverContent align="end" width={360} onOpenAutoFocus={(e) => e.preventDefault()}>
             <OnTheMapPanel
+              mapId={mapId}
               characters={characters}
               universe={universe}
               shipName={shipName}
@@ -211,6 +213,7 @@ export function CharacterBar({
       )}
       {canSeeAll && !inline && (
         <OnTheMapSheet
+          mapId={mapId}
           open={listOpen && phone}
           onOpenChange={setListOpen}
           characters={characters}
@@ -271,6 +274,7 @@ export function OnTheMapButton({
         {/* Opening it leaves focus on the button: no keyboard popping up on phones. */}
         <PopoverContent align="end" width={360} onOpenAutoFocus={(e) => e.preventDefault()}>
           <OnTheMapPanel
+            mapId={mapId}
             characters={characters}
             universe={universe}
             shipName={shipName}
@@ -283,6 +287,7 @@ export function OnTheMapButton({
         </PopoverContent>
       </Popover>
       <OnTheMapSheet
+        mapId={mapId}
         open={listOpen && phone}
         onOpenChange={setListOpen}
         characters={characters}

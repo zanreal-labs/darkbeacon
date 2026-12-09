@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { CharacterDto, CharacterPresenceDto, MeDto } from '@darkbeacon/shared';
+import type { CharacterDto, CharacterPresenceDto, MeDto, UniverseSystemDto } from '@darkbeacon/shared';
 import { charactersNeedingAttention, relinkHref } from '../../lib/scope-health';
 import {
   exportPreferences,
@@ -220,5 +220,40 @@ describe('On the map in the top bar', () => {
     await user.click(button);
     expect(await screen.findByText('Pilot 1')).toBeTruthy();
     expect(screen.getByText('Pilot 2')).toBeTruthy();
+  });
+
+  it('says only who is online, keeps the offline behind a button, and centres on a name', async () => {
+    const user = userEvent.setup();
+    const onCenter = vi.fn();
+    renderWithProviders(
+      <TooltipProvider>
+        <OnTheMapButton
+          mapId="m"
+          characters={
+            new Map([
+              [1, presence(1, { docked: true })],
+              [2, presence(2)],
+              [3, presence(3, { online: false })],
+            ])
+          }
+          universe={new Map([[31000001, { id: 31000001, name: 'J100001' } as UniverseSystemDto]])}
+          shipName={() => 'Rifter'}
+          onCenter={onCenter}
+        />
+      </TooltipProvider>,
+    );
+    await user.click(screen.getByRole('button', { name: 'On the map: 2 online' }));
+    expect(await screen.findByText('2 online')).toBeTruthy();
+    // A short list: no search field, no offline count in the header, one line per pilot.
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.getAllByText('J100001')).toHaveLength(2);
+    expect(screen.getByRole('img', { name: 'Docked' })).toBeTruthy();
+    expect(screen.queryByText('Pilot 3')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Show 1 offline' }));
+    expect(screen.getByText('Pilot 3')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Pilot 2' }));
+    expect(onCenter).toHaveBeenCalledWith(31000001);
+    expect(screen.getByRole('button', { name: 'Character activity' })).toBeTruthy();
   });
 });
