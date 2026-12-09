@@ -33,8 +33,6 @@ import { useBookmarkLabels } from '../useBookmarkLabels';
 import { useMapPreferences } from '../useMapPreferences';
 import { WidgetWindow } from '../widgets/WidgetWindow';
 import {
-  breakdownText,
-  breakdownWorthSaying,
   isClosed,
   jumpsText,
   matchesCheck,
@@ -104,9 +102,8 @@ interface Props {
 
 /**
  * Site checks (a map widget): each of the viewer's checks as one line ("Gas within 3 jumps") with
- * how many sites answer it, the breakdown by distance and hole out of home when it says more than
- * the rows, then the systems themselves: the name and its sites, and under it how far ("1 jump via
- * WH3") and the time its way is likely to stay open when that is known. Nothing behind a closed
+ * how many sites answer it, then the systems themselves: the name and its sites, and under it how
+ * far ("1 jump via WH3") and the time its way is likely to stay open when that is known. Nothing behind a closed
  * connection is counted. A click on a system's name shows its way on the map; the copy button
  * after it puts its real name on the clipboard.
  */
@@ -227,7 +224,7 @@ export function ChecksWidget({ checks, state, universe, systemLabels, loaded }: 
 }
 
 /**
- * One tap adds a check of a category within `QUICK_JUMPS` of home ("Gas ≤3j"), for each category
+ * One tap adds a check of a category within `QUICK_JUMPS` of home ("+ Gas"), for each category
  * the pilot does not count yet (in the empty window, else after the checks); the jumps can then be
  * changed in the check's editor.
  */
@@ -263,7 +260,7 @@ function QuickAdds({ checks }: { checks: SiteChecksState }) {
           aria-label={`Track ${SITE_CHECK_GROUP_LABEL[group].toLowerCase()} within ${QUICK_JUMPS} jumps`}
           onClick={() => void add(group)}
         >
-          {`${SITE_CHECK_GROUP_LABEL[group]} ≤${QUICK_JUMPS}j`}
+          {SITE_CHECK_GROUP_LABEL[group]}
         </Button>
       ))}
     </div>
@@ -364,10 +361,6 @@ function CheckBlock({
         </p>
       ) : (
         <>
-          {/* Only when it says more than the rows: several distances or holes out of home. */}
-          {breakdownWorthSaying(result) && (
-            <p className={styles.breakdown}>{breakdownText(result, nameOf)}</p>
-          )}
           <ul className={styles.results}>
             {result.systems.map((s) => (
               <ResultRow

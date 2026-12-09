@@ -19,7 +19,6 @@ import {
 } from './chainFixture';
 import {
   breakdownText,
-  breakdownWorthSaying,
   connectionExpiry,
   isClosed,
   reachFrom,
@@ -280,8 +279,5 @@ describe('a closed connection on the way', () => {
     const gas = gasFrom(cut);
     expect(gas.total).toBe(2);
     expect(gas.systems.map((s) => s.solarSystemId)).toEqual([J154642]);
-    // One distance through one hole: the rows say it all, no breakdown line.
-    expect(breakdownWorthSaying(gas)).toBe(false);
-    expect(breakdownWorthSaying(gasFrom(chainConnections))).toBe(true);
   });
 });

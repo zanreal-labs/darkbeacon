@@ -287,15 +287,6 @@ export function runCheck(
 export const jumpsText = (jumps: number) => `${jumps} jump${jumps === 1 ? '' : 's'}`;
 
 /**
- * Whether the breakdown says more than the systems' rows: sites at more than one distance, or
- * behind more than one hole out of home. One distance through one hole only repeats the rows.
- */
-export function breakdownWorthSaying(result: CheckResult): boolean {
-  const branches = new Set(result.distances.flatMap((d) => d.branches.map((b) => b.branch)));
-  return result.distances.length > 1 || branches.size > 1;
-}
-
-/**
  * The breakdown in one line, as a pilot says it: "3 in home, 8 at 1 jump (4 via WH1, 3 via WH2,
  * 1 via WH8)". A distance reached through one branch only names it once ("2 at 2 jumps via WH1").
  */

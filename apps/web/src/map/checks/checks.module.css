@@ -1,6 +1,6 @@
 /*
  * Site checks: dense like the other widgets, no boxes inside the window. Each check is one line
- * (its title and total), the breakdown when it says more than the rows, then its systems as rows.
+ * (its title and total), then its systems as rows.
  */
 
 .body {
@@ -8,7 +8,7 @@
   gap: 10px;
 }
 
-/* One-tap adds ("Gas ≤3j"): a wrapping row of buttons. */
+/* One-tap adds ("+ Gas"): a wrapping row of buttons. */
 .quick {
   display: flex;
   flex-wrap: wrap;
@@ -83,13 +83,6 @@
 
 .checkTotal[data-none] {
   color: var(--dbk-color-text-subtle);
-}
-
-.breakdown {
-  margin: 0;
-  color: var(--dbk-color-text-muted);
-  font-size: var(--dbk-font-size-small);
-  line-height: 1.4;
 }
 
 .results {

@@ -95,7 +95,7 @@ describe('Site checks window on the reported chain', () => {
     expect(head.textContent).toBe('Gas within 3 jumps2');
     expect(within(head).queryByRole('textbox')).toBeNull();
     expect(within(head).getByRole('button', { name: 'Edit check' })).toBeTruthy();
-    // One distance through one hole: the row says it, no breakdown line repeats it.
+    // No breakdown line: the rows say it.
     expect(within(block).queryByText('2 at 1 jump via WH3')).toBeNull();
     expect(within(block).getByRole('button', { name: 'J154642', pressed: false })).toBeTruthy();
     expect(rowText(block, /^J154642$/)).toBe('J154642 2 sites 1 jump via WH3');
@@ -205,7 +205,7 @@ describe('Site checks in one tap', () => {
       within(quick)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['Gas ≤3j', 'Relic ≤3j', 'Data ≤3j', 'Combat ≤3j']);
+    ).toEqual(['Gas', 'Relic', 'Data', 'Combat']);
     await user.click(within(quick).getByRole('button', { name: 'Track gas within 3 jumps' }));
     await waitFor(() => expect(patches).toHaveLength(1));
     expect(patches[0]!.siteChecks).toEqual([

@@ -176,7 +176,7 @@ describe('a signature row menu', () => {
     const gas = signatureFixture('s1', SYSTEM, 'DEF-456', { group: 'gas', name: 'Vast Frontier Reservoir' });
     const items = signatureMenu(context(gas, { onTrack, onOpenChecks, checks }));
     const tracked = find(items, 'Tracked: Gas');
-    expect(tracked.kind === 'action' && tracked.hint).toBe('≤5j');
+    expect(tracked.kind === 'action' && tracked.hint).toBe('5 jumps');
     select(tracked);
     expect(onOpenChecks).toHaveBeenCalledOnce();
     expect(find(items, 'Track Vast Frontier Reservoir within 3 jumps')).toBeTruthy();

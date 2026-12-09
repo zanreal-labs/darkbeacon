@@ -33,6 +33,7 @@ import type { MenuItem } from '../../components/ContextMenu';
 import { systemClass } from '../../lib/universe';
 import { groups, MASS_COLOR, radios } from '../menus';
 import { GROUP_LABEL, leadsToChoices, typeChoices } from './facts';
+import { jumpsText } from '../checks/compute';
 
 /** The groups a row's menu sets in one pick, as the editor orders them (unknown first). */
 export const MENU_GROUPS: readonly SignatureGroup[] = [
@@ -307,7 +308,7 @@ function trackItem(
         kind: 'action',
         label: `Tracked: ${what}`,
         icon: <ScanSearch />,
-        hint: existing.maxJumps === 0 ? 'home' : `≤${existing.maxJumps}j`,
+        hint: existing.maxJumps === 0 ? 'home' : jumpsText(existing.maxJumps),
         onSelect: ctx.onOpenChecks,
       }
     : {
