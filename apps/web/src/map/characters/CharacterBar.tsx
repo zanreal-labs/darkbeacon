@@ -10,7 +10,8 @@ import type {
 } from '@darkbeacon/shared';
 import { Button, cx, CharacterAvatar, Popover, PopoverContent, PopoverTrigger, Tooltip } from '../../ui';
 import { ActivityDialog } from './ActivityDialog';
-import { OnTheMapPanel } from './OnTheMapPanel';
+import { usePhone } from '../widgets/storage';
+import { OnTheMapPanel, OnTheMapSheet } from './OnTheMapPanel';
 import styles from './characters.module.css';
 
 /** How many of my characters the strip shows before it says "+n". */
@@ -103,6 +104,8 @@ export function CharacterBar({
 }) {
   const [listOpen, setListOpen] = useState(false);
   const [activity, setActivity] = useState(false);
+  // On phones the list opens in the phone sheet instead of the popover.
+  const phone = usePhone();
   const shown = own.slice(0, SHOWN);
   const expired = own.filter((o) => !o.character.tokenValid).length;
   // An expired sign-in says so itself; the others are characters tracking cannot read.
@@ -184,7 +187,7 @@ export function CharacterBar({
         </div>
       )}
       {canSeeAll && !inline && (
-        <Popover open={listOpen} onOpenChange={setListOpen}>
+        <Popover open={listOpen && !phone} onOpenChange={setListOpen}>
           <Tooltip content="Everyone tracked on this map">
             <PopoverTrigger className={styles.onMapButton} aria-label={`On the map: ${online} online`}>
               <UsersRound aria-hidden />
@@ -205,6 +208,20 @@ export function CharacterBar({
             />
           </PopoverContent>
         </Popover>
+      )}
+      {canSeeAll && !inline && (
+        <OnTheMapSheet
+          open={listOpen && phone}
+          onOpenChange={setListOpen}
+          characters={characters}
+          universe={universe}
+          shipName={shipName}
+          onCenter={onCenter}
+          onShowActivity={() => {
+            setListOpen(false);
+            setActivity(true);
+          }}
+        />
       )}
       <ActivityDialog mapId={mapId} open={activity} onOpenChange={setActivity} />
     </div>
@@ -234,9 +251,11 @@ export function OnTheMapButton({
   const [listOpen, setListOpen] = useState(false);
   const [activity, setActivity] = useState(false);
   const online = [...characters.values()].filter((c) => c.online).length;
+  // On phones the list opens in the phone sheet instead of the popover.
+  const phone = usePhone();
   return (
     <>
-      <Popover open={listOpen} onOpenChange={setListOpen}>
+      <Popover open={listOpen && !phone} onOpenChange={setListOpen}>
         <Tooltip content="Everyone tracked on this map">
           <PopoverTrigger asChild>
             <Button
@@ -263,6 +282,18 @@ export function OnTheMapButton({
           />
         </PopoverContent>
       </Popover>
+      <OnTheMapSheet
+        open={listOpen && phone}
+        onOpenChange={setListOpen}
+        characters={characters}
+        universe={universe}
+        shipName={shipName}
+        onCenter={onCenter}
+        onShowActivity={() => {
+          setListOpen(false);
+          setActivity(true);
+        }}
+      />
       <ActivityDialog mapId={mapId} open={activity} onOpenChange={setActivity} />
     </>
   );

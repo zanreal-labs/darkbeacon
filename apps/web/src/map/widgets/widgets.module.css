@@ -166,6 +166,12 @@
   overflow-wrap: anywhere;
 }
 
+/* In the phone sheet the system's name is the sheet's title, at its size. */
+:global([data-sheet]) .heading .systemName {
+  font-size: var(--dbk-font-size-large);
+  font-weight: 600;
+}
+
 .heading .lockIcon {
   width: 12px;
   height: 12px;

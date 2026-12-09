@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ClipboardPaste, Minus, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { ClipboardPaste, Minus, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import {
   jumpMass,
   type ConnectionIntelDto,
@@ -20,15 +20,14 @@ import {
   Callout,
   Checkbox,
   Dialog,
-  DialogClose,
   DialogPanel,
-  DialogTitle,
   Field,
   FieldGroup,
   IconButton,
   Input,
   SearchPicker,
   Segmented,
+  SheetHeader,
   Skeleton,
 } from '../../ui';
 import { requestRollPlan, searchShips, useShipCatalog } from './data';
@@ -231,12 +230,7 @@ export function RollingCalculator({
           (e.currentTarget as HTMLElement | null)?.focus();
         }}
       >
-        <header className={styles.head}>
-          <DialogTitle className={styles.title}>Plan a roll</DialogTitle>
-          <DialogClose asChild>
-            <IconButton size="sm" label="Close" icon={<X />} tooltip={false} className={styles.close} />
-          </DialogClose>
-        </header>
+        <SheetHeader title="Plan a roll" />
         <div className={styles.body}>
           <FieldGroup label="Ships">
             {crew.length > 0 && (
