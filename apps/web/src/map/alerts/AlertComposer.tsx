@@ -96,6 +96,8 @@ const LEVELS: Array<{ value: AlertLevel; label: string; line: string }> = [
 
 export type PresetShape = Pick<AlertPresetDto, 'title' | 'message' | 'level' | 'requiresSystem'> & {
   fields?: PingFields | undefined;
+  /** The map's preset it is (absent for an example): "Save preset" writes over it. */
+  id?: string;
 };
 
 type Step =
@@ -411,14 +413,11 @@ function ComposerSteps({
     }
     deliver(renderAlertPreset(preset, preset.requiresSystem ? chosen : null, levelOf(preset)));
   };
-  const review = (preset: PresetShape) => (
-    <IconButton
-      size="sm"
-      label="Edit before sending"
-      tooltipSide="left"
-      icon={<Pencil />}
-      onClick={() => go({ kind: 'confirm', preset })}
-    />
+  // "Customize": the review, its text ready to change for this ping (and to keep, if wanted).
+  const customize = (preset: PresetShape) => (
+    <Button size="sm" variant="secondary" onClick={() => go({ kind: 'confirm', preset })}>
+      Customize
+    </Button>
   );
   // Keys 1 to 9 pick the rows in their order (Custom message after the presets), as a tap would;
   // never while typing.
@@ -465,6 +464,18 @@ function ComposerSteps({
           busy={send.pending}
           error={error}
           onBack={() => go({ kind: 'pick' })}
+          onSave={async (value, asNew) => {
+            try {
+              const id = step.preset.id;
+              if (asNew || !id) await commands.create(value);
+              else await commands.update(id, value);
+              toast({ title: asNew || !id ? 'Saved as a new preset' : 'Preset saved', tone: 'success' });
+              return true;
+            } catch (e) {
+              failed('Could not save the preset')(e);
+              return false;
+            }
+          }}
           onSend={(level, fields, text) =>
             deliver({
               ...renderAlertPreset({ ...step.preset, fields }, chosen, level),
@@ -592,8 +603,8 @@ function ComposerSteps({
                               number={i + 1}
                             />
                           </button>
-                          <span className={styles.rowActions}>
-                            {review(example)}
+                          <div className={styles.rowFoot}>
+                            {customize(example)}
                             <AddExample
                               onAdd={() =>
                                 commands
@@ -601,7 +612,7 @@ function ComposerSteps({
                                   .then(() => undefined, failed('Could not add the preset'))
                               }
                             />
-                          </span>
+                          </div>
                         </Row>
                       ))
                     : list.map((p, i) => (
@@ -614,7 +625,7 @@ function ComposerSteps({
                           >
                             <RowBody preset={p} system={p.requiresSystem ? chosen : null} number={i + 1} />
                           </button>
-                          <span className={styles.rowActions}>{review(p)}</span>
+                          <div className={styles.rowFoot}>{customize(p)}</div>
                         </Row>
                       ))}
                 <Row>
@@ -998,6 +1009,7 @@ function Confirm({
   busy,
   error,
   onBack,
+  onSave,
   onSend,
   onPickOnMap,
 }: {
@@ -1009,16 +1021,30 @@ function Confirm({
   busy: boolean;
   error: string | null;
   onBack(): void;
+  /** Keeps what was changed as the preset (or `asNew`, as another); true once saved. */
+  onSave?(value: SaveAlertPresetInput, asNew: boolean): Promise<boolean>;
   onSend(level: AlertLevel, fields: PingFields | undefined, text: PingText | null): void;
   /** Picks the system on the map, keeping what was set here. */
   onPickOnMap?(level: AlertLevel, fields: PingFields | undefined, text: PingText | null): void;
 }) {
   const [level, setLevel] = useState<AlertLevel>(canStrategic ? preset.level : 'peacetime');
   const [details, setDetails] = useState(() => detailsOf(preset.fields));
-  // The title and message open for changes (this ping only); a field left as it was still follows
-  // the preset, so picking the system later still fills it in.
-  const [edit, setEdit] = useState<TextEdit | null>(null);
-  const changed = edit !== null && (edit.title !== null || edit.body !== null);
+  // The title and message as changed for this ping; a field left as it was (null) still follows the
+  // preset, so picking the system later still fills it in.
+  const [edit, setEdit] = useState<TextEdit>({ title: null, body: null });
+  const changed = edit.title !== null || edit.body !== null;
+  // What the preset is as last kept: Save shows only while something differs from it.
+  const [kept, setKept] = useState(() => ({
+    edit: { title: null, body: null } as TextEdit,
+    level: canStrategic ? preset.level : 'peacetime',
+    details: JSON.stringify(detailsOf(preset.fields)),
+  }));
+  const differs =
+    edit.title !== kept.edit.title ||
+    edit.body !== kept.edit.body ||
+    level !== kept.level ||
+    JSON.stringify(details) !== kept.details;
+  const [saving, setSaving] = useState<'save' | 'new' | null>(null);
   const chosen = systems.find((s) => s.solarSystemId === system) ?? null;
   const alert = renderAlertPreset(preset, preset.requiresSystem ? chosen : null, level);
   const missing = preset.requiresSystem && chosen === null;
@@ -1034,6 +1060,30 @@ function Confirm({
       })),
     [systems],
   );
+  // A changed text kept as a preset: the system's name goes back to "{system}".
+  const template = (value: string | null, fallback: string) =>
+    value === null
+      ? fallback
+      : preset.requiresSystem && chosen
+        ? value.split(chosen.name).join(ALERT_PRESET_SYSTEM)
+        : value;
+  const save = async (asNew: boolean) => {
+    if (!onSave) return;
+    const fields = fieldsOf(details);
+    setSaving(asNew ? 'new' : 'save');
+    const ok = await onSave(
+      {
+        title: template(edit.title, preset.title).trim().slice(0, ALERT_PRESET_TITLE_MAX),
+        message: template(edit.body, preset.message).trim().slice(0, 400),
+        level,
+        requiresSystem: preset.requiresSystem,
+        ...(fields ? { fields } : {}),
+      },
+      asNew,
+    );
+    setSaving(null);
+    if (ok) setKept({ edit, level, details: JSON.stringify(details) });
+  };
   return (
     <Panel title="Ping" onBack={onBack}>
       <div className={styles.body}>
@@ -1079,56 +1129,67 @@ function Confirm({
             </Field>
           </div>
         )}
-        {edit ? (
-          <>
-            <Field label="What">
-              <Input
-                value={edit.title ?? alert.title}
-                maxLength={80}
-                autoFocus
-                onChange={(e) => setEdit({ ...edit, title: e.target.value })}
-              />
-            </Field>
-            <Field label="Message" optional>
-              <Textarea
-                value={edit.body ?? alert.body ?? ''}
-                maxLength={500}
-                rows={3}
-                onChange={(e) => setEdit({ ...edit, body: e.target.value })}
-              />
-            </Field>
-          </>
-        ) : (
-          <div className={styles.preview}>
-            <span className={styles.previewTitle}>
-              <span className={styles.dot} data-level={level} aria-hidden />
-              <span>
-                {missing ? (
+        <div className={styles.preview}>
+          <span className={styles.previewTitle}>
+            <span className={styles.dot} data-level={level} aria-hidden />
+            <span>
+              {edit.title ??
+                (missing ? (
                   <MissingPlace template={preset.title} append={!namesItsPlace(preset)} />
                 ) : (
                   alert.title
-                )}
-              </span>
+                ))}
             </span>
-            {preset.message && (
-              <span className={styles.previewBody}>
-                {missing ? <MissingPlace template={preset.message} /> : alert.body}
-              </span>
-            )}
-            <IconButton
-              size="sm"
-              label="Change the text"
-              tooltipSide="left"
-              icon={<Pencil />}
-              className={styles.previewEdit}
-              onClick={() => setEdit({ title: null, body: null })}
-            />
-          </div>
-        )}
+          </span>
+          {(edit.body ?? preset.message) && (
+            <span className={styles.previewBody}>
+              {edit.body ?? (missing ? <MissingPlace template={preset.message} /> : alert.body)}
+            </span>
+          )}
+        </div>
+        <Field label="What">
+          <Input
+            value={edit.title ?? alert.title}
+            maxLength={80}
+            onChange={(e) => setEdit({ ...edit, title: e.target.value })}
+          />
+        </Field>
+        <Field label="Message" optional>
+          <Textarea
+            value={edit.body ?? alert.body ?? ''}
+            maxLength={500}
+            rows={3}
+            onChange={(e) => setEdit({ ...edit, body: e.target.value })}
+          />
+        </Field>
         <DetailsForm value={details} onChange={setDetails} systems={systems} />
         <SendError error={error} />
       </div>
       <div className={styles.footer}>
+        {onSave && differs && (
+          <>
+            {preset.id && (
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={saving === 'save'}
+                disabled={saving !== null || !!commsError(details)}
+                onClick={() => void save(false)}
+              >
+                Save preset
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="secondary"
+              loading={saving === 'new'}
+              disabled={saving !== null || !!commsError(details)}
+              onClick={() => void save(true)}
+            >
+              Save as new preset
+            </Button>
+          </>
+        )}
         <Button
           size="sm"
           variant="primary"

@@ -215,7 +215,7 @@ describe('alerting the map', () => {
     presets = [preset('p1', { level: 'strategic' })];
     compose(31000399);
     await screen.findByRole('list', { name: 'Presets' });
-    await user.click(screen.getByRole('button', { name: 'Edit before sending' }));
+    await user.click(screen.getByRole('button', { name: 'Customize' }));
     // The level comes first, the preset's own chosen.
     expect(screen.getByRole('radio', { name: 'Strategic' }).getAttribute('aria-checked')).toBe('true');
     await user.click(screen.getByRole('radio', { name: 'Peacetime' }));
@@ -240,7 +240,7 @@ describe('alerting the map', () => {
     const picks: PickRequest[] = [];
     compose(null, true, (request) => picks.push(request));
     await screen.findByRole('list', { name: 'Presets' });
-    await user.click(screen.getByRole('button', { name: 'Edit before sending' }));
+    await user.click(screen.getByRole('button', { name: 'Customize' }));
     expect((screen.getByRole('button', { name: 'Ping' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('or choose from list')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Pick on map' }));
@@ -270,7 +270,7 @@ describe('alerting the map', () => {
     // Numbered like the presets, by the key that picks it.
     expect(rows[2]!.textContent).toBe('3Custom messageWrite your own');
     // A title still waiting for its system says so in words, never with the braces.
-    expect(rows[0]!.textContent).toBe('1Hostiles in systemDock up');
+    expect(rows[0]!.textContent).toBe('1Hostiles in systemDock upCustomize');
     // One kind of row: the custom one is a preset row like the others.
     expect(rows.map((r) => r.className)).toEqual([
       rows[0]!.className,
@@ -314,7 +314,7 @@ describe('alerting the map', () => {
     ];
     compose();
     await screen.findByRole('list', { name: 'Presets' });
-    await user.click(screen.getByRole('button', { name: 'Edit before sending' }));
+    await user.click(screen.getByRole('button', { name: 'Customize' }));
     const doctrine = screen.getByRole('textbox', { name: /Doctrine/ });
     expect((doctrine as HTMLInputElement).value).toBe('Harpy fleet');
     await user.clear(doctrine);
@@ -348,11 +348,12 @@ describe('alerting the map', () => {
     presets = [preset('p1', { message: 'Dock up or stay aligned until the all clear.' })];
     compose(31000399);
     await screen.findByRole('list', { name: 'Presets' });
-    await user.click(screen.getByRole('button', { name: 'Edit before sending' }));
-    // A plain preview first: the title with the system in it, and the message.
+    await user.click(screen.getByRole('button', { name: 'Customize' }));
+    // A plain preview, and the title and message ready to change.
     const dialog = screen.getByRole('dialog');
     expect(dialog.textContent).toContain('Hostiles in J130256');
-    await user.click(screen.getByRole('button', { name: 'Change the text' }));
+    // Nothing changed yet: nothing to save.
+    expect(screen.queryByRole('button', { name: /Save/ })).toBeNull();
     const what = screen.getByRole('textbox', { name: 'What' });
     expect((what as HTMLInputElement).value).toBe('Hostiles in J130256');
     await user.clear(what);
@@ -371,12 +372,71 @@ describe('alerting the map', () => {
     expect(updated).toEqual([]);
   });
 
+  it('keeps a changed text as the preset it came from, or as a new one', async () => {
+    const user = userEvent.setup();
+    const updated: unknown[] = [];
+    server.use(
+      http.put(routes.notifications.updatePreset.path, async ({ request, params }) => {
+        updated.push({ id: params.presetId, ...((await request.json()) as object) });
+        return HttpResponse.json(preset('p1'));
+      }),
+    );
+    presets = [preset('p1', { level: 'peacetime' })];
+    compose(31000399);
+    await screen.findByRole('list', { name: 'Presets' });
+    await user.click(screen.getByRole('button', { name: 'Customize' }));
+    const what = screen.getByRole('textbox', { name: 'What' });
+    await user.clear(what);
+    await user.type(what, 'Lokis in J130256');
+    // Kept as the preset: the system's name goes back to where it is filled in.
+    await user.click(screen.getByRole('button', { name: 'Save preset' }));
+    await waitFor(() =>
+      expect(updated).toEqual([
+        {
+          id: 'p1',
+          title: 'Lokis in {system}',
+          message: 'Dock up',
+          level: 'peacetime',
+          requiresSystem: true,
+        },
+      ]),
+    );
+    expect(await screen.findByText('Preset saved')).toBeTruthy();
+    // Saved: nothing differs any more.
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Save/ })).toBeNull());
+    await user.type(screen.getByRole('textbox', { name: /Message/ }), ', now');
+    await user.click(screen.getByRole('button', { name: 'Save as new preset' }));
+    await waitFor(() =>
+      expect(created).toEqual([
+        {
+          title: 'Lokis in {system}',
+          message: 'Dock up, now',
+          level: 'peacetime',
+          requiresSystem: true,
+        },
+      ]),
+    );
+    expect(await screen.findByText('Saved as a new preset')).toBeTruthy();
+    // Nothing was sent.
+    expect(sent).toEqual([]);
+  });
+
+  it('offers only "Save as new preset" for an example, which is no preset yet', async () => {
+    const user = userEvent.setup();
+    compose(31000399);
+    const examples = await screen.findByRole('list', { name: 'Examples' });
+    await user.click(within(examples).getAllByRole('button', { name: 'Customize' })[0]!);
+    await user.type(screen.getByRole('textbox', { name: /Message/ }), '!');
+    expect(screen.queryByRole('button', { name: 'Save preset' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save as new preset' })).toBeTruthy();
+  });
+
   it('says where the system goes before one is picked, in words', async () => {
     const user = userEvent.setup();
     presets = [preset('p1')];
     compose(null);
     await screen.findByRole('list', { name: 'Presets' });
-    await user.click(screen.getByRole('button', { name: 'Edit before sending' }));
+    await user.click(screen.getByRole('button', { name: 'Customize' }));
     expect(screen.getByText('pick a system')).toBeTruthy();
     expect(screen.getByRole('dialog').textContent).not.toContain('{system}');
   });
@@ -386,7 +446,7 @@ describe('alerting the map', () => {
     presets = [preset('p1', { requiresSystem: false })];
     compose();
     await screen.findByRole('list', { name: 'Presets' });
-    await user.click(screen.getByRole('button', { name: 'Edit before sending' }));
+    await user.click(screen.getByRole('button', { name: 'Customize' }));
     await user.type(screen.getByRole('textbox', { name: /Comms/ }), 'Op 1 http://gnf.lt/x');
     expect(screen.getByText('Links must start with https://')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Ping' }) as HTMLButtonElement).disabled).toBe(true);
@@ -417,7 +477,7 @@ describe('alerting the map', () => {
     presets = [preset('p1', { level: 'strategic', requiresSystem: false })];
     compose(null, false);
     await screen.findByRole('list', { name: 'Presets' });
-    await user.click(screen.getByRole('button', { name: 'Edit before sending' }));
+    await user.click(screen.getByRole('button', { name: 'Customize' }));
     expect(screen.queryByRole('radio', { name: 'Strategic' })).toBeNull();
   });
 

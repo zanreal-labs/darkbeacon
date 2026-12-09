@@ -129,6 +129,18 @@
   }
 }
 
+/* A preset card's own actions under its text (Customize), aligned with the title. */
+.row:has(> .rowFoot) {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.rowFoot {
+  display: flex;
+  gap: var(--dbk-space-1);
+  padding: 0 var(--dbk-space-2) var(--dbk-space-2) calc(20px + 2 * var(--dbk-space-2));
+}
+
 .rowActions {
   display: inline-flex;
   flex: none;
@@ -289,16 +301,10 @@
   position: relative;
   display: grid;
   gap: 2px;
-  padding: var(--dbk-space-2) 40px var(--dbk-space-2) var(--dbk-space-3);
+  padding: var(--dbk-space-2) var(--dbk-space-3);
   border: 1px solid var(--dbk-color-border);
   border-radius: var(--dbk-radius);
   background: var(--dbk-color-surface);
-}
-
-.previewEdit {
-  position: absolute;
-  top: 4px;
-  right: 4px;
 }
 
 /* Where the system's name goes before one is picked: muted, underlined, nothing to click. */
@@ -393,6 +399,7 @@
 .footer,
 .footerStart {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--dbk-space-2);
   padding: var(--dbk-space-2) var(--dbk-space-3);

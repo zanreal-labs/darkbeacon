@@ -272,7 +272,7 @@ describe('picking a system on the map', () => {
     render();
     await user.click(megaphone());
     await screen.findByRole('list', { name: 'Presets' });
-    await user.click(screen.getAllByRole('button', { name: 'Edit before sending' })[0]!);
+    await user.click(screen.getAllByRole('button', { name: 'Customize' })[0]!);
     await user.click(screen.getByRole('button', { name: 'Pick on map' }));
     await user.click(await screen.findByText('Amamake'));
     const dialog = await screen.findByRole('dialog', { name: 'Ping' });
@@ -298,7 +298,7 @@ describe('picking a system on the map', () => {
     render();
     await user.click(megaphone());
     await screen.findByRole('list', { name: 'Presets' });
-    await user.click(screen.getAllByRole('button', { name: 'Edit before sending' })[0]!);
+    await user.click(screen.getAllByRole('button', { name: 'Customize' })[0]!);
     await user.click(screen.getByRole('button', { name: 'Pick on map' }));
     await user.type(await screen.findByRole('combobox', { name: 'Search for a system to ping' }), 'Jita');
     await screen.findByRole('option', { name: /Jita/ });

@@ -360,14 +360,16 @@ back to what opened it (the bell's button for the bell, the system for its menu)
   out already; a push already shown on a device stays.
 - Its list is one kind of row (a bordered row: its key as a `Kbd` chip, red for a strategic
   preset, a title, a line under it): the map's presets (title, message, a pin when it needs a
-  system; a `{system}` not filled in yet reads as a muted "system", never the braces), each with a
-  pencil, "Edit before sending", then "Custom message" ("Write your own", a short form sent with
-  Enter) last. "Edit presets", a ghost button, sits alone under the list. The review behind the
+  system; a `{system}` not filled in yet reads as a muted "system", never the braces), each with
+  "Customize" (a secondary button under its text; a tap on the card itself still sends it), then
+  "Custom message" ("Write your own", a short form sent with Enter) last. "Edit presets", a ghost button, sits alone under the list. The review behind the
   pencil has the level, the system (as the map names it, its EVE name, Copy; Pick on map, or the
   list for systems off screen), a plain preview (a neutral card, a dot in the level's colour, the
-  title with the real system name, or a muted dotted "pick a system" before there is one; its
-  pencil, "Change the text", opens the title and message for this ping only, the preset stays as
-  it is) and the details, and one primary "Ping" button (the header's arrow is the way back).
+  title with the real system name, or a muted dotted "pick a system" before there is one), What
+  and Message ready to change for this ping (a field left alone still follows the preset and its
+  system) and the details. One primary "Ping" button (the header's arrow is the way back); once
+  something differs from the preset, "Save preset" (the preset it came from, the system's name
+  back to `{system}`) and "Save as new preset" sit before it as secondary buttons.
 - A preset puts the system's real EVE name where its title or message says `{system}`, else after
   the title ("Form up: J123456").
 - Details, all optional, in two columns as a compact form in the review, the custom message and
