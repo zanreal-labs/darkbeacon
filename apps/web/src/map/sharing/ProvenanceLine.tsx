@@ -11,7 +11,7 @@ const name = (sources: readonly MapSourceDto[], id: string) => {
   return source.instanceName ? `${source.name} (${source.instanceName})` : source.name;
 };
 
-/** "Corp A chain, Corp B chain · updated by Corp B chain 4 min ago" (provenance on merged maps). */
+/** "Corp A chain, Corp B chain: updated by Corp B chain 4 min ago" (provenance on merged maps). */
 export function provenanceText(
   provenance: ProvenanceDto,
   sources: readonly MapSourceDto[],
@@ -20,8 +20,8 @@ export function provenanceText(
   const holders = provenance.sources.map((id) => name(sources, id));
   const when = relativeTime(provenance.updatedAt, now);
   const by = name(sources, provenance.updatedBy);
-  const from = holders.length > 1 ? `${holders.join(', ')} · ` : '';
-  return `${from}updated by ${by} ${when}${provenance.writable ? '' : ' · read-only'}`;
+  const from = holders.length > 1 ? `${holders.join(', ')}: ` : '';
+  return `${from}updated by ${by} ${when}${provenance.writable ? '' : ', read-only'}`;
 }
 
 /**

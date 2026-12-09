@@ -379,7 +379,8 @@ function DbSourceForm({ onRead }: { onRead(jobId: string): void }) {
             />
           </Field>
           <Field
-            label="Wanderer address (optional)"
+            label="Wanderer address"
+            optional
             hint="The Wanderer this database belongs to: imports from its API and its database then update the same things."
           >
             <Input
@@ -597,9 +598,9 @@ function AccessCard({ entries }: { entries: ImportAccessEntryDto[] }) {
                   </span>
                   <span className={`${styles.accessMeta} muted`}>
                     {KIND_NAME[entry.subjectKind]}
-                    {entry.esiName ? ' · name from ESI' : entry.wandererName ? ' · name from Wanderer' : ''}
-                    {` · ${entry.acls.join(', ')}`}
-                    {entry.note && ` · ${entry.note}`}
+                    {entry.esiName ? ', name from ESI' : entry.wandererName ? ', name from Wanderer' : ''}
+                    {`, from ${entry.acls.join(', ')}`}
+                    {entry.note && `, ${entry.note}`}
                   </span>
                 </span>
                 <Badge tone={ROLE_TONE[entry.role]}>{ROLE_NAME[entry.role]}</Badge>
@@ -931,7 +932,7 @@ function ProgressCard({ job, onAgain }: { job: ImportJobDto; onAgain(): void }) 
         </div>
         <p className={`${styles.phase} muted`}>
           {running
-            ? `${PHASES[job.phase] ?? job.phase} · ${job.done} of ${job.total}`
+            ? `${PHASES[job.phase] ?? job.phase}, ${job.done} of ${job.total}`
             : (PHASES[job.phase] ?? job.phase)}
         </p>
         {job.error && (

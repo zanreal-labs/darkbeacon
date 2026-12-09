@@ -190,7 +190,7 @@ function PinAnother({
       <PopoverContent width={300} align="start" className={styles.pinCard}>
         <SearchPicker<SystemOption>
           aria-label="Pin a system"
-          placeholder="System to pin…"
+          placeholder="System to pin"
           minLength={2}
           value={null}
           cacheKey={['pin-search']}

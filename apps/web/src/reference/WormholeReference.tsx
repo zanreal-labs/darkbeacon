@@ -391,7 +391,7 @@ export function WormholeReference({
           <Input
             className={styles.search}
             aria-label="Search wormhole types"
-            placeholder="Search: U210, C5, HS, static…"
+            placeholder="Search: U210, C5, HS, static"
             icon={<Search />}
             value={filter.query}
             onChange={(e) => patch({ query: e.target.value })}
@@ -411,7 +411,6 @@ export function WormholeReference({
           />
           <Select
             aria-label="Leads to"
-            size="sm"
             className={styles.classSelect}
             value={filter.destination}
             onValueChange={(v) => patch({ destination: v as ReferenceFilter['destination'] })}
@@ -425,7 +424,6 @@ export function WormholeReference({
           />
           <Select
             aria-label="Sort by"
-            size="sm"
             className={styles.phoneSort}
             value={sort.key}
             onValueChange={(v) => setSort(firstSort(v as ReferenceSortKey))}

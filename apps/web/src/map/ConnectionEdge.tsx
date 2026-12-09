@@ -72,13 +72,13 @@ function useMinuteClock(on: boolean): number {
   return now;
 }
 
-/** "6 · 30 152 t": jumps counted and the mass they took, since the mass was last marked. */
+/** "6, 30 152 t": jumps counted and the mass they took, since the mass was last marked. */
 function trafficShort(traffic: ConnectionTraffic | undefined): string | null {
   if (!traffic || traffic.passages === 0) return null;
   const tonnes = Math.round(traffic.passed / 1000)
     .toLocaleString('en-US')
     .replace(/,/g, ' ');
-  return `${traffic.passages} · ${tonnes} t`;
+  return `${traffic.passages}, ${tonnes} t`;
 }
 
 type Tone = 'warning' | 'danger' | 'eol' | undefined;
@@ -160,7 +160,7 @@ function EdgeDetails({ data, visual, at }: { data: ConnectionEdgeData; visual: E
           ))}
         </dl>
       )}
-      {flags.length > 0 && <span className={styles.detailsFlags}>{flags.join(' · ')}</span>}
+      {flags.length > 0 && <span className={styles.detailsFlags}>{flags.join(', ')}</span>}
       {c.note && (
         <span className={styles.detailsNote}>{c.note.length > 80 ? `${c.note.slice(0, 79)}…` : c.note}</span>
       )}

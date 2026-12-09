@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BellOff, Check, Hash, Megaphone, Plus, Server } from 'lucide-react';
+import { ArrowLeft, BellOff, Check, Hash, Megaphone, Plus, Server } from 'lucide-react';
 import {
   buildPath,
   DISCORD_DESTINATION_KINDS,
@@ -36,6 +36,7 @@ import {
   EmptyState,
   ErrorState,
   Field,
+  IconButton,
   Input,
   MultiCombobox,
   Rows,
@@ -570,11 +571,6 @@ function NotificationSteps({
           Cancel
         </Button>
       )}
-      {back && (
-        <Button variant="ghost" onClick={() => setStep(back)}>
-          Back
-        </Button>
-      )}
       {step === 'server' && (
         <Button variant="primary" disabled={!guildId} onClick={() => setStep('channel')}>
           Next
@@ -626,17 +622,30 @@ function NotificationSteps({
     </div>
   );
   return (
-    <StepCard title={QUESTION[step]} footer={footer}>
+    <StepCard title={QUESTION[step]} footer={footer} onBack={back ? () => setStep(back) : undefined}>
       {content}
     </StepCard>
   );
 }
 
 /** One step in the tab: its question, what answers it, and its buttons. */
-function StepCard({ title, footer, children }: { title: string; footer: ReactNode; children: ReactNode }) {
+function StepCard({
+  title,
+  footer,
+  onBack,
+  children,
+}: {
+  title: string;
+  footer: ReactNode;
+  onBack?: (() => void) | undefined;
+  children: ReactNode;
+}) {
   return (
     <Card>
-      <CardHeader title={title} />
+      <CardHeader
+        title={title}
+        icon={onBack && <IconButton label="Back" icon={<ArrowLeft />} size="sm" onClick={onBack} />}
+      />
       <CardBody>{children}</CardBody>
       <CardFooter>{footer}</CardFooter>
     </Card>
@@ -844,7 +853,7 @@ function KindsStep({
       {more ? (
         MORE.map((k) => tile(SHORT[k], [k]))
       ) : (
-        <Button variant="ghost" size="sm" className={styles.moreLink} onClick={() => setMore(true)}>
+        <Button size="sm" className={styles.moreLink} onClick={() => setMore(true)}>
           More
         </Button>
       )}

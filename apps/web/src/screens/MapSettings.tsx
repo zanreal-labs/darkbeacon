@@ -427,7 +427,6 @@ export function MapSettingsDialog({ map, role }: { map: MapDto; role: MapRole | 
           </header>
           <div className={dialog.side}>
             <Input
-              size="sm"
               icon={<Search />}
               className={dialog.search}
               placeholder="Search settings"
@@ -816,7 +815,7 @@ function SystemLabelSettings({ map }: { map: MapDto }) {
                     />
                     <Input
                       aria-label={`Description of ${l.name || 'the new label'}`}
-                      placeholder="What it stands for (optional)"
+                      placeholder="What it stands for"
                       maxLength={120}
                       value={l.description}
                       onChange={(e) => change(l.id, { description: e.target.value })}
@@ -974,7 +973,7 @@ function TagSettings({ map }: { map: MapDto }) {
                     />
                     <Input
                       aria-label="Description"
-                      placeholder="Description (optional)"
+                      placeholder="Description"
                       maxLength={500}
                       value={l.description}
                       onChange={(e) => change(l.id, { description: e.target.value })}
@@ -1071,7 +1070,7 @@ function Webhooks({ map }: { map: MapDto }) {
             It is shown only once. Use it to check the <code>x-darkbeacon-signature</code> header.
             <SecretValue value={created.secret} />
             <div>
-              <Button size="sm" variant="ghost" onClick={() => setCreated(null)}>
+              <Button size="sm" onClick={() => setCreated(null)}>
                 I saved it
               </Button>
             </div>
@@ -1237,7 +1236,7 @@ function WebhookRow({
           ))}
         </div>
         <div>
-          <Button size="sm" variant="ghost" onClick={() => setShowLog((s) => !s)} style={{ marginLeft: -8 }}>
+          <Button size="sm" onClick={() => setShowLog((s) => !s)}>
             {showLog ? 'Hide deliveries' : 'Recent deliveries'}
           </Button>
         </div>

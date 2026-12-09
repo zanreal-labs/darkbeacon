@@ -317,9 +317,9 @@ export function StructuresSection({
                           </span>
                         ) : (
                           can.edit && (
-                            <button type="button" className={own.setTimer} onClick={() => setEditing(s)}>
+                            <Button size="sm" onClick={() => setEditing(s)}>
                               Set timer
-                            </button>
+                            </Button>
                           )
                         ))}
                     </td>
@@ -414,7 +414,7 @@ function OwnersDialog({
         <ul className={own.ownerList}>
           {structures.map((s) => (
             <li key={s.id}>
-              {s.typeName} · {s.name}
+              {s.typeName}, {s.name}
             </li>
           ))}
         </ul>

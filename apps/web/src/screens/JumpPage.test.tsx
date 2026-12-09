@@ -1226,7 +1226,7 @@ describe('JumpPage', () => {
       renderPage(CHAIN);
       // The holes EVE-Scout lists are on the map unless turned off.
       expect(
-        await screen.findByRole('button', { name: 'Hide Thera and Turnur holes (2 listed by EVE-Scout)' }),
+        await screen.findByRole('button', { name: 'Hide Thera and Turnur holes, 2 listed by EVE-Scout' }),
       ).toBeTruthy();
       const pinned = await screen.findByRole('list', { name: 'Pinned routes' });
       // From where Ayla Vex (online) is, as the jump mode has no start yet.

@@ -436,7 +436,7 @@ function CreateMapForm({ autoFocus, onCancel }: { autoFocus?: boolean; onCancel?
       <Checkbox
         checked={composite}
         onCheckedChange={setComposite}
-        label="Composite (merge other maps)"
+        label="Composite"
         description="No systems of its own: it shows the maps shared with it as one chain, e.g. an alliance chain."
       />
       <p className="muted">

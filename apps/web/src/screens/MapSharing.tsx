@@ -289,7 +289,6 @@ export function MapSharing({ map }: { map: MapDto }) {
                         {map.kind === 'composite' && share.level === 'read-write' && !share.defaultWrite && (
                           <Button
                             size="sm"
-                            variant="ghost"
                             onClick={() => update.mutate({ id: share.id, body: { defaultWrite: true } })}
                           >
                             Send new systems here
@@ -352,7 +351,6 @@ export function MapSharing({ map }: { map: MapDto }) {
                       </div>
                       <div className={styles.rowActions}>
                         <Select
-                          size="sm"
                           aria-label={`Level for ${share.targetName}`}
                           value={share.offeredLevel ?? share.level}
                           options={LEVELS}
@@ -361,7 +359,6 @@ export function MapSharing({ map }: { map: MapDto }) {
                           }
                         />
                         <IconButton
-                          size="sm"
                           label={`Stop sharing with ${share.targetName}`}
                           icon={<Trash2 />}
                           onClick={() => setRevoking(share)}

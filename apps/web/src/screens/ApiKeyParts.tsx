@@ -311,7 +311,6 @@ export function ScopeBuilder({
                 </div>
                 <div className={styles.resourceAction}>
                   <Select
-                    size="sm"
                     aria-label={`${RESOURCE_TEXT[r].name} access`}
                     value={draft.access[r] ?? NONE}
                     options={[
@@ -801,7 +800,6 @@ export function NewKeyDialog({
                       <span className={styles.grantName}>{g.map.name}</span>
                       <div className={styles.grantRole}>
                         <Select
-                          size="sm"
                           aria-label={`Role on ${g.map.name}`}
                           value={g.role}
                           options={ROLE_OPTIONS}
@@ -815,7 +813,6 @@ export function NewKeyDialog({
                         />
                       </div>
                       <IconButton
-                        size="sm"
                         label={`Remove ${g.map.name}`}
                         icon={<X />}
                         onClick={() => set({ grants: form.grants.filter((x) => x.mapId !== g.mapId) })}

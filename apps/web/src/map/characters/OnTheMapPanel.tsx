@@ -130,8 +130,8 @@ export function OnTheMapPanel({
                           c.docked ? 'docked' : null,
                         ]
                           .filter(Boolean)
-                          .join(' · ')
-                      : `Offline${system ? ` · last seen in ${system}` : ''}`}
+                          .join(', ')
+                      : `Offline${system ? `, last seen in ${system}` : ''}`}
                   </span>
                 </span>
               </button>

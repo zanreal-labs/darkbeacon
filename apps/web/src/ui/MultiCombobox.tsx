@@ -50,7 +50,7 @@ export function MultiCombobox({
   options,
   value,
   onChange,
-  placeholder = 'Add…',
+  placeholder = 'Add',
   empty = 'No match',
   disabled,
   'aria-label': label,

@@ -225,7 +225,7 @@
 .passageMeta {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--dbk-space-2);
   min-width: 0;
   overflow: hidden;
   color: var(--dbk-color-text-muted);
@@ -374,5 +374,4 @@
 
 .switchSource {
   justify-self: start;
-  margin-top: -8px;
 }

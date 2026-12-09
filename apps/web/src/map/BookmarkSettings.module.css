@@ -281,13 +281,3 @@
   gap: 6px;
   font-size: var(--dbk-font-size-small);
 }
-
-.mappingClear {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--dbk-color-accent-text);
-  font: inherit;
-  font-size: var(--dbk-font-size-xs);
-  cursor: pointer;
-}

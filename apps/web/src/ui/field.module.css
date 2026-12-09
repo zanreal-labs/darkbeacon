@@ -40,6 +40,8 @@
   background: var(--dbk-color-surface);
   box-shadow: var(--dbk-shadow-small);
   color: var(--dbk-color-text);
+  /* One size everywhere, the map search's: never the smaller text of a widget or a menu. */
+  font-size: var(--dbk-font-size);
   transition:
     border-color var(--dbk-motion-fast) var(--dbk-motion-easing),
     box-shadow var(--dbk-motion-fast) var(--dbk-motion-easing);
@@ -74,12 +76,6 @@
   width: 15px;
   height: 15px;
   color: var(--dbk-color-text-subtle);
-}
-
-.sm {
-  height: var(--dbk-control-height-small);
-  padding: 0 var(--dbk-space-2);
-  font-size: var(--dbk-font-size-small);
 }
 
 /* A control inside a card that draws the border and fill (the card shows focus itself). */
@@ -127,16 +123,21 @@
   line-height: var(--dbk-line-height);
 }
 
+/* Phones: the map search's 16 px text, which also keeps the browser from zooming in on focus. */
+@media (max-width: 760px) {
+  .control,
+  .selectTrigger {
+    font-size: 16px;
+  }
+}
+
 .selectTrigger {
   justify-content: space-between;
   text-align: left;
   cursor: pointer;
   font: inherit;
-}
-
-/* `font: inherit` above must not undo the small size (buttons do not inherit fonts on their own). */
-.selectTrigger.sm {
-  font-size: var(--dbk-font-size-small);
+  /* After `font: inherit`: a button does not take the control's size on its own. */
+  font-size: var(--dbk-font-size);
 }
 
 .selectTrigger[data-placeholder] {

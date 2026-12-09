@@ -23,6 +23,7 @@ export interface SelectProps {
   options: readonly SelectOption[];
   placeholder?: string;
   disabled?: boolean;
+  /** @deprecated Selects have one size, the map search's; ignored. */
   size?: 'sm' | 'md';
   /** Needed outside a <Field>. */
   'aria-label'?: string;
@@ -36,7 +37,6 @@ export function Select({
   options,
   placeholder,
   disabled,
-  size = 'md',
   className,
   ...aria
 }: SelectProps) {
@@ -48,12 +48,7 @@ export function Select({
         aria-describedby={field?.describedBy}
         aria-invalid={field?.invalid || undefined}
         aria-label={aria['aria-label']}
-        className={cx(
-          fieldStyles.control,
-          fieldStyles.selectTrigger,
-          size === 'sm' && fieldStyles.sm,
-          className,
-        )}
+        className={cx(fieldStyles.control, fieldStyles.selectTrigger, className)}
       >
         <span className={fieldStyles.selectValue}>
           <S.Value placeholder={placeholder} />

@@ -638,7 +638,7 @@ export function SignaturesSection({
           <tr key={`ghost:${s.id}`} data-removed>
             <td className={styles.sigId}>{s.eveId}</td>
             <td colSpan={columnCount - 1} className={sig.ghost}>
-              removed{s.type ? ` · ${s.type}` : s.name ? ` · ${s.name}` : ''}
+              removed{s.type ? `, ${s.type}` : s.name ? `, ${s.name}` : ''}
             </td>
           </tr>
         ))}
@@ -694,7 +694,7 @@ export function SignaturesSection({
       {undo.batches.length > 0 && (
         <div className={sig.undoBar} role="status">
           <span>
-            {ghosts.length} removed · {undo.secondsLeft}s to undo
+            {ghosts.length} removed, {undo.secondsLeft}s to undo
           </span>
           <Button
             size="sm"
@@ -751,7 +751,7 @@ export function SignaturesSection({
             title={menuSignature.eveId}
             note={[GROUP_LABEL[menuSignature.group], menuSignature.type ?? menuSignature.name]
               .filter(Boolean)
-              .join(' · ')}
+              .join(', ')}
             items={signatureMenu({
               signature: menuSignature,
               system,

@@ -122,14 +122,14 @@ describe('bookmark numbering', () => {
     );
     const preview = screen.getByLabelText('Numbering preview');
     // Found order by default; a closed wormhole leaves a gap for the next new one.
-    expect(preview.textContent).toContain('WH1XYZ-777 · HSWH2ABC-123 · C3WH3no signature yet · LS');
+    expect(preview.textContent).toContain('WH1XYZ-777, HSWH2ABC-123, C3WH3no signature yet, LS');
     expect(preview.textContent).toContain('When WH2 closesWH1WH3the next new one is WH2');
 
     const orders = screen.getByRole('radiogroup', { name: 'Numbering order' });
     await user.click(within(orders).getByRole('radio', { name: /Signature/ }));
-    expect(preview.textContent).toContain('WH1ABC-123 · C3WH2XYZ-777 · HSWH3no signature yet · LS');
+    expect(preview.textContent).toContain('WH1ABC-123, C3WH2XYZ-777, HSWH3no signature yet, LS');
     await user.click(within(orders).getByRole('radio', { name: /Class/ }));
-    expect(preview.textContent).toContain('WH1XYZ-777 · HSWH2no signature yet · LSWH3ABC-123 · C3');
+    expect(preview.textContent).toContain('WH1XYZ-777, HSWH2no signature yet, LSWH3ABC-123, C3');
 
     await user.click(screen.getByRole('switch', { name: /Renumber when a wormhole closes/ }));
     expect(preview.textContent).toContain('When WH2 closesWH1WH2');

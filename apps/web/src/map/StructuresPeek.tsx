@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Building2 } from 'lucide-react';
 import { structureKindText, structureLabel, useKnownStructures } from '../lib/known-structures';
 import { AccessPrompt } from '../components/AccessPrompt';
-import { Avatar } from '../ui';
+import { Avatar, Button } from '../ui';
 import { OwnerTag } from './OwnerTag';
 import { StructureStatusLine } from './widgets/StructureStatus';
 import { useStandings } from '../lib/intel';
@@ -89,9 +89,9 @@ export function StructuresPeek({
           ))}
           {shown.length < docks.length && (
             <li data-more>
-              <button type="button" className={styles.more} onClick={() => setAll(true)}>
-                +{docks.length - shown.length} more
-              </button>
+              <Button size="sm" onClick={() => setAll(true)}>
+                Show {docks.length - shown.length} more
+              </Button>
             </li>
           )}
         </ul>

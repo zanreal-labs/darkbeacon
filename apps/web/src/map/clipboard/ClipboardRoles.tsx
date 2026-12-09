@@ -44,7 +44,6 @@ export function ClipboardRoles({ map }: { map: MapDto }) {
     <>
       <SettingRow label="Who can copy systems">
         <Select
-          size="sm"
           className={styles.settingSelect}
           aria-label="Who can copy systems"
           value={roles.copy}
@@ -55,7 +54,6 @@ export function ClipboardRoles({ map }: { map: MapDto }) {
       </SettingRow>
       <SettingRow label="Who can paste systems">
         <Select
-          size="sm"
           className={styles.settingSelect}
           aria-label="Who can paste systems"
           value={roles.paste}

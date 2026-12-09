@@ -250,7 +250,7 @@ export function ChainPresenceLine({ presence }: { presence: ChainPresence }) {
 
 /**
  * The citadels of a known-space system as EVE lists them (public ones and those my characters may
- * use), biggest first: "Keepstar · 2 Fortizar · Astrahus", names and owners on hover. Without a
+ * use), biggest first: "Keepstar, 2 Fortizar, Astrahus", names and owners on hover. Without a
  * character that grants the Citadels access EVE tells nothing, and the line grants it ("Grant
  * access" to the main's Access page with it ticked); a system with none says nothing.
  */
@@ -277,7 +277,7 @@ export function CitadelsLine({ solarSystemId, name }: { solarSystemId: number; n
             )
             .join('\n')}
         >
-          {i > 0 && <span aria-hidden> · </span>}
+          {i > 0 && ', '}
           {k.count > 1 ? `${k.count} ` : ''}
           <strong data-kind={k.kind}>{k.kind}</strong>
         </span>

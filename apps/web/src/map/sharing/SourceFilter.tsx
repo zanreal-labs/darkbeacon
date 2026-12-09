@@ -57,7 +57,7 @@ export function SourceFilter({
         <IconButton
           variant="secondary"
           className={className}
-          label={hidden.size > 0 ? `Merged maps (${hidden.size} hidden)` : 'Merged maps'}
+          label={hidden.size > 0 ? `Merged maps, ${hidden.size} hidden` : 'Merged maps'}
           icon={<Layers />}
           tooltip={false}
         />

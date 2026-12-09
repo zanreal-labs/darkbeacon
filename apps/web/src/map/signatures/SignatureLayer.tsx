@@ -216,8 +216,7 @@ function LinkDialog({
                 <span style={{ color: cssVar(pill.token) }}>{pill.label}</span> {name(other)}
                 {current && (
                   <>
-                    {' '}
-                    · linked: <strong>{current.eveId}</strong>
+                    , linked: <strong>{current.eveId}</strong>
                   </>
                 )}
               </p>

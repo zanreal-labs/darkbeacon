@@ -256,7 +256,6 @@ function RulesCard({ map, can }: { map: MapDto; can: MapPermissions }) {
       {filtering && (
         <CardBody>
           <Input
-            size="sm"
             icon={<Search />}
             placeholder="Filter rules"
             aria-label="Filter access rules"
@@ -314,7 +313,6 @@ function RulesCard({ map, can }: { map: MapDto; can: MapPermissions }) {
                   <div className={styles.rowActions}>
                     {editable ? (
                       <Select
-                        size="sm"
                         aria-label={`Role of ${name}`}
                         value={r.role}
                         options={roleOptions(r.role)}
@@ -328,13 +326,12 @@ function RulesCard({ map, can }: { map: MapDto; can: MapPermissions }) {
                     )}
                     {editable ? (
                       <IconButton
-                        size="sm"
                         label={`Remove the rule for ${name}`}
                         icon={<Trash2 />}
                         onClick={() => setRemoving(r)}
                       />
                     ) : (
-                      <span style={{ width: 26 }} />
+                      <span style={{ width: 'var(--dbk-control-height)' }} />
                     )}
                   </div>
                 </li>

@@ -118,7 +118,7 @@ describe('merged maps in the browser', () => {
 
   it('says where an object comes from in one line', () => {
     expect(provenanceText(prov(['a', 'b'], false, 'b'), SOURCES, 61_000)).toBe(
-      'Corp A, Corp B · updated by Corp B 1 min ago · read-only',
+      'Corp A, Corp B: updated by Corp B 1 min ago, read-only',
     );
     expect(provenanceText(prov(['a'], true), SOURCES, 1_000)).toBe('updated by Corp A just now');
   });

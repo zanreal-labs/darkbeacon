@@ -95,7 +95,6 @@ export function useMapCharacters({
           width={440}
           footer={
             <Button
-              variant="ghost"
               onClick={() => {
                 setOpen(false);
                 openTracking();

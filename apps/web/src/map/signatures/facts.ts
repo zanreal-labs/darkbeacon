@@ -119,9 +119,9 @@ export function typeChoices(system: UniverseSystemDto | undefined) {
   return wormholeTypesIn(system?.whClass ?? null, system?.statics ?? []);
 }
 
-/** Probe scanner text of a row: "type · name". */
+/** Probe scanner text of a row: "type, name". */
 export function infoText(sig: SignatureDto): string {
-  return [sig.group === 'wormhole' ? sig.type : null, sig.name].filter(Boolean).join(' · ');
+  return [sig.group === 'wormhole' ? sig.type : null, sig.name].filter(Boolean).join(', ');
 }
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });

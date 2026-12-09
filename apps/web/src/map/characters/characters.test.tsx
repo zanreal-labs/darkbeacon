@@ -59,8 +59,8 @@ describe('my characters on the map', () => {
   it('says where a character is in one line', () => {
     const name = (id: number) => (id === 31000001 ? 'J100001' : undefined);
     const ship = (id: number) => (id === 587 ? 'Rifter' : undefined);
-    expect(whereabouts(presence(1), name, ship)).toBe('J100001 · Rifter');
-    expect(whereabouts(presence(1, { docked: true }), name, ship)).toBe('J100001 · Rifter · docked');
+    expect(whereabouts(presence(1), name, ship)).toBe('J100001, Rifter');
+    expect(whereabouts(presence(1, { docked: true }), name, ship)).toBe('J100001, Rifter, docked');
     expect(whereabouts(presence(1, { online: false }), name, ship)).toBe('Offline');
     expect(whereabouts(null, name, ship)).toBe('Not tracked on this map');
   });

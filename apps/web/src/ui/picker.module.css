@@ -31,19 +31,25 @@
   background: var(--dbk-color-surface-hover);
 }
 
+/* The name keeps its full width; what follows it is cut first. */
 .optionLabel {
-  flex: 1;
-  min-width: 0;
+  flex: none;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .detail {
-  flex: none;
+  flex: 1;
+  min-width: 0;
   margin-left: var(--dbk-space-2);
+  overflow: hidden;
   color: var(--dbk-color-text-muted);
   font-size: var(--dbk-font-size-small);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .status {

@@ -46,12 +46,6 @@
   white-space: nowrap;
 }
 
-.subtitle::before {
-  content: '·';
-  margin-right: var(--dbk-space-2);
-  color: var(--dbk-color-text-subtle);
-}
-
 /* The search over the sections, then the sections. */
 .side {
   grid-area: nav;

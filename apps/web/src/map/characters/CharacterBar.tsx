@@ -62,7 +62,7 @@ export function whereabouts(
   const system =
     presence.solarSystemId !== null ? (systemName(presence.solarSystemId) ?? 'Unknown system') : null;
   const ship = presence.shipTypeId !== null ? (shipName(presence.shipTypeId) ?? null) : null;
-  return [system ?? 'Location unknown', ship, presence.docked ? 'docked' : null].filter(Boolean).join(' · ');
+  return [system ?? 'Location unknown', ship, presence.docked ? 'docked' : null].filter(Boolean).join(', ');
 }
 
 /**
@@ -133,13 +133,13 @@ export function CharacterBar({
               expired
                 ? 'Sign-in expired: link it again to resume tracking'
                 : o.problem
-                  ? `${where} · ${o.problem.message}`
+                  ? `${where}: ${o.problem.message}`
                   : where,
               o.main ? 'Main on this map' : null,
               o.following ? 'The map follows it' : null,
             ]
               .filter(Boolean)
-              .join(' · ');
+              .join(', ');
             return (
               <Tooltip key={o.character.id} content={tip}>
                 <button
