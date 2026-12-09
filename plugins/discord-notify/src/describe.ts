@@ -548,40 +548,54 @@ export function killInChain(view: MapView, kill: KillmailDto): Note {
   };
 }
 
-/** The tag of a route whose known-space part keeps to one security band. */
-const SPACE: Record<WayHomeDto['routes'][number]['space'], string | null> = {
-  high: 'high sec only',
-  low: 'low/null only',
-  mixed: null,
-};
-
 /** A new way out of the chain: the known-space system, and the chain system it opens from. */
 export interface NewExit {
   exit: number;
   inside: number;
 }
 
+/** Only hubs this near home (jumps from home) are listed in the way home. */
+export const WAY_HOME_NEAR_JUMPS = 10;
+
+/** What the known-space part of a route goes through, in short. */
+const SPACE_SHORT: Record<WayHomeDto['routes'][number]['space'], string> = {
+  high: 'HS',
+  low: 'LS/NS',
+  mixed: 'Mixed',
+};
+
+type WayHomeRoute = WayHomeDto['routes'][number];
+
+/** The hubs within 10 jumps of home, nearest first. */
+const nearHubs = (wayHome: WayHomeDto): WayHomeRoute[] =>
+  wayHome.routes
+    .filter((r) => r.jumps <= WAY_HOME_NEAR_JUMPS)
+    .sort((a, b) => a.jumps - b.jumps || a.hub.name.localeCompare(b.hub.name));
+
+/** The nearest hub when none is within 10 jumps. */
+const nearest = (wayHome: WayHomeDto): WayHomeRoute | undefined =>
+  [...wayHome.routes].sort((a, b) => a.jumps - b.jumps || a.hub.name.localeCompare(b.hub.name))[0];
+
 /**
- * What a way home says, without when: each hub's jumps, exit and tag. The same key twice in a row
- * is not posted again to a notification.
+ * What a way home says, without when: each listed hub's jumps, exit and space (or the nearest
+ * hub when none is within 10 jumps). The same key twice in a row is not posted again to a
+ * notification.
  */
 export function wayHomeKey(wayHome: WayHomeDto): string {
+  const listed = nearHubs(wayHome);
+  const said = listed.length > 0 ? listed : wayHome.routes.length > 0 ? [nearest(wayHome)!] : [];
   return JSON.stringify([
     wayHome.home?.solarSystemId ?? null,
-    wayHome.routes
-      .map((r) => [r.hub.solarSystemId, r.hub.name, r.jumps, r.mouth.solarSystemId, SPACE[r.space]] as const)
-      .sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1])),
+    listed.length > 0,
+    said.map((r) => [r.hub.name, r.jumps, r.mouth.name, SPACE_SHORT[r.space]]),
   ]);
 }
 
-/** Hubs this near home (jumps from home) come first in each exit's list; the farther ones in italics. */
-export const WAY_HOME_NEAR_JUMPS = 10;
-
 /**
- * The way home, by the way out: a field per exit system with its security ("Trosquesere 0.9"),
- * nearest first, and under it a line per hub reached through it, by jumps from home:
- * "**Dodixie** 6J, high sec only" (the tag only when the whole gate route keeps to one security
- * band), hubs over 10 jumps in italics after the near ones. New exits that just opened make it a
+ * The way home in the corp's format: "Way home to Whatever Bay", then a field per hub within 10
+ * jumps of home, nearest first: the hub, and under it "6J - Trosquesere (HS)": the jumps from
+ * home, the exit where the trip leaves known space, and what the route goes through (HS, LS/NS or
+ * Mixed). None within 10 jumps: one line naming the nearest. New exits that just opened make it a
  * `connections` post. The map is the author; Discord shows the time.
  */
 export function wayHomeNote(
@@ -592,25 +606,10 @@ export function wayHomeNote(
 ): Note | null {
   if (!wayHome.home) return null;
   const home = wayHome.home.solarSystemId;
-  const routes = [...wayHome.routes].sort(
-    (a, b) => a.jumps - b.jumps || a.hub.name.localeCompare(b.hub.name),
-  );
-  const byExit = new Map<number, { mouth: WayHomeDto['routes'][number]['mouth']; routes: typeof routes }>();
-  for (const r of routes) {
-    const group = byExit.get(r.mouth.solarSystemId) ?? { mouth: r.mouth, routes: [] };
-    group.routes.push(r);
-    byExit.set(r.mouth.solarSystemId, group);
-  }
-  const line = (r: WayHomeDto['routes'][number]) => {
-    const tag = SPACE[r.space];
-    const far = r.jumps > WAY_HOME_NEAR_JUMPS;
-    const rest = `${r.jumps}J${tag ? `, ${tag}` : ''}`;
-    return far ? `*${r.hub.name} ${rest}*` : `**${r.hub.name}** ${rest}`;
-  };
-  const fields = [...byExit.values()].slice(0, 25).map((g) => ({
-    name: `${g.mouth.name} ${securityLabel(g.mouth.security)}`,
-    value: g.routes.map(line).join('\n').slice(0, 1024),
-  }));
+  const fields = nearHubs(wayHome)
+    .slice(0, 25)
+    .map((r) => ({ name: r.hub.name, value: `${r.jumps}J - ${r.mouth.name} (${SPACE_SHORT[r.space]})` }));
+  const closest = nearest(wayHome);
   const name = view.systems.get(home)?.customName || wayHome.home.name;
   return {
     kind: newExits.length > 0 ? 'connections' : 'wayHome',
@@ -620,7 +619,11 @@ export function wayHomeNote(
       title: `Way home to ${name}`.slice(0, 256),
       ...(fields.length > 0
         ? { fields }
-        : { description: 'No hub of the map has a way into the chain right now.' }),
+        : {
+            description: closest
+              ? `No hub within ${WAY_HOME_NEAR_JUMPS} jumps. Nearest: ${closest.hub.name} ${closest.jumps}J via ${closest.mouth.name}`
+              : 'No hub of the map has a way into the chain right now.',
+          }),
       url: mapLink(view, home),
       color: COLORS.exit,
       timestamp: when(at),
