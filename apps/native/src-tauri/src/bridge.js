@@ -87,6 +87,38 @@
     return ownOpen(url, target, features);
   };
 
+  // ---------- the status bar (iPhone) ----------
+
+  // The window starts below the status bar; the app paints that strip in the page's own
+  // background, followed as the theme changes (light, dark, the person's choice).
+  let painted = '';
+  const paintStatusBar = () => {
+    const body = document.body;
+    let colour = body ? getComputedStyle(body).backgroundColor : '';
+    if (!colour || colour === 'rgba(0, 0, 0, 0)' || colour === 'transparent')
+      colour = getComputedStyle(document.documentElement).backgroundColor;
+    if (!colour || colour === painted || colour === 'rgba(0, 0, 0, 0)') return;
+    painted = colour;
+    invoke('set_status_bar_colour', { colour }).catch(() => {});
+  };
+  if ('__PLATFORM__' === 'ios') {
+    let frame = 0;
+    const later = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(paintStatusBar);
+    };
+    const watch = () => {
+      later();
+      const observer = new MutationObserver(later);
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+      if (document.body) observer.observe(document.body, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', later);
+      window.addEventListener('pageshow', later);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch, { once: true });
+    else watch();
+  }
+
   Object.defineProperty(window, '__DARKBEACON_NATIVE__', {
     value: Object.freeze({
       platform: '__PLATFORM__',
