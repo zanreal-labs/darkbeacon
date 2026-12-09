@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { BarChart3, ChevronDown, Search } from 'lucide-react';
 import { pingPlace, type CharacterPresenceDto, type UniverseSystemDto } from '@darkbeacon/shared';
 import { useEveEntities } from '../../lib/characters';
-import { Button, Dialog, DialogPanel, Input, SheetHeader } from '../../ui';
+import { Button, DialogPanel, Input, SheetFooter, SheetHeader } from '../../ui';
 import { usePlaceMap } from '../alerts/pingPlaces';
 import { PilotRow } from '../widgets/LocalSection';
 import styles from './characters.module.css';
@@ -141,8 +141,9 @@ export function OnTheMapPanel({
 }
 
 /**
- * On the map on phones: the list in the phone sheet every panel over the map is, its title and
- * counts in the sheet's header. Wider screens keep the popover under the button.
+ * On the map on phones: the list in the one bottom sheet (ui's Drawer), its title and count in the
+ * sheet's header, Character activity in the sheet's band. Wider screens keep the popover under the
+ * button.
  */
 export function OnTheMapSheet({
   open,
@@ -153,19 +154,24 @@ export function OnTheMapSheet({
   onOpenChange(open: boolean): void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPanel
-        width={360}
-        aria-describedby={undefined}
-        // The sheet itself takes the focus: no keyboard popping up for the search field.
-        onOpenAutoFocus={(e) => {
-          e.preventDefault();
-          (e.currentTarget as HTMLElement | null)?.focus();
-        }}
-      >
-        <SheetHeader title="On the map" summary={onTheMapSummary(panel.characters)} />
-        <OnTheMapPanel {...panel} header={false} />
-      </DialogPanel>
-    </Dialog>
+    <DialogPanel
+      open={open}
+      onOpenChange={onOpenChange}
+      width={360}
+      aria-describedby={undefined}
+      // The sheet itself takes the focus: no keyboard popping up for the search field.
+      onOpenAutoFocus={(e) => {
+        e.preventDefault();
+        (e.currentTarget as HTMLElement | null)?.focus();
+      }}
+    >
+      <SheetHeader title="On the map" summary={onTheMapSummary(panel.characters)} />
+      <OnTheMapPanel {...panel} header={false} />
+      <SheetFooter>
+        <Button icon={<BarChart3 />} onClick={panel.onShowActivity}>
+          Character activity
+        </Button>
+      </SheetFooter>
+    </DialogPanel>
   );
 }

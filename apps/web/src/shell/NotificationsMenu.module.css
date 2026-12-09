@@ -190,3 +190,14 @@ a.link:hover {
     height: 44px;
   }
 }
+
+/* In the phone sheet (ui's Drawer): the list's sides at the sheet's, Link Discord over the band's Ping. */
+:global([data-vaul-drawer]) .list {
+  padding: var(--dbk-space-2) var(--sheet-pad);
+}
+
+:global([data-vaul-drawer]) .foot > .discordPrompt {
+  display: block;
+  flex-basis: 100%;
+  padding-bottom: 0;
+}

@@ -5,6 +5,7 @@ import { Dialog as D } from 'radix-ui';
 import { X } from 'lucide-react';
 import { Button, IconButton, type ButtonVariant } from './Button';
 import { cx } from './cx';
+import { Drawer, usePhone } from './Drawer';
 import styles from './overlay.module.css';
 
 export const Dialog = D.Root;
@@ -92,52 +93,54 @@ export function DialogSheet({ width, height, className, children, ...props }: Di
 }
 
 export interface DialogPanelProps extends Omit<ComponentProps<typeof D.Content>, 'asChild' | 'style'> {
+  open: boolean;
+  onOpenChange(open: boolean): void;
   /** Max width in px on wider screens (default 480). */
   width?: number;
 }
 
 /**
- * A modal whose inside the caller lays out, as tall as its content: centred on wider screens, on
- * phones the one panel over the map (`Sheet`, at the bottom edge). Escape, a click outside and
- * `DialogClose` close it. It needs a `DialogTitle`, which `SheetHeader` gives it.
+ * A modal whose inside the caller lays out (a `SheetHeader`, then its content, a `SheetBody` and a
+ * `SheetFooter` where it has them), as tall as its content: centred on wider screens, on phones the
+ * one bottom sheet (`Drawer`). Escape, a click outside and `DialogClose` close it. It needs a
+ * `DialogTitle`, which `SheetHeader` gives it.
  */
-export function DialogPanel({ width, className, children, ...props }: DialogPanelProps) {
+export function DialogPanel({ open, onOpenChange, width, className, children, ...props }: DialogPanelProps) {
+  const phone = usePhone();
+  if (phone)
+    return (
+      <Drawer open={open} onOpenChange={onOpenChange} className={className} {...props}>
+        {children}
+      </Drawer>
+    );
   return (
-    <D.Portal>
-      <D.Overlay className={styles.overlay} />
-      <D.Content
-        asChild
-        className={cx(styles.dialog, className)}
-        style={width ? ({ '--dialog-width': `${width}px` } as CSSProperties) : undefined}
-        {...props}
-      >
-        <Sheet>{children}</Sheet>
-      </D.Content>
-    </D.Portal>
+    <D.Root open={open} onOpenChange={onOpenChange}>
+      <D.Portal>
+        <D.Overlay className={styles.overlay} />
+        <D.Content
+          asChild
+          className={cx(styles.dialog, className)}
+          style={width ? ({ '--dialog-width': `${width}px` } as CSSProperties) : undefined}
+          {...props}
+        >
+          <section>{children}</section>
+        </D.Content>
+      </D.Portal>
+    </D.Root>
   );
 }
 
-export interface SheetProps extends ComponentProps<'section'> {
-  /**
-   * `edge` (DialogPanel): full width at the bottom of the screen, over a dimmed page. `pill`: a
-   * card above the map widgets' pill, which stays in reach.
-   */
-  anchor?: 'edge' | 'pill';
+/** A sheet's content that scrolls, 16 px from its sides (on phones; nothing of its own elsewhere). */
+export function SheetBody({ className, ...props }: ComponentProps<'div'>) {
+  return <div className={cx(styles.sheetBody, className)} data-sheet-body {...props} />;
 }
 
 /**
- * The one panel over the map on phones: a bottom sheet with a grabber, its header a `SheetHeader`.
- * Every panel opened over the map uses it there (the ping composer, On the map, the bell, the
- * widgets opened from the pill); wider screens keep their dialogs, popovers and windows, so its
- * look applies at phone widths only.
+ * A sheet's band of buttons at its bottom, the same in every sheet: real buttons, a finger's height,
+ * sharing the width. Phones only: wider screens lay their own buttons out.
  */
-export function Sheet({ anchor = 'edge', className, children, ...props }: SheetProps) {
-  return (
-    <section className={cx(styles.bottomSheet, className)} data-anchor={anchor} {...props}>
-      <span className={styles.grabber} aria-hidden />
-      {children}
-    </section>
-  );
+export function SheetFooter({ className, ...props }: ComponentProps<'footer'>) {
+  return <footer className={cx(styles.sheetFooter, className)} data-sheet-footer {...props} />;
 }
 
 export interface SheetHeaderProps extends Omit<ComponentProps<'header'>, 'title'> {
@@ -193,7 +196,7 @@ export function SheetHeader({
     />
   );
   return (
-    <header className={cx(styles.sheetHeader, className)} {...props}>
+    <header className={cx(styles.sheetHeader, className)} data-sheet-header {...props}>
       {start}
       <div className={styles.sheetHeading}>
         {heading ??

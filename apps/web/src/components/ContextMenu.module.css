@@ -8,14 +8,6 @@
   display: contents;
 }
 
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 49;
-  background: var(--dbk-color-overlay);
-  animation: fade var(--dbk-motion-normal) var(--dbk-motion-easing);
-}
-
 .menu {
   position: fixed;
   z-index: 50;
@@ -53,16 +45,6 @@
     opacity: 0;
     transform: translateX(var(--menu-from, -4px));
   }
-}
-
-@keyframes fade {
-  from {
-    opacity: 0;
-  }
-}
-
-.grabber {
-  display: none;
 }
 
 .note {
@@ -287,43 +269,36 @@
   display: block;
 }
 
+/*
+ * On phones the menu is the body of the one bottom sheet (ui's Drawer, which has its handle, its
+ * header with the title and the X): rows a finger's height, their text at the sheet's side.
+ */
+.sheetBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 @media (max-width: 760px) {
   .menu[data-narrow] {
-    left: 0;
-    right: 0;
-    top: auto;
-    bottom: 0;
+    position: static;
     width: auto;
     min-width: 0;
     max-width: none;
-    max-height: 75dvh;
-    padding: 8px 12px calc(16px + env(safe-area-inset-bottom));
-    border-width: 1px 0 0;
-    border-radius: var(--dbk-radius-large) var(--dbk-radius-large) 0 0;
-    box-shadow: var(--dbk-shadow-large);
+    max-height: none;
+    padding: var(--dbk-space-1) calc(var(--sheet-pad, 16px) - 8px) var(--dbk-space-2);
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
     font-size: 15px;
-    animation: sheetUp var(--dbk-motion-normal) var(--dbk-motion-easing);
+    animation: none;
   }
 
-  @keyframes sheetUp {
-    from {
-      transform: translateY(24px);
-      opacity: 0;
-    }
-  }
-
-  .menu[data-narrow] .grabber {
-    display: block;
-    width: 36px;
-    height: 4px;
-    margin: 0 auto 8px;
-    border-radius: 999px;
-    background: var(--dbk-color-border-strong);
-  }
-
-  .menu[data-narrow] .title {
-    padding-bottom: 8px;
-    font-size: var(--dbk-font-size-small);
+  .menu[data-narrow]:focus {
+    outline: none;
   }
 
   .menu[data-narrow] .item {

@@ -21,15 +21,16 @@ import { useCachedData } from '../lib/maps';
 import { mapsKey, meKey } from '../lib/session-keys';
 import {
   Button,
-  Dialog,
   DialogPanel,
   IconButton,
   Popover,
   PopoverContent,
   PopoverTrigger,
+  SheetFooter,
   SheetHeader,
   SkeletonRows,
   Tooltip,
+  usePhone,
   useToast,
 } from '../ui';
 import shell from './AppShell.module.css';
@@ -38,7 +39,6 @@ import { pushState, turnPushOff, turnPushOn, type PushState } from '../lib/push'
 import { centreSystem, openAlertComposer, useAcknowledge, useBellSync, useIsFc } from '../map/alerts/api';
 import { PingCard } from '../map/alerts/PingDetails';
 import { useCardUndo } from '../map/alerts/usePingNow';
-import { usePhone } from '../map/widgets/storage';
 import styles from './NotificationsMenu.module.css';
 
 export const notificationsKey = ['notifications'] as const;
@@ -204,21 +204,21 @@ export function NotificationsMenu({ placement = 'rail' }: { placement?: 'rail' |
           {content}
         </PopoverContent>
       </Popover>
-      <Dialog open={open && phone} onOpenChange={onOpenChange}>
-        <DialogPanel
-          width={360}
-          aria-describedby={undefined}
-          // The sheet itself takes the focus: no focus ring greets a tap.
-          onOpenAutoFocus={(e) => {
-            e.preventDefault();
-            (e.currentTarget as HTMLElement | null)?.focus();
-          }}
-          onCloseAutoFocus={onCloseAutoFocus}
-        >
-          <SheetHeader title="Notifications" actions={headActions} />
-          {content}
-        </DialogPanel>
-      </Dialog>
+      <DialogPanel
+        open={open && phone}
+        onOpenChange={onOpenChange}
+        width={360}
+        aria-describedby={undefined}
+        // The sheet itself takes the focus: no focus ring greets a tap.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          (e.currentTarget as HTMLElement | null)?.focus();
+        }}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
+        <SheetHeader title="Notifications" actions={headActions} />
+        {content}
+      </DialogPanel>
     </>
   );
 }
@@ -415,7 +415,7 @@ function SendAlertButton({ onClick, returnFocus }: { onClick(): void; returnFocu
   const map = useAlertableMap();
   if (!map) return null;
   return (
-    <footer className={styles.foot}>
+    <SheetFooter className={styles.foot}>
       <DiscordPrompt mapId={map.id} returnTo={`/m/${map.slug}`} className={styles.discordPrompt} />
       <Button
         variant="inverse"
@@ -429,7 +429,7 @@ function SendAlertButton({ onClick, returnFocus }: { onClick(): void; returnFocu
       >
         Ping
       </Button>
-    </footer>
+    </SheetFooter>
   );
 }
 

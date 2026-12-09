@@ -48,6 +48,7 @@ import {
   MenuSeparator,
   MenuTrigger,
   Select,
+  SheetHeader,
   Skeleton,
   useToast,
 } from '../../ui';
@@ -128,7 +129,7 @@ function ConnectionIdentity({
   now,
   onClose,
   onSelectSystem,
-  handle,
+  phone,
 }: {
   connection: ConnectionDto;
   intel: ConnectionIntelDto | undefined;
@@ -137,7 +138,8 @@ function ConnectionIdentity({
   now: number;
   onClose(): void;
   onSelectSystem(id: number): void;
-  handle: ReactNode;
+  /** In the phone sheet: the ends in the sheet's header, the rest under it. */
+  phone: boolean;
 }) {
   const wormhole = c.type === 'wormhole';
   const life = gameLifetime(c, now);
@@ -148,80 +150,88 @@ function ConnectionIdentity({
       <span className={styles.endName}>{name}</span>
     </button>
   );
+  const ends = (
+    <h2 className={styles.ends}>
+      {end(c.source, names.source)}
+      <ArrowLeftRight aria-label="to" className={styles.between} />
+      {end(c.target, names.target)}
+    </h2>
+  );
+  const Box = phone ? 'div' : 'header';
   return (
-    <header className={sidebarStyles.identity} data-identity>
-      {handle}
-      <div className={sidebarStyles.identityTop}>
-        <h2 className={styles.ends}>
-          {end(c.source, names.source)}
-          <ArrowLeftRight aria-label="to" className={styles.between} />
-          {end(c.target, names.target)}
-        </h2>
-        <span className={sidebarStyles.identityActions}>
-          <IconButton size="sm" label="Close" tooltipSide="left" icon={<X />} onClick={onClose} />
-        </span>
-      </div>
-      <p className={sidebarStyles.where}>
-        <span className={sidebarStyles.space}>{typeLine(c, intel)}</span>
-        {wormhole && (
-          <>
-            <span>{SHIP_SIZE_TEXT[c.shipSize]}</span>
-          </>
+    <>
+      {phone && <SheetHeader title={`${names.source} to ${names.target}`} heading={ends} onClose={onClose} />}
+      <Box className={sidebarStyles.identity} data-identity>
+        {!phone && (
+          <div className={sidebarStyles.identityTop}>
+            {ends}
+            <span className={sidebarStyles.identityActions}>
+              <IconButton size="sm" label="Close" tooltipSide="left" icon={<X />} onClick={onClose} />
+            </span>
+          </div>
         )}
-      </p>
-      {wormhole && (
-        <div className={styles.states}>
-          <Badge
-            dot
-            color={MASS_TOKEN[c.massStatus]}
-            title={`Mass ${MASS_WORD[c.massStatus].toLowerCase()}: ${MASS_MEANING[c.massStatus]}`}
-          >
-            {MASS_WORD[c.massStatus]}
-          </Badge>
-          {life !== 'day' ? (
+        <p className={sidebarStyles.where}>
+          <span className={sidebarStyles.space}>{typeLine(c, intel)}</span>
+          {wormhole && (
+            <>
+              <span>{SHIP_SIZE_TEXT[c.shipSize]}</span>
+            </>
+          )}
+        </p>
+        {wormhole && (
+          <div className={styles.states}>
             <Badge
               dot
-              color={cssVar(life === '4h' ? 'edge-time-eol' : 'edge-time-critical')}
-              title={`Reliable lifetime: ${GAME_LIFETIME_LABEL[life]}`}
+              color={MASS_TOKEN[c.massStatus]}
+              title={`Mass ${MASS_WORD[c.massStatus].toLowerCase()}: ${MASS_MEANING[c.massStatus]}`}
             >
-              {GAME_LIFETIME_SHORT[life]}
-              {eol ? `, ${eol}` : ''}
+              {MASS_WORD[c.massStatus]}
             </Badge>
-          ) : (
-            <Badge variant="outline" title={`Reliable lifetime: ${GAME_LIFETIME_LABEL.day}`}>
-              {GAME_LIFETIME_SHORT.day}
-            </Badge>
-          )}
-          {c.massSaved && (
-            <Badge
-              tone="warning"
-              icon={<PiggyBank aria-hidden />}
-              title="Someone saves its mass: do not roll it"
-            >
-              Mass saved
-            </Badge>
-          )}
-          {c.rolling && c.type === 'wormhole' && (
-            <Badge tone="accent" icon={<RefreshCw aria-hidden />} title="Someone is rolling it">
-              Rolling
-            </Badge>
-          )}
-          {c.dangerous && (
-            <Badge tone="danger" icon={<TriangleAlert aria-hidden />}>
-              Dangerous
-            </Badge>
-          )}
-          {c.bubbled !== 'none' && (
-            <Badge tone="warning">
-              Bubbled{' '}
-              {c.bubbled === 'both'
-                ? 'both ends'
-                : `at ${c.bubbled === 'source' ? names.source : names.target}`}
-            </Badge>
-          )}
-        </div>
-      )}
-    </header>
+            {life !== 'day' ? (
+              <Badge
+                dot
+                color={cssVar(life === '4h' ? 'edge-time-eol' : 'edge-time-critical')}
+                title={`Reliable lifetime: ${GAME_LIFETIME_LABEL[life]}`}
+              >
+                {GAME_LIFETIME_SHORT[life]}
+                {eol ? `, ${eol}` : ''}
+              </Badge>
+            ) : (
+              <Badge variant="outline" title={`Reliable lifetime: ${GAME_LIFETIME_LABEL.day}`}>
+                {GAME_LIFETIME_SHORT.day}
+              </Badge>
+            )}
+            {c.massSaved && (
+              <Badge
+                tone="warning"
+                icon={<PiggyBank aria-hidden />}
+                title="Someone saves its mass: do not roll it"
+              >
+                Mass saved
+              </Badge>
+            )}
+            {c.rolling && c.type === 'wormhole' && (
+              <Badge tone="accent" icon={<RefreshCw aria-hidden />} title="Someone is rolling it">
+                Rolling
+              </Badge>
+            )}
+            {c.dangerous && (
+              <Badge tone="danger" icon={<TriangleAlert aria-hidden />}>
+                Dangerous
+              </Badge>
+            )}
+            {c.bubbled !== 'none' && (
+              <Badge tone="warning">
+                Bubbled{' '}
+                {c.bubbled === 'both'
+                  ? 'both ends'
+                  : `at ${c.bubbled === 'source' ? names.source : names.target}`}
+              </Badge>
+            )}
+          </div>
+        )}
+      </Box>
+    </>
   );
 }
 
@@ -705,8 +715,9 @@ export function ConnectionSidebar({
       open={open}
       resetKey={connection.id}
       onCover={onCover}
+      onClose={onClose}
       note={note}
-      header={(handle) => (
+      header={(phone) => (
         <ConnectionIdentity
           connection={connection}
           intel={intel.data}
@@ -715,7 +726,7 @@ export function ConnectionSidebar({
           now={now}
           onClose={onClose}
           onSelectSystem={onSelectSystem}
-          handle={handle}
+          phone={phone}
         />
       )}
     >

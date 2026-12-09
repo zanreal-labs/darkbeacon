@@ -12,7 +12,7 @@ import {
 } from '@darkbeacon/shared';
 import { meKey } from '../../lib/session-keys';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../../test/setup';
-import { Dialog, DialogPanel, Toaster, TooltipProvider } from '../../ui';
+import { DialogPanel, Toaster, TooltipProvider } from '../../ui';
 import { AlertComposer, type AlertSystem, type PickRequest } from './AlertComposer';
 
 const MAP_ID = 'map-1';
@@ -125,22 +125,20 @@ function compose(
   function Harness() {
     const [open, setOpen] = useState(true);
     return (
-      <Dialog open={open}>
-        <DialogPanel aria-describedby={undefined}>
-          <AlertComposer
-            mapId={MAP_ID}
-            mapName="Home chain"
-            systems={SYSTEMS}
-            initialSystem={initialSystem}
-            canStrategic={canStrategic}
-            {...(onPick ? { onPick } : {})}
-            onDone={() => {
-              onDone();
-              setOpen(false);
-            }}
-          />
-        </DialogPanel>
-      </Dialog>
+      <DialogPanel open={open} onOpenChange={setOpen} aria-describedby={undefined}>
+        <AlertComposer
+          mapId={MAP_ID}
+          mapName="Home chain"
+          systems={SYSTEMS}
+          initialSystem={initialSystem}
+          canStrategic={canStrategic}
+          {...(onPick ? { onPick } : {})}
+          onDone={() => {
+            onDone();
+            setOpen(false);
+          }}
+        />
+      </DialogPanel>
     );
   }
   const view = renderWithProviders(

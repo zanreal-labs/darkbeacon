@@ -156,6 +156,11 @@
   min-height: 0;
 }
 
+/* There Character activity is in the sheet's band (ui's SheetFooter), as every sheet's actions. */
+.panel[data-bare] .panelFooter {
+  display: none;
+}
+
 .panelHeader {
   display: flex;
   align-items: baseline;

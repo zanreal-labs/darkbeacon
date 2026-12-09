@@ -8,6 +8,7 @@ export * from './Checkbox';
 export * from './Choice';
 export * from './cx';
 export * from './Dialog';
+export * from './Drawer';
 export * from './EmptyState';
 export * from './Field';
 export * from './Input';

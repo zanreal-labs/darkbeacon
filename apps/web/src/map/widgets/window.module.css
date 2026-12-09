@@ -1,7 +1,6 @@
 /*
- * The widget windows: a 26 px title bar over content that scrolls on its own; on phones a dock of
- * the shown widgets and one sheet above it (Wanderer's mobile widgets), the one panel every phone
- * panel is (ui's Sheet and SheetHeader).
+ * The widget windows: a 26 px title bar over content that scrolls on its own; on phones a pill of
+ * the shown widgets floating over the one sheet they open in (ui's PanelDrawer and SheetHeader).
  */
 
 /* The layer the windows float in: the map below the top bar. Only the windows take the pointer. */
@@ -386,26 +385,25 @@
   color: var(--dbk-color-danger-contrast);
 }
 
-/* The page dimmed behind the sheet, as behind every panel over the map. */
-.backdrop {
-  position: absolute;
-  z-index: 8;
-  inset: 0;
-  border: 0;
-  background: var(--dbk-color-overlay);
+/*
+ * The sheet the widgets open in (ui's PanelDrawer): the pill floats over its bottom, so its body and
+ * band end above the pill (its height, its gap to the home indicator, 8 px).
+ */
+.sheetDrawer {
+  --drawer-under: calc(56px + 10px + 8px + env(safe-area-inset-bottom, 0px));
 }
 
-/*
- * The sheet (ui's Sheet above the pill) is on the raised surface every panel has: what the widgets
- * paint on their own surface (sticky table heads, a focused field) takes it too.
- */
+/* Where the open widget's sheet content goes; the widget fills it. */
+.sheetSlot,
 .sheet {
-  --dbk-color-surface: var(--dbk-color-surface-raised);
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
 }
 
 /* Its header opens the window's menu on a long press: no text selection or callout there. */
 .sheet > header {
-  touch-action: none;
   -webkit-touch-callout: none;
   user-select: none;
 }
@@ -420,17 +418,6 @@
   scrollbar-width: none;
 }
 
-/* The band's buttons at the title bar's touch size. */
-.sheet .footer {
-  --dbk-control-height-small: 44px;
-  gap: 0;
-  padding: 0 0 0 16px;
-}
-
-.sheet .footer :is(:global(button), :global(a)) {
-  width: 36px;
-}
-
 /* System info's title bar grows with the system's name, which is never cut. */
 .titleBar:has([data-identity]) {
   height: auto;
@@ -438,9 +425,10 @@
   padding-block: 3px;
 }
 
+/* The body as every sheet's (ui's SheetBody): 16 px sides, 12 px above and below. */
 .sheet .body {
-  --widget-pad: 16px;
-  padding: 6px var(--widget-pad) 12px;
+  --widget-pad: var(--sheet-pad, 16px);
+  padding: var(--dbk-space-3) var(--widget-pad);
 }
 
 /* Rows in a sheet are tapped: a finger's height (44 px) for each row and the buttons in it. */

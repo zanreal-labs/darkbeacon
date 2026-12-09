@@ -242,10 +242,14 @@ describe('the message of the day', () => {
     ).toEqual(['Message of the day']);
     expect(within(motdWindow()!).getByRole('link', { name: 'zkill' })).toBeTruthy();
     await user.click(within(motdWindow()!).getByRole('button', { name: 'Close Message of the day' }));
-    expect(motdWindow()).toBeNull();
+    // The sheet slides away (it shows the message until it is gone).
+    const button = within(dock).getByRole('button', { name: 'Message of the day' });
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(motdWindow()!.closest('[role="dialog"]')!.getAttribute('data-state')).toBe('closed');
     // Closed, not hidden: the dock still has it.
-    await user.click(within(dock).getByRole('button', { name: 'Message of the day' }));
-    expect(motdWindow()).toBeTruthy();
+    await user.click(button);
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(motdWindow()!.closest('[role="dialog"]')!.getAttribute('data-state')).toBe('open');
   });
 
   it('opens by itself on a phone only the first time it sees the message, then again once it changes', () => {

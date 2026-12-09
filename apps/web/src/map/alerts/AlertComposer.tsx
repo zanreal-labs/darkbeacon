@@ -56,7 +56,6 @@ import {
   Button,
   Checkbox,
   ConfirmDialog,
-  Dialog,
   DialogPanel,
   Field,
   IconButton,
@@ -65,6 +64,7 @@ import {
   Kbd,
   SearchPicker,
   Select,
+  SheetFooter,
   SheetHeader,
   SkeletonRows,
   Textarea,
@@ -279,7 +279,7 @@ export function AlertButton({
           setOpen(true);
         }}
       />
-      <Dialog
+      <DialogPanel
         open={open}
         onOpenChange={(next) => {
           setOpen(next);
@@ -289,42 +289,39 @@ export function AlertButton({
             setMessage(null);
           }
         }}
+        width={440}
+        className={styles.panel}
+        aria-describedby={undefined}
+        // The map's own keys (F, C, L, /) stay with the map while the dialog has the focus.
+        onKeyDown={(e) => e.stopPropagation()}
+        onOpenAutoFocus={(e) => {
+          // On touch screens the dialog itself: no focus ring greets a tap, no keyboard pops up.
+          if (window.matchMedia?.('(pointer: coarse)').matches) {
+            e.preventDefault();
+            (e.currentTarget as HTMLElement | null)?.focus();
+          }
+        }}
+        onCloseAutoFocus={giveFocusBack}
       >
-        <DialogPanel
-          width={440}
-          className={styles.panel}
-          aria-describedby={undefined}
-          // The map's own keys (F, C, L, /) stay with the map while the dialog has the focus.
-          onKeyDown={(e) => e.stopPropagation()}
-          onOpenAutoFocus={(e) => {
-            // On touch screens the dialog itself: no focus ring greets a tap, no keyboard pops up.
-            if (window.matchMedia?.('(pointer: coarse)').matches) {
-              e.preventDefault();
-              (e.currentTarget as HTMLElement | null)?.focus();
-            }
-          }}
-          onCloseAutoFocus={giveFocusBack}
-        >
-          {open && (
-            <AlertComposer
-              mapId={mapId}
-              mapName={mapName}
-              systems={choices}
-              initialSystem={asked ?? selected}
-              canStrategic={canStrategic}
-              isFc={isFc}
-              resume={resume}
-              {...(message ? { initialMessage: message } : {})}
-              {...(pickSystem ? { onPick: pick } : {})}
-              onDone={() => {
-                closing.current = 'sent';
-                setOpen(false);
-                setResume(null);
-              }}
-            />
-          )}
-        </DialogPanel>
-      </Dialog>
+        {open && (
+          <AlertComposer
+            mapId={mapId}
+            mapName={mapName}
+            systems={choices}
+            initialSystem={asked ?? selected}
+            canStrategic={canStrategic}
+            isFc={isFc}
+            resume={resume}
+            {...(message ? { initialMessage: message } : {})}
+            {...(pickSystem ? { onPick: pick } : {})}
+            onDone={() => {
+              closing.current = 'sent';
+              setOpen(false);
+              setResume(null);
+            }}
+          />
+        )}
+      </DialogPanel>
     </>
   );
 }
@@ -644,7 +641,7 @@ function ComposerSteps({
               </ul>
             </>
           )}
-          <div className={styles.footerStart}>
+          <SheetFooter className={styles.footerStart}>
             <Button
               size="sm"
               variant="ghost"
@@ -653,7 +650,7 @@ function ComposerSteps({
             >
               {list.length > 0 ? 'Edit presets' : 'New preset'}
             </Button>
-          </div>
+          </SheetFooter>
         </Panel>
       );
     }
@@ -1190,7 +1187,7 @@ function Confirm({
         />
         <SendError error={error} />
       </div>
-      <div className={styles.footer}>
+      <SheetFooter className={styles.footer}>
         {onSave && differs && (
           <>
             {preset.id && (
@@ -1225,7 +1222,7 @@ function Confirm({
         >
           Ping
         </Button>
-      </div>
+      </SheetFooter>
     </Panel>
   );
 }
@@ -1293,7 +1290,7 @@ function CustomAlert({
         </Field>
         <DetailsForm value={details} onChange={setDetails} systems={systems} />
         <SendError error={error} />
-        <div className={styles.footer}>
+        <SheetFooter className={styles.footer}>
           <Button
             type="submit"
             size="sm"
@@ -1304,7 +1301,7 @@ function CustomAlert({
           >
             Ping
           </Button>
-        </div>
+        </SheetFooter>
       </form>
     </Panel>
   );
@@ -1366,7 +1363,7 @@ function PresetEditor({
           onCheckedChange={(on) => setRequiresSystem(on === true)}
           label="Needs a system"
         />
-        <div className={styles.footer}>
+        <SheetFooter className={styles.footer}>
           <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
             Cancel
           </Button>
@@ -1379,7 +1376,7 @@ function PresetEditor({
           >
             Save preset
           </Button>
-        </div>
+        </SheetFooter>
       </form>
     </Panel>
   );
