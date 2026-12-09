@@ -17,6 +17,7 @@ import {
   useEdgesState,
   useNodesState,
   useReactFlow,
+  useStoreApi,
   type OnSelectionChangeParams,
   type Viewport,
 } from '@xyflow/react';
@@ -105,6 +106,17 @@ const isViewport = (v: Viewport | null): v is Viewport =>
 function typing(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
+}
+
+/**
+ * The system under where a connection being drawn was let go, by mouse or by finger: React Flow
+ * links only on the small dots, so a drop on the rest of a system's box is found here.
+ */
+export function systemAtRelease(event: MouseEvent | TouchEvent, doc: Document = document): string | null {
+  const point = 'changedTouches' in event ? event.changedTouches[0] : event;
+  if (!point) return null;
+  const node = doc.elementFromPoint(point.clientX, point.clientY)?.closest<HTMLElement>('.react-flow__node');
+  return node?.dataset.id ?? null;
 }
 
 /**
@@ -271,6 +283,7 @@ export function MapCanvas({
   // A right drag pans in the drag-to-select mode; its release must not open the pane menu.
   const rightDrag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const rf = useReactFlow<SystemNodeType, ConnectionEdgeType>();
+  const flow = useStoreApi<SystemNodeType, ConnectionEdgeType>();
   const [nodes, setNodes, onNodesChange] = useNodesState<SystemNodeType>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<ConnectionEdgeType>([]);
   const opened = useRef(false);
@@ -1039,9 +1052,24 @@ export function MapCanvas({
             target: nodeId ? { kind: 'system', id: nodeId } : null,
           })
         }
-        onConnectEnd={() => presence?.publish.activity.end('link')}
+        onConnectEnd={(event, connection) => {
+          presence?.publish.activity.end('link');
+          const from = connection.fromNode?.id;
+          // Let go on a dot of another system: onConnect below has linked them already.
+          if (!from || (connection.isValid && connection.toNode?.id !== from)) return;
+          // Let go anywhere else on a system: the same link, as if on its dot.
+          const to = systemAtRelease(event);
+          if (to && to !== from && rf.getNode(to)) void store.addConnection(Number(from), Number(to));
+        }}
         onConnect={({ source, target }) => {
           if (source !== target) void store.addConnection(Number(source), Number(target));
+        }}
+        onNodeClick={(_, node) => {
+          // A dot tapped, then anywhere on another system (a tap on its dot links on its own).
+          const from = flow.getState().connectionClickStartHandle?.nodeId;
+          if (!from || from === node.id) return;
+          flow.setState({ connectionClickStartHandle: null });
+          void store.addConnection(Number(from), Number(node.id));
         }}
         onNodeMouseEnter={(e, node) =>
           lookUpLater({

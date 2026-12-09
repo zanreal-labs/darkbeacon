@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { Activity, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw/http';
 import { ReactFlowProvider } from '@xyflow/react';
 import { routes, type UniverseSystemDto } from '@darkbeacon/shared';
@@ -11,7 +11,7 @@ import { JumpPage } from '../screens/JumpPage';
 import { connectionFixture, MAP_ID, meFixture, systemFixture } from '../test/fixtures';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../test/setup';
 import { ToastProvider, TooltipProvider } from '../ui';
-import { MapCanvas } from './MapCanvas';
+import { MapCanvas, systemAtRelease } from './MapCanvas';
 import { emptyMapState, type MapState } from './mapState';
 
 installFlowMocks();
@@ -263,5 +263,120 @@ describe('MapCanvas first view under widget windows', () => {
     // Windows on the left move the middle right by half their width, on the right left by half.
     expect(await opened({ coveredLeft: 400, coverReady: false })).toBeCloseTo(free + 200, 0);
     expect(await opened({ coveredRight: 400 })).toBeCloseTo(free - 200, 0);
+  });
+});
+
+describe('MapCanvas drawing a connection', () => {
+  /** Draws from the right dot of J31000001 and lets go on what `dropOn` picks. */
+  const draw = async (dropOn: (node: (id: number) => HTMLElement) => Element) => {
+    const store = { moveSystems: vi.fn(), addConnection: vi.fn() };
+    const { container, unmount } = renderWithProviders(
+      <Frame>
+        <ReactFlowProvider>
+          <div style={{ width: 800, height: 600 }}>
+            <MapCanvas
+              mapId={MAP_ID}
+              state={chain()}
+              loaded
+              labels={[]}
+              systemLabels={[]}
+              universe={universe}
+              can={mapPermissions('member')}
+              store={store}
+              onSelect={() => {}}
+              focus={null}
+              onMenu={() => {}}
+            />
+          </div>
+        </ReactFlowProvider>
+      </Frame>,
+    );
+    const node = (id: number) => container.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)!;
+    await waitFor(() => expect(node(31000002)?.style.visibility).toBe('visible'));
+    const dot = node(31000001).querySelector('.react-flow__handle[data-handleid="right"]')!;
+    const drop = dropOn(node);
+    // jsdom lays nothing out: what is under the pointer is said here, the dot first, then the drop.
+    const elementFromPoint = document.elementFromPoint;
+    document.elementFromPoint = (x: number) => (x === 1 ? dot : drop);
+    try {
+      fireEvent.mouseDown(dot, { button: 0, clientX: 1, clientY: 1 });
+      fireEvent.mouseMove(document, { clientX: 4000, clientY: 4000 });
+      fireEvent.mouseUp(document, { clientX: 4000, clientY: 4000 });
+    } finally {
+      document.elementFromPoint = elementFromPoint;
+      unmount();
+    }
+    return store.addConnection;
+  };
+
+  it('links two systems when let go anywhere on the other system, not only on its dot', async () => {
+    const add = await draw((node) => within(node(31000002)).getByText('J31000002'));
+    expect(add).toHaveBeenCalledOnce();
+    expect(add).toHaveBeenCalledWith(31000001, 31000002);
+  });
+
+  it('links once when let go on a dot of the other system, as before', async () => {
+    const add = await draw((node) =>
+      node(31000002).querySelector('.react-flow__handle[data-handleid="left"]')!,
+    );
+    expect(add).toHaveBeenCalledOnce();
+    expect(add).toHaveBeenCalledWith(31000001, 31000002);
+  });
+
+  it('links a dot tapped, then anywhere on the other system tapped', async () => {
+    const store = { moveSystems: vi.fn(), addConnection: vi.fn() };
+    const { container } = renderWithProviders(
+      <Frame>
+        <ReactFlowProvider>
+          <div style={{ width: 800, height: 600 }}>
+            <MapCanvas
+              mapId={MAP_ID}
+              state={chain()}
+              loaded
+              labels={[]}
+              systemLabels={[]}
+              universe={universe}
+              can={mapPermissions('member')}
+              store={store}
+              onSelect={() => {}}
+              focus={null}
+              onMenu={() => {}}
+            />
+          </div>
+        </ReactFlowProvider>
+      </Frame>,
+    );
+    const node = (id: number) => container.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)!;
+    await waitFor(() => expect(node(31000002)?.style.visibility).toBe('visible'));
+    fireEvent.click(node(31000001).querySelector('.react-flow__handle[data-handleid="right"]')!);
+    expect(store.addConnection).not.toHaveBeenCalled();
+    fireEvent.click(within(node(31000002)).getByText('J31000002'));
+    expect(store.addConnection).toHaveBeenCalledOnce();
+    expect(store.addConnection).toHaveBeenCalledWith(31000001, 31000002);
+    // The tap linked: the next tap on a system is an ordinary one.
+    fireEvent.click(within(node(31000001)).getByText('J31000001'));
+    expect(store.addConnection).toHaveBeenCalledOnce();
+  });
+
+  it('links nothing when let go on the same system or on the empty canvas', async () => {
+    expect(await draw((node) => within(node(31000001)).getByText('J31000001'))).not.toHaveBeenCalled();
+    expect(
+      await draw((node) => node(31000001).closest('.react-flow')!.querySelector('.react-flow__pane')!),
+    ).not.toHaveBeenCalled();
+  });
+});
+
+describe('systemAtRelease', () => {
+  it('finds the system under a finger let go anywhere on its box, and nothing beside it', () => {
+    const node = document.createElement('div');
+    node.className = 'react-flow__node';
+    node.dataset.id = '31000002';
+    const name = node.appendChild(document.createElement('span'));
+    const elementFromPoint = vi.fn((): Element => name);
+    const touch = { changedTouches: [{ clientX: 30, clientY: 40 }] } as unknown as TouchEvent;
+    expect(systemAtRelease(touch, { elementFromPoint } as unknown as Document)).toBe('31000002');
+    expect(elementFromPoint).toHaveBeenCalledWith(30, 40);
+    elementFromPoint.mockReturnValue(document.createElement('div'));
+    expect(systemAtRelease(touch, { elementFromPoint } as unknown as Document)).toBeNull();
   });
 });
