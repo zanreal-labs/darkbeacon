@@ -10,7 +10,7 @@ import { mapPermissions } from '../lib/roles';
 import { JumpPage } from '../screens/JumpPage';
 import { connectionFixture, MAP_ID, meFixture, systemFixture } from '../test/fixtures';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../test/setup';
-import { ToastProvider, TooltipProvider } from '../ui';
+import { Toaster, TooltipProvider } from '../ui';
 import { MapCanvas, systemAtRelease } from './MapCanvas';
 import { emptyMapState, type MapState } from './mapState';
 
@@ -66,26 +66,25 @@ describe('MapCanvas read-only (public view)', () => {
     const store = { moveSystems: vi.fn(), addConnection: vi.fn() };
     const { container } = renderWithProviders(
       <TooltipProvider>
-        <ToastProvider>
-          <ReactFlowProvider>
-            <div style={{ width: 800, height: 600 }}>
-              <MapCanvas
-                mapId={MAP_ID}
-                state={chain()}
-                loaded
-                labels={[]}
-                systemLabels={[]}
-                universe={universe}
-                can={mapPermissions('viewer')}
-                store={store}
-                onSelect={() => {}}
-                focus={null}
-                onMenu={onMenu}
-                readOnly
-              />
-            </div>
-          </ReactFlowProvider>
-        </ToastProvider>
+        <ReactFlowProvider>
+          <div style={{ width: 800, height: 600 }}>
+            <MapCanvas
+              mapId={MAP_ID}
+              state={chain()}
+              loaded
+              labels={[]}
+              systemLabels={[]}
+              universe={universe}
+              can={mapPermissions('viewer')}
+              store={store}
+              onSelect={() => {}}
+              focus={null}
+              onMenu={onMenu}
+              readOnly
+            />
+          </div>
+        </ReactFlowProvider>
+        <Toaster />
       </TooltipProvider>,
     );
 
@@ -144,7 +143,8 @@ function SignedInMap() {
 function Frame({ children }: { children: ReactNode }) {
   return (
     <TooltipProvider>
-      <ToastProvider>{children}</ToastProvider>
+      {children}
+      <Toaster />
     </TooltipProvider>
   );
 }

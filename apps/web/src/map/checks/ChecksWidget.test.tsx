@@ -6,7 +6,7 @@ import { http, HttpResponse } from 'msw/http';
 import { buildPath, routes, type MapPreferencesDto, type SiteCheckDto } from '@darkbeacon/shared';
 import { MAP_ID } from '../../test/fixtures';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../../test/setup';
-import { ToastProvider, TooltipProvider } from '../../ui';
+import { Toaster, TooltipProvider } from '../../ui';
 import { emptyMapState, type MapState } from '../mapState';
 import {
   CHAIN_LABELS,
@@ -70,11 +70,12 @@ function Harness({ map = state }: { map?: MapState }) {
 
 const renderChecks = (map?: MapState) =>
   renderWithProviders(
-    <ToastProvider>
+    <>
       <TooltipProvider>
         <Harness map={map} />
       </TooltipProvider>
-    </ToastProvider>,
+      <Toaster />
+    </>,
   );
 
 /** A result row's text as read: name, sites, then how far. */

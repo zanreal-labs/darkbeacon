@@ -11,7 +11,7 @@ import {
   type SaveAlertPresetInput,
 } from '@darkbeacon/shared';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../../test/setup';
-import { Dialog, DialogPanel, ToastProvider, TooltipProvider } from '../../ui';
+import { Dialog, DialogPanel, Toaster, TooltipProvider } from '../../ui';
 import { AlertComposer, type AlertSystem, type PickRequest } from './AlertComposer';
 
 const MAP_ID = 'map-1';
@@ -144,9 +144,8 @@ function compose(
   }
   renderWithProviders(
     <TooltipProvider>
-      <ToastProvider>
-        <Harness />
-      </ToastProvider>
+      <Harness />
+      <Toaster />
     </TooltipProvider>,
   );
   return { onDone };
@@ -197,8 +196,7 @@ describe('alerting the map', () => {
     await user.click(await pingRow(/^Hostiles in J130256/));
     await waitFor(() => expect(sent).toMatchObject([{ level: 'strategic', severity: 'danger' }]));
     const toast = (await screen.findByText('Strategic ping sent to everyone')).closest('li')!;
-    expect(toast.getAttribute('data-tone')).toBe('danger');
-    expect(toast.hasAttribute('data-strong')).toBe(true);
+    expect(toast.getAttribute('data-type')).toBe('error');
   });
 
   it('says so when the Undo comes too late', async () => {

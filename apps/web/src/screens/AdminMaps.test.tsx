@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 import { buildPath, routes, type AdminMapDto } from '@darkbeacon/shared';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../test/setup';
-import { ToastProvider, TooltipProvider } from '../ui';
+import { Toaster, TooltipProvider } from '../ui';
 import { AdminMapsTab } from './AdminMaps';
 
 installFlowMocks();
@@ -43,9 +43,8 @@ describe('AdminMapsTab', () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     renderWithProviders(
       <TooltipProvider>
-        <ToastProvider>
-          <AdminMapsTab />
-        </ToastProvider>
+        <AdminMapsTab />
+        <Toaster />
       </TooltipProvider>,
     );
 

@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 import { routes, type AlertPresetDto, type UniverseSystemDto } from '@darkbeacon/shared';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../../test/setup';
-import { ToastProvider, TooltipProvider } from '../../ui';
+import { Toaster, TooltipProvider } from '../../ui';
 import { AlertButton, type AlertSystem } from './AlertComposer';
 import { openAlertComposer } from './api';
 import { usePickSystem } from './PickSystem';
@@ -105,9 +105,8 @@ function Map({ selected = null }: { selected?: number | null }) {
 function render(selected: number | null = null) {
   return renderWithProviders(
     <TooltipProvider>
-      <ToastProvider>
-        <Map selected={selected} />
-      </ToastProvider>
+      <Map selected={selected} />
+      <Toaster />
     </TooltipProvider>,
   );
 }

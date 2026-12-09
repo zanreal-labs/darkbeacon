@@ -14,7 +14,7 @@ import {
   type StreamSnapshotDto,
   type UniverseSystemDto,
 } from '@darkbeacon/shared';
-import { AlertTriangle, Import, PanelRight, Plus, Radio, Waypoints, X } from 'lucide-react';
+import { AlertTriangle, Import, PanelRight, Plus, Radio, Waypoints } from 'lucide-react';
 import Link from 'next/link';
 import { ContextMenu, type MenuItem } from '../components/ContextMenu';
 import { chainPresenceHint, useChainPresence } from '../lib/chain-presence';
@@ -1085,22 +1085,6 @@ export function MapView({
         )}
 
         <AccessIntro />
-
-        <ul className={styles.notices} aria-live="polite">
-          {store.notices.map((n) => (
-            <li key={n.id} className={styles.toast}>
-              <AlertTriangle className={styles.toastIcon} aria-hidden />
-              <span className={styles.toastText}>{n.message}</span>
-              <IconButton
-                size="sm"
-                label="Dismiss"
-                tooltip={false}
-                icon={<X />}
-                onClick={() => store.dismiss(n.id)}
-              />
-            </li>
-          ))}
-        </ul>
 
         {menu && menuContent && menuContent.items.length > 0 && (
           <ContextMenu x={menu.x} y={menu.y} {...menuContent} onClose={closeMenu} />

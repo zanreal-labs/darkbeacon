@@ -10,7 +10,7 @@ import {
   type SupportTicketGroupDto,
 } from '@darkbeacon/shared';
 import { renderWithProviders, setupMockServer } from '../test/setup';
-import { ToastProvider, TooltipProvider } from '../ui';
+import { Toaster, TooltipProvider } from '../ui';
 import { SupportScreen } from './SupportPage';
 
 // Radix measures, scrolls and captures the pointer in selects, which jsdom cannot.
@@ -73,9 +73,8 @@ const server = setupMockServer(
 function renderHub() {
   return renderWithProviders(
     <TooltipProvider>
-      <ToastProvider>
-        <SupportScreen />
-      </ToastProvider>
+      <SupportScreen />
+      <Toaster />
     </TooltipProvider>,
   );
 }

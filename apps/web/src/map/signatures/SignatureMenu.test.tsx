@@ -17,7 +17,7 @@ import type { MenuItem } from '../../components/ContextMenu';
 import { mapPermissions } from '../../lib/roles';
 import { connectionFixture, MAP_ID, signatureFixture } from '../../test/fixtures';
 import { renderWithProviders, setupMockServer } from '../../test/setup';
-import { ToastProvider, TooltipProvider } from '../../ui';
+import { Toaster, TooltipProvider } from '../../ui';
 import { OPEN_ALERT_EVENT } from '../alerts/api';
 import { OPEN_SITE_CHECKS_EVENT } from '../checks/useSiteChecks';
 import { useMapStore } from '../useMapStore';
@@ -287,7 +287,8 @@ function Section({
 const render = (ui: ReactElement) =>
   renderWithProviders(
     <TooltipProvider>
-      <ToastProvider>{ui}</ToastProvider>
+      {ui}
+      <Toaster />
     </TooltipProvider>,
   );
 

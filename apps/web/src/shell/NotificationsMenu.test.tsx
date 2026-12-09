@@ -12,7 +12,7 @@ import {
 } from '@darkbeacon/shared';
 import { mapsKey } from '../lib/session-keys';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../test/setup';
-import { ToastProvider, TooltipProvider } from '../ui';
+import { Toaster, TooltipProvider } from '../ui';
 import { AlertButton } from '../map/alerts/AlertComposer';
 import { PingBanners } from '../map/alerts/PingBanners';
 import { OPEN_ALERT_EVENT } from '../map/alerts/api';
@@ -84,12 +84,11 @@ function open(
   window.history.replaceState(null, '', path);
   const view = renderWithProviders(
     <TooltipProvider>
-      <ToastProvider>
-        <NotificationsMenu />
-        {/* The map's top bar, with the composer the bell opens. */}
-        {composer && <AlertButton mapId={MAP.id} mapName={MAP.name} systems={[]} selected={null} />}
-        {banners && <PingBanners mapId={MAP.id} onSelectSystem={() => {}} />}
-      </ToastProvider>
+      <NotificationsMenu />
+      {/* The map's top bar, with the composer the bell opens. */}
+      {composer && <AlertButton mapId={MAP.id} mapName={MAP.name} systems={[]} selected={null} />}
+      {banners && <PingBanners mapId={MAP.id} onSelectSystem={() => {}} />}
+      <Toaster />
     </TooltipProvider>,
   );
   act(() => {

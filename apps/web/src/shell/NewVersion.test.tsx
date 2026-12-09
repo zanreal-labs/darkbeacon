@@ -3,14 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { act, screen } from '@testing-library/react';
 import { announceUpdate } from '../pwa/update';
 import { renderWithProviders } from '../test/setup';
-import { TooltipProvider } from '../ui';
+import { Toaster, TooltipProvider } from '../ui';
 import { NewVersion } from './NewVersion';
 
 describe('the new version notice', () => {
-  it('is the one notice when a new service worker waits, and shows once however often it is told', () => {
+  it('is the one notice when a new service worker waits, and shows once however often it is told', async () => {
     renderWithProviders(
       <TooltipProvider>
         <NewVersion />
+        <Toaster />
       </TooltipProvider>,
     );
     expect(screen.queryByText('Darkbeacon was updated')).toBeNull();
@@ -18,7 +19,7 @@ describe('the new version notice', () => {
       announceUpdate();
       announceUpdate();
     });
-    expect(screen.getAllByText('Darkbeacon was updated')).toHaveLength(1);
+    expect(await screen.findAllByText('Darkbeacon was updated')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
   });
 });

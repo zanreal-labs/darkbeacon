@@ -8,7 +8,7 @@ import { routes, type MapSummaryDto, type MeDto } from '@darkbeacon/shared';
 import { mapsKey, meKey } from '../lib/session-keys';
 import { meFixture } from '../test/fixtures';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../test/setup';
-import { ToastProvider, TooltipProvider } from '../ui';
+import { Toaster, TooltipProvider } from '../ui';
 import { MapSwitcher } from './MapSwitcher';
 
 installFlowMocks();
@@ -40,9 +40,8 @@ setupMockServer(
 function open(me: MeDto) {
   const view = renderWithProviders(
     <TooltipProvider>
-      <ToastProvider>
-        <MapSwitcher slug="home-chain" />
-      </ToastProvider>
+      <MapSwitcher slug="home-chain" />
+      <Toaster />
     </TooltipProvider>,
   );
   act(() => {

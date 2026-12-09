@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 import { buildPath, routes, type MapDto, type MapFcDto, type UpdateMapRequest } from '@darkbeacon/shared';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../test/setup';
-import { ToastProvider, TooltipProvider } from '../ui';
+import { Toaster, TooltipProvider } from '../ui';
 import { MapFcsCard, MapPingRoles } from './MapPingRoles';
 
 // Radix measures, scrolls and captures the pointer in selects, which jsdom cannot.
@@ -53,9 +53,8 @@ afterEach(() => {
 const show = (map: MapDto) =>
   renderWithProviders(
     <TooltipProvider>
-      <ToastProvider>
-        <MapPingRoles map={map} />
-      </ToastProvider>
+      <MapPingRoles map={map} />
+      <Toaster />
     </TooltipProvider>,
   );
 
@@ -107,9 +106,8 @@ describe("the map's FCs, in map settings", () => {
     ];
     renderWithProviders(
       <TooltipProvider>
-        <ToastProvider>
-          <MapFcsCard map={MAP} />
-        </ToastProvider>
+        <MapFcsCard map={MAP} />
+        <Toaster />
       </TooltipProvider>,
     );
     const list = await screen.findByRole('list', { name: 'FCs' });

@@ -6,7 +6,7 @@ import { buildPath, routes, type MapDto, type MyTrackingDto } from '@darkbeacon/
 import { mapPermissions } from '../../lib/roles';
 import { MAP_ID, meFixture } from '../../test/fixtures';
 import { renderWithProviders, setupMockServer } from '../../test/setup';
-import { ToastProvider, TooltipProvider } from '../../ui';
+import { Toaster, TooltipProvider } from '../../ui';
 import { CharacterBar, ownOnMap } from './CharacterBar';
 import { MapTrackingSettings } from './MapTrackingSettings';
 
@@ -49,7 +49,8 @@ const MAP = { id: MAP_ID, slug: 'home', name: 'Home' } as MapDto;
 const wrap = (ui: React.ReactElement) =>
   renderWithProviders(
     <TooltipProvider>
-      <ToastProvider>{ui}</ToastProvider>
+      {ui}
+      <Toaster />
     </TooltipProvider>,
   );
 

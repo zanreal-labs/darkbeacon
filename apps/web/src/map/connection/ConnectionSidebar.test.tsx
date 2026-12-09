@@ -25,7 +25,7 @@ import {
   renderWithProviders,
   setupMockServer,
 } from '../../test/setup';
-import { ToastProvider, TooltipProvider } from '../../ui';
+import { Toaster, TooltipProvider } from '../../ui';
 import { jumpsUntil } from './format';
 import { closeWormholeReference, wormholeReferenceState } from '../../reference/open';
 
@@ -263,7 +263,8 @@ const snapshot: StreamSnapshotDto = {
 const wrap = (ui: ReactElement) =>
   renderWithProviders(
     <TooltipProvider>
-      <ToastProvider>{ui}</ToastProvider>
+      {ui}
+      <Toaster />
     </TooltipProvider>,
     { realtime: fakeRealtime() },
   );

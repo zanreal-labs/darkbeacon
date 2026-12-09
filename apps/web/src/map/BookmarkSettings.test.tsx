@@ -13,7 +13,7 @@ import {
 } from '@darkbeacon/shared';
 import { MAP_ID } from '../test/fixtures';
 import { renderWithProviders, setupMockServer } from '../test/setup';
-import { ToastProvider, TooltipProvider } from '../ui';
+import { Toaster, TooltipProvider } from '../ui';
 import { BookmarkLabelSettings } from './BookmarkSettings';
 
 const server = setupMockServer();
@@ -55,9 +55,10 @@ describe('BookmarkLabelSettings', () => {
     serve({ viewport: null, bookmarkTemplate: null, updatedAt: 0 }, bodies);
     const user = userEvent.setup();
     renderWithProviders(
-      <ToastProvider>
+      <>
         <BookmarkLabelSettings map={map} canManage />
-      </ToastProvider>,
+        <Toaster />
+      </>,
     );
     const presets = screen.getByRole('radiogroup', { name: 'Map default template' });
     await user.click(screen.getAllByRole('radio', { name: /1a ABC-123/ })[0]!);
@@ -72,9 +73,10 @@ describe('BookmarkLabelSettings', () => {
     serve({ viewport: null, bookmarkTemplate: null, updatedAt: 0 }, bodies);
     const user = userEvent.setup();
     renderWithProviders(
-      <ToastProvider>
+      <>
         <BookmarkLabelSettings map={map} canManage={false} />
-      </ToastProvider>,
+        <Toaster />
+      </>,
     );
     // Not a manager: the map default is read-only.
     expect(screen.queryByRole('button', { name: 'Save for everyone' })).toBeNull();
@@ -113,9 +115,10 @@ describe('bookmark numbering', () => {
     );
     const user = userEvent.setup();
     renderWithProviders(
-      <ToastProvider>
+      <>
         <BookmarkLabelSettings map={map} canManage />
-      </ToastProvider>,
+        <Toaster />
+      </>,
     );
     const preview = screen.getByLabelText('Numbering preview');
     // Found order by default; a closed wormhole leaves a gap for the next new one.
@@ -168,9 +171,10 @@ describe('bookmark numbering', () => {
     serve({ viewport: null, bookmarkTemplate: null, bookmarkOrder: null, updatedAt: 0 }, bodies);
     const user = userEvent.setup();
     renderWithProviders(
-      <ToastProvider>
+      <>
         <BookmarkLabelSettings map={map} canManage={false} />
-      </ToastProvider>,
+        <Toaster />
+      </>,
     );
     // Read-only numbering for a viewer: no saving, no renumbering.
     const orders = screen.getByRole('radiogroup', { name: 'Numbering order' });
@@ -264,16 +268,15 @@ describe('bookmark numbering', () => {
     const user = userEvent.setup();
     renderWithProviders(
       <TooltipProvider>
-        <ToastProvider>
-          <BookmarkLabelSettings
-            map={{
-              ...map,
-              settings: { ...map.settings, bookmarkNumbering: { order: 'manual', renumberOnClose: false } },
-            }}
-            canManage={false}
-            canEdit
-          />
-        </ToastProvider>
+        <BookmarkLabelSettings
+          map={{
+            ...map,
+            settings: { ...map.settings, bookmarkNumbering: { order: 'manual', renumberOnClose: false } },
+          }}
+          canManage={false}
+          canEdit
+        />
+        <Toaster />
       </TooltipProvider>,
     );
     const list = await screen.findByLabelText('Numbers by hand');

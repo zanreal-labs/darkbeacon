@@ -17,7 +17,7 @@ import {
 import { mapPermissions } from '../../lib/roles';
 import { MAP_ID, meFixture } from '../../test/fixtures';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../../test/setup';
-import { ToastProvider, TooltipProvider } from '../../ui';
+import { Toaster, TooltipProvider } from '../../ui';
 import { SECURITY_COLORS } from '../nodeFacts';
 import { RoutesWidget, unreachableText } from './RoutesSection';
 import { SPACE_COLORS, stepClass, stepClassColor, stepLook } from './RouteStrip';
@@ -125,16 +125,15 @@ beforeEach(() => {
 const section = (onSelectSystem = vi.fn()) => {
   renderWithProviders(
     <TooltipProvider>
-      <ToastProvider>
-        <RoutesWidget
-          mapId={MAP_ID}
-          solarSystemId={31000001}
-          can={mapPermissions('member')}
-          myCharacters={meFixture().characters}
-          onMap={new Set([31000001, 30002813])}
-          onSelectSystem={onSelectSystem}
-        />
-      </ToastProvider>
+      <RoutesWidget
+        mapId={MAP_ID}
+        solarSystemId={31000001}
+        can={mapPermissions('member')}
+        myCharacters={meFixture().characters}
+        onMap={new Set([31000001, 30002813])}
+        onSelectSystem={onSelectSystem}
+      />
+      <Toaster />
     </TooltipProvider>,
   );
   return onSelectSystem;

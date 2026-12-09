@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import {
   holdInstallPrompt,
   installOption,
@@ -12,7 +13,7 @@ import {
   type InstallEnvironment,
 } from './install';
 import { InstallRailButton, useInstallApp } from './InstallApp';
-import { ToastProvider, TooltipProvider } from '../ui';
+import { Toaster, TooltipProvider } from '../ui';
 import { opensInBrowser } from './links';
 
 const UA = {
@@ -174,9 +175,8 @@ describe('InstallRailButton', () => {
   const shell = () =>
     render(
       <TooltipProvider>
-        <ToastProvider>
-          <InstallRailButton />
-        </ToastProvider>
+        <InstallRailButton />
+        <Toaster />
       </TooltipProvider>,
     );
 
@@ -186,9 +186,13 @@ describe('InstallRailButton', () => {
     shell();
     expect(screen.getByRole('button', { name: 'Install app' })).toBeTruthy();
     act(() => vi.advanceTimersByTime(4000));
+    // Sonner shows a toast on the next tick.
+    act(() => vi.advanceTimersByTime(1));
     expect(screen.getByText('Install Darkbeacon as an app')).toBeTruthy();
     expect(window.localStorage.getItem('dbk-install-hint')).not.toBeNull();
+    // A new page load: Sonner keeps its toasts across a remount, a reload does not.
     cleanup();
+    act(() => void toast.dismiss());
     shell();
     act(() => vi.advanceTimersByTime(4000));
     expect(screen.queryByText('Install Darkbeacon as an app')).toBeNull();

@@ -17,6 +17,8 @@ body,
 }
 
 html {
+  /* The top bar's height: the shell's grid and the pings toaster under it (ui/Toast.tsx). */
+  --topbar-height: 48px;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }

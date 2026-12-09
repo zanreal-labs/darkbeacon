@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll } from 'vitest';
 import { cleanup, render, type RenderOptions } from '@testing-library/react';
+import { toast } from 'sonner';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw/http';
 import { setupServer } from 'msw/node';
@@ -13,7 +14,15 @@ import { ThemeProvider } from '../theme/ThemeProvider';
  * Shared helpers for component tests (jsdom). Import once per test file; it registers the
  * cleanup hooks itself.
  */
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  // Sonner keeps toasts in a store of its own that every new Toaster replays: none carry over.
+  toast.dismiss();
+});
+
+// Sonner captures the pointer on a toast; jsdom has no pointer capture.
+Element.prototype.setPointerCapture ??= () => {};
+Element.prototype.releasePointerCapture ??= () => {};
 
 /** React Flow measures nodes with ResizeObserver and DOMMatrix, which jsdom lacks. */
 export function installFlowMocks(size = { width: 160, height: 60 }) {

@@ -1,0 +1,102 @@
+/*
+ * Sonner toasts, unstyled and drawn here with the app's tokens. One grid: the icon, the text and the
+ * close button on the first line (centred on the title's line), the action under the text.
+ * Selectors start at `.toaster[data-sonner-toaster][data-sonner-theme]` where Sonner's own theme rules
+ * (description and close button colours) would otherwise win.
+ */
+.toaster[data-sonner-toaster] {
+  font-family: var(--dbk-font-family);
+}
+
+.toast {
+  --title-line: 20px;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--dbk-space-3);
+  row-gap: var(--dbk-space-2);
+  width: var(--width);
+  padding: var(--dbk-space-3);
+  border: 1px solid var(--dbk-color-border);
+  border-radius: var(--dbk-radius-large);
+  background: var(--dbk-color-surface-raised);
+  box-shadow: var(--dbk-shadow-medium);
+  color: var(--dbk-color-text);
+  font-size: var(--dbk-font-size);
+}
+
+/* Toasts stacked behind the front one show only their edge. */
+.toast[data-expanded='false'][data-front='false'] > * {
+  opacity: 0;
+}
+
+.icon {
+  grid-row: 1;
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  height: var(--title-line);
+  color: var(--dbk-color-text-muted);
+}
+
+.icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.toast[data-type='success'] .icon {
+  color: var(--dbk-color-success);
+}
+
+.toast[data-type='warning'] .icon {
+  color: var(--dbk-color-warning);
+}
+
+.toast[data-type='error'] .icon {
+  color: var(--dbk-color-danger);
+}
+
+.content {
+  grid-row: 1;
+  grid-column: 2;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.title {
+  font-weight: 600;
+  line-height: var(--title-line);
+}
+
+.toaster[data-sonner-toaster][data-sonner-theme] .description {
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+  line-height: 1.4;
+}
+
+.action {
+  grid-row: 2;
+  grid-column: 2;
+  justify-self: start;
+}
+
+/* The close button's centre on the title's line, its edge where the padding would be. */
+.toaster[data-sonner-toaster][data-sonner-theme] .close[data-close-button] {
+  grid-row: 1;
+  grid-column: 3;
+  margin: calc((var(--title-line) - var(--dbk-control-height-small)) / 2) calc(-1 * var(--dbk-space-1)) 0 0;
+  border-color: var(--button-border);
+  background: var(--button-bg);
+  color: var(--button-fg);
+}
+
+.toaster[data-sonner-toaster][data-sonner-theme] .close[data-close-button]:hover {
+  background: var(--button-bg-hover);
+  color: var(--dbk-color-text);
+}
+
+/* A ping's slot in the pings toaster: the width only; the ping card draws itself. */
+.ping {
+  width: var(--width);
+}

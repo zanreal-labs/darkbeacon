@@ -29,7 +29,7 @@ import {
   setupMockServer,
 } from '../../test/setup';
 import { signatureUndoables, subscribeSignatureUndo } from './undo';
-import { ToastProvider, TooltipProvider } from '../../ui';
+import { Toaster, TooltipProvider } from '../../ui';
 import { CommentsSection } from '../widgets/CommentsSection';
 import { SignaturesSection, useSignaturePaste } from '../widgets/SignaturesSection';
 import { countdown } from '../widgets/StructuresSection';
@@ -53,7 +53,8 @@ const universe = new Map<number, UniverseSystemDto>([
 const render = (ui: ReactElement) =>
   renderWithProviders(
     <TooltipProvider>
-      <ToastProvider>{ui}</ToastProvider>
+      {ui}
+      <Toaster />
     </TooltipProvider>,
   );
 
@@ -270,23 +271,22 @@ describe('link signature after a jump', () => {
     const user = userEvent.setup();
     const { queryClient } = renderWithProviders(
       <TooltipProvider>
-        <ToastProvider>
-          <SignatureLayer
-            mapId={MAP_ID}
-            state={{
-              map: null,
-              systems: new Map([
-                [SYSTEM, systemFixture(SYSTEM)],
-                [HS, systemFixture(HS)],
-              ]),
-              connections: new Map([[fresh.id, fresh]]),
-              signatures: new Map([[sig.id, sig]]),
-            }}
-            universe={universe}
-            store={{ updateSignature, updateSystem: vi.fn(async () => true) }}
-            canEdit
-          />
-        </ToastProvider>
+        <SignatureLayer
+          mapId={MAP_ID}
+          state={{
+            map: null,
+            systems: new Map([
+              [SYSTEM, systemFixture(SYSTEM)],
+              [HS, systemFixture(HS)],
+            ]),
+            connections: new Map([[fresh.id, fresh]]),
+            signatures: new Map([[sig.id, sig]]),
+          }}
+          universe={universe}
+          store={{ updateSignature, updateSystem: vi.fn(async () => true) }}
+          canEdit
+        />
+        <Toaster />
       </TooltipProvider>,
       { realtime: fakeRealtime() },
     );

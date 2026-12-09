@@ -286,3 +286,8 @@ export function useTheme(): ThemeContextValue {
   if (!value) throw new Error('useTheme outside ThemeProvider');
   return value;
 }
+
+/** Light or dark in effect, or undefined outside ThemeProvider (component tests). */
+export function useColorScheme(): 'light' | 'dark' | undefined {
+  return useContext(ThemeContext)?.theme.colorScheme;
+}

@@ -6,7 +6,7 @@ import { ReactFlow, ReactFlowProvider } from '@xyflow/react';
 import type { LabelDto, SystemIntelDto, SystemLabelDto, UniverseSystemDto } from '@darkbeacon/shared';
 import { installFlowMocks, renderWithProviders } from '../test/setup';
 import { MAP_ID, systemFixture } from '../test/fixtures';
-import { ToastProvider, TooltipProvider } from '../ui';
+import { Toaster, TooltipProvider } from '../ui';
 import { SystemNode, type SystemNodeData, type SystemNodeType } from './SystemNode';
 
 installFlowMocks();
@@ -41,7 +41,7 @@ function renderNode(data: Partial<SystemNodeData>, connectable = true) {
     },
   };
   return renderWithProviders(
-    <ToastProvider>
+    <>
       <TooltipProvider>
         <ReactFlowProvider>
           <div style={{ width: 800, height: 600 }}>
@@ -54,7 +54,8 @@ function renderNode(data: Partial<SystemNodeData>, connectable = true) {
           </div>
         </ReactFlowProvider>
       </TooltipProvider>
-    </ToastProvider>,
+      <Toaster />
+    </>,
   );
 }
 

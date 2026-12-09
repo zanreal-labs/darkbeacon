@@ -115,52 +115,6 @@
   color: var(--dbk-color-danger);
 }
 
-.notices {
-  position: absolute;
-  z-index: 30;
-  left: 50%;
-  bottom: var(--dbk-space-4);
-  display: grid;
-  gap: var(--dbk-space-2);
-  width: min(420px, calc(100% - 32px));
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  transform: translateX(-50%);
-}
-
-.toast {
-  display: flex;
-  align-items: center;
-  gap: var(--dbk-space-2);
-  padding: var(--dbk-space-2) var(--dbk-space-2) var(--dbk-space-2) var(--dbk-space-3);
-  border: 1px solid var(--dbk-color-border);
-  border-radius: var(--dbk-radius-large);
-  background: var(--dbk-color-surface-raised);
-  box-shadow: var(--dbk-shadow-large);
-  color: var(--dbk-color-text);
-  animation: toastIn var(--dbk-motion-normal) var(--dbk-motion-easing);
-}
-
-@keyframes toastIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
-.toastIcon {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  color: var(--dbk-color-danger);
-}
-
-.toastText {
-  flex: 1;
-  min-width: 0;
-}
-
 @media (max-width: 760px) {
   /* Phones: one row of the map's own controls at full touch size (44 px), the search taking the
      rest of the width; characters are in the avatar menu, views in the layout menu. */
@@ -179,10 +133,6 @@
 
   .overlayCard {
     left: 50%;
-  }
-
-  .notices {
-    bottom: calc(var(--covered-bottom, 0px) + var(--dbk-space-4));
   }
 }
 

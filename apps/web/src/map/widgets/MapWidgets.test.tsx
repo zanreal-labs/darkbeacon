@@ -22,7 +22,7 @@ import { mapPermissions } from '../../lib/roles';
 import { MapView } from '../../screens/MapView';
 import { connectionFixture, MAP_ID, meFixture, signatureFixture, systemFixture } from '../../test/fixtures';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../../test/setup';
-import { ToastProvider, TooltipProvider } from '../../ui';
+import { Toaster, TooltipProvider } from '../../ui';
 import { OPEN_ALERT_EVENT } from '../alerts/api';
 import { useFitPasteTarget } from '../connection/fitPasteTarget';
 import { emptyMapState, type MapState } from '../mapState';
@@ -249,7 +249,8 @@ const mapDto: MapDto = {
 const wrap = (ui: ReactElement) =>
   renderWithProviders(
     <TooltipProvider>
-      <ToastProvider>{ui}</ToastProvider>
+      {ui}
+      <Toaster />
     </TooltipProvider>,
   );
 

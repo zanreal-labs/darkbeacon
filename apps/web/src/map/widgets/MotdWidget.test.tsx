@@ -8,7 +8,7 @@ import { buildPath, routes } from '@darkbeacon/shared';
 import { mapPermissions } from '../../lib/roles';
 import { MAP_ID } from '../../test/fixtures';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../../test/setup';
-import { ToastProvider, TooltipProvider } from '../../ui';
+import { Toaster, TooltipProvider } from '../../ui';
 import { emptyMapState } from '../mapState';
 import { useMapStore } from '../useMapStore';
 import { DOCK_ORDER, dockOrder, LAYOUT_KEY } from './layout';
@@ -108,9 +108,8 @@ function Harness({ initial, role = 'member' }: { initial?: string; role?: 'membe
 const view = (props: Parameters<typeof Harness>[0]) =>
   renderWithProviders(
     <TooltipProvider>
-      <ToastProvider>
-        <Harness {...props} />
-      </ToastProvider>
+      <Harness {...props} />
+      <Toaster />
     </TooltipProvider>,
   );
 

@@ -1,4 +1,4 @@
-/* Small status pieces of the top bar: Tranquility, the re-link notice, the update prompt. */
+/* Small status pieces of the top bar: Tranquility and the re-link notice. */
 
 .tq {
   display: inline-flex;
@@ -92,39 +92,6 @@
   height: 12px;
 }
 
-.update {
-  position: fixed;
-  z-index: 60;
-  left: calc(var(--rail-width, 56px) + var(--dbk-space-4));
-  bottom: var(--dbk-space-4);
-  display: flex;
-  align-items: center;
-  gap: var(--dbk-space-2);
-  max-width: calc(100vw - 32px);
-  padding: var(--dbk-space-2) var(--dbk-space-2) var(--dbk-space-2) var(--dbk-space-3);
-  border: 1px solid var(--dbk-color-border);
-  border-radius: var(--dbk-radius-large);
-  background: var(--dbk-color-surface-raised);
-  box-shadow: var(--dbk-shadow-large);
-}
-
-.updateIcon {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  color: var(--dbk-color-accent);
-}
-
-.updateText {
-  display: grid;
-  margin-right: var(--dbk-space-2);
-  font-size: var(--dbk-font-size-small);
-}
-
-.updateText span {
-  color: var(--dbk-color-text-muted);
-}
-
 @media (max-width: 767px) {
   .tqName,
   .noticeLabel {
@@ -142,15 +109,5 @@
 
   .notice {
     padding: 0 6px;
-  }
-
-  .update {
-    left: var(--dbk-space-4);
-    right: var(--dbk-space-4);
-    bottom: calc(64px + var(--dbk-space-3) + env(safe-area-inset-bottom, 0px));
-  }
-
-  .updateText span {
-    display: none;
   }
 }

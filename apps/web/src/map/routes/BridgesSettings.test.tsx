@@ -13,7 +13,7 @@ import {
 } from '@darkbeacon/shared';
 import { MAP_ID, meFixture } from '../../test/fixtures';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../../test/setup';
-import { ToastProvider, TooltipProvider } from '../../ui';
+import { Toaster, TooltipProvider } from '../../ui';
 import { BridgesSettings } from './RoutingSettings';
 
 // Radix measures controls with ResizeObserver, which jsdom lacks.
@@ -67,9 +67,8 @@ const withExtras = (extras: NonNullable<MeDto['characters'][number]['extras']>):
 const wrap = () =>
   renderWithProviders(
     <TooltipProvider>
-      <ToastProvider>
-        <BridgesSettings map={MAP} />
-      </ToastProvider>
+      <BridgesSettings map={MAP} />
+      <Toaster />
     </TooltipProvider>,
   );
 

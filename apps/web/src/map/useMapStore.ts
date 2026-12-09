@@ -16,6 +16,7 @@ import {
 } from '@darkbeacon/shared';
 import { api, ApiError } from '../lib/api';
 import { useStream } from '../lib/RealtimeProvider';
+import { toast } from '../ui';
 import { applyMapMessage, emptyMapState, type MapState } from './mapState';
 import { confirmPending, dropPending, settlePending, withPending, type PendingChange } from './optimistic';
 import { connectionChangeLabel, count, systemChangeLabel } from './undo/labels';
@@ -35,11 +36,6 @@ async function reloadSnapshot(mapId: string, set: (update: (s: MapState) => MapS
 /** How long a successful change waits for its event before the overlay is dropped anyway. */
 const CONFIRM_GRACE_MS = 5_000;
 const NOTICE_MS = 6_000;
-
-export interface Notice {
-  id: number;
-  message: string;
-}
 
 /** Undoes a gesture once its request is through; refused when it never went through. */
 async function undoWhenSent(sent: Promise<unknown>, mapId: string, action: string) {
@@ -117,7 +113,6 @@ export function useMapStore(mapId: string, initial?: StreamSnapshotDto, options:
   useEffect(() => {
     pendingNow.current = pending;
   });
-  const [notices, setNotices] = useState<Notice[]>([]);
   const [loaded, setLoaded] = useState(initial !== undefined);
   const [streamError, setStreamError] = useState<string | null>(null);
   const nextId = useRef(0);
@@ -143,14 +138,10 @@ export function useMapStore(mapId: string, initial?: StreamSnapshotDto, options:
     timers.current.add(timer);
   }, []);
 
-  const notify = useCallback(
-    (message: string) => {
-      const id = ++nextId.current;
-      setNotices((n) => [...n, { id, message }]);
-      later(NOTICE_MS, () => setNotices((n) => n.filter((x) => x.id !== id)));
-    },
-    [later],
-  );
+  // A refused change says why in a toast.
+  const notify = useCallback((message: string) => {
+    toast({ title: message, tone: 'danger', duration: NOTICE_MS });
+  }, []);
 
   const trashed = useRef(false);
   useStream(
@@ -585,17 +576,12 @@ export function useMapStore(mapId: string, initial?: StreamSnapshotDto, options:
       seed(update: (state: MapState) => MapState) {
         setConfirmed(update);
       },
-
-      dismiss(noticeId: number) {
-        setNotices((n) => n.filter((x) => x.id !== noticeId));
-      },
     };
   }, [mapId, run, notify, undoStack]);
 
   return {
     state,
     loaded,
-    notices,
     streamError,
     pendingCount: pending.length,
     /** The label of the gesture Ctrl+Z would undo; null when there is none. */

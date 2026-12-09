@@ -155,6 +155,8 @@
   width: 40px;
 }
 
+/* Loading: the label and icons stay in place, hidden, so the button keeps its width; the spinner
+   sits over them, centred both ways, the size of the button's icons. */
 .loading > :not(.spinner) {
   visibility: hidden;
 }
@@ -162,7 +164,24 @@
 .spinner {
   position: absolute;
   inset: 0;
-  margin: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.spinner .spin {
+  width: 16px;
+  height: 16px;
+}
+
+.sm .spinner .spin {
+  width: 14px;
+  height: 14px;
+}
+
+.lg .spinner .spin {
+  width: 18px;
+  height: 18px;
 }
 
 .spin {

@@ -1,6 +1,5 @@
 .shell {
   --rail-width: 56px;
-  --topbar-height: 48px;
   /* Phones draw edge to edge (viewport-fit=cover): in the installed app the status bar sits over
      the top bar's row, and in landscape the notch over a side. Zero everywhere else. */
   --safe-top: env(safe-area-inset-top, 0px);

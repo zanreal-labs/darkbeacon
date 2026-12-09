@@ -13,7 +13,7 @@ const message = (e: unknown) => (e instanceof ApiError ? e.message : 'Network er
 
 /**
  * Sends a ping at once and says so in a toast with Undo for 5 seconds, which takes it back for
- * everyone. A strategic one is said in red: "Strategic ping sent to everyone".
+ * everyone. A strategic one says "Strategic ping sent to everyone" with a red icon.
  */
 export function usePingNow(mapId: string) {
   const toast = useToast();
@@ -42,7 +42,6 @@ export function usePingNow(mapId: string) {
             title: strategic ? 'Strategic ping sent to everyone' : `Ping sent: ${alert.title}`,
             ...(strategic ? { description: alert.title } : {}),
             tone: strategic ? 'danger' : 'success',
-            strong: strategic,
             duration: UNDO_TOAST_MS,
             action: { label: 'Undo', onClick: () => void undo(sent) },
           });

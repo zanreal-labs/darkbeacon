@@ -8,7 +8,7 @@ import { buildPath, routes, type ConnectionDto, type SignatureDto } from '@darkb
 import { mapPermissions } from '../../lib/roles';
 import { connectionFixture, MAP_ID, signatureFixture } from '../../test/fixtures';
 import { renderWithProviders, setupMockServer } from '../../test/setup';
-import { ToastProvider, TooltipProvider } from '../../ui';
+import { Toaster, TooltipProvider } from '../../ui';
 import { useMapStore } from '../useMapStore';
 import { DEFAULT_SIGNATURE_PREFS, setSignaturePrefs } from '../signatures/prefs';
 import { pasteSummary, RemoveMissing, SignaturesSection, useSignaturePaste } from './SignaturesSection';
@@ -54,9 +54,6 @@ function Section({
         onSelectSystem={onSelectSystem}
       />
       <RemoveMissing paste={paste} />
-      {store.notices.map((n) => (
-        <p key={n.id}>{n.message}</p>
-      ))}
     </>
   );
 }
@@ -64,7 +61,8 @@ function Section({
 const render = (ui: ReactElement) =>
   renderWithProviders(
     <TooltipProvider>
-      <ToastProvider>{ui}</ToastProvider>
+      {ui}
+      <Toaster />
     </TooltipProvider>,
   );
 

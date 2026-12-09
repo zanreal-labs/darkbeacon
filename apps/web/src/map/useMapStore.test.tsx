@@ -13,6 +13,7 @@ import {
 } from '@darkbeacon/shared';
 import { connectionFixture, eventMessage, MAP_ID, systemFixture } from '../test/fixtures';
 import { FakeSocket, fakeRealtime, renderWithProviders, setupMockServer } from '../test/setup';
+import { Toaster } from '../ui';
 import { useMapStore } from './useMapStore';
 
 const SYSTEM = 31000001;
@@ -32,11 +33,7 @@ function Probe({ initial }: { initial?: StreamSnapshotDto }) {
       <p data-testid="pending">{store.pendingCount}</p>
       <button onClick={() => void store.updateSystem(SYSTEM, { status: 'hostile' })}>hostile</button>
       <button onClick={() => void store.removeSystem(SYSTEM)}>remove</button>
-      {store.notices.map((n) => (
-        <p key={n.id} role="alert">
-          {n.message}
-        </p>
-      ))}
+      <Toaster />
     </div>
   );
 }
@@ -85,10 +82,9 @@ describe('useMapStore optimistic updates', () => {
       release();
       await gate;
     });
-    expect(await screen.findByRole('alert')).toHaveProperty(
-      'textContent',
-      'Could not update the system: You are a viewer on this map.',
-    );
+    expect(
+      await screen.findByText('Could not update the system: You are a viewer on this map.'),
+    ).toBeTruthy();
     expect(text('status')).toBe('unknown');
     expect(text('pending')).toBe('0');
   });
@@ -102,10 +98,7 @@ describe('useMapStore optimistic updates', () => {
     const user = userEvent.setup();
     start();
     await user.click(screen.getByRole('button', { name: 'remove' }));
-    expect(await screen.findByRole('alert')).toHaveProperty(
-      'textContent',
-      'Could not remove the system: The system is locked.',
-    );
+    expect(await screen.findByText('Could not remove the system: The system is locked.')).toBeTruthy();
     expect(text('status')).toBe('unknown');
     expect(text('connections')).toBe('1');
   });

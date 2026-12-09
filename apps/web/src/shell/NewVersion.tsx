@@ -1,19 +1,18 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { RefreshCw, Sparkles, X } from 'lucide-react';
 import { routes, type HealthDto } from '@darkbeacon/shared';
 import { api } from '../lib/api';
 import { useConnectionStatus } from '../lib/RealtimeProvider';
 import { onUpdateReady, reloadForUpdate } from '../pwa/update';
-import { Button, IconButton } from '../ui';
-import styles from './StatusBits.module.css';
+import { toast } from '../ui';
 
 /** The build this page came from (next.config.ts); the server reports the one it serves now. */
 const THIS_BUILD = process.env.DBK_BUILD_ID ?? null;
 const CHECK_EVERY_MS = 5 * 60_000;
 /** A page nobody touched for this long reloads itself once a new version is out (as Wanderer does). */
 const IDLE_RELOAD_MS = 30 * 60_000;
+const NOTICE_ID = 'new-version';
 
 /** True when the server serves a build other than this page's. */
 export function isOutdated(
@@ -25,7 +24,7 @@ export function isOutdated(
 
 /**
  * Offers a reload once the server runs a newer build than this page, or a new service worker
- * waits (one notice for both): checked every few minutes,
+ * waits (one toast for both, staying until Reload or its X): checked every few minutes,
  * whenever the realtime connection comes back (a restart) and when the tab gets focus. A page left
  * alone for half an hour reloads by itself.
  */
@@ -73,23 +72,27 @@ export function NewVersion() {
     };
   }, [outdated]);
 
-  if (!outdated || later) return null;
-  return (
-    <div className={styles.update} role="status">
-      <Sparkles className={styles.updateIcon} aria-hidden />
-      <div className={styles.updateText}>
-        <strong>Darkbeacon was updated</strong>
-        <span>Reload to get the new version.</span>
-      </div>
-      {/* A full page load, so the list comes from the new version. */}
-      <Button size="sm" variant="ghost" asChild>
-        <a href="/changelog">What&apos;s new</a>
-      </Button>
-      {/* Through the new service worker too, when one is waiting. */}
-      <Button size="sm" variant="primary" icon={<RefreshCw />} onClick={() => void reloadForUpdate()}>
-        Reload
-      </Button>
-      <IconButton size="sm" label="Later" icon={<X />} onClick={() => setLater(true)} />
-    </div>
-  );
+  useEffect(() => {
+    if (!outdated || later) return;
+    toast({
+      id: NOTICE_ID,
+      title: 'Darkbeacon was updated',
+      // What's new is a full page load, so the list comes from the new version.
+      description: (
+        <>
+          Reload to get the new version. <a href="/changelog">What&apos;s new</a>
+        </>
+      ),
+      tone: 'info',
+      duration: Infinity,
+      // Through the new service worker too, when one is waiting.
+      action: { label: 'Reload', onClick: () => void reloadForUpdate() },
+      // Its X puts it away until the next page load; the idle reload still brings the new version.
+      onClose: () => setLater(true),
+    });
+    // No dismissal on cleanup: a dismissed id shown again stays gone in Sonner (StrictMode runs
+    // effects twice), and the shell that holds this lives as long as the page.
+  }, [outdated, later]);
+
+  return null;
 }

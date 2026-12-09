@@ -1,10 +1,12 @@
 'use client';
 
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-import { Toast as T } from 'radix-ui';
+import { useSyncExternalStore, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { Toaster as Sonner, toast as sonner } from 'sonner';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
-import { Button, IconButton } from './Button';
-import styles from './overlay.module.css';
+import { useColorScheme } from '../theme/ThemeProvider';
+import { cx } from './cx';
+import buttonStyles from './button.module.css';
+import styles from './toast.module.css';
 
 export type ToastTone = 'info' | 'success' | 'warning' | 'danger';
 
@@ -14,81 +16,167 @@ export interface ToastInput {
   tone?: ToastTone;
   /** Milliseconds; errors stay longer by default. `Infinity` stays until closed. */
   duration?: number;
-  /** One button under the text (e.g. Reload); pressing it closes the toast. */
+  /** One button under the text (e.g. Undo); pressing it closes the toast. */
   action?: { label: string; onClick(): void };
-  /** Said loud: its tone as a wash and a bar (a strategic ping just sent), not only its icon. */
-  strong?: boolean;
+  /** Showing the same id again updates that toast instead of adding a second one. */
+  id?: string;
+  /** Called when it is closed with its X or a swipe (not when it times out or by its action). */
+  onClose?(): void;
 }
 
-interface ToastItem extends ToastInput {
-  id: number;
-  open: boolean;
+const TYPE = { info: 'info', success: 'success', warning: 'warning', danger: 'error' } as const;
+
+/** Shows a short notice: `toast({ title: 'Saved', tone: 'success' })`. Works outside React too. */
+export function toast({
+  title,
+  description,
+  tone = 'info',
+  duration,
+  action,
+  id,
+  onClose,
+}: ToastInput): string | number {
+  return sonner[TYPE[tone]](title, {
+    id,
+    description,
+    onDismiss: onClose && (() => onClose()),
+    duration: duration ?? (tone === 'danger' ? 8000 : 4000),
+    action: action && { label: action.label, onClick: () => action.onClick() },
+  });
 }
 
-const ToastContext = createContext<((toast: ToastInput) => void) | null>(null);
+/** The toaster that hosts pings: under the bell on a desktop, under the top bar on a phone. */
+export const PINGS_TOASTER = 'pings';
 
-const ICONS: Record<ToastTone, ReactNode> = {
-  info: <Info />,
-  success: <CheckCircle2 />,
-  warning: <AlertTriangle />,
-  danger: <XCircle />,
-};
+export interface PingToastOptions {
+  /** The ping's id: showing the same id again updates its card instead of adding a second one. */
+  id: string;
+  /** Stays until its card's X calls `close` (strategic pings); otherwise leaves after `duration`. */
+  persistent?: boolean;
+  /** Milliseconds for a ping that is not persistent; 8 s by default. */
+  duration?: number;
+  /** Called once the card is gone by `close`, `closePing` or a swipe (not when it times out). */
+  onClose?(): void;
+}
 
-/** Wrap the app once; `useToast()` then shows short notices in the bottom corner. */
-export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const show = useCallback((toast: ToastInput) => {
-    setToasts((list) => [...list.slice(-3), { ...toast, id: Date.now() + Math.random(), open: true }]);
-  }, []);
-  const close = (id: number) => {
-    setToasts((list) => list.map((t) => (t.id === id ? { ...t, open: false } : t)));
-    window.setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), 300);
-  };
-  return (
-    <ToastContext.Provider value={show}>
-      <T.Provider swipeDirection="right">
-        {children}
-        {toasts.map((t) => {
-          const tone = t.tone ?? 'info';
-          return (
-            <T.Root
-              key={t.id}
-              className={styles.toast}
-              data-tone={tone}
-              data-strong={t.strong || undefined}
-              open={t.open}
-              duration={t.duration ?? (tone === 'danger' ? 8000 : 4000)}
-              type={tone === 'danger' ? 'foreground' : 'background'}
-              onOpenChange={(open) => !open && close(t.id)}
-            >
-              <span className={styles.toastIcon} aria-hidden>
-                {ICONS[tone]}
-              </span>
-              <T.Title className={styles.toastTitle}>{t.title}</T.Title>
-              <T.Close asChild>
-                <IconButton label="Dismiss" icon={<X />} size="sm" tooltip={false} />
-              </T.Close>
-              {t.description && (
-                <T.Description className={styles.toastDescription}>{t.description}</T.Description>
-              )}
-              {t.action && (
-                <T.Action className={styles.toastAction} altText={t.action.label} asChild>
-                  <Button size="sm" variant="primary" onClick={t.action.onClick}>
-                    {t.action.label}
-                  </Button>
-                </T.Action>
-              )}
-            </T.Root>
-          );
-        })}
-        <T.Viewport className={styles.toastViewport} />
-      </T.Provider>
-    </ToastContext.Provider>
-  );
+/**
+ * Shows a ping as a card of its own in the pings toaster; Sonner places, stacks and animates it,
+ * the card draws everything else. `render` gets `close` for the card's X.
+ * `showPing((close) => <PingCard ping={ping} onClose={close} />, { id: ping.id, persistent: true })`
+ */
+export function showPing(
+  render: (close: () => void) => ReactElement,
+  { id, persistent = false, duration = 8000, onClose }: PingToastOptions,
+): string | number {
+  return sonner.custom(() => render(() => sonner.dismiss(id)), {
+    id,
+    toasterId: PINGS_TOASTER,
+    duration: persistent ? Infinity : duration,
+    // A persistent card closes only with its X: no swipe away.
+    dismissible: !persistent,
+    onDismiss: onClose && (() => onClose()),
+  });
+}
+
+/** Closes a ping's card (e.g. when its sender takes it back). */
+export function closePing(id: string): void {
+  sonner.dismiss(id);
 }
 
 /** `const toast = useToast(); toast({ title: 'Saved', tone: 'success' })` */
 export function useToast(): (toast: ToastInput) => void {
-  const show = useContext(ToastContext);
-  return useMemo(() => show ?? (() => {}), [show]);
+  return toast;
+}
+
+const PHONE = '(max-width: 767px)';
+
+function subscribePhone(onChange: () => void) {
+  const media = window.matchMedia?.(PHONE);
+  media?.addEventListener('change', onChange);
+  return () => media?.removeEventListener('change', onChange);
+}
+
+const usePhone = () =>
+  useSyncExternalStore(
+    subscribePhone,
+    () => window.matchMedia?.(PHONE).matches ?? false,
+    () => false,
+  );
+
+const ICONS = {
+  info: <Info />,
+  success: <CheckCircle2 />,
+  warning: <AlertTriangle />,
+  error: <XCircle />,
+  close: <X />,
+};
+
+// The same buttons as everywhere else: Undo is a small primary Button, the close X a small ghost IconButton.
+const CLASS_NAMES = {
+  toast: styles.toast,
+  icon: styles.icon,
+  content: styles.content,
+  title: styles.title,
+  description: styles.description,
+  actionButton: cx(buttonStyles.button, buttonStyles.primary, buttonStyles.sm, styles.action),
+  closeButton: cx(buttonStyles.button, buttonStyles.ghost, buttonStyles.sm, buttonStyles.icon, styles.close),
+};
+
+// A desktop: the bottom right corner, clear of the home indicator.
+const OFFSET = {
+  right: 'var(--dbk-space-4)',
+  bottom: 'calc(var(--dbk-space-4) + env(safe-area-inset-bottom, 0px))',
+};
+// A phone: just above the bottom pill (the map's widget dock, 56px, floating over the home
+// indicator band; see `.dock` in widgets/window.module.css), which also clears the tab bar.
+const PHONE_OFFSET = {
+  right: 'var(--dbk-space-3)',
+  bottom:
+    'calc(var(--bottom-pill-height, 56px) + max(10px, env(safe-area-inset-bottom, 0px) - 8px) + var(--dbk-space-2))',
+  left: 'var(--dbk-space-3)',
+};
+// Under the top bar (`--topbar-height`, styles.css), the bell at its right.
+const UNDER_TOP_BAR = 'calc(var(--topbar-height, 48px) + env(safe-area-inset-top, 0px) + var(--dbk-space-2))';
+const PINGS_OFFSET = { top: UNDER_TOP_BAR, right: 'var(--dbk-space-3)', left: 'var(--dbk-space-3)' };
+
+/**
+ * Mount once in the app shell. Two toasters: action results bottom right on a desktop and bottom
+ * centre on a phone, above the bottom pill; pings (`showPing`) under the bell on a desktop and
+ * under the top bar on a phone.
+ */
+export function Toaster() {
+  // Outside ThemeProvider (component tests) a fixed scheme: 'system' needs matchMedia.
+  const scheme = useColorScheme() ?? 'dark';
+  const phone = usePhone();
+  return (
+    <>
+      <Sonner
+        theme={scheme}
+        position={phone ? 'bottom-center' : 'bottom-right'}
+        closeButton
+        gap={8}
+        offset={phone ? PHONE_OFFSET : OFFSET}
+        mobileOffset={PHONE_OFFSET}
+        icons={ICONS}
+        className={styles.toaster}
+        style={{ '--width': '360px' } as CSSProperties}
+        toastOptions={{ unstyled: true, closeButtonAriaLabel: 'Dismiss', classNames: CLASS_NAMES }}
+      />
+      <Sonner
+        id={PINGS_TOASTER}
+        theme={scheme}
+        position={phone ? 'top-center' : 'top-right'}
+        expand
+        visibleToasts={3}
+        gap={8}
+        hotkey={[]}
+        containerAriaLabel="Pings"
+        offset={PINGS_OFFSET}
+        mobileOffset={PINGS_OFFSET}
+        className={styles.toaster}
+        style={{ '--width': '380px' } as CSSProperties}
+        toastOptions={{ unstyled: true, className: styles.ping }}
+      />
+    </>
+  );
 }

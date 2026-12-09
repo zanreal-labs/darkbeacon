@@ -6,7 +6,7 @@ import { http, HttpResponse } from 'msw/http';
 import { routes, type ImportSyncDto, type MapDto } from '@darkbeacon/shared';
 import { MAP_ID } from '../test/fixtures';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../test/setup';
-import { ToastProvider, TooltipProvider } from '../ui';
+import { Toaster, TooltipProvider } from '../ui';
 import { MapImportSettings } from './MapImportSettings';
 
 installFlowMocks();
@@ -41,9 +41,8 @@ describe('map import settings', () => {
   it('turns on removing what Wanderer removed on a running sync', async () => {
     renderWithProviders(
       <TooltipProvider>
-        <ToastProvider>
-          <MapImportSettings map={{ id: MAP_ID, slug: 'home' } as MapDto} />
-        </ToastProvider>
+        <MapImportSettings map={{ id: MAP_ID, slug: 'home' } as MapDto} />
+        <Toaster />
       </TooltipProvider>,
     );
     const box = await screen.findByRole('checkbox', { name: /Remove what Wanderer removed/ });

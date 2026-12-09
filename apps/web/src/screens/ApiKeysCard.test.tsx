@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 import { routes, type ApiKeyDto, type CreateApiKeyRequest, type MapSummaryDto } from '@darkbeacon/shared';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../test/setup';
-import { ToastProvider, TooltipProvider } from '../ui';
+import { Toaster, TooltipProvider } from '../ui';
 import { ApiKeysCard } from './ApiKeysCard';
 
 // Radix measures controls with ResizeObserver, which jsdom lacks.
@@ -68,9 +68,8 @@ function serve() {
 function renderCard() {
   return renderWithProviders(
     <TooltipProvider>
-      <ToastProvider>
-        <ApiKeysCard />
-      </ToastProvider>
+      <ApiKeysCard />
+      <Toaster />
     </TooltipProvider>,
   );
 }

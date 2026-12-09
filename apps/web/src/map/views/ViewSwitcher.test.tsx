@@ -6,7 +6,7 @@ import { http, HttpResponse } from 'msw/http';
 import { buildPath, routes, type MapViewDto, type UserPreferencesDto } from '@darkbeacon/shared';
 import { MAP_ID } from '../../test/fixtures';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../../test/setup';
-import { ToastProvider, TooltipProvider } from '../../ui';
+import { Toaster, TooltipProvider } from '../../ui';
 import { CANVAS_PREFS_KEY, canvasPrefs, setCanvasPrefs, DEFAULT_CANVAS_PREFS } from '../canvas/prefs';
 import { LAYOUT_KEY, type WidgetsLayout } from '../widgets/layout';
 import { useWidgetsLayout } from '../widgets/useWidgetsLayout';
@@ -83,7 +83,8 @@ function Harness({
 const render = (ui = <Harness />) =>
   renderWithProviders(
     <TooltipProvider>
-      <ToastProvider>{ui}</ToastProvider>
+      {ui}
+      <Toaster />
     </TooltipProvider>,
   );
 

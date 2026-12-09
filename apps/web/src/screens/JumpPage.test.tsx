@@ -30,7 +30,7 @@ import { ARK, META, UNIVERSE } from '../jump/fixtures.test-support';
 import { SETTINGS_KEY } from '../jump/settings';
 import { meFixture } from '../test/fixtures';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../test/setup';
-import { ToastProvider, TooltipProvider } from '../ui';
+import { Toaster, TooltipProvider } from '../ui';
 import { JumpPage } from './JumpPage';
 import type { PlannerMap } from './JumpPlannerClient';
 
@@ -199,9 +199,8 @@ const CHAIN: PlannerMap = {
 function renderPage(chain: PlannerMap | null = null) {
   return renderWithProviders(
     <TooltipProvider>
-      <ToastProvider>
-        <JumpPage meta={META} chain={chain} />
-      </ToastProvider>
+      <JumpPage meta={META} chain={chain} />
+      <Toaster />
     </TooltipProvider>,
   );
 }

@@ -12,7 +12,7 @@ import { mapsKey } from '../lib/session-keys';
 import { MapSettingsRailButton } from '../shell/MapSettingsButton';
 import { MAP_ID } from '../test/fixtures';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../test/setup';
-import { ToastProvider, TooltipProvider } from '../ui';
+import { Toaster, TooltipProvider } from '../ui';
 import { MapSettingsDialog } from './MapSettings';
 import { MapView } from './MapView';
 
@@ -52,13 +52,12 @@ function Harness({ role }: { role: MapRole }) {
   const { section } = useMapSettings();
   return (
     <TooltipProvider>
-      <ToastProvider>
-        <nav aria-label="Main">
-          <MapSettingsRailButton />
-        </nav>
-        <LiveMap />
-        {section !== null && <MapSettingsDialog map={MAP} role={role} />}
-      </ToastProvider>
+      <nav aria-label="Main">
+        <MapSettingsRailButton />
+      </nav>
+      <LiveMap />
+      {section !== null && <MapSettingsDialog map={MAP} role={role} />}
+      <Toaster />
     </TooltipProvider>
   );
 }
@@ -213,11 +212,10 @@ describe('the map', () => {
     window.history.replaceState(null, '', '/m/home-chain');
     renderWithProviders(
       <TooltipProvider>
-        <ToastProvider>
-          <ReactFlowProvider>
-            <MapView map={MAP} role="admin" />
-          </ReactFlowProvider>
-        </ToastProvider>
+        <ReactFlowProvider>
+          <MapView map={MAP} role="admin" />
+        </ReactFlowProvider>
+        <Toaster />
       </TooltipProvider>,
     );
     // The map rendered its top bar (the search), with nothing about settings next to it.

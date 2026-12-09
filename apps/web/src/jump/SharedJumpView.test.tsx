@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 import { routes, type JumpPlanDto, type JumpShareViewDto } from '@darkbeacon/shared';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../test/setup';
-import { ToastProvider, TooltipProvider } from '../ui';
+import { Toaster, TooltipProvider } from '../ui';
 import { ARK, UNIVERSE } from './fixtures.test-support';
 import { SharedJumpView } from './SharedJumpView';
 
@@ -91,9 +91,8 @@ setupMockServer(http.get(routes.public.jumpUniverse.path, () => HttpResponse.jso
 const render = (shared: JumpShareViewDto) =>
   renderWithProviders(
     <TooltipProvider>
-      <ToastProvider>
-        <SharedJumpView view={shared} />
-      </ToastProvider>
+      <SharedJumpView view={shared} />
+      <Toaster />
     </TooltipProvider>,
   );
 

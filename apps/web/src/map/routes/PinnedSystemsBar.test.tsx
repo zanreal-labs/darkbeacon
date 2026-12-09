@@ -6,7 +6,7 @@ import { http, HttpResponse } from 'msw/http';
 import { DEFAULT_ROUTE_PREFERENCES, routes, type RouteDto, type RouteStepDto } from '@darkbeacon/shared';
 import { MAP_ID, meFixture } from '../../test/fixtures';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../../test/setup';
-import { ToastProvider, TooltipProvider } from '../../ui';
+import { Toaster, TooltipProvider } from '../../ui';
 import { noAnsiblex, PinnedSystemsBar } from './PinnedSystemsBar';
 
 installFlowMocks();
@@ -94,14 +94,13 @@ describe('pinned systems bar', () => {
   it('shows each pinned system with its jumps from the selected system, and the ways on a click', async () => {
     renderWithProviders(
       <TooltipProvider>
-        <ToastProvider>
-          <PinnedSystemsBar
-            mapId={MAP_ID}
-            fromId={31000001}
-            onMap={new Set([31000001])}
-            onSelectSystem={() => {}}
-          />
-        </ToastProvider>
+        <PinnedSystemsBar
+          mapId={MAP_ID}
+          fromId={31000001}
+          onMap={new Set([31000001])}
+          onSelectSystem={() => {}}
+        />
+        <Toaster />
       </TooltipProvider>,
     );
     const bar = await screen.findByRole('group', { name: 'Pinned systems' });
