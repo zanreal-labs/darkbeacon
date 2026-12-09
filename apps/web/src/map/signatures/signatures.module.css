@@ -1,7 +1,6 @@
 /* Signatures: the table's extra columns and states, the editor, type labels. */
 
 .table {
-  table-layout: auto;
   user-select: none;
 }
 
@@ -9,14 +8,39 @@
  * Every column as wide as what it holds, on one line; Info between 140 and 320 px, and what a wide
  * window has to spare. A table wider than the window scrolls sideways in the window's body (as it
  * scrolls down), so the header stays on top and the ID on the left.
+ *
+ * Automatic layout, whatever order the stylesheets load in: the widgets' shared `.table` is fixed
+ * (one class, as this one), and a fixed layout takes the widths below as they are, so the columns
+ * would shrink to them. Here they are floors: a column grows to what it holds, Info takes the rest.
  */
+[data-signatures] .table {
+  table-layout: auto;
+  width: 100%;
+}
+
 .table th,
 .table td {
   white-space: nowrap;
 }
 
-.table th:not(.colInfo) {
-  width: 1px;
+.table th.colId {
+  width: 64px;
+  min-width: 64px;
+}
+
+.table th.colGroup {
+  width: 40px;
+  min-width: 40px;
+}
+
+.table th.colAge {
+  width: 64px;
+  min-width: 64px;
+}
+
+.table th.colAuthor {
+  width: 112px;
+  min-width: 112px;
 }
 
 /* The info cell holds several things; it never pushes into the next column. */
@@ -345,6 +369,14 @@
 .description {
   color: var(--dbk-color-text-muted);
   font-size: var(--dbk-font-size-small);
+}
+
+/* Notes on one line, at most 240 px of them (a cell's own max-width does not hold in a table). */
+.descriptionText {
+  display: block;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .authorCell {

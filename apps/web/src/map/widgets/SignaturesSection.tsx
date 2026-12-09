@@ -620,8 +620,8 @@ export function SignaturesSection({
                 </span>
               </td>
               {columns.description && (
-                <td className={`${styles.ellipsis} ${sig.description}`} title={s.description || undefined}>
-                  {s.description}
+                <td className={sig.description} title={s.description || undefined}>
+                  <span className={sig.descriptionText}>{s.description}</span>
                 </td>
               )}
               {columns.added && (
