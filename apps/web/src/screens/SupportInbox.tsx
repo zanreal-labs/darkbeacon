@@ -179,10 +179,10 @@ function TicketDetail({ id, onBack }: { id: string; onBack(): void }) {
       <Card>
         <CardHeader
           icon={<IconButton label="All tickets" icon={<ArrowLeft />} size="sm" onClick={onBack} />}
-          title={data ? `#${data.ticket.number} · ${data.ticket.character.name}` : 'Ticket'}
+          title={data ? `#${data.ticket.number}, ${data.ticket.character.name}` : 'Ticket'}
           description={
             data
-              ? `${data.ticket.category ? `${CATEGORY[data.ticket.category]} · ` : ''}opened ${relativeTime(data.ticket.createdAt)}`
+              ? `${data.ticket.category ? `${CATEGORY[data.ticket.category]}, ` : ''}opened ${relativeTime(data.ticket.createdAt)}`
               : undefined
           }
         />
@@ -219,7 +219,7 @@ function TicketDetail({ id, onBack }: { id: string; onBack(): void }) {
                 {data.messages.map((m) => (
                   <li key={m.id} className={styles.message} data-author={m.author}>
                     <span className={styles.messageMeta}>
-                      {m.author === 'customer' ? data.ticket.character.name : (m.authorName ?? 'Support')} ·{' '}
+                      {m.author === 'customer' ? data.ticket.character.name : (m.authorName ?? 'Support')},{' '}
                       {relativeTime(m.createdAt)}
                     </span>
                     <div className={styles.messageBody}>{m.body}</div>
@@ -291,7 +291,7 @@ function FeedbackCard() {
                   </Badge>
                   {f.rating !== null && <span className={styles.rating}>{f.rating} of 5</span>}
                   <span className={styles.muted}>
-                    {f.character ? f.character.name : 'Anonymous'} · {relativeTime(f.createdAt)}
+                    {f.character ? f.character.name : 'Anonymous'}, {relativeTime(f.createdAt)}
                   </span>
                 </span>
                 {f.text && <p className={styles.feedbackText}>{f.text}</p>}
