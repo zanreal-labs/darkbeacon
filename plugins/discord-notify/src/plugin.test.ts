@@ -118,6 +118,16 @@ describeEachDialect('discord-notify plugin', (t) => {
       if (url.endsWith('/universe/names')) {
         return new Response(JSON.stringify([{ id: 2112000001, name: 'Ayla Vex' }]), { status: 200 });
       }
+      if (url.endsWith('/universe/ids')) {
+        const asked = JSON.parse(String(init?.body)) as string[];
+        const known = [{ id: 2112000001, name: 'Ayla Vex' }];
+        return new Response(
+          JSON.stringify({
+            characters: known.filter((c) => asked.some((a) => a.toLowerCase() === c.name.toLowerCase())),
+          }),
+          { status: 200 },
+        );
+      }
       return new Response('{}', { status: 404 });
     };
     const consumers: DurableConsumer[] = [];
@@ -445,7 +455,7 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect(s.posts[1]).toMatchObject({ content: '@here', allowed_mentions: { parse: ['everyone'] } });
     expect(
       (s.posts[1]!.embeds as Array<{ title: string; footer: { text: string } }>).map((e) => e.title),
-    ).toEqual(['Strategic: Form up', 'Ping in J100001 (Home)']);
+    ).toEqual(['Form up', 'Ping in J100001 (Home)']);
   });
 
   it('retries failed posts, waits out rate limits and reports the last error', async () => {
@@ -506,9 +516,7 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect(s.posts).toHaveLength(1);
     expect(s.posts[0]).not.toHaveProperty('content');
     expect(s.posts[0]!.allowed_mentions).toEqual({ parse: [] });
-    expect((s.posts[0]!.embeds as Array<{ title: string }>).map((e) => e.title)).toEqual([
-      'Strategic: Form up',
-    ]);
+    expect((s.posts[0]!.embeds as Array<{ title: string }>).map((e) => e.title)).toEqual(['Form up']);
   });
 
   it('posts no ping its sender took back before it went out, and only what the ping has', async () => {
@@ -660,7 +668,7 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect((s.posts[0]!.embeds as Array<{ title: string; description: string }>)[0]).toMatchObject({
       author: { name: 'Home chain' },
       title: 'Way home to J100001',
-      description: 'Jita: 7J via Amamake (low/null only)',
+      fields: [{ name: 'Amamake 0.4', value: '**Jita** 7J, low/null only' }],
     });
     // The same way home again: nothing new to say.
     await s.emit('routes.way_home_changed', wayHome(7));
@@ -718,14 +726,14 @@ describeEachDialect('discord-notify plugin', (t) => {
     s.advance(10_000);
     await s.app.flush();
     expect(s.posts).toHaveLength(1);
-    const embeds = s.posts[0]!.embeds as Array<{ title: string; description: string }>;
+    const embeds = s.posts[0]!.embeds as Array<{ title: string; fields: Array<{ value: string }> }>;
     expect(embeds.map((e) => e.title)).toEqual([
       'New connection: J100001 (Home) ↔ J100002',
       'Way home to J100001',
     ]);
-    expect(embeds[1]!.description.split('\n')).toEqual([
-      'Hek: 6J via Amamake (high sec only)',
-      'Rens: 12J via Amamake (low/null only)',
+    expect(embeds[1]!.fields[0]!.value.split('\n')).toEqual([
+      '**Hek** 6J, high sec only',
+      '*Rens 12J, low/null only*',
     ]);
     // The quiet-period way home does not post the same list again.
     s.advance(11 * 60_000);
@@ -885,11 +893,19 @@ describeEachDialect('discord-notify plugin', (t) => {
       embeds: [
         {
           author: { name: 'Home chain', url: 'https://beacon.example/m/home-chain' },
-          title: 'Strategic: Form up',
+          title: 'Form up',
           description: 'Loki on the hole',
           url: 'https://beacon.example/m/home-chain?system=31000001',
           color: 0xe05a5a,
-          footer: { text: 'Sent by Ayla Vex' },
+          fields: [
+            { name: 'Level', value: 'Strategic' },
+            { name: 'Where', value: '[J100001 (Home)](https://beacon.example/m/home-chain?system=31000001)' },
+          ],
+          thumbnail: { url: 'https://images.evetech.net/characters/2112000001/portrait?size=128' },
+          footer: {
+            text: 'Sent by Ayla Vex',
+            icon_url: 'https://images.evetech.net/characters/2112000001/portrait?size=64',
+          },
           timestamp: '2026-10-12T12:00:00.000Z',
         },
       ],
@@ -934,7 +950,7 @@ describeEachDialect('discord-notify plugin', (t) => {
     s.advance(10_000);
     await s.app.flush();
     expect(s.botPosts).toHaveLength(4);
-    expect(s.botPosts[3]!.body).toMatchObject({ embeds: [{ title: 'Strategic: Loud' }] });
+    expect(s.botPosts[3]!.body).toMatchObject({ embeds: [{ title: 'Loud' }] });
     expect(s.botPosts[3]!.body.content).toBeUndefined();
 
     // A kind switched off is not posted; route alerts are their own kind.

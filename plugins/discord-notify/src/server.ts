@@ -150,6 +150,8 @@ export class DiscordNotify {
   private readonly batchMs: number;
   private readonly maps = new Map<string, MapData>();
   private readonly names = new Map<number, string>();
+  /** Character ids by lower-case name (null: ESI knows no such character). */
+  private readonly ids = new Map<string, number | null>();
   private timers: NodeJS.Timeout[] = [];
   private flushing: Promise<void> | null = null;
   /** Maps with new exits waiting for their way home (also kept in the plugin's memory). */
@@ -732,7 +734,7 @@ export class DiscordNotify {
         return [rallyPing(view, event.data as PingDto, at)];
       case 'notification.raised':
         // What the bell kept: alerts (pings), structures in trouble, route alerts.
-        return [notificationNote(view, event.data as NotificationRaisedDto)];
+        return [await this.notificationNote(view, event.data as NotificationRaisedDto)];
       case 'kill.reported': {
         // The core reports a kill on every map showing the system; the kind is opt-in per map.
         const kill = event.data as KillmailDto;
@@ -1008,6 +1010,50 @@ export class DiscordNotify {
       ship: name(p.ship),
     });
     return { ...kill, victim: named(kill.victim), finalBlow: kill.finalBlow ? named(kill.finalBlow) : null };
+  }
+
+  /** A notification's note; a ping's sender and FC named by their EVE character (for portraits). */
+  private async notificationNote(view: MapView, n: NotificationRaisedDto): Promise<Note> {
+    if (n.kind !== 'alert') return notificationNote(view, n);
+    const ids = await this.characterIds([n.author, n.fields?.fc]);
+    const id = (name: string | null | undefined) => (name ? (ids.get(name.toLowerCase()) ?? null) : null);
+    return notificationNote(view, n, { authorId: id(n.author), fcId: id(n.fields?.fc) });
+  }
+
+  /**
+   * EVE characters by name from ESI (`POST /universe/ids`, exact names), remembered, misses too;
+   * keyed by the lower-case name.
+   */
+  private async characterIds(names: ReadonlyArray<string | null | undefined>): Promise<Map<string, number>> {
+    const wanted = [...new Set(names.flatMap((n) => (n?.trim() ? [n.trim()] : [])))];
+    const missing = wanted.filter((n) => !this.ids.has(n.toLowerCase()));
+    if (missing.length > 0) {
+      try {
+        const response = await this.fetch('https://esi.evetech.net/universe/ids', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-compatibility-date': '2020-01-01',
+            'user-agent': 'Darkbeacon',
+          },
+          body: JSON.stringify(missing),
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (response.ok) {
+          const body = (await response.json()) as { characters?: Array<{ id: number; name: string }> };
+          for (const c of body.characters ?? []) this.ids.set(c.name.toLowerCase(), c.id);
+          for (const n of missing) if (!this.ids.has(n.toLowerCase())) this.ids.set(n.toLowerCase(), null);
+        }
+      } catch {
+        // Portraits are a nicety; the ping goes out without them.
+      }
+    }
+    const found = new Map<string, number>();
+    for (const n of wanted) {
+      const id = this.ids.get(n.toLowerCase());
+      if (id) found.set(n.toLowerCase(), id);
+    }
+    return found;
   }
 
   /** Names of characters, groups and ship types from ESI (`POST /universe/names`), remembered. */

@@ -83,23 +83,18 @@ system of the chain by its name and the short labels the map shows on the way fr
 that way too ("Strategic: Hostiles in B-VIP9 (WH1 > WH2)"), a structure in trouble has its place as the
 title and the trouble, the structure and when as lines, and a route alert names its exit that way.
 
-A ping is one embed: the map as its author, the title ("Strategic: " in front of a strategic one), the message,
-then one line for each detail that is set, in the order Formup, FC, Comms (https links as masked links) and
-Doctrine, "Sent by <character>" as its footer and the time as Discord shows it. Strategic pings are urgent:
-they are posted in quiet hours too, without mentions. Peacetime pings wait quiet hours out.
+A ping is one embed, its parts one under another (fields, never side by side): the map as its author, the
+title, the message, then Level (Strategic or Peacetime, also the colour), Where (its system as the map names
+it, linked to it on the map), FC (linked to zKillboard), Formup, Comms (https links as masked links) and
+Doctrine, each only when set. The FC's portrait from CCP's image server sits on the right (the sender's without
+an FC), and "Sent by <character>" with the sender's portrait is the footer, the time Discord's own. Strategic
+pings are urgent: they are posted in quiet hours too, without mentions. Peacetime pings wait quiet hours out.
 
-A new exit to known space is posted as the way home through it, in the corp's own format:
-
-```
-Way home to J164751
-Rens: 6J via Gyng (high sec only)
-Hek: 8J via Gyng (high sec only)
-Jita: 12J via Aldranette
-```
-
-one line per hub, nearest first, with its jumps from home, the exit system, and "high sec only" or "low/null
-only" when the whole gate route keeps to one band; nothing else. Exits opened within one batch window are
-posted together. The way home after 10 quiet minutes is the same message.
+The way home is grouped by the way out: "Way home to <home>", then a field per exit system with its security
+("Trosquesere 0.9"), nearest first, and under it a line per hub reached through it by jumps from home
+("**Dodixie** 6J, high sec only"; "high sec only" or "low/null only" when the whole gate route keeps to one
+band), hubs over 10 jumps in italics after the near ones. A new exit is posted the same way, once the way home
+through it is routed; exits opened within one batch window are posted together.
 
 A kill is posted as KillFeed posts it: "From the map in J164751 (-1.0), C-R00014" as the author (the system,
 its security and its region), "<Ship> destroyed" linked to zKillboard, one sentence

@@ -46,7 +46,7 @@ export interface Embed {
   url?: string;
   color: number;
   fields?: Array<{ name: string; value: string; inline?: boolean }>;
-  footer?: { text: string };
+  footer?: { text: string; icon_url?: string };
   /** A small picture on the right (a kill's ship). */
   thumbnail?: { url: string };
   timestamp?: string;
@@ -269,6 +269,17 @@ export interface PingInput {
   createdAt: number;
 }
 
+/** The EVE characters a ping names, by id (asked of ESI by name): its sender and its FC. */
+export interface PingPeople {
+  authorId?: number | null;
+  fcId?: number | null;
+}
+
+/** A character's portrait from CCP's image server. */
+export const portrait = (id: number, size = 128) =>
+  `https://images.evetech.net/characters/${id}/portrait?size=${size}`;
+const zkillCharacter = (id: number) => `https://zkillboard.com/character/${id}/`;
+
 /** Text safe inside a masked link's label: no brackets, no markdown. */
 const linkLabel = (text: string) => text.replace(/[[\]\\*_~`|]/g, '').trim();
 /** A link safe inside a masked link's parentheses. */
@@ -291,38 +302,57 @@ export function commsValue(comms: string): string {
 }
 
 /**
- * A ping as one embed: the map as its author, the title ("Strategic: " in front of a strategic
- * one's), then the message and under it one line for each detail that is set, in the order
- * Formup, FC, Comms (masked https links), Doctrine; "Sent by <character>" as the footer and the
+ * A ping as one embed, its parts one under another: the map as its author, the title, the
+ * message, then a field for each part that is set: Level (Strategic or Peacetime, also the
+ * colour), Where (its system as the map names it, linked to it on the map), FC (linked to
+ * zKillboard), Formup, Comms (masked https links), Doctrine. The FC's portrait on the right (the
+ * sender's without an FC); "Sent by <character>" with the sender's portrait under it, and the
  * time as Discord's own. Strategic is urgent (it mentions, and goes out in quiet hours without
  * them); peacetime waits quiet hours out. Mentions are never taken from the text: the message's
- * `allowed_mentions` names only the map's chosen ones, and nothing in an embed pings.
+ * `allowed_mentions` names only the notification's chosen ones, and nothing in an embed pings.
  */
-export function pingNote(view: MapView, p: PingInput, key?: string): Note {
+export function pingNote(view: MapView, p: PingInput, key?: string, people: PingPeople = {}): Note {
   const strategic = p.level === 'strategic';
   const f = p.fields ?? {};
-  const system = f.formup ?? p.solarSystemId ?? undefined;
-  const body = lines(p.body ? p.body.slice(0, 3000) : null, [
-    ['Formup', f.formup ? `[${linkLabel(placeName(view, f.formup))}](${mapLink(view, f.formup)})` : null],
-    ['FC', f.fc?.slice(0, 100)],
-    ['Comms', f.comms ? commsValue(f.comms) : null],
-    ['Doctrine', f.doctrine?.slice(0, 200)],
-  ]);
+  const where = p.solarSystemId ?? f.formup ?? undefined;
+  const linked = (id: number) => `[${linkLabel(placeName(view, id))}](${mapLink(view, id)})`;
+  const fields: NonNullable<Embed['fields']> = [
+    { name: 'Level', value: strategic ? 'Strategic' : 'Peacetime' },
+    ...(where !== undefined ? [{ name: 'Where', value: linked(where) }] : []),
+    ...(f.fc
+      ? [
+          {
+            name: 'FC',
+            value: people.fcId ? `[${linkLabel(f.fc)}](${zkillCharacter(people.fcId)})` : f.fc.slice(0, 100),
+          },
+        ]
+      : []),
+    // The formup apart from where the ping is about; the same system is said once.
+    ...(f.formup && f.formup !== where ? [{ name: 'Formup', value: linked(f.formup) }] : []),
+    ...(f.comms ? [{ name: 'Comms', value: commsValue(f.comms) }] : []),
+    ...(f.doctrine ? [{ name: 'Doctrine', value: f.doctrine.slice(0, 200) }] : []),
+  ];
+  const face = (f.fc ? people.fcId : null) ?? people.authorId ?? null;
   return {
     kind: strategic ? 'strategic' : 'peacetime',
     urgent: strategic,
     ...(key ? { key } : {}),
     embed: {
       author: { name: view.map.name.slice(0, 256), url: mapLink(view) },
-      title:
-        `${strategic ? 'Strategic: ' : ''}${placedText(view, p.title, p.solarSystemId ?? f.formup ?? undefined)}`.slice(
-          0,
-          256,
-        ),
-      ...body,
-      url: mapLink(view, system),
+      title: placedText(view, p.title, where).slice(0, 256),
+      ...(p.body ? { description: p.body.slice(0, 4000) } : {}),
+      url: mapLink(view, where),
       color: strategic ? COLORS.critical : COLORS.connection,
-      ...(p.author ? { footer: { text: `Sent by ${p.author.slice(0, 100)}` } } : {}),
+      fields,
+      ...(face ? { thumbnail: { url: portrait(face) } } : {}),
+      ...(p.author
+        ? {
+            footer: {
+              text: `Sent by ${p.author.slice(0, 100)}`,
+              ...(people.authorId ? { icon_url: portrait(people.authorId, 64) } : {}),
+            },
+          }
+        : {}),
       timestamp: when(p.createdAt),
     },
   };
@@ -365,7 +395,7 @@ const SEVERITY_COLOR: Record<NotificationRaisedDto['severity'], number> = {
  * without the mention. The routing words it ("Route to Jita: 3 jumps, high-sec only", "3 jumps
  * from the exit Nourvukaiken (0.8)."), whether the jumps count from Home or from the chain.
  */
-export function notificationNote(view: MapView, n: NotificationRaisedDto): Note {
+export function notificationNote(view: MapView, n: NotificationRaisedDto, people: PingPeople = {}): Note {
   // Alerts are pings: a level of their own (none is peacetime), the ping's embed.
   if (n.kind === 'alert')
     return pingNote(
@@ -380,6 +410,7 @@ export function notificationNote(view: MapView, n: NotificationRaisedDto): Note 
         createdAt: n.createdAt,
       },
       `notification:${n.id}`,
+      people,
     );
   const route = n.kind === 'route';
   const exit = route && typeof n.data?.exitSystemId === 'number' ? n.data.exitSystemId : undefined;
@@ -525,11 +556,15 @@ export interface NewExit {
   inside: number;
 }
 
+/** Hubs this near home (jumps from home) come first in each exit's list; the farther ones in italics. */
+export const WAY_HOME_NEAR_JUMPS = 10;
+
 /**
- * The way home, in the corp's own format: "Way home to J164751" (home by its map name), then one
- * line per hub, nearest first: "Rens: 6J via Gyng (high sec only)", the tag only when the whole
- * gate route keeps to one security band. Nothing else. New exits that just opened make it a
- * `connections` post. The map is the author; Discord shows the time under it.
+ * The way home, by the way out: a field per exit system with its security ("Trosquesere 0.9"),
+ * nearest first, and under it a line per hub reached through it, by jumps from home:
+ * "**Dodixie** 6J, high sec only" (the tag only when the whole gate route keeps to one security
+ * band), hubs over 10 jumps in italics after the near ones. New exits that just opened make it a
+ * `connections` post. The map is the author; Discord shows the time.
  */
 export function wayHomeNote(
   view: MapView,
@@ -539,21 +574,34 @@ export function wayHomeNote(
 ): Note | null {
   if (!wayHome.home) return null;
   const home = wayHome.home.solarSystemId;
-  const routes = [...wayHome.routes].sort((a, b) => a.jumps - b.jumps);
-  const text = routes.map((r) => {
+  const routes = [...wayHome.routes].sort(
+    (a, b) => a.jumps - b.jumps || a.hub.name.localeCompare(b.hub.name),
+  );
+  const byExit = new Map<number, { mouth: WayHomeDto['routes'][number]['mouth']; routes: typeof routes }>();
+  for (const r of routes) {
+    const group = byExit.get(r.mouth.solarSystemId) ?? { mouth: r.mouth, routes: [] };
+    group.routes.push(r);
+    byExit.set(r.mouth.solarSystemId, group);
+  }
+  const line = (r: WayHomeDto['routes'][number]) => {
     const tag = SPACE[r.space];
-    return `${r.hub.name}: ${r.jumps}J via ${r.mouth.name}${tag ? ` (${tag})` : ''}`;
-  });
+    const far = r.jumps > WAY_HOME_NEAR_JUMPS;
+    const rest = `${r.jumps}J${tag ? `, ${tag}` : ''}`;
+    return far ? `*${r.hub.name} ${rest}*` : `**${r.hub.name}** ${rest}`;
+  };
+  const fields = [...byExit.values()].slice(0, 25).map((g) => ({
+    name: `${g.mouth.name} ${securityLabel(g.mouth.security)}`,
+    value: g.routes.map(line).join('\n').slice(0, 1024),
+  }));
   const name = view.systems.get(home)?.customName || wayHome.home.name;
   return {
     kind: newExits.length > 0 ? 'connections' : 'wayHome',
     embed: {
       author: { name: view.map.name.slice(0, 256), url: mapLink(view) },
       title: `Way home to ${name}`.slice(0, 256),
-      description: (text.length > 0
-        ? text.join('\n')
-        : 'No hub of the map has a way into the chain right now.'
-      ).slice(0, 4000),
+      ...(fields.length > 0
+        ? { fields }
+        : { description: 'No hub of the map has a way into the chain right now.' }),
       url: mapLink(view, home),
       color: COLORS.exit,
       timestamp: when(at),

@@ -173,7 +173,7 @@ describe('what notifications say', () => {
 
     // A ping's title names its system with the helper, and is not written twice.
     const hostiles = raised({ level: 'strategic', title: 'Hostiles in J164751', solarSystemId: 31000003 });
-    expect(hostiles.embed.title).toBe('Strategic: Hostiles in J164751 (WH1 > WH2)');
+    expect(hostiles.embed.title).toBe('Hostiles in J164751 (WH1 > WH2)');
     const home = raised({ level: 'peacetime', title: 'Form up in J100001 now', solarSystemId: 31000001 });
     expect(home.embed.title).toBe('Form up in Whatever Bay (Home) now');
     const written = raised({ title: 'Hostiles in J164751 (WH1 > WH2)', solarSystemId: 31000003 });
@@ -277,46 +277,56 @@ describe('what notifications say', () => {
     expect(JSON.stringify([solo.embed, fleet.embed])).not.toMatch(/[·«»]/);
   });
 
-  it("posts the way home in the corp's own format, nothing added", () => {
-    const v = view([system(31000003, { status: 'home' })]);
-    const route = (name: string, jumps: number, mouth: string, space: 'high' | 'low' | 'mixed') => ({
+  it('posts the way home by the way out: a field per exit, its hubs by jumps from home', () => {
+    const v = view([system(31001269, { status: 'home', customName: 'Whatever Bay' })]);
+    const trosquesere = { solarSystemId: 30002668, name: 'Trosquesere', security: 0.871457 };
+    const vay = { solarSystemId: 30005318, name: 'Vay', security: 0.758522 };
+    const route = (name: string, jumps: number, mouth: typeof vay, space: 'high' | 'low' | 'mixed') => ({
       hub: { solarSystemId: 1, name, security: 0.9, kind: 'map' as const, near: null },
       jumps,
-      mouth: { solarSystemId: 2, name: mouth, security: 0.5 },
+      mouth,
       space,
       viaEveScout: false,
     });
-    const home = { solarSystemId: 31000003, name: 'J164751' };
+    const home = { solarSystemId: 31001269, name: 'J164751' };
+    // Production's way home of 2026-12-09.
     const routes = [
-      route('Jita', 12, 'Aldranette', 'mixed'),
-      route('Rens', 6, 'Gyng', 'high'),
-      route('Hek', 8, 'Gyng', 'high'),
-      route('Dodixie', 13, 'Aldranette', 'mixed'),
-      route('C-J6MT', 15, 'Z19-B8', 'low'),
+      route('Dodixie', 6, trosquesere, 'high'),
+      route('Amarr', 12, trosquesere, 'mixed'),
+      route('Hek', 12, trosquesere, 'mixed'),
+      route('Rens', 12, vay, 'mixed'),
+      route('C-J6MT', 14, trosquesere, 'mixed'),
+      route('Jita', 15, trosquesere, 'high'),
+      route('UALX-3', 21, vay, 'mixed'),
     ];
     const note = wayHomeNote(v, { home, routes }, Date.UTC(2026, 11, 8, 18, 40))!;
     expect(note.kind).toBe('wayHome');
     expect(note.embed).toEqual({
       author: { name: 'Home chain', url: 'https://beacon.example/m/home-chain' },
-      title: 'Way home to J164751',
-      description: [
-        'Rens: 6J via Gyng (high sec only)',
-        'Hek: 8J via Gyng (high sec only)',
-        'Jita: 12J via Aldranette',
-        'Dodixie: 13J via Aldranette',
-        'C-J6MT: 15J via Z19-B8 (low/null only)',
-      ].join('\n'),
-      url: 'https://beacon.example/m/home-chain?system=31000003',
+      title: 'Way home to Whatever Bay',
+      url: 'https://beacon.example/m/home-chain?system=31001269',
       color: COLORS.exit,
+      fields: [
+        {
+          name: 'Trosquesere 0.9',
+          value: [
+            '**Dodixie** 6J, high sec only',
+            '*Amarr 12J*',
+            '*Hek 12J*',
+            '*C-J6MT 14J*',
+            '*Jita 15J, high sec only*',
+          ].join('\n'),
+        },
+        { name: 'Vay 0.8', value: ['*Rens 12J*', '*UALX-3 21J*'].join('\n') },
+      ],
       timestamp: '2026-12-08T18:40:00.000Z',
     });
+    expect(JSON.stringify(note.embed)).not.toMatch(/[·«»]|Beyond|New exit/);
 
-    // Home by its map name; new exits make it a connections post and add nothing to it.
-    const named = view([system(31000003, { status: 'home', customName: 'Whatever Bay' })]);
-    const exits = wayHomeNote(named, { home, routes }, 0, [{ exit: 30002537, inside: 31000003 }])!;
+    // New exits make it a connections post and add nothing to it.
+    const exits = wayHomeNote(v, { home, routes }, 0, [{ exit: 30002537, inside: 31001269 }])!;
     expect(exits.kind).toBe('connections');
-    expect(exits.embed.title).toBe('Way home to Whatever Bay');
-    expect(exits.embed.description).toBe(note.embed.description);
+    expect(exits.embed.fields).toEqual(note.embed.fields);
     expect(wayHomeNote(v, { home: null, routes: [] }, 0)).toBeNull();
     expect(wayHomeNote(v, { home, routes: [] }, 0)!.embed.description).toBe(
       'No hub of the map has a way into the chain right now.',
@@ -389,69 +399,103 @@ describe('what notifications say', () => {
     );
   });
 
-  it('posts a ping as one embed with only its details that are set, in order', () => {
+  it('posts a ping as fields one under another, with who sent it and the FC by their portraits', () => {
     const v = view([system(31000001, { status: 'home', customName: 'Whatever Bay' })]);
     const at = Date.UTC(2026, 11, 8, 18, 40);
-    const ping = (over: Record<string, unknown>) =>
-      notificationNote(v, {
-        id: 'n1',
-        mapId: 'm1',
-        kind: 'alert',
-        severity: 'danger',
-        title: 'Hostiles in Amamake',
-        body: 'Dock up or stay aligned.',
-        url: null,
-        author: 'Ayla Vex',
-        level: 'strategic',
-        solarSystemId: 30002537,
-        createdAt: at,
-        ...over,
-      } as never);
-    const strategic = ping({
-      fields: {
-        fc: 'Kael Morrow',
-        formup: 31000001,
-        comms: 'Op 1 https://discord.gg/op1',
-        doctrine: 'Ferox fleet',
+    const ping = (over: Record<string, unknown>, people = {}) =>
+      notificationNote(
+        v,
+        {
+          id: 'n1',
+          mapId: 'm1',
+          kind: 'alert',
+          severity: 'danger',
+          title: 'Hostiles in Amamake',
+          body: 'Dock up or stay aligned.',
+          url: null,
+          author: 'Ayla Vex',
+          level: 'strategic',
+          solarSystemId: 30002537,
+          createdAt: at,
+          ...over,
+        } as never,
+        people,
+      );
+    const strategic = ping(
+      {
+        fields: {
+          fc: 'Kael Morrow',
+          formup: 31000001,
+          comms: 'Op 1 https://discord.gg/op1',
+          doctrine: 'Ferox fleet',
+        },
       },
-    });
+      { authorId: 2112000001, fcId: 2112000002 },
+    );
     expect(strategic).toMatchObject({ kind: 'strategic', urgent: true, key: 'notification:n1' });
     expect(strategic.embed).toEqual({
       author: { name: 'Home chain', url: 'https://beacon.example/m/home-chain' },
-      title: 'Strategic: Hostiles in Amamake',
-      description: [
-        'Dock up or stay aligned.',
-        '',
-        'Formup: [Whatever Bay (Home)](https://beacon.example/m/home-chain?system=31000001)',
-        'FC: Kael Morrow',
-        'Comms: [Op 1](https://discord.gg/op1)',
-        'Doctrine: Ferox fleet',
-      ].join('\n'),
-      url: 'https://beacon.example/m/home-chain?system=31000001',
+      title: 'Hostiles in Amamake',
+      description: 'Dock up or stay aligned.',
+      url: 'https://beacon.example/m/home-chain?system=30002537',
       color: COLORS.critical,
-      footer: { text: 'Sent by Ayla Vex' },
+      fields: [
+        { name: 'Level', value: 'Strategic' },
+        { name: 'Where', value: '[Amamake](https://beacon.example/m/home-chain?system=30002537)' },
+        { name: 'FC', value: '[Kael Morrow](https://zkillboard.com/character/2112000002/)' },
+        {
+          name: 'Formup',
+          value: '[Whatever Bay (Home)](https://beacon.example/m/home-chain?system=31000001)',
+        },
+        { name: 'Comms', value: '[Op 1](https://discord.gg/op1)' },
+        { name: 'Doctrine', value: 'Ferox fleet' },
+      ],
+      thumbnail: { url: 'https://images.evetech.net/characters/2112000002/portrait?size=128' },
+      footer: {
+        text: 'Sent by Ayla Vex',
+        icon_url: 'https://images.evetech.net/characters/2112000001/portrait?size=64',
+      },
       timestamp: '2026-12-08T18:40:00.000Z',
     });
+    // Never side by side, never a dot.
+    expect(strategic.embed.fields!.every((f) => !('inline' in f))).toBe(true);
+    expect(JSON.stringify(strategic.embed)).not.toMatch(/[·«»]/);
 
-    // Peacetime, only some details: the others are left out, and no "Strategic".
-    const peacetime = ping({
-      level: 'peacetime',
-      severity: 'info',
-      title: 'Rolling the static',
-      fields: { doctrine: 'Gila', fc: 'Kael' },
-    });
+    // Peacetime, only some details; no FC: the sender's portrait. Its place is where it is about.
+    const peacetime = ping(
+      {
+        level: 'peacetime',
+        severity: 'info',
+        title: 'Rolling the static',
+        solarSystemId: 31000001,
+        fields: { doctrine: 'Gila', formup: 31000001 },
+      },
+      { authorId: 2112000001 },
+    );
     expect(peacetime).toMatchObject({ kind: 'peacetime', urgent: false });
     expect(peacetime.embed.title).toBe('Rolling the static');
     expect(peacetime.embed.color).toBe(COLORS.connection);
-    expect(peacetime.embed.description).toBe('Dock up or stay aligned.\n\nFC: Kael\nDoctrine: Gila');
-    expect(peacetime.embed.url).toBe('https://beacon.example/m/home-chain?system=30002537');
+    expect(peacetime.embed.fields).toEqual([
+      { name: 'Level', value: 'Peacetime' },
+      { name: 'Where', value: '[Whatever Bay (Home)](https://beacon.example/m/home-chain?system=31000001)' },
+      { name: 'Doctrine', value: 'Gila' },
+    ]);
+    expect(peacetime.embed.thumbnail).toEqual({
+      url: 'https://images.evetech.net/characters/2112000001/portrait?size=128',
+    });
 
-    // No details, the message alone; an alert without a level is peacetime; the server's has no
-    // sender, only the time.
-    const plain = ping({ level: null, author: null, severity: 'info', createdAt: at - 86_400_000 });
+    // An FC ESI does not know stays a name; the server's has no sender, only the time.
+    const plain = ping({
+      level: null,
+      author: null,
+      severity: 'info',
+      createdAt: at - 86_400_000,
+      fields: { fc: 'Someone' },
+    });
     expect(plain.kind).toBe('peacetime');
-    expect(plain.embed.description).toBe('Dock up or stay aligned.');
+    expect(plain.embed.fields).toContainEqual({ name: 'FC', value: 'Someone' });
     expect(plain.embed).not.toHaveProperty('footer');
+    expect(plain.embed).not.toHaveProperty('thumbnail');
     expect(plain.embed.timestamp).toBe('2026-12-07T18:40:00.000Z');
   });
 
