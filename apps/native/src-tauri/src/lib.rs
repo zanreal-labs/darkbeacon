@@ -24,11 +24,11 @@ const SITE: &str = match option_env!("DARKBEACON_URL") {
     None => "https://app.darkbeacon.space",
 };
 
-/// Apple's push environment of the build's provisioning profile: `sandbox` for development builds
-/// (this app), `production` only for TestFlight and the stores (`DARKBEACON_APNS_ENVIRONMENT`).
+/// Apple's push environment of the build's provisioning profile: `production` for TestFlight and
+/// the stores (the default), `sandbox` for a development build (`DARKBEACON_APNS_ENVIRONMENT`).
 const APNS_ENVIRONMENT: &str = match option_env!("DARKBEACON_APNS_ENVIRONMENT") {
     Some(environment) => environment,
-    None => "sandbox",
+    None => "production",
 };
 
 const PLATFORM: &str = if cfg!(target_os = "ios") { "ios" } else { "macos" };

@@ -2,12 +2,17 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- APNs on the Mac (development: Apple's sandbox). Needs the provisioning profile bundled
-	     with it (tauri.macos-push.conf.json), or macOS refuses to start the app. -->
+	<!-- Mac App Store / TestFlight build: APNs production, App Sandbox with outgoing network.
+	     Needs the App Store provisioning profile bundled with it (tauri.macos-push.conf.json),
+	     or macOS refuses to start the app. -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<key>com.apple.security.network.client</key>
+	<true/>
 	<key>com.apple.developer.aps-environment</key>
-	<string>development</string>
+	<string>production</string>
 	<key>com.apple.application-identifier</key>
-	<string>BX78M62ADB.space.darkbeacon.app.dev</string>
+	<string>BX78M62ADB.space.darkbeacon.app</string>
 	<key>com.apple.developer.team-identifier</key>
 	<string>BX78M62ADB</string>
 </dict>
