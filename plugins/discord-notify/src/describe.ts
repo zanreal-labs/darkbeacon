@@ -11,6 +11,8 @@ import type {
   UniverseSystemDto,
   WayHomeDto,
 } from '@darkbeacon/plugin-sdk';
+// TODO(ping-entry): `from '@darkbeacon/plugin-sdk'` once fix/ping-entry lands (see place.ts).
+import { pingPlace, type PlaceMap } from './place.js';
 
 /**
  * Embed colours: the map's own state colours, as the built-in dark theme draws them (most people
@@ -64,10 +66,27 @@ export interface Note {
 
 /** What describing a map's events needs to know about the map. */
 export interface MapView {
-  map: Pick<MapDto, 'id' | 'slug' | 'name'>;
+  map: Pick<MapDto, 'id' | 'slug' | 'name'> & Partial<Pick<MapDto, 'systemLabels'>>;
   systems: ReadonlyMap<number, MapSystemDto>;
+  /** The map's connections; without them only home is told apart. */
+  connections?: readonly ConnectionDto[];
   universe(id: number): UniverseSystemDto | null;
   publicUrl: string;
+}
+
+/** The map as `pingPlace` reads it. */
+function placeMap(view: MapView): PlaceMap {
+  return {
+    systems: [...view.systems.values()],
+    connections: view.connections ?? [],
+    systemLabels: view.map.systemLabels ?? [],
+    nameOf: (id) => view.universe(id)?.name,
+  };
+}
+
+/** Where a system is ("Whatever Bay (Home)", "J164751 (WH1 > WH2)", "Jita"): `pingPlace`. */
+export function placeName(view: MapView, id: number): string {
+  return pingPlace(id, placeMap(view));
 }
 
 const SHIP_SIZE: Record<ConnectionDto['shipSize'], string> = {
@@ -77,16 +96,6 @@ const SHIP_SIZE: Record<ConnectionDto['shipSize'], string> = {
   xlarge: 'Up to freighters',
   capital: 'Capitals',
 };
-
-/** C1-C6, HS, LS, NS, Thera, C13, Drifter, Pochven. */
-export function classLabel(whClass: number | null | undefined): string | null {
-  if (whClass == null) return null;
-  if (whClass >= 1 && whClass <= 6) return `C${whClass}`;
-  const named: Record<number, string> = { 7: 'HS', 8: 'LS', 9: 'NS', 12: 'Thera', 13: 'C13', 25: 'Pochven' };
-  if (named[whClass]) return named[whClass];
-  if (whClass >= 14 && whClass <= 18) return 'Drifter';
-  return null;
-}
 
 /** High-, low- and null-sec: the exits a wormhole chain is about. */
 export function isKnownSpace(whClass: number | null | undefined): boolean {
@@ -100,16 +109,6 @@ export function mapLink(view: MapView, systemId?: number): string {
 
 export const zkillSystem = (systemId: number) => `https://zkillboard.com/system/${systemId}/`;
 export const zkillKill = (killId: number) => `https://zkillboard.com/kill/${killId}/`;
-
-/** "J123456 (C3)", "Amamake (LS)", with the map's own name for it when there is one. */
-export function systemLabel(view: MapView, id: number): string {
-  const u = view.universe(id);
-  const placed = view.systems.get(id);
-  const name = u?.name ?? `System ${id}`;
-  const cls = classLabel(u?.whClass);
-  const alias = placed?.customName ?? placed?.temporaryName;
-  return `${name}${alias && alias !== name ? ` «${alias}»` : ''}${cls ? ` (${cls})` : ''}`;
-}
 
 function footer(view: MapView): { text: string } {
   return { text: view.map.name };
@@ -129,6 +128,16 @@ export function exitOf(view: MapView, c: ConnectionDto): { exit: number; inside:
   return null;
 }
 
+/**
+ * A description of lines one under another: the text first, then "Name: value" for each detail
+ * that has a value, after an empty line.
+ */
+function lines(text: string | null | undefined, details: Array<[string, string | null | undefined]>) {
+  const set = details.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`);
+  const all = [...(text ? [text] : []), ...(text && set.length > 0 ? [''] : []), ...set].join('\n');
+  return all ? { description: all } : {};
+}
+
 /** A new connection; louder when it opens a way out to known space. */
 export function connectionAdded(view: MapView, c: ConnectionDto, at: number): Note {
   const exitSide = exitOf(view, c)?.exit ?? null;
@@ -137,21 +146,19 @@ export function connectionAdded(view: MapView, c: ConnectionDto, at: number): No
     kind: 'connections',
     embed: {
       title: exit
-        ? `New exit to ${systemLabel(view, exitSide)}`
-        : `New connection: ${systemLabel(view, c.source)} ↔ ${systemLabel(view, c.target)}`,
-      description: exit
-        ? `${systemLabel(view, exitSide === c.source ? c.target : c.source)} now connects to known space.`
-        : undefined,
+        ? `New exit to ${placeName(view, exitSide)}`
+        : `New connection: ${placeName(view, c.source)} ↔ ${placeName(view, c.target)}`,
+      ...lines(
+        exit
+          ? `${placeName(view, exitSide === c.source ? c.target : c.source)} now connects to known space.`
+          : null,
+        [
+          ['Type', c.type === 'wormhole' ? 'Wormhole' : c.type === 'gate' ? 'Stargate' : 'Jump bridge'],
+          ['Ships', SHIP_SIZE[c.shipSize]],
+        ],
+      ),
       url: mapLink(view, exitSide ?? c.target),
       color: exit ? COLORS.exit : COLORS.connection,
-      fields: [
-        {
-          name: 'Type',
-          value: c.type === 'wormhole' ? 'Wormhole' : c.type === 'gate' ? 'Stargate' : 'Jump bridge',
-          inline: true,
-        },
-        { name: 'Ships', value: SHIP_SIZE[c.shipSize], inline: true },
-      ],
       footer: footer(view),
       timestamp: when(at),
     },
@@ -166,7 +173,7 @@ export function connectionChanged(
   at: number,
 ): Note[] {
   const notes: Note[] = [];
-  const pair = `${systemLabel(view, c.source)} ↔ ${systemLabel(view, c.target)}`;
+  const pair = `${placeName(view, c.source)} ↔ ${placeName(view, c.target)}`;
   const base = { url: mapLink(view, c.target), footer: footer(view), timestamp: when(at) };
   if (c.timeStatus === 'eol' && before?.timeStatus !== 'eol') {
     notes.push({
@@ -197,7 +204,7 @@ export function connectionChanged(
     const at =
       c.bubbled === 'both'
         ? 'both sides'
-        : `the ${systemLabel(view, c.bubbled === 'source' ? c.source : c.target)} side`;
+        : `the ${placeName(view, c.bubbled === 'source' ? c.source : c.target)} side`;
     notes.push({
       kind: 'danger',
       embed: { ...base, title: `Bubbled: ${pair}`, description: `Bubble on ${at}.`, color: COLORS.danger },
@@ -211,11 +218,12 @@ export function systemMarkedHostile(view: MapView, s: MapSystemDto, at: number):
   return {
     kind: 'danger',
     embed: {
-      title: `Hostile: ${systemLabel(view, s.solarSystemId)}`,
-      description: s.description ? s.description.slice(0, 300) : undefined,
+      title: `Hostile: ${placeName(view, s.solarSystemId)}`,
+      ...lines(s.description ? s.description.slice(0, 300) : null, [
+        ['Kills', `[zKillboard](${zkillSystem(s.solarSystemId)})`],
+      ]),
       url: mapLink(view, s.solarSystemId),
       color: COLORS.danger,
-      fields: [{ name: 'Kills', value: `[zKillboard](${zkillSystem(s.solarSystemId)})`, inline: true }],
       footer: footer(view),
       timestamp: when(at),
     },
@@ -232,14 +240,6 @@ export interface PingInput {
   fields?: PingFields | null;
   solarSystemId?: number | null;
   createdAt: number;
-}
-
-/** A time in EVE time (UTC): `13:01`, with the date (`2026-12-08 13:01`) when not today's. */
-export function eveTime(at: number, now: number = at): string {
-  const iso = new Date(at).toISOString();
-  const day = iso.slice(0, 10);
-  const time = iso.slice(11, 16);
-  return day === new Date(now).toISOString().slice(0, 10) ? time : `${day} ${time}`;
 }
 
 /** Text safe inside a masked link's label: no brackets, no markdown. */
@@ -259,33 +259,28 @@ export function commsValue(comms: string): string {
   if (links.length === 0) return comms.slice(0, 1024);
   const text = linkLabel(comms.replace(/[a-z][a-z0-9+.-]*:\/\/\S*/gi, ' ').replace(/\s+/g, ' '));
   if (links.length === 1) return `[${text || linkLabel(shortUrl(links[0]!))}](${linkTarget(links[0]!)})`;
-  const masked = links.map((l) => `[${linkLabel(shortUrl(l))}](${linkTarget(l)})`).join(' · ');
-  return (text ? `${text} · ${masked}` : masked).slice(0, 1024);
+  const masked = links.map((l) => `[${linkLabel(shortUrl(l))}](${linkTarget(l)})`).join(', ');
+  return (text ? `${text} ${masked}` : masked).slice(0, 1024);
 }
 
 /**
  * A ping as one embed: the map as its author, the title ("Strategic: " in front of a strategic
- * one's), the message as the description, then only the details that are set, in the order
- * Formup, FC, Comms (masked https links), Doctrine, and "Sent by <character> · <EVE time> EVE"
- * as the footer. Strategic is urgent (it mentions, and goes out in quiet hours without them);
- * peacetime waits quiet hours out. Mentions are never taken from the text: the message's
+ * one's), then the message and under it one line for each detail that is set, in the order
+ * Formup, FC, Comms (masked https links), Doctrine; "Sent by <character>" as the footer and the
+ * time as Discord's own. Strategic is urgent (it mentions, and goes out in quiet hours without
+ * them); peacetime waits quiet hours out. Mentions are never taken from the text: the message's
  * `allowed_mentions` names only the map's chosen ones, and nothing in an embed pings.
  */
-export function pingNote(view: MapView, p: PingInput, key?: string, now?: number): Note {
+export function pingNote(view: MapView, p: PingInput, key?: string): Note {
   const strategic = p.level === 'strategic';
   const f = p.fields ?? {};
-  const fields: NonNullable<Embed['fields']> = [];
-  if (f.formup)
-    fields.push({
-      name: 'Formup',
-      value: `[${linkLabel(systemLabel(view, f.formup))}](${mapLink(view, f.formup)})`,
-      inline: true,
-    });
-  if (f.fc) fields.push({ name: 'FC', value: f.fc.slice(0, 100), inline: true });
-  if (f.comms) fields.push({ name: 'Comms', value: commsValue(f.comms), inline: true });
-  if (f.doctrine) fields.push({ name: 'Doctrine', value: f.doctrine.slice(0, 200), inline: true });
-  const time = `${eveTime(p.createdAt, now ?? p.createdAt)} EVE`;
   const system = f.formup ?? p.solarSystemId ?? undefined;
+  const body = lines(p.body ? p.body.slice(0, 3000) : null, [
+    ['Formup', f.formup ? `[${linkLabel(placeName(view, f.formup))}](${mapLink(view, f.formup)})` : null],
+    ['FC', f.fc?.slice(0, 100)],
+    ['Comms', f.comms ? commsValue(f.comms) : null],
+    ['Doctrine', f.doctrine?.slice(0, 200)],
+  ]);
   return {
     kind: strategic ? 'strategic' : 'peacetime',
     urgent: strategic,
@@ -293,11 +288,11 @@ export function pingNote(view: MapView, p: PingInput, key?: string, now?: number
     embed: {
       author: { name: view.map.name.slice(0, 256), url: mapLink(view) },
       title: `${strategic ? 'Strategic: ' : ''}${p.title}`.slice(0, 256),
-      ...(p.body ? { description: p.body.slice(0, 4000) } : {}),
+      ...body,
       url: mapLink(view, system),
       color: strategic ? COLORS.critical : COLORS.connection,
-      ...(fields.length > 0 ? { fields } : {}),
-      footer: { text: p.author ? `Sent by ${p.author.slice(0, 100)} · ${time}` : time },
+      ...(p.author ? { footer: { text: `Sent by ${p.author.slice(0, 100)}` } } : {}),
+      timestamp: when(p.createdAt),
     },
   };
 }
@@ -309,7 +304,7 @@ export function rallyPing(view: MapView, ping: PingDto, at: number): Note {
     view,
     {
       level: 'peacetime',
-      title: `Ping in ${systemLabel(view, ping.solarSystemId)}`,
+      title: `Ping in ${placeName(view, ping.solarSystemId)}`,
       body: ping.message.slice(0, 1000),
       author: by.characterName ?? by.createdByName ?? null,
       solarSystemId: ping.solarSystemId,
@@ -339,7 +334,7 @@ const SEVERITY_COLOR: Record<NotificationRaisedDto['severity'], number> = {
  * without the mention. The routing words it ("Route to Jita: 3 jumps, high-sec only", "3 jumps
  * from the exit Nourvukaiken (0.8)."), whether the jumps count from Home or from the chain.
  */
-export function notificationNote(view: MapView, n: NotificationRaisedDto, now?: number): Note {
+export function notificationNote(view: MapView, n: NotificationRaisedDto): Note {
   // Alerts are pings: a level of their own (none is peacetime), the ping's embed.
   if (n.kind === 'alert')
     return pingNote(
@@ -354,17 +349,14 @@ export function notificationNote(view: MapView, n: NotificationRaisedDto, now?: 
         createdAt: n.createdAt,
       },
       `notification:${n.id}`,
-      now,
     );
   const route = n.kind === 'route';
   const exit = route && typeof n.data?.exitSystemId === 'number' ? n.data.exitSystemId : undefined;
   const system = n.solarSystemId ?? exit;
-  const fields = [
-    ...(system !== undefined && !route
-      ? [{ name: 'System', value: systemLabel(view, system), inline: true }]
-      : []),
-    ...(n.author ? [{ name: 'From', value: n.author.slice(0, 100), inline: true }] : []),
-  ];
+  const body = lines(n.body ? n.body.slice(0, 2000) : null, [
+    ['System', system !== undefined && !route ? placeName(view, system) : null],
+    ['From', n.author?.slice(0, 100)],
+  ]);
   return {
     kind: NOTIFICATION_KIND[n.kind],
     ...(route ? {} : { urgent: n.severity === 'danger' }),
@@ -372,10 +364,9 @@ export function notificationNote(view: MapView, n: NotificationRaisedDto, now?: 
     key: `notification:${n.id}`,
     embed: {
       title: n.title.slice(0, 256),
-      ...(n.body ? { description: n.body.slice(0, 2000) } : {}),
+      ...body,
       url: mapLink(view, system),
       color: route ? COLORS.exit : SEVERITY_COLOR[n.severity],
-      ...(fields.length > 0 ? { fields } : {}),
       footer: footer(view),
       timestamp: when(n.createdAt),
     },
@@ -387,7 +378,7 @@ export function arrival(view: MapView, character: string, systemId: number, at: 
     kind: 'arrivals',
     embed: {
       title: `${character} entered the chain`,
-      description: `In ${systemLabel(view, systemId)}.`,
+      description: `In ${placeName(view, systemId)}.`,
       url: mapLink(view, systemId),
       color: COLORS.arrival,
       footer: footer(view),
@@ -418,31 +409,23 @@ export function killInChain(view: MapView, kill: KillSummary): Note {
     kind: 'kills',
     key: `kill:${kill.killId}`,
     embed: {
-      title: `Kill in ${systemLabel(view, kill.systemId)}`,
-      description:
+      title: `Kill in ${placeName(view, kill.systemId)}`,
+      ...lines(
         [what || 'A ship', 'died', kill.value ? `(${isk(kill.value)})` : null].filter(Boolean).join(' ') +
-        '.',
+          '.',
+        [
+          ['Attackers', kill.attackers ? String(kill.attackers) : null],
+          ['On the map', `[Open ${linkLabel(view.map.name)}](${mapLink(view, kill.systemId)})`],
+          ['System', `[zKillboard](${zkillSystem(kill.systemId)})`],
+        ],
+      ),
       url: zkillKill(kill.killId),
       color: COLORS.kill,
-      fields: [
-        ...(kill.attackers ? [{ name: 'Attackers', value: String(kill.attackers), inline: true }] : []),
-        {
-          name: 'On the map',
-          value: `[Open ${view.map.name}](${mapLink(view, kill.systemId)})`,
-          inline: true,
-        },
-        { name: 'System', value: `[zKillboard](${zkillSystem(kill.systemId)})`, inline: true },
-      ],
       footer: footer(view),
       timestamp: when(kill.time),
     },
   };
 }
-
-/** Hubs this near home (in jumps, from home) lead the way home, in bold. */
-export const WAY_HOME_NEAR_JUMPS = 10;
-/** At most this many hubs are listed one per line; the rest are counted in one line. */
-export const WAY_HOME_LINES = 8;
 
 /** The tag of a route whose known-space part keeps to one security band. */
 const SPACE: Record<WayHomeDto['routes'][number]['space'], string | null> = {
@@ -451,20 +434,6 @@ const SPACE: Record<WayHomeDto['routes'][number]['space'], string | null> = {
   mixed: null,
 };
 
-/** "J164751 «Whatever Bay»": the system's name, with the map's own name for it. */
-function namedSystem(view: MapView, id: number): string {
-  const name = view.universe(id)?.name ?? `System ${id}`;
-  const placed = view.systems.get(id);
-  const alias = placed?.customName ?? placed?.temporaryName;
-  return alias && alias !== name ? `${name} «${alias}»` : name;
-}
-
-/** The name the map knows a chain system by ("WH3", "Static"), else its own. */
-function shortName(view: MapView, id: number): string {
-  const placed = view.systems.get(id);
-  return placed?.temporaryName ?? placed?.customName ?? view.universe(id)?.name ?? `System ${id}`;
-}
-
 /** A new way out of the chain: the known-space system, and the chain system it opens from. */
 export interface NewExit {
   exit: number;
@@ -472,12 +441,10 @@ export interface NewExit {
 }
 
 /**
- * The way home: from each hub, how many jumps from home and through which exit the trip leaves
- * known space, nearest first, as the Routes widget routes it. One line per hub ("**Rens** ·
- * **6J** via Gyng · high sec only"), the tag only when the whole gate route keeps to one security
- * band; hubs within 10 jumps in bold first, the farther ones plain under "Beyond 10 jumps", and
- * past eight lines counted as "+3 more". New exits that just opened are named on top. The map is
- * the author; Discord shows the time under it.
+ * The way home, in the corp's own format: "Way home to J164751" (home by its map name), then one
+ * line per hub, nearest first: "Rens: 6J via Gyng (high sec only)", the tag only when the whole
+ * gate route keeps to one security band. Nothing else. New exits that just opened make it a
+ * `connections` post. The map is the author; Discord shows the time under it.
  */
 export function wayHomeNote(
   view: MapView,
@@ -487,36 +454,21 @@ export function wayHomeNote(
 ): Note | null {
   if (!wayHome.home) return null;
   const home = wayHome.home.solarSystemId;
-  const line = (r: WayHomeDto['routes'][number], near: boolean) => {
-    const tags = [SPACE[r.space], r.viaEveScout ? 'through Thera/Turnur' : null].filter(Boolean);
-    const hub = near ? `**${r.hub.name}**` : r.hub.name;
-    const jumps = near ? `**${r.jumps}J**` : `${r.jumps}J`;
-    return [`${hub} · ${jumps} via ${r.mouth.name}`, ...tags].join(' · ');
-  };
-  const shown = wayHome.routes.slice(0, WAY_HOME_LINES);
-  const hidden = wayHome.routes.slice(WAY_HOME_LINES);
-  const near = shown.filter((r) => r.jumps <= WAY_HOME_NEAR_JUMPS);
-  const far = shown.filter((r) => r.jumps > WAY_HOME_NEAR_JUMPS);
-  const lines: string[] = [];
-  if (newExits.length > 0) {
-    const named = newExits.map(
-      (e) => `${systemLabel(view, e.exit).replace(/ «[^»]*»/, '')} via ${shortName(view, e.inside)}`,
-    );
-    lines.push(`${newExits.length > 1 ? 'New exits' : 'New exit'}: ${named.join(', ')}`, '');
-  }
-  if (shown.length === 0) lines.push('No hub of the map has a way into the chain right now.');
-  lines.push(...near.map((r) => line(r, true)));
-  if (far.length > 0) {
-    if (near.length > 0) lines.push('');
-    lines.push(`*Beyond ${WAY_HOME_NEAR_JUMPS} jumps*`, ...far.map((r) => line(r, false)));
-  }
-  if (hidden.length > 0) lines.push(`+${hidden.length} more, ${hidden[0]!.jumps}J or farther`);
+  const routes = [...wayHome.routes].sort((a, b) => a.jumps - b.jumps);
+  const text = routes.map((r) => {
+    const tag = SPACE[r.space];
+    return `${r.hub.name}: ${r.jumps}J via ${r.mouth.name}${tag ? ` (${tag})` : ''}`;
+  });
+  const name = view.systems.get(home)?.customName || wayHome.home.name;
   return {
     kind: newExits.length > 0 ? 'connections' : 'wayHome',
     embed: {
       author: { name: view.map.name.slice(0, 256), url: mapLink(view) },
-      title: `Way home to ${namedSystem(view, home)}`.slice(0, 256),
-      description: lines.join('\n').slice(0, 4000),
+      title: `Way home to ${name}`.slice(0, 256),
+      description: (text.length > 0
+        ? text.join('\n')
+        : 'No hub of the map has a way into the chain right now.'
+      ).slice(0, 4000),
       url: mapLink(view, home),
       color: COLORS.exit,
       timestamp: when(at),

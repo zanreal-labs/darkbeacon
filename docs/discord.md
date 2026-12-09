@@ -70,16 +70,28 @@ A newly connected channel posts **pings** only: Strategic and Peacetime, each wi
 else is under **More events**, off until chosen: Chain (new connections, end of life or critical, danger,
 structures), Kills, Routes (route alerts, the way home from the hubs) and Pilots (arrivals).
 
-A ping is one embed: the map as its author, the title ("Strategic: " in front of a strategic one), the message,
-then only the details that are set, in the order Formup, FC, Comms (https links as masked links) and Doctrine,
-and "Sent by <character> · <EVE time> EVE" as its footer. Strategic pings are urgent: they are posted in quiet
-hours too, without mentions. Peacetime pings wait quiet hours out.
+Every message puts its information one line under another, never side by side, and never splits it with dots.
+A system is named where it is: home by its map name ("Whatever Bay (Home)", its J-code when it has none), a
+system of the chain by its name and the short labels the map shows on the way from home up to it ("J164751
+(WH1 > WH2)"), anything else by its name alone.
 
-A new exit to known space is posted as the way home through it: "Way home to <home>", the new exits on top
-("New exit: B-VIP9 (NS) via WH3"), then one line per hub with its jumps from home, the exit system, and "high
-sec only" or "low/null only" when the whole gate route keeps to one band. Hubs within 10 jumps come first, in
-bold; the others are listed plain under "Beyond 10 jumps". Exits opened within one batch window are posted
-together. The way home after 10 quiet minutes uses the same layout.
+A ping is one embed: the map as its author, the title ("Strategic: " in front of a strategic one), the message,
+then one line for each detail that is set, in the order Formup, FC, Comms (https links as masked links) and
+Doctrine, "Sent by <character>" as its footer and the time as Discord shows it. Strategic pings are urgent:
+they are posted in quiet hours too, without mentions. Peacetime pings wait quiet hours out.
+
+A new exit to known space is posted as the way home through it, in the corp's own format:
+
+```
+Way home to J164751
+Rens: 6J via Gyng (high sec only)
+Hek: 8J via Gyng (high sec only)
+Jita: 12J via Aldranette
+```
+
+one line per hub, nearest first, with its jumps from home, the exit system, and "high sec only" or "low/null
+only" when the whole gate route keeps to one band; nothing else. Exits opened within one batch window are
+posted together. The way home after 10 quiet minutes is the same message.
 
 ## Mentions
 

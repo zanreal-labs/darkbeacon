@@ -7,9 +7,10 @@ import {
   commsValue,
   connectionAdded,
   connectionChanged,
+  killInChain,
   notificationNote,
   securityLabel,
-  systemLabel,
+  systemMarkedHostile,
   wayHomeNote,
   type MapView,
 } from './describe.js';
@@ -18,6 +19,7 @@ import { DEFAULT_SETTINGS, inQuietHours, parseUpdate, unionMentions, withDefault
 const UNIVERSE: Record<number, Partial<UniverseSystemDto>> = {
   31000001: { name: 'J100001', whClass: 3 },
   31000002: { name: 'J100002', whClass: 5 },
+  31000003: { name: 'J164751', whClass: 2 },
   30002537: { name: 'Amamake', whClass: 8 },
   30000142: { name: 'Jita', whClass: 7 },
 };
@@ -60,12 +62,32 @@ const connection = (id: string, source: number, target: number, extra: Partial<C
     ...extra,
   }) as ConnectionDto;
 
-const view = (systems: MapSystemDto[]): MapView => ({
-  map: { id: 'm1', slug: 'home-chain', name: 'Home chain' },
+const view = (systems: MapSystemDto[], connections: MapView['connections'] = []): MapView => ({
+  map: {
+    id: 'm1',
+    slug: 'home-chain',
+    name: 'Home chain',
+    systemLabels: [
+      { id: 'wh1', name: 'WH1', description: '' },
+      { id: 'wh2', name: 'WH2', description: '' },
+    ],
+  },
   systems: new Map(systems.map((s) => [s.solarSystemId, s])),
+  connections,
   universe,
   publicUrl: 'https://beacon.example',
 });
+
+/** Home "Whatever Bay", WH1 behind it, WH2 behind WH1. */
+const chain = () =>
+  view(
+    [
+      system(31000001, { status: 'home', customName: 'Whatever Bay' }),
+      system(31000002, { systemLabelIds: ['wh1'] }),
+      system(31000003, { systemLabelIds: ['wh2'] }),
+    ],
+    [connection('a', 31000001, 31000002), connection('b', 31000002, 31000003)],
+  );
 
 describe('what notifications say', () => {
   it('calls out a new exit to known space and links the system on the map', () => {
@@ -75,21 +97,24 @@ describe('what notifications say', () => {
       0,
     );
     expect(note.embed).toMatchObject({
-      title: 'New exit to Amamake (LS)',
+      title: 'New exit to Amamake',
+      description: 'J100001 now connects to known space.\n\nType: Wormhole\nShips: Up to battleships',
       url: 'https://beacon.example/m/home-chain?system=30002537',
       color: COLORS.exit,
     });
-    const inner = connectionAdded(view([]), connection('c', 31000001, 31000002), 0);
-    expect(inner.embed.title).toBe('New connection: J100001 (C3) ↔ J100002 (C5)');
+    const inner = connectionAdded(chain(), connection('b', 31000002, 31000003), 0);
+    expect(inner.embed.title).toBe('New connection: J100002 (WH1) ↔ J164751 (WH1 > WH2)');
+    expect(inner.embed.description).toBe('Type: Wormhole\nShips: Up to battleships');
   });
 
   it('only reports changes for the worse, once', () => {
-    const v = view([]);
+    const v = chain();
     const c = connection('c', 31000001, 31000002, { timeStatus: 'eol', bubbled: 'target' });
     expect(connectionChanged(v, null, c, 0).map((n) => n.embed.title)).toEqual([
-      'End of life: J100001 (C3) ↔ J100002 (C5)',
-      'Bubbled: J100001 (C3) ↔ J100002 (C5)',
+      'End of life: Whatever Bay (Home) ↔ J100002 (WH1)',
+      'Bubbled: Whatever Bay (Home) ↔ J100002 (WH1)',
     ]);
+    expect(connectionChanged(v, null, c, 0)[1]!.embed.description).toBe('Bubble on the J100002 (WH1) side.');
     const before = { timeStatus: 'eol', massStatus: 'fresh', dangerous: false, bubbled: 'target' } as const;
     expect(connectionChanged(v, before, { ...c, massStatus: 'critical' }, 0).map((n) => n.kind)).toEqual([
       'eol',
@@ -97,79 +122,93 @@ describe('what notifications say', () => {
     expect(connectionChanged(v, before, c, 0)).toEqual([]);
   });
 
-  it('names systems with their alias and class', () => {
-    expect(systemLabel(view([system(31000001, { temporaryName: 'Home' })]), 31000001)).toBe(
-      'J100001 «Home» (C3)',
-    );
-    expect(systemLabel(view([]), 1)).toBe('System 1');
+  it('puts information one line under another, never side by side or split by dots', () => {
+    const v = chain();
+    const exit = connection('c', 31000003, 30002537);
+    const opened = view([...v.systems.values(), system(30002537)], [...v.connections!, exit]);
+    const embeds = [
+      connectionAdded(opened, exit, 0).embed,
+      systemMarkedHostile(v, { ...v.systems.get(31000003)!, description: 'Loki camp' }, 0).embed,
+      killInChain(v, {
+        killId: 1,
+        systemId: 31000003,
+        victim: 'Kael',
+        ship: 'Gila',
+        value: 2e8,
+        attackers: 7,
+        time: 0,
+      }).embed,
+      notificationNote(v, {
+        id: 'n9',
+        mapId: 'm1',
+        kind: 'structure',
+        severity: 'danger',
+        title: 'Fortizar: Reinforced',
+        body: 'Armor timer',
+        url: null,
+        author: 'Ayla Vex',
+        solarSystemId: 31000001,
+        createdAt: 0,
+      } as never).embed,
+    ];
+    for (const embed of embeds) expect(embed).not.toHaveProperty('fields');
+    expect(JSON.stringify(embeds)).not.toMatch(/[·«»]/);
+    expect(embeds.map((e) => e.description)).toEqual([
+      'J164751 (WH1 > WH2) now connects to known space.\n\nType: Wormhole\nShips: Up to battleships',
+      'Loki camp\n\nKills: [zKillboard](https://zkillboard.com/system/31000003/)',
+      'Gila of Kael died (200.0M ISK).\n\nAttackers: 7\n' +
+        'On the map: [Open Home chain](https://beacon.example/m/home-chain?system=31000003)\n' +
+        'System: [zKillboard](https://zkillboard.com/system/31000003/)',
+      'Armor timer\n\nSystem: Whatever Bay (Home)\nFrom: Ayla Vex',
+    ]);
+    expect(embeds[0]!.title).toBe('New exit to Amamake (WH1 > WH2 > Amamake)');
+    expect(embeds[1]!.title).toBe('Hostile: J164751 (WH1 > WH2)');
   });
 
-  it('names each hub of the way home with its jumps and exit, the near ones first in bold', () => {
-    const v = view([
-      system(31000001, { customName: 'Whatever Bay' }),
-      system(31000002, { temporaryName: 'WH3' }),
-    ]);
-    const route = (name: string, jumps: number, space: 'high' | 'low' | 'mixed', viaEveScout = false) => ({
+  it("posts the way home in the corp's own format, nothing added", () => {
+    const v = view([system(31000003, { status: 'home' })]);
+    const route = (name: string, jumps: number, mouth: string, space: 'high' | 'low' | 'mixed') => ({
       hub: { solarSystemId: 1, name, security: 0.9, kind: 'map' as const, near: null },
       jumps,
-      mouth: { solarSystemId: 30002537, name: 'Amamake', security: 0.4 },
+      mouth: { solarSystemId: 2, name: mouth, security: 0.5 },
       space,
-      viaEveScout,
+      viaEveScout: false,
     });
-    const home = { solarSystemId: 31000001, name: 'J100001' };
-    const note = wayHomeNote(
-      v,
-      {
-        home,
-        routes: [
-          route('Jita', 7, 'high'),
-          route('Amarr', 9, 'mixed', true),
-          route('Rens', 10, 'low'),
-          route('Dodixie', 13, 'high'),
-          route('Hek', 15, 'mixed'),
-        ],
-      },
-      Date.UTC(2026, 11, 8, 18, 40),
-    )!;
+    const home = { solarSystemId: 31000003, name: 'J164751' };
+    const routes = [
+      route('Jita', 12, 'Aldranette', 'mixed'),
+      route('Rens', 6, 'Gyng', 'high'),
+      route('Hek', 8, 'Gyng', 'high'),
+      route('Dodixie', 13, 'Aldranette', 'mixed'),
+      route('C-J6MT', 15, 'Z19-B8', 'low'),
+    ];
+    const note = wayHomeNote(v, { home, routes }, Date.UTC(2026, 11, 8, 18, 40))!;
     expect(note.kind).toBe('wayHome');
-    expect(note.embed).toMatchObject({
+    expect(note.embed).toEqual({
       author: { name: 'Home chain', url: 'https://beacon.example/m/home-chain' },
-      title: 'Way home to J100001 «Whatever Bay»',
-      url: 'https://beacon.example/m/home-chain?system=31000001',
+      title: 'Way home to J164751',
+      description: [
+        'Rens: 6J via Gyng (high sec only)',
+        'Hek: 8J via Gyng (high sec only)',
+        'Jita: 12J via Aldranette',
+        'Dodixie: 13J via Aldranette',
+        'C-J6MT: 15J via Z19-B8 (low/null only)',
+      ].join('\n'),
+      url: 'https://beacon.example/m/home-chain?system=31000003',
       color: COLORS.exit,
       timestamp: '2026-12-08T18:40:00.000Z',
     });
-    expect(note.embed).not.toHaveProperty('footer');
-    expect(note.embed.description!.split('\n')).toEqual([
-      '**Jita** · **7J** via Amamake · high sec only',
-      '**Amarr** · **9J** via Amamake · through Thera/Turnur',
-      '**Rens** · **10J** via Amamake · low/null only',
-      '',
-      '*Beyond 10 jumps*',
-      'Dodixie · 13J via Amamake · high sec only',
-      'Hek · 15J via Amamake',
-    ]);
 
-    // New exits: named on top, one list for all of them; more than eight hubs are counted.
-    const exits = wayHomeNote(
-      v,
-      { home, routes: Array.from({ length: 11 }, (_, i) => route(`Hub ${i}`, 3 + i, 'mixed')) },
-      0,
-      [
-        { exit: 30002537, inside: 31000002 },
-        { exit: 30000142, inside: 31000001 },
-      ],
-    )!;
-    const lines = exits.embed.description!.split('\n');
+    // Home by its map name; new exits make it a connections post and add nothing to it.
+    const named = view([system(31000003, { status: 'home', customName: 'Whatever Bay' })]);
+    const exits = wayHomeNote(named, { home, routes }, 0, [{ exit: 30002537, inside: 31000003 }])!;
     expect(exits.kind).toBe('connections');
-    expect(lines[0]).toBe('New exits: Amamake (LS) via WH3, Jita (HS) via Whatever Bay');
-    expect(lines[1]).toBe('');
-    expect(lines.at(-1)).toBe('+3 more, 11J or farther');
+    expect(exits.embed.title).toBe('Way home to Whatever Bay');
+    expect(exits.embed.description).toBe(note.embed.description);
     expect(wayHomeNote(v, { home: null, routes: [] }, 0)).toBeNull();
-    expect(
-      wayHomeNote(v, { home: { solarSystemId: 31000001, name: 'J100001' }, routes: [] }, 0)!.embed
-        .description,
-    ).toBe('No hub of the map has a way into the chain right now.');
+    expect(wayHomeNote(v, { home, routes: [] }, 0)!.embed.description).toBe(
+      'No hub of the map has a way into the chain right now.',
+    );
   });
 
   it('shows security as the game does', () => {
@@ -239,27 +278,23 @@ describe('what notifications say', () => {
   });
 
   it('posts a ping as one embed with only its details that are set, in order', () => {
-    const v = view([system(31000001, { customName: 'Whatever Bay' })]);
+    const v = view([system(31000001, { status: 'home', customName: 'Whatever Bay' })]);
     const at = Date.UTC(2026, 11, 8, 18, 40);
     const ping = (over: Record<string, unknown>) =>
-      notificationNote(
-        v,
-        {
-          id: 'n1',
-          mapId: 'm1',
-          kind: 'alert',
-          severity: 'danger',
-          title: 'Hostiles in Amamake',
-          body: 'Dock up or stay aligned.',
-          url: null,
-          author: 'Ayla Vex',
-          level: 'strategic',
-          solarSystemId: 30002537,
-          createdAt: at,
-          ...over,
-        } as never,
-        at,
-      );
+      notificationNote(v, {
+        id: 'n1',
+        mapId: 'm1',
+        kind: 'alert',
+        severity: 'danger',
+        title: 'Hostiles in Amamake',
+        body: 'Dock up or stay aligned.',
+        url: null,
+        author: 'Ayla Vex',
+        level: 'strategic',
+        solarSystemId: 30002537,
+        createdAt: at,
+        ...over,
+      } as never);
     const strategic = ping({
       fields: {
         fc: 'Kael Morrow',
@@ -272,20 +307,18 @@ describe('what notifications say', () => {
     expect(strategic.embed).toEqual({
       author: { name: 'Home chain', url: 'https://beacon.example/m/home-chain' },
       title: 'Strategic: Hostiles in Amamake',
-      description: 'Dock up or stay aligned.',
+      description: [
+        'Dock up or stay aligned.',
+        '',
+        'Formup: [Whatever Bay (Home)](https://beacon.example/m/home-chain?system=31000001)',
+        'FC: Kael Morrow',
+        'Comms: [Op 1](https://discord.gg/op1)',
+        'Doctrine: Ferox fleet',
+      ].join('\n'),
       url: 'https://beacon.example/m/home-chain?system=31000001',
       color: COLORS.critical,
-      fields: [
-        {
-          name: 'Formup',
-          value: '[J100001 «Whatever Bay» (C3)](https://beacon.example/m/home-chain?system=31000001)',
-          inline: true,
-        },
-        { name: 'FC', value: 'Kael Morrow', inline: true },
-        { name: 'Comms', value: '[Op 1](https://discord.gg/op1)', inline: true },
-        { name: 'Doctrine', value: 'Ferox fleet', inline: true },
-      ],
-      footer: { text: 'Sent by Ayla Vex · 18:40 EVE' },
+      footer: { text: 'Sent by Ayla Vex' },
+      timestamp: '2026-12-08T18:40:00.000Z',
     });
 
     // Peacetime, only some details: the others are left out, and no "Strategic".
@@ -298,14 +331,16 @@ describe('what notifications say', () => {
     expect(peacetime).toMatchObject({ kind: 'peacetime', urgent: false });
     expect(peacetime.embed.title).toBe('Rolling the static');
     expect(peacetime.embed.color).toBe(COLORS.connection);
-    expect(peacetime.embed.fields!.map((x) => x.name)).toEqual(['FC', 'Doctrine']);
+    expect(peacetime.embed.description).toBe('Dock up or stay aligned.\n\nFC: Kael\nDoctrine: Gila');
     expect(peacetime.embed.url).toBe('https://beacon.example/m/home-chain?system=30002537');
 
-    // No details, no fields; an alert without a level is peacetime; the server's has no sender.
+    // No details, the message alone; an alert without a level is peacetime; the server's has no
+    // sender, only the time.
     const plain = ping({ level: null, author: null, severity: 'info', createdAt: at - 86_400_000 });
     expect(plain.kind).toBe('peacetime');
-    expect(plain.embed).not.toHaveProperty('fields');
-    expect(plain.embed.footer).toEqual({ text: '2026-12-07 18:40 EVE' });
+    expect(plain.embed.description).toBe('Dock up or stay aligned.');
+    expect(plain.embed).not.toHaveProperty('footer');
+    expect(plain.embed.timestamp).toBe('2026-12-07T18:40:00.000Z');
   });
 
   it('links only https comms, as masked links', () => {
@@ -314,29 +349,25 @@ describe('what notifications say', () => {
     expect(commsValue('Mumble channel 3')).toBe('Mumble channel 3');
     expect(commsValue('[x] https://a.example/(y)')).toBe('[x](https://a.example/%28y%29)');
     expect(commsValue('https://a.example https://b.example')).toBe(
-      '[a.example](https://a.example) · [b.example](https://b.example)',
+      '[a.example](https://a.example), [b.example](https://b.example)',
     );
   });
 
   it("never mentions anyone a ping's own text names", () => {
     const v = view([]);
-    const note = notificationNote(
-      v,
-      {
-        id: 'n2',
-        mapId: 'm1',
-        kind: 'alert',
-        severity: 'danger',
-        title: '@everyone form up <@&42>',
-        body: '@here <@&43> <@777> now',
-        url: null,
-        author: '@everyone',
-        level: 'strategic',
-        fields: { fc: '<@&44>', comms: '@everyone https://discord.gg/x', doctrine: '@here' },
-        createdAt: 0,
-      } as never,
-      0,
-    );
+    const note = notificationNote(v, {
+      id: 'n2',
+      mapId: 'm1',
+      kind: 'alert',
+      severity: 'danger',
+      title: '@everyone form up <@&42>',
+      body: '@here <@&43> <@777> now',
+      url: null,
+      author: '@everyone',
+      level: 'strategic',
+      fields: { fc: '<@&44>', comms: '@everyone https://discord.gg/x', doctrine: '@here' },
+      createdAt: 0,
+    } as never);
     // Nothing chosen: nothing mentioned, whatever the text says.
     const quiet = messageBody({ embeds: [note.embed], mention: null }, null);
     expect(quiet).not.toHaveProperty('content');

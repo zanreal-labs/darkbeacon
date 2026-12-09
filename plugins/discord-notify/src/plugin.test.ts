@@ -331,8 +331,8 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect(post).not.toHaveProperty('content');
     // Without a way home known yet, a new exit is told as a new connection.
     expect((post!.embeds as Array<{ title: string; url: string }>).map((e) => e.title)).toEqual([
-      'New exit to Amamake (LS)',
-      'End of life: J100001 (C3) ↔ Amamake (LS)',
+      'New exit to Amamake (Amamake)',
+      'End of life: J100001 (Home) ↔ Amamake (Amamake)',
       'Ayla Vex entered the chain',
     ]);
     expect((post!.embeds as Array<{ url: string }>)[0]!.url).toBe(
@@ -368,7 +368,7 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect(s.posts[1]).toMatchObject({ content: '@here', allowed_mentions: { parse: ['everyone'] } });
     expect(
       (s.posts[1]!.embeds as Array<{ title: string; footer: { text: string } }>).map((e) => e.title),
-    ).toEqual(['Strategic: Form up', 'Ping in J100001 (C3)']);
+    ).toEqual(['Strategic: Form up', 'Ping in J100001 (Home)']);
   });
 
   it('retries failed posts, waits out rate limits and reports the last error', async () => {
@@ -592,7 +592,7 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect((s.posts[0]!.embeds as Array<{ title: string; description: string }>)[0]).toMatchObject({
       author: { name: 'Home chain' },
       title: 'Way home to J100001',
-      description: '**Jita** · **7J** via Amamake · low/null only',
+      description: 'Jita: 7J via Amamake (low/null only)',
     });
     // The same way home again: nothing new to say.
     await s.emit('routes.way_home_changed', wayHome(7));
@@ -655,16 +655,12 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect(s.posts).toHaveLength(1);
     const embeds = s.posts[0]!.embeds as Array<{ title: string; description: string }>;
     expect(embeds.map((e) => e.title)).toEqual([
-      'New connection: J100001 (C3) ↔ J100002 (C5)',
+      'New connection: J100001 (Home) ↔ J100002',
       'Way home to J100001',
     ]);
     expect(embeds[1]!.description.split('\n')).toEqual([
-      'New exits: Amamake (LS) via J100002, Jita (HS) via J100001',
-      '',
-      '**Hek** · **6J** via Amamake · high sec only',
-      '',
-      '*Beyond 10 jumps*',
-      'Rens · 12J via Amamake · low/null only',
+      'Hek: 6J via Amamake (high sec only)',
+      'Rens: 12J via Amamake (low/null only)',
     ]);
     // The quiet-period way home does not post the same list again.
     s.advance(11 * 60_000);
@@ -794,7 +790,8 @@ describeEachDialect('discord-notify plugin', (t) => {
           description: 'Loki on the hole',
           url: 'https://beacon.example/m/home-chain?system=31000001',
           color: 0xe05a5a,
-          footer: { text: 'Sent by Ayla Vex · 12:00 EVE' },
+          footer: { text: 'Sent by Ayla Vex' },
+          timestamp: '2026-10-12T12:00:00.000Z',
         },
       ],
     });

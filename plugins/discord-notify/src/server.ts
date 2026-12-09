@@ -695,7 +695,7 @@ export class DiscordNotify {
         return [rallyPing(view, event.data as PingDto, at)];
       case 'notification.raised':
         // What the bell kept: alerts (pings), structures in trouble, route alerts.
-        return [notificationNote(view, event.data as NotificationRaisedDto, this.now())];
+        return [notificationNote(view, event.data as NotificationRaisedDto)];
       case 'kill.reported': {
         // The core reports a kill on every map showing the system; the kind is opt-in per map.
         const kill = event.data as KillmailDto;
@@ -883,8 +883,8 @@ export class DiscordNotify {
 
   /**
    * Posts the way home for new exits once the batch window is over and the way home routed after
-   * them is known (or it waited `EXIT_WAIT_MS`): one message for every exit opened in the window,
-   * the exits named on top. Without a home it posts the exits as new connections.
+   * them is known (or it waited `EXIT_WAIT_MS`): one message for every exit opened in the window.
+   * Without a home it posts the exits as new connections.
    */
   async exitPosts(): Promise<void> {
     for (const mapId of [...this.exitMaps]) {
@@ -932,6 +932,7 @@ export class DiscordNotify {
       view: {
         map,
         systems: new Map(systems.map((s) => [s.solarSystemId, s])),
+        connections,
         universe: (id) => {
           try {
             return universe.getSystem(id);
