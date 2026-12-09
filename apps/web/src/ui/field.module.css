@@ -153,6 +153,14 @@
   white-space: nowrap;
 }
 
+/* The value Radix renders inside: it carries the ellipsis itself, so a long choice at the
+   phone's 16 px ends in "…" inside the box instead of running past it. */
+.selectValue > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .check {
   display: inline-flex;
   align-items: flex-start;
