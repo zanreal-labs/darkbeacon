@@ -197,6 +197,7 @@ const plan: RollPlanDto = {
 
 const logged: unknown[] = [];
 const planned: unknown[] = [];
+const patched: unknown[] = [];
 let passagesServed = 0;
 setupMockServer(
   http.get(routes.accounts.me.path, () => HttpResponse.json(meFixture())),
@@ -220,6 +221,11 @@ setupMockServer(
   http.post(routes.connections.rollPlan.path, async ({ request }) => {
     planned.push(await request.json());
     return HttpResponse.json(plan);
+  }),
+  http.patch(routes.connections.update.path, async ({ request }) => {
+    const body = (await request.json()) as object;
+    patched.push(body);
+    return HttpResponse.json({ ...hole, ...body });
   }),
   http.get(routes.universe.shipCatalog.path, () => HttpResponse.json(catalog)),
   http.get(routes.universe.searchShips.path, () => HttpResponse.json([megathron])),
@@ -293,6 +299,7 @@ beforeEach(() => {
   })) as unknown as typeof window.matchMedia;
   logged.length = 0;
   planned.length = 0;
+  patched.length = 0;
   passagesServed = 0;
 });
 afterEach(() => vi.restoreAllMocks());
@@ -392,20 +399,79 @@ describe('the connection sidebar', () => {
   it('plans a roll with the ships the crew picks', async () => {
     const user = userEvent.setup();
     view();
-    const sidebar = await openConnection();
-    await user.click(await within(sidebar).findByRole('button', { name: 'Plan a roll' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Plan a roll' });
-    await user.click(await within(dialog).findByRole('button', { name: 'Megathron' }));
+    const dialog = await openRoll(user);
+    // Before any ship: one line that says what to do.
+    expect(within(dialog).getByText('Add your ships to see the jumps.')).toBeTruthy();
+    // The ships rollers use are in the search before anything is typed.
+    await addMegathron(user, dialog);
     expect(await within(dialog).findByText('Closes on the last jump home')).toBeTruthy();
     expect(planned.at(-1)).toEqual({ ships: [{ shipTypeId: 641, count: 1 }] });
-    const steps = within(dialog)
+    const crew = within(dialog).getByRole('list', { name: 'Crew' });
+    expect(crew.textContent).toMatch(/98 400 t cold/);
+    expect(crew.textContent).toMatch(/148 400 t hot/);
+    // Each jump a short line: who, cold or hot, out or home, and what is left after it.
+    const steps = within(within(dialog).getByRole('list', { name: 'Jumps' }))
       .getAllByRole('listitem')
       .filter((li) => li.getAttribute('data-direction'));
     expect(steps).toHaveLength(2);
+    expect(steps[0]!.textContent).toBe('1Megathron cold out101 600 – 191 600 t left');
+    expect(steps[1]!.textContent).toMatch(/^2Megathron hot home/);
     expect(steps[1]!.textContent).toMatch(/May close it/);
-    expect(within(dialog).getByRole('table')).toBeTruthy();
+    // Two of them: the count's plus.
+    await user.click(within(dialog).getByRole('button', { name: 'One more Megathron' }));
+    await waitFor(() => expect(planned.at(-1)).toEqual({ ships: [{ shipTypeId: 641, count: 2 }] }));
+    expect(within(dialog).getByRole('button', { name: 'One less Megathron' })).toBeTruthy();
+    // No dots, ellipses or asides in parentheses anywhere in it.
+    expect(dialog.textContent).not.toMatch(/[·…()]/);
+  });
+
+  it('takes what is left from the state the hole shows, or the tonnes the crew knows', async () => {
+    const user = userEvent.setup();
+    view();
+    const dialog = await openRoll(user);
+    // The connection is marked reduced: that state is chosen, with the estimate and the limit.
+    const state = within(dialog).getByRole('radiogroup', { name: 'Mass state' });
+    expect(within(state).getByRole('radio', { name: 'Reduced' }).getAttribute('data-state')).toBe('on');
+    expect(within(dialog).getByText('121 600 – 1 501 600 t')).toBeTruthy();
+    expect(within(dialog).getByText('375 000 t')).toBeTruthy();
+    await addMegathron(user, dialog);
+    await waitFor(() => expect(planned).toHaveLength(1));
+    expect(planned.at(-1)).not.toHaveProperty('remaining');
+    // Critical: less than 10 % of a total the game varies by 10 %, so 0 to 330 000 t.
+    await user.click(within(state).getByRole('radio', { name: 'Critical' }));
+    await waitFor(() => expect(planned.at(-1)).toMatchObject({ remaining: { min: 0, max: 330_000_000 } }));
+    expect(within(dialog).getByText('0 – 330 000 t')).toBeTruthy();
+    // Tonnes typed win over the state.
+    await user.type(within(dialog).getByRole('textbox', { name: /Tonnes left/ }), '250000');
+    await waitFor(() =>
+      expect(planned.at(-1)).toMatchObject({ remaining: { min: 250_000_000, max: 250_000_000 } }),
+    );
+    expect(within(dialog).getByText('250 000 t')).toBeTruthy();
+  });
+
+  it('offers to mark the connection as rolling once a plan starts, and to clear it', async () => {
+    const user = userEvent.setup();
+    view();
+    const dialog = await openRoll(user);
+    expect(within(dialog).queryByRole('button', { name: 'Mark as rolling' })).toBeNull();
+    await addMegathron(user, dialog);
+    await user.click(await within(dialog).findByRole('button', { name: 'Mark as rolling' }));
+    await waitFor(() => expect(patched).toEqual([{ rolling: true }]));
+    await user.click(await within(dialog).findByRole('button', { name: 'Clear rolling' }));
+    await waitFor(() => expect(patched).toEqual([{ rolling: true }, { rolling: false }]));
   });
 });
+
+async function openRoll(user: ReturnType<typeof userEvent.setup>) {
+  const sidebar = await openConnection();
+  await user.click(await within(sidebar).findByRole('button', { name: 'Plan a roll' }));
+  return screen.findByRole('dialog', { name: 'Plan a roll' });
+}
+
+async function addMegathron(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) {
+  await user.click(within(dialog).getByRole('combobox', { name: 'Add a ship' }));
+  await user.click(await screen.findByRole('option', { name: /Megathron/ }));
+}
 
 describe('jumps until', () => {
   it('counts jumps to half, critical and collapse as a range, cold and hot', () => {

@@ -425,6 +425,26 @@ describeEachDialect('mapping use cases', (t) => {
     expect((await snapshots.snapshot(bob, map.id)).connections).toEqual([gate]);
   });
 
+  it('marks a hole as rolling and clears it, stored like mass saved', async () => {
+    for (const id of [SYSTEMS.c1, SYSTEMS.c2]) await systems.add(bob, map.id, { solarSystemId: id });
+    const hole = await connections.add(bob, map.id, { source: SYSTEMS.c2, target: SYSTEMS.c1 });
+    expect(hole).not.toHaveProperty('rolling');
+    const seq = await head();
+    const rolling = await connections.update(bob, map.id, hole.id, { rolling: true });
+    expect(rolling.rolling).toBe(true);
+    expect(await eventsSince(seq)).toEqual([
+      ['connection.updated', expect.objectContaining({ id: hole.id, rolling: true })],
+    ]);
+    expect((await snapshots.snapshot(bob, map.id)).connections).toEqual([rolling]);
+    // Clearing it leaves the connection as it was; clearing it again changes nothing.
+    const cleared = await connections.update(bob, map.id, hole.id, { rolling: false });
+    expect(cleared).not.toHaveProperty('rolling');
+    expect((await snapshots.snapshot(bob, map.id)).connections[0]).not.toHaveProperty('rolling');
+    const after = await head();
+    await connections.update(bob, map.id, hole.id, { rolling: false });
+    expect(await eventsSince(after)).toEqual([]);
+  });
+
   it('keeps one connection per pair when adds race', async () => {
     await systems.add(bob, map.id, { solarSystemId: SYSTEMS.c1 });
     await systems.add(bob, map.id, { solarSystemId: SYSTEMS.c2 });

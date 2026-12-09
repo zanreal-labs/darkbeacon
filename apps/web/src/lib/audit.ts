@@ -90,6 +90,7 @@ const FIELD_LABELS: Record<string, string> = {
   massStatus: 'Mass',
   shipSize: 'Ship size',
   massSaved: 'Mass saved',
+  rolling: 'Rolling',
   mass: 'Ship mass',
   exits: 'Exits',
   hubs: 'Hubs',

@@ -8,6 +8,7 @@ import {
   ChevronDown,
   PiggyBank,
   Plus,
+  RefreshCw,
   RotateCcw,
   TriangleAlert,
   X,
@@ -199,6 +200,11 @@ function ConnectionIdentity({
               title="Someone saves its mass: do not roll it"
             >
               Mass saved
+            </Badge>
+          )}
+          {c.rolling && c.type === 'wormhole' && (
+            <Badge tone="accent" icon={<RefreshCw aria-hidden />} title="Someone is rolling it">
+              Rolling
             </Badge>
           )}
           {c.dangerous && (

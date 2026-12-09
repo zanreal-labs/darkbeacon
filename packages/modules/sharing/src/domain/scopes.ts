@@ -42,6 +42,8 @@ export const FIELD_SCOPES: Record<ChainObjectKind, Record<string, FieldScope>> =
     mass: 'connectionStatus',
     size: 'connectionStatus',
     massSaved: 'connectionStatus',
+    /** Someone is rolling it. */
+    rolling: 'connectionStatus',
     dangerous: 'connectionStatus',
     /** `none`, `low`, `high` or `both`: the bubbled end by system id, not by direction. */
     bubbled: 'connectionStatus',

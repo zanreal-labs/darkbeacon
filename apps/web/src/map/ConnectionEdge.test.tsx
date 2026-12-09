@@ -192,6 +192,20 @@ describe('ConnectionEdge', () => {
   });
 });
 
+describe('a rolling connection', () => {
+  it('shows the mass-saved plate in the accent with its word, and only on a wormhole', async () => {
+    const rolling = await renderEdge(connectionFixture('rolling', 1, 2, { rolling: true }));
+    const icon = within(label(rolling.container)).getByRole('img', { name: 'Rolling' });
+    expect(icon.querySelector('svg')).toBeTruthy();
+    expect(icon.textContent).toBe('Rolling');
+    rolling.unmount();
+    const gate = await renderEdge(
+      connectionFixture('gate', 1, 2, { type: 'gate', shipSize: 'capital', rolling: true }),
+    );
+    expect(within(label(gate.container)).queryByRole('img')).toBeNull();
+  });
+});
+
 describe('the hover card traffic line', () => {
   it('counts the jumps and their mass, and says nothing without any', () => {
     expect(trafficLine({ passages: 3, passed: 445_200_000 })).toBe('3 jumps counted, 445 200 t');

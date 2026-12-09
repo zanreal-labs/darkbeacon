@@ -24,7 +24,7 @@ import { cssVar, type TokenName } from '@darkbeacon/theme-sdk';
 export type EdgeTime = 'normal' | 'eol' | 'critical';
 
 export interface EdgeState {
-  kind: 'dangerous' | 'eol' | 'timeCritical' | 'critical' | 'reduced' | 'size' | 'saved';
+  kind: 'dangerous' | 'eol' | 'timeCritical' | 'critical' | 'reduced' | 'size' | 'saved' | 'rolling';
   /** Spelled out, for the hover card. */
   title: string;
 }
@@ -121,6 +121,7 @@ export function edgeVisual(c: ConnectionDto, now = Date.now()): EdgeVisual {
   const size = wormhole ? SHIP_SIZE_LETTER[c.shipSize] : null;
   if (wormhole && size) states.push({ kind: 'size', title: SHIP_SIZE_TEXT[c.shipSize] });
   if (wormhole && c.massSaved) states.push({ kind: 'saved', title: 'Mass saved' });
+  if (wormhole && c.rolling) states.push({ kind: 'rolling', title: 'Rolling' });
 
   const outer: TokenName =
     c.type === 'gate'

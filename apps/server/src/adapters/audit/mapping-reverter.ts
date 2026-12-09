@@ -45,6 +45,7 @@ const CONNECTION_FIELDS = [
   'massStatus',
   'shipSize',
   'massSaved',
+  'rolling',
   'dangerous',
   'bubbled',
   'note',

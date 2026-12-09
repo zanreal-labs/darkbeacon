@@ -91,6 +91,7 @@ export function connectionFields(request: UpdateConnectionRequest): Record<strin
     mass: request.massStatus === undefined ? undefined : { status: request.massStatus },
     size: request.shipSize,
     massSaved: request.massSaved,
+    rolling: request.rolling,
     dangerous: request.dangerous,
     bubbled,
     note: request.note,

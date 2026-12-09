@@ -331,6 +331,7 @@ describe('connection menu', () => {
       '—',
       'Dangerous',
       'Mass saved',
+      'Rolling',
       'Link signatures',
       '—',
       'Remove connection',
@@ -378,6 +379,16 @@ describe('connection menu', () => {
       pick(sub(items, 'Size'), 'Extra large');
       expect(commands.updateConnection.mock.calls).toEqual([['c1', { shipSize: 'capital' }]]);
     }
+  });
+
+  it('marks a hole as rolling and clears it, like mass saved', () => {
+    const off = menu('member');
+    pick(off.items, 'Rolling');
+    expect(off.commands.updateConnection.mock.calls).toEqual([['c1', { rolling: true }]]);
+    const on = menu('member', { rolling: true });
+    expect(on.items.find((i) => 'label' in i && i.label === 'Rolling')).toMatchObject({ checked: true });
+    pick(on.items, 'Rolling');
+    expect(on.commands.updateConnection.mock.calls).toEqual([['c1', { rolling: false }]]);
   });
 
   it('leaves a connection locked on a merged map to that map’s managers', () => {
