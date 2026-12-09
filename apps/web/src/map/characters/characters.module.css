@@ -145,67 +145,37 @@
 
 /* ---- On the map ---- */
 .panel {
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
   max-height: inherit;
 }
 
 /* In the phone sheet, under the sheet's own header: the list takes what the sheet has left. */
 .panel[data-bare] {
   flex: 1 1 auto;
-  grid-template-rows: auto minmax(0, 1fr) auto;
   min-height: 0;
-}
-
-.panelFooter {
-  padding: var(--dbk-space-1);
-  border-top: 1px solid var(--dbk-color-border);
-}
-
-.panelFooter button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 6px var(--dbk-space-2);
-  border: 0;
-  border-radius: var(--dbk-radius);
-  background: none;
-  color: var(--dbk-color-text-muted);
-  font: inherit;
-  font-size: var(--dbk-font-size-small);
-  cursor: pointer;
-}
-
-.panelFooter button:hover {
-  background: var(--dbk-color-surface-hover);
-  color: var(--dbk-color-text);
-}
-
-.panelFooter svg {
-  width: 14px;
-  height: 14px;
 }
 
 .panelHeader {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--dbk-space-2);
-  padding: var(--dbk-space-3) var(--dbk-space-3) 0;
+  padding: var(--dbk-space-3) var(--dbk-space-3) var(--dbk-space-2);
+}
+
+.panelHeader > span {
+  color: var(--dbk-color-text-muted);
   font-size: var(--dbk-font-size-small);
 }
 
-.panelHeader .muted,
-.panelHeader > span {
-  flex: 1;
-  color: var(--dbk-color-text-muted);
+.panelTools {
+  padding: 0 var(--dbk-space-3) var(--dbk-space-2);
 }
 
-.panelTools {
-  display: grid;
-  gap: var(--dbk-space-2);
-  padding: var(--dbk-space-2) var(--dbk-space-3);
-  border-bottom: 1px solid var(--dbk-color-border);
+.panelBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .panelEmpty {
@@ -217,64 +187,30 @@
 }
 
 .onMapList {
+  display: grid;
+  gap: 1px;
   margin: 0;
-  padding: var(--dbk-space-1);
-  overflow-y: auto;
+  padding: 0 var(--dbk-space-1);
   list-style: none;
 }
 
-.onMapRow {
+/* Offline pilots wait behind a button under the list, as revoked keys do. */
+.offline {
+  padding: var(--dbk-space-1) var(--dbk-space-2);
+}
+
+.offlineChevron {
+  transition: transform 150ms ease;
+}
+
+.offline[data-open] .offlineChevron {
+  transform: rotate(180deg);
+}
+
+.panelFooter {
   display: flex;
-  align-items: center;
-  gap: var(--dbk-space-2);
-  width: 100%;
-  padding: 5px var(--dbk-space-2);
-  border: 0;
-  border-radius: var(--dbk-radius);
-  background: none;
-  color: var(--dbk-color-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.onMapRow:not([data-online]) {
-  opacity: 0.6;
-}
-
-.onMapRow:hover:not(:disabled) {
-  background: var(--dbk-color-surface-hover);
-}
-
-.onMapRow:disabled {
-  cursor: default;
-}
-
-.onMapMain {
-  display: grid;
-  min-width: 0;
-}
-
-.onMapName {
-  overflow: hidden;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ticker {
-  margin-left: 6px;
-  color: var(--dbk-color-text-muted);
-  font-size: var(--dbk-font-size-small);
-  font-weight: 400;
-}
-
-.onMapWhere {
-  overflow: hidden;
-  color: var(--dbk-color-text-muted);
-  font-size: var(--dbk-font-size-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding: var(--dbk-space-2) var(--dbk-space-3);
+  border-top: 1px solid var(--dbk-color-border);
 }
 
 /* ---- Tracking dialog ---- */

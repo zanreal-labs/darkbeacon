@@ -1,39 +1,35 @@
 'use client';
 
 import { useState } from 'react';
-import { BarChart3, Search } from 'lucide-react';
-import type { CharacterPresenceDto, UniverseSystemDto } from '@darkbeacon/shared';
+import { BarChart3, ChevronDown, Search } from 'lucide-react';
+import { pingPlace, type CharacterPresenceDto, type UniverseSystemDto } from '@darkbeacon/shared';
 import { useEveEntities } from '../../lib/characters';
-import { usePreference } from '../../lib/preferences';
-import { CharacterAvatar, Dialog, DialogPanel, Input, SheetHeader, Switch } from '../../ui';
+import { Button, Dialog, DialogPanel, Input, SheetHeader } from '../../ui';
+import { usePlaceMap } from '../alerts/pingPlaces';
+import { PilotRow } from '../widgets/LocalSection';
 import styles from './characters.module.css';
 
-/** "On the map" options, kept with my preferences. */
-export interface OnTheMapPrefs {
-  showOffline: boolean;
-}
-const isPrefs = (v: unknown): v is OnTheMapPrefs =>
-  typeof v === 'object' && v !== null && typeof (v as OnTheMapPrefs).showOffline === 'boolean';
+/** A list longer than this gets a search field. */
+const SEARCH_FROM = 8;
 
-/** "1 online, 11 offline": the list's counts, under its title. */
+/** "2 online": the count by the list's title. */
 export function onTheMapSummary(characters: ReadonlyMap<number, CharacterPresenceDto>): string {
-  const all = [...characters.values()];
-  const offline = all.filter((c) => !c.online).length;
-  return `${all.length - offline} online${offline > 0 ? `, ${offline} offline` : ''}`;
+  return `${[...characters.values()].filter((c) => c.online).length} online`;
 }
 
-/** Lower-case words a row is found by: name, corporation and alliance names and tickers, system. */
+/** Lower-case words a row is found by: name, corporation and alliance names and tickers, place. */
 function haystack(...parts: (string | null | undefined)[]): string {
   return parts.filter(Boolean).join(' ').toLowerCase();
 }
 
 /**
- * Everyone tracked on the map (Wanderer's "On the map"): where they are and in what, searchable
- * by name, corporation, alliance, ticker or system, offline ones hidden unless asked for. A click
- * centres the map on the character's system. `header={false}` leaves its title to the phone
- * sheet it is in.
+ * Everyone tracked on the map, one line each in Local's row with the place instead of the ship:
+ * online pilots first, offline ones behind a button under the list. A search field only once the
+ * list is long. A click on a name centres the map on that pilot's system. `header={false}` leaves
+ * the title to the phone sheet it is in.
  */
 export function OnTheMapPanel({
+  mapId,
   characters,
   universe,
   shipName,
@@ -41,6 +37,7 @@ export function OnTheMapPanel({
   onShowActivity,
   header = true,
 }: {
+  mapId: string;
   characters: ReadonlyMap<number, CharacterPresenceDto>;
   universe: ReadonlyMap<number, UniverseSystemDto>;
   shipName(typeId: number): string | undefined;
@@ -49,23 +46,28 @@ export function OnTheMapPanel({
   header?: boolean;
 }) {
   const [query, setQuery] = useState('');
-  const [prefs, setPrefs] = usePreference<OnTheMapPrefs>('on-the-map', { showOffline: false }, isPrefs);
+  const [showOffline, setShowOffline] = useState(false);
+  const placeMap = usePlaceMap(mapId);
   const all = [...characters.values()];
   const groups = useEveEntities(all.flatMap((c) => [c.corporationId, c.allianceId]));
-  const ticker = (id: number | null | undefined) => (id ? groups.byId.get(id) : undefined);
-  const q = query.trim().toLowerCase();
-  const rows = all
-    .filter((c) => prefs.showOffline || c.online)
+  const offline = all.filter((c) => !c.online).length;
+  const listed = showOffline ? all : all.filter((c) => c.online);
+  const searchable = listed.length > SEARCH_FROM;
+  const q = searchable ? query.trim().toLowerCase() : '';
+  const rows = listed
     .map((c) => {
-      const corp = ticker(c.corporationId);
-      const alliance = ticker(c.allianceId);
-      const system = c.solarSystemId !== null ? universe.get(c.solarSystemId)?.name : undefined;
-      return { c, corp, alliance, system };
+      const corp = c.corporationId ? groups.byId.get(c.corporationId) : undefined;
+      const alliance = c.allianceId ? groups.byId.get(c.allianceId) : undefined;
+      const name =
+        c.solarSystemId !== null
+          ? (universe.get(c.solarSystemId)?.name ?? placeMap?.nameOf(c.solarSystemId))
+          : undefined;
+      const where = c.solarSystemId !== null && name ? pingPlace(c.solarSystemId, placeMap, name) : undefined;
+      return { c, corp, alliance, where };
     })
     .filter(
-      ({ c, corp, alliance, system }) =>
-        !q ||
-        haystack(c.name, corp?.name, corp?.ticker, alliance?.name, alliance?.ticker, system).includes(q),
+      ({ c, corp, alliance, where }) =>
+        !q || haystack(c.name, corp?.name, corp?.ticker, alliance?.name, alliance?.ticker, where).includes(q),
     )
     .sort((a, b) => Number(b.c.online) - Number(a.c.online) || a.c.name.localeCompare(b.c.name));
 
@@ -74,76 +76,65 @@ export function OnTheMapPanel({
       {header && (
         <div className={styles.panelHeader}>
           <strong>On the map</strong>
-          <span className="muted">{onTheMapSummary(characters)}</span>
+          <span>{onTheMapSummary(characters)}</span>
         </div>
       )}
-      <div className={styles.panelTools}>
-        <Input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Name, corp, alliance, ticker, system"
-          aria-label="Search characters on the map"
-          icon={<Search />}
-        />
-        <Switch
-          checked={prefs.showOffline}
-          onCheckedChange={(showOffline) => setPrefs({ showOffline })}
-          label="Show offline"
-        />
-      </div>
-      {rows.length === 0 ? (
-        <p className={styles.panelEmpty}>
-          {all.length === 0
-            ? 'Nobody is tracked on this map yet.'
-            : q
-              ? 'Nobody matches.'
-              : 'Everyone is offline.'}
-        </p>
-      ) : (
-        <ul className={styles.onMapList}>
-          {rows.map(({ c, corp, alliance, system }) => (
-            <li key={c.characterId}>
-              <button
-                type="button"
-                className={styles.onMapRow}
-                data-online={c.online || undefined}
-                disabled={c.solarSystemId === null}
-                onClick={() => c.solarSystemId !== null && onCenter(c.solarSystemId)}
-              >
-                <CharacterAvatar id={c.characterId} name={c.name} size={24} />
-                <span className={styles.onMapMain}>
-                  <span className={styles.onMapName}>
-                    {c.name}
-                    {(corp?.ticker || alliance?.ticker) && (
-                      <span className={styles.ticker}>
-                        {[corp?.ticker && `[${corp.ticker}]`, alliance?.ticker && `<${alliance.ticker}>`]
-                          .filter(Boolean)
-                          .join(' ')}
-                      </span>
-                    )}
-                  </span>
-                  <span className={styles.onMapWhere}>
-                    {c.online
-                      ? [
-                          system ?? 'Unknown system',
-                          c.shipTypeId !== null ? shipName(c.shipTypeId) : null,
-                          c.docked ? 'docked' : null,
-                        ]
-                          .filter(Boolean)
-                          .join(', ')
-                      : `Offline${system ? `, last seen in ${system}` : ''}`}
-                  </span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+      {searchable && (
+        <div className={styles.panelTools}>
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search"
+            aria-label="Search characters on the map"
+            icon={<Search />}
+          />
+        </div>
       )}
+      <div className={styles.panelBody}>
+        {rows.length > 0 ? (
+          <ul className={styles.onMapList}>
+            {rows.map(({ c, corp, alliance, where }) => {
+              const type = c.shipTypeId !== null ? shipName(c.shipTypeId) : undefined;
+              return (
+                <PilotRow
+                  key={c.characterId}
+                  pilot={c}
+                  group={alliance ?? corp}
+                  ship={type ?? c.shipName ?? 'Ship unknown'}
+                  shipType={type}
+                  where={where}
+                  onSelect={c.solarSystemId !== null ? () => onCenter(c.solarSystemId!) : undefined}
+                />
+              );
+            })}
+          </ul>
+        ) : (
+          <p className={styles.panelEmpty}>
+            {all.length === 0
+              ? 'Nobody is tracked on this map yet.'
+              : q
+                ? 'Nobody matches.'
+                : 'Nobody is online.'}
+          </p>
+        )}
+        {offline > 0 && (
+          <div className={styles.offline} data-open={showOffline || undefined}>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-expanded={showOffline}
+              trailingIcon={<ChevronDown className={styles.offlineChevron} />}
+              onClick={() => setShowOffline(!showOffline)}
+            >
+              {showOffline ? 'Hide offline' : `Show ${offline} offline`}
+            </Button>
+          </div>
+        )}
+      </div>
       <div className={styles.panelFooter}>
-        <button type="button" onClick={onShowActivity}>
-          <BarChart3 aria-hidden />
+        <Button size="sm" icon={<BarChart3 />} onClick={onShowActivity}>
           Character activity
-        </button>
+        </Button>
       </div>
     </div>
   );
