@@ -576,6 +576,13 @@ footer:has(> .bandGap) {
   outline: none;
 }
 
+/* Phones: the standard control text (16 px), which also keeps the browser from zooming in on focus. */
+@media (max-width: 760px) {
+  .pasteArea {
+    font-size: 16px;
+  }
+}
+
 .replace {
   display: inline-flex;
   flex: none;
