@@ -118,6 +118,8 @@ export const TOKENS = {
   },
   'node-kills': { group: 'node', description: 'Fill of the kills-in-the-last-hour tag under a node' },
   'node-kills-text': { group: 'node', description: 'Text and skull on the kills tag' },
+  'node-home': { group: 'node', description: 'Fill of the Home tag above a node (the home teal)' },
+  'node-home-text': { group: 'node', description: 'Text on the Home tag' },
   'pill-wormhole': { group: 'node', description: 'Designation pill fill of wormhole classes C1-C6' },
   'pill-special': { group: 'node', description: 'Designation pill fill of Thera, C13, Drifter and Pochven' },
   'signal-strength': {

@@ -332,14 +332,14 @@
   background: var(--label-color);
 }
 
-/* The Home tag: the map's anchor, filled in the home colour with dark text (4.5:1 and up). */
+/* The Home tag: the map's anchor, filled in the home teal with text at 7:1 and up (`node-home`). */
 .label[data-home] {
   height: 24px;
   padding: 0 8px;
   border-width: 2px;
-  border-color: var(--dbk-status-home);
-  background: var(--dbk-status-home);
-  color: var(--dbk-node-pill-text);
+  border-color: var(--dbk-node-home);
+  background: var(--dbk-node-home);
+  color: var(--dbk-node-home-text);
   font-size: var(--map-text-chip, 14px);
   font-weight: 800;
 }

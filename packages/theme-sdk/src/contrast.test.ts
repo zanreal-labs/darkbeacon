@@ -129,7 +129,9 @@ describe('contrast', () => {
       const t = (name: TokenName) => theme.tokens[name];
       expect(contrastRatio(t('node-kills-text'), t('node-kills'))).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(t('node-kills'), t('color-canvas'))).toBeGreaterThanOrEqual(3);
-      expect(contrastRatio(t('node-pill-text'), t('status-home'))).toBeGreaterThanOrEqual(4.5);
+      // The Home tag reads well above the floor: the owner found 4.8-6.2:1 hard to read.
+      expect(contrastRatio(t('node-home-text'), t('node-home'))).toBeGreaterThanOrEqual(7);
+      expect(contrastRatio(t('node-home'), t('color-canvas'))).toBeGreaterThanOrEqual(3);
     },
   );
 
