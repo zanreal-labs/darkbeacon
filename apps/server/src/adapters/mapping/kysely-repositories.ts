@@ -120,6 +120,8 @@ export interface MappingTables {
     /** JSON `AuthorDto`. */
     created_by: string | null;
     updated_by: string | null;
+    /** A paste listed it again, unchanged (see `SignatureDto.seenAt`). */
+    seen_at: number | null;
   };
   map_tombstones: {
     map_id: string;
@@ -445,7 +447,7 @@ export class KyselySignatureRepository extends Repository implements SignatureRe
         ? {}
         : Object.fromEntries(
             Object.keys(signature)
-              .filter((k) => !['mapId', 'createdAt', 'updatedAt', 'provenance'].includes(k))
+              .filter((k) => !['mapId', 'createdAt', 'updatedAt', 'seenAt', 'provenance'].includes(k))
               .map((k) => [k, options.restoredAt]),
           );
     await this.db
@@ -470,10 +472,11 @@ export class KyselySignatureRepository extends Repository implements SignatureRe
     if (ids.length === 0) return;
     await this.db
       .updateTable('map_signatures')
-      .set({ updated_at: at })
+      .set({ seen_at: at })
       .where('map_id', '=', mapId)
       .where('id', 'in', ids)
       .where('updated_at', '<', at)
+      .where((eb) => eb.or([eb('seen_at', 'is', null), eb('seen_at', '<', at)]))
       .execute();
   }
 
@@ -482,6 +485,7 @@ export class KyselySignatureRepository extends Repository implements SignatureRe
       .selectFrom('map_signatures')
       .selectAll()
       .where('updated_at', '<', before)
+      .where((eb) => eb.or([eb('seen_at', 'is', null), eb('seen_at', '<', before)]))
       .orderBy('map_id')
       .execute();
     return rows.map(signatureFromRow);
@@ -949,6 +953,7 @@ function signatureToRow(s: Signature): Omit<SignatureRow, 'field_times'> {
     bubbled: bool.encode(s.bubbled ?? false),
     created_by: s.createdBy ? json.encode(s.createdBy) : null,
     updated_by: s.updatedBy ? json.encode(s.updatedBy) : null,
+    seen_at: s.seenAt ?? null,
   };
 }
 
@@ -974,5 +979,6 @@ function signatureFromRow(row: SignatureRow): Signature {
     bubbled: bool.decode(row.bubbled),
     createdBy: json.decode<AuthorDto>(row.created_by),
     updatedBy: json.decode<AuthorDto>(row.updated_by),
+    ...(row.seen_at == null ? {} : { seenAt: Number(row.seen_at) }),
   };
 }

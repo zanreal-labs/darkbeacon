@@ -17,6 +17,8 @@ export type SignatureSortField = 'eveId' | 'group' | 'info' | 'description' | 'a
 
 export interface SignaturePrefs {
   columns: Record<SignatureColumn, boolean>;
+  /** Which defaults `columns` was saved under (see `COLUMNS_REV`). */
+  columnsRev: number;
   /** Groups shown; a group missing here is shown. */
   groups: Partial<Record<SignatureGroup, boolean>>;
   /** Kinds of scan results shown (signatures, anomalies, the rest); missing: shown. */
@@ -44,8 +46,15 @@ export interface SignaturePrefs {
   onLink: { copyLabel: boolean; tempName: string; customLabel: string; label: string };
 }
 
+/**
+ * 2: Updated and By are shown by default. Columns saved before (any change of these preferences
+ * saves them all) show the two once; hiding them again sticks.
+ */
+const COLUMNS_REV = 2;
+
 export const DEFAULT_SIGNATURE_PREFS: SignaturePrefs = {
-  columns: { description: false, added: true, updated: false, author: false },
+  columns: { description: false, added: true, updated: true, author: true },
+  columnsRev: COLUMNS_REV,
   groups: {},
   kinds: {},
   sort: { field: 'added', dir: 'desc' },
@@ -72,10 +81,13 @@ function read(): SignaturePrefs {
   try {
     const raw = window.localStorage.getItem(SIGNATURE_PREFS_KEY);
     const stored = raw ? (JSON.parse(raw) as Partial<SignaturePrefs>) : {};
+    const columns = withoutGroup({ ...DEFAULT_SIGNATURE_PREFS.columns, ...stored.columns });
+    if ((stored.columnsRev ?? 1) < COLUMNS_REV) Object.assign(columns, { updated: true, author: true });
     return {
       ...DEFAULT_SIGNATURE_PREFS,
       ...stored,
-      columns: withoutGroup({ ...DEFAULT_SIGNATURE_PREFS.columns, ...stored.columns }),
+      columns,
+      columnsRev: COLUMNS_REV,
       groups: { ...stored.groups },
       kinds: { ...stored.kinds },
       sort: { ...DEFAULT_SIGNATURE_PREFS.sort, ...stored.sort },

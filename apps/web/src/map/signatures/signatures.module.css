@@ -1,28 +1,22 @@
 /* Signatures: the table's extra columns and states, the editor, type labels. */
 
 .table {
+  table-layout: auto;
   user-select: none;
 }
 
-.table th.colId {
-  width: 80px;
-}
-
-.table th.colGroup {
-  width: 56px;
-}
-
-.table th.colAge {
-  width: 60px;
-}
-
-/* The last column keeps the window's edge padding: room for "16h 04m" on one line, on phones too. */
-.table th.colAge:last-child {
-  width: 76px;
-}
-
-.table td:last-child {
+/*
+ * Every column as wide as what it holds, on one line; Info between 140 and 320 px, and what a wide
+ * window has to spare. A table wider than the window scrolls sideways in the window's body (as it
+ * scrolls down), so the header stays on top and the ID on the left.
+ */
+.table th,
+.table td {
   white-space: nowrap;
+}
+
+.table th:not(.colInfo) {
+  width: 1px;
 }
 
 /* The info cell holds several things; it never pushes into the next column. */
@@ -30,8 +24,65 @@
   overflow: hidden;
 }
 
-.table th.colAuthor {
-  width: 96px;
+/* The section as wide as its table; the bars and notes around it stay where the window shows. */
+.track {
+  width: max-content;
+  min-width: 100%;
+}
+
+.pinned {
+  position: sticky;
+  left: calc(-1 * var(--widget-pad, 16px));
+  width: 100cqw;
+}
+
+/*
+ * The ID stays on the left while the rest scrolls under it: opaque, the row's tint (hover,
+ * selection, scan state; `--row-tint` below) over the window's surface.
+ */
+.table th.colId,
+.table td.id {
+  position: sticky;
+  left: calc(-1 * var(--widget-pad, 16px));
+}
+
+.table th.colId {
+  z-index: 2;
+}
+
+[data-signatures] .table tbody tr > td.id:first-child {
+  z-index: 1;
+  max-width: 120px;
+  background: linear-gradient(var(--row-tint, transparent), var(--row-tint, transparent))
+    var(--dbk-color-surface);
+}
+
+/* Once the table is scrolled sideways, a hairline between the ID and what passes under it. */
+.table th.colId::after,
+.table td.id::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--dbk-color-border);
+  opacity: 0;
+  animation: idEdge linear both;
+  animation-timeline: scroll(nearest inline);
+  animation-range: 0 8px;
+}
+
+@keyframes idEdge {
+  to {
+    opacity: 1;
+  }
+}
+
+.idText {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sortButton {
@@ -73,25 +124,38 @@
   }
 }
 
-.table tbody tr[data-selected] td {
-  background: var(--dbk-color-accent-subtle);
+/* A row's tint is set on the row: its cells show it, the sticky ID over the surface. */
+.table tbody tr:hover {
+  --row-tint: var(--dbk-color-surface-hover);
 }
 
-.table tbody tr[data-selected]:hover td {
-  background: color-mix(in srgb, var(--dbk-color-accent-subtle) 70%, var(--dbk-color-surface-hover));
+.table tbody tr[data-selected] {
+  --row-tint: var(--dbk-color-accent-subtle);
+}
+
+.table tbody tr[data-selected]:hover {
+  --row-tint: color-mix(in srgb, var(--dbk-color-accent-subtle) 70%, var(--dbk-color-surface-hover));
 }
 
 /* A hole inside a bubble: amber tint and a bar on the left, as in Wanderer. */
-.table tbody tr[data-bubbled] td {
-  background: color-mix(in srgb, var(--dbk-color-warning) 12%, transparent);
+.table tbody tr[data-bubbled] {
+  --row-tint: color-mix(in srgb, var(--dbk-color-warning) 12%, transparent);
+}
+
+[data-signatures] .table tbody tr:is([data-selected], [data-bubbled], [data-removed], [data-scan='red']) td,
+[data-color] .table tbody tr[data-unlinked] td {
+  background: var(--row-tint);
 }
 
 .table tbody tr[data-bubbled] td:first-child {
   box-shadow: inset 3px 0 0 color-mix(in srgb, var(--dbk-color-warning) 85%, transparent);
 }
 
+.table tbody tr[data-removed] {
+  --row-tint: var(--dbk-color-danger-subtle);
+}
+
 .table tbody tr[data-removed] td {
-  background: var(--dbk-color-danger-subtle);
   color: var(--dbk-color-text-muted);
   text-decoration: line-through;
 }
@@ -100,8 +164,8 @@
  * Not scanned yet (under 25 %, see scan.tsx): the game's low-signal red as a bar and a faint tint,
  * so what is left stands out. `--scan-*` are set on the section, fixed hex in every theme.
  */
-.table tbody tr[data-scan='red'] td {
-  background: color-mix(in srgb, var(--scan-red) 8%, transparent);
+.table tbody tr[data-scan='red'] {
+  --row-tint: color-mix(in srgb, var(--scan-red) 8%, transparent);
 }
 
 .table tbody tr[data-scan='red'] td:first-child {
@@ -115,8 +179,8 @@
  * bold, as the one thing left to do on it. Once linked it is a row like the others, its icon
  * saying what it is.
  */
-[data-color] .table tbody tr[data-unlinked] td {
-  background: color-mix(in srgb, var(--scan-wormhole) 24%, transparent);
+[data-color] .table tbody tr[data-unlinked] {
+  --row-tint: color-mix(in srgb, var(--scan-wormhole) 24%, transparent);
 }
 
 [data-color] .table tr[data-unlinked] td.id {
@@ -186,7 +250,8 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  min-width: 0;
+  min-width: 140px;
+  max-width: 320px;
   white-space: nowrap;
 }
 
@@ -282,14 +347,22 @@
   font-size: var(--dbk-font-size-small);
 }
 
+.authorCell {
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
+/* The character's portrait and name; a long name ends cut at 160 px. */
 .author {
   display: flex;
   align-items: center;
   gap: 4px;
-  min-width: 0;
-  height: 30px;
-  color: var(--dbk-color-text-muted);
-  font-size: var(--dbk-font-size-small);
+  max-width: 160px;
+}
+
+.authorName {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ghost {
@@ -438,7 +511,12 @@
   min-width: 7ch;
 }
 
-/* Custom entries may have long ids: they end in an ellipsis (the whole id is the title). */
+/*
+ * Custom entries may have long ids: they end cut (the whole id in the tooltip). Clipped, not
+ * hidden: a hidden overflow would make the cell its own scroller, and its hairline (above) would
+ * follow that instead of the window's.
+ */
 .table td.id {
+  overflow: clip;
   text-overflow: ellipsis;
 }

@@ -13,9 +13,9 @@ export interface SignatureRepository {
   insertMany(signatures: readonly Signature[]): Promise<void>;
   /** `written`: fields that count as changed now even when their value stays (see `UpdateOptions`). */
   update(signature: Signature, options?: { written?: readonly string[] }): Promise<void>;
-  /** Moves `updatedAt` forward without changing anything else (seen again in a scan). */
+  /** Moves `seenAt` forward without changing anything else (seen again in a scan, unchanged). */
   touch(mapId: string, ids: readonly string[], at: number): Promise<void>;
   delete(mapId: string, id: string): Promise<void>;
-  /** Signatures not changed since before `before` (epoch ms), of every map. */
+  /** Signatures neither changed nor seen again since before `before` (epoch ms), of every map. */
   listUpdatedBefore(before: number): Promise<Signature[]>;
 }

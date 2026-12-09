@@ -328,7 +328,8 @@ export class SignatureUseCases extends MappingUseCases {
         if (found.name) patch.name = found.name;
         if (found.kind !== (current.kind ?? 'signature')) patch.kind = found.kind;
         if (!changes(current, patch)) {
-          if (now - current.updatedAt > TOUCH_AFTER_MS) seen.push(current.id);
+          // Seen again, not changed: `updatedAt` and `updatedBy` stay (see `seenAt`).
+          if (now - lastActive(current) > TOUCH_AFTER_MS) seen.push(current.id);
           continue;
         }
         const next = compactSignature({ ...current, ...patch, updatedAt: now, updatedBy: author });
@@ -374,7 +375,7 @@ export class SignatureUseCases extends MappingUseCases {
       const days = map?.settings.signatureRetentionDays ?? DEFAULT_SIGNATURE_RETENTION_DAYS;
       // A deleted map waits as it was, for a restore or the purge.
       if (!map || map.deletedAt || days === 0) continue;
-      const stale = signatures.filter((s) => s.updatedAt < now - days * DAY);
+      const stale = signatures.filter((s) => lastActive(s) < now - days * DAY);
       if (stale.length === 0) continue;
       count += await this.write(SWEEPER, mapId, async (events) => {
         let removed = 0;

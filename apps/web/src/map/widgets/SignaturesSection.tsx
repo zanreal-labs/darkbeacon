@@ -51,7 +51,14 @@ import { useLongPress } from '../signatures/longPress';
 import { signatureMenu } from '../signatures/SignatureMenu';
 import { TypeLabel } from '../signatures/catalog';
 import { TypeReferenceButton } from '../../reference/WormholeReferenceHost';
-import { ageLabel, freshness, GROUP_LABEL, targetOf, visibleSignatures } from '../signatures/facts';
+import {
+  ageLabel,
+  freshness,
+  GROUP_LABEL,
+  lastAuthor,
+  targetOf,
+  visibleSignatures,
+} from '../signatures/facts';
 import { isIdentifiedWormhole, SCAN_COLOR_VARS, scanColor, scanTitle } from '../signatures/scan';
 import { announceLink } from '../signatures/onLink';
 import {
@@ -459,10 +466,10 @@ export function SignaturesSection({
         <tr>
           {header('eveId', 'ID', sig.colId)}
           {header('group', 'Group', sig.colGroup)}
-          {header('info', 'Info')}
+          {header('info', 'Info', sig.colInfo)}
           {columns.description && header('description', 'Notes')}
           {columns.added && header('added', 'Added', `${styles.num} ${sig.colAge}`)}
-          {columns.updated && header('updated', 'Upd.', `${styles.num} ${sig.colAge}`)}
+          {columns.updated && header('updated', 'Updated', `${styles.num} ${sig.colAge}`)}
           {columns.author && header('author', 'By', sig.colAuthor)}
         </tr>
       </thead>
@@ -515,8 +522,15 @@ export function SignaturesSection({
                 setEditing(s.id);
               }}
             >
-              <td className={`${styles.sigId} ${sig.id}`} title={s.eveId}>
-                {s.eveId}
+              <td className={`${styles.sigId} ${sig.id}`}>
+                {/* A custom entry's id may be cut: the whole of it on hover. */}
+                {s.custom ? (
+                  <Tooltip content={s.eveId}>
+                    <span className={sig.idText}>{s.eveId}</span>
+                  </Tooltip>
+                ) : (
+                  s.eveId
+                )}
               </td>
               <td className={sig.group} data-group={s.group}>
                 {/* The game's icon; its name, and how far it was scanned, on hover and focus. */}
@@ -611,38 +625,26 @@ export function SignaturesSection({
                 </td>
               )}
               {columns.added && (
-                <td
-                  className={`${styles.num} ${styles.age}`}
-                  data-fresh={freshness(s.createdAt, now)}
-                  title={new Date(s.createdAt).toLocaleString()}
-                >
-                  {ageLabel(s.createdAt, now)}
+                <td className={`${styles.num} ${styles.age}`} data-fresh={freshness(s.createdAt, now)}>
+                  <Tooltip content={new Date(s.createdAt).toLocaleString()}>
+                    <span>{ageLabel(s.createdAt, now)}</span>
+                  </Tooltip>
                 </td>
               )}
               {columns.updated && (
-                <td className={`${styles.num} ${styles.age}`} title={new Date(s.updatedAt).toLocaleString()}>
-                  {ageLabel(s.updatedAt, now)}
+                <td className={`${styles.num} ${styles.age}`}>
+                  <Tooltip content={new Date(s.updatedAt).toLocaleString()}>
+                    <span>{ageLabel(s.updatedAt, now)}</span>
+                  </Tooltip>
                 </td>
               )}
-              {columns.author && (
-                <td className={sig.author} title={s.createdBy?.name}>
-                  {s.createdBy?.characterId ? (
-                    <CharacterAvatar
-                      id={s.createdBy.characterId}
-                      name={s.createdBy.name}
-                      size={16}
-                      decorative
-                    />
-                  ) : null}
-                  <span className={styles.ellipsis}>{s.createdBy?.name ?? '—'}</span>
-                </td>
-              )}
+              {columns.author && <AuthorCell signature={s} />}
             </tr>
           );
         })}
         {(withGhosts ? ghosts : []).map((s) => (
           <tr key={`ghost:${s.id}`} data-removed>
-            <td className={styles.sigId}>{s.eveId}</td>
+            <td className={`${styles.sigId} ${sig.id}`}>{s.eveId}</td>
             <td colSpan={columnCount - 1} className={sig.ghost}>
               removed{s.type ? `, ${s.type}` : s.name ? `, ${s.name}` : ''}
             </td>
@@ -666,86 +668,100 @@ export function SignaturesSection({
       data-color={prefs.colorByGroup || undefined}
       style={SCAN_COLOR_VARS}
     >
-      {can.edit && (pasteField === 'always' || signatures.length === 0) && (
-        <div className={styles.pasteRow}>
-          <label className={styles.pasteZone} data-busy={paste.busy || undefined}>
-            <ClipboardPaste aria-hidden />
-            <span>
-              {phone ? (
-                'Long-press here to paste the scan'
-              ) : pasteOnly ? (
-                <>
-                  No signatures — <Kbd>{MOD}</Kbd> <Kbd>V</Kbd> to paste a scan
-                </>
-              ) : (
-                <>
-                  <Kbd>{MOD}</Kbd> <Kbd>V</Kbd> pastes the scan
-                </>
-              )}
-            </span>
-            <textarea
-              className={styles.pasteArea}
-              aria-label="Paste probe scanner results"
-              // The map's one paste handler takes what is pasted here (phones have no Ctrl+V).
-              data-map-paste
-              rows={1}
-              value=""
-              onChange={() => {}}
-              disabled={paste.busy}
-            />
-          </label>
-        </div>
-      )}
+      {/* A table wider than the window scrolls sideways in it; the bars above and below stay put. */}
+      <div className={sig.track}>
+        <div className={sig.pinned}>
+          {can.edit && (pasteField === 'always' || signatures.length === 0) && (
+            <div className={styles.pasteRow}>
+              <label className={styles.pasteZone} data-busy={paste.busy || undefined}>
+                <ClipboardPaste aria-hidden />
+                <span>
+                  {phone ? (
+                    'Long-press here to paste the scan'
+                  ) : pasteOnly ? (
+                    <>
+                      No signatures — <Kbd>{MOD}</Kbd> <Kbd>V</Kbd> to paste a scan
+                    </>
+                  ) : (
+                    <>
+                      <Kbd>{MOD}</Kbd> <Kbd>V</Kbd> pastes the scan
+                    </>
+                  )}
+                </span>
+                <textarea
+                  className={styles.pasteArea}
+                  aria-label="Paste probe scanner results"
+                  // The map's one paste handler takes what is pasted here (phones have no Ctrl+V).
+                  data-map-paste
+                  rows={1}
+                  value=""
+                  onChange={() => {}}
+                  disabled={paste.busy}
+                />
+              </label>
+            </div>
+          )}
 
-      {undo.batches.length > 0 && (
-        <div className={sig.undoBar} role="status">
-          <span>
-            {ghosts.length} removed, {undo.secondsLeft}s to undo
-          </span>
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={<Undo2 />}
-            onClick={() => void removal.restore(undo.batches)}
-          >
-            Undo <Kbd>{MOD}</Kbd>
-            <Kbd>Z</Kbd>
-          </Button>
-        </div>
-      )}
+          {undo.batches.length > 0 && (
+            <div className={sig.undoBar} role="status">
+              <span>
+                {ghosts.length} removed, {undo.secondsLeft}s to undo
+              </span>
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={<Undo2 />}
+                onClick={() => void removal.restore(undo.batches)}
+              >
+                Undo <Kbd>{MOD}</Kbd>
+                <Kbd>Z</Kbd>
+              </Button>
+            </div>
+          )}
 
-      {selected.size > 1 && can.edit && (
-        <div className={sig.selectionBar}>
-          <span>{selected.size} selected</span>
-          <Button size="sm" variant="danger-ghost" icon={<X />} onClick={() => removeSelected([...selected])}>
-            Remove
-          </Button>
+          {selected.size > 1 && can.edit && (
+            <div className={sig.selectionBar}>
+              <span>{selected.size} selected</span>
+              <Button
+                size="sm"
+                variant="danger-ghost"
+                icon={<X />}
+                onClick={() => removeSelected([...selected])}
+              >
+                Remove
+              </Button>
+            </div>
+          )}
         </div>
-      )}
 
-      {pasteOnly ? null : rows.length === 0 && ghosts.length === 0 ? (
-        listed.isLoading ? (
-          <div className={styles.padded} aria-busy="true">
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} height={14} width={`${90 - i * 15}%`} style={{ marginBottom: 10 }} />
-            ))}
+        {pasteOnly ? null : rows.length === 0 && ghosts.length === 0 ? (
+          <div className={sig.pinned}>
+            {listed.isLoading ? (
+              <div className={styles.padded} aria-busy="true">
+                {[0, 1, 2].map((i) => (
+                  <Skeleton key={i} height={14} width={`${90 - i * 15}%`} style={{ marginBottom: 10 }} />
+                ))}
+              </div>
+            ) : (
+              <p className={styles.empty}>
+                <Radar aria-hidden />
+                {hidden > 0
+                  ? `${hidden} hidden by the filters.`
+                  : can.edit
+                    ? 'No signatures yet. Copy the probe scanner and paste.'
+                    : 'Nobody has scanned here yet.'}
+              </p>
+            )}
           </div>
         ) : (
-          <p className={styles.empty}>
-            <Radar aria-hidden />
-            {hidden > 0
-              ? `${hidden} hidden by the filters.`
-              : can.edit
-                ? 'No signatures yet. Copy the probe scanner and paste.'
-                : 'Nobody has scanned here yet.'}
-          </p>
-        )
-      ) : (
-        renderTable(rows, 'Signatures', true)
-      )}
-      {hidden > 0 && rows.length > 0 && (
-        <p className={sig.hiddenNote}>{hidden} hidden by the filters (signature settings)</p>
-      )}
+          renderTable(rows, 'Signatures', true)
+        )}
+        {hidden > 0 && rows.length > 0 && (
+          <div className={sig.pinned}>
+            <p className={sig.hiddenNote}>{hidden} hidden by the filters (signature settings)</p>
+          </div>
+        )}
+      </div>
 
       {/* On the page, not in the window: a phone's sheet stays above the widget bar. */}
       {menu &&
@@ -834,6 +850,24 @@ export function signaturePing(
           .join(' ')
       : [GROUP_LABEL[s.group], s.name].filter(Boolean).join(': ');
   return { title: `${s.eveId} in ${where}`, body: what };
+}
+
+/**
+ * Who changed the signature last: the portrait and name of their character (who added it, for
+ * signatures from before that was kept). Who added it, when someone else, on hover.
+ */
+function AuthorCell({ signature }: { signature: SignatureDto }) {
+  const by = lastAuthor(signature);
+  const added = signature.createdBy;
+  const hint =
+    by && added && added.name !== by.name ? `Updated by ${by.name}, added by ${added.name}` : by?.name;
+  const label = (
+    <span className={sig.author}>
+      {by?.characterId ? <CharacterAvatar id={by.characterId} name={by.name} size={16} decorative /> : null}
+      <span className={sig.authorName}>{by?.name ?? '—'}</span>
+    </span>
+  );
+  return <td className={sig.authorCell}>{hint ? <Tooltip content={hint}>{label}</Tooltip> : label}</td>;
 }
 
 /** A state shown as an icon in a row (end of life, mass, bubble, notes), named on hover and focus. */

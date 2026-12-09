@@ -169,8 +169,8 @@ export function headerItems(actions: HTMLElement | null): MenuItem[] {
 }
 
 /**
- * The window's height its content asks for: title bar, content, the body's padding, the band
- * under it, the border.
+ * The window's height its content asks for: title bar, content, the body's padding and its
+ * scrollbar across (a table wider than the window, Signatures), the band under it, the border.
  */
 function measure(
   section: HTMLElement,
@@ -181,8 +181,11 @@ function measure(
   const body = content.parentElement!;
   const style = getComputedStyle(body);
   const pad = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+  const across = body.offsetHeight - body.clientHeight;
   const frame = section.offsetHeight - section.clientHeight;
-  return Math.ceil(header.offsetHeight + content.offsetHeight + pad + (footer?.offsetHeight ?? 0) + frame);
+  return Math.ceil(
+    header.offsetHeight + content.offsetHeight + pad + across + (footer?.offsetHeight ?? 0) + frame,
+  );
 }
 
 /**

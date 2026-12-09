@@ -13,7 +13,7 @@ export interface ChainView {
 }
 
 /** Fields that are bookkeeping, not content: never stamped. */
-const UNSTAMPED = new Set(['mapId', 'createdAt', 'updatedAt', 'provenance']);
+const UNSTAMPED = new Set(['mapId', 'createdAt', 'updatedAt', 'seenAt', 'provenance']);
 
 /**
  * The field times after `current` became `next` at `at`: every content field whose value
