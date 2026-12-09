@@ -770,6 +770,12 @@ export class DiscordNotify {
       if (targets.length === 0) continue;
       const user = n.ping && !quiet ? await this.discordUserOf(n.ping.accountId) : null;
       for (const d of targets) {
+        // The same way home is not sent to a notification twice in a row.
+        if (n.contentKey) {
+          const last = `wayhome:last:${d.id}`;
+          if ((await this.store.remember<string>(config.mapId, last)) === n.contentKey) continue;
+          await this.store.memorize(config.mapId, last, n.contentKey);
+        }
         rows.push({
           id: this.nextId(),
           mapId: config.mapId,
@@ -918,9 +924,7 @@ export class DiscordNotify {
       if (!latest || !data) continue;
       const note = wayHomeNote(data.view, latest, this.now());
       if (!note) continue;
-      const key = JSON.stringify(latest.routes);
-      if ((await this.store.remember<string>(config.mapId, 'wayhome:last')) === key) continue;
-      await this.store.memorize(config.mapId, 'wayhome:last', key);
+      // Each notification gets it only when it says something new to it (`Note.contentKey`).
       await this.enqueue(config, [note], this.now());
     }
   }
@@ -950,8 +954,7 @@ export class DiscordNotify {
       if (!data) continue;
       const note = latest ? wayHomeNote(data.view, latest, now, pending.exits) : null;
       if (note && latest) {
-        // The same list is not posted again after the quiet period.
-        await this.store.memorize(mapId, 'wayhome:last', JSON.stringify(latest.routes));
+        // Remembered per notification: the same list is not posted again after the quiet period.
         await this.enqueue(config, [note], now);
       } else {
         await this.enqueue(
