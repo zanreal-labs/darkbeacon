@@ -140,7 +140,7 @@ export class ChainSweeper extends MappingUseCases {
       );
       const lastTouched = new Map<number, number>();
       for (const s of signatures)
-        lastTouched.set(s.solarSystemId, Math.max(lastTouched.get(s.solarSystemId) ?? 0, s.updatedAt));
+        lastTouched.set(s.solarSystemId, Math.max(lastTouched.get(s.solarSystemId) ?? 0, lastActive(s)));
       const stale = systems.filter(
         (s) =>
           s.visible &&
@@ -207,8 +207,8 @@ export class ChainSweeper extends MappingUseCases {
 
 /**
  * When a signature was last seen or changed: added, edited, pasted again (a paste that still lists
- * it touches `updatedAt`) or still had by the source of an import (Wanderer's `updated_at`).
+ * it, unchanged, moves `seenAt`) or still had by the source of an import (Wanderer's `updated_at`).
  */
-export function lastActive(signature: Pick<Signature, 'createdAt' | 'updatedAt'>): number {
-  return Math.max(signature.createdAt, signature.updatedAt);
+export function lastActive(signature: Pick<Signature, 'createdAt' | 'updatedAt' | 'seenAt'>): number {
+  return Math.max(signature.createdAt, signature.updatedAt, signature.seenAt ?? 0);
 }

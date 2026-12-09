@@ -76,6 +76,40 @@ describeEachDialect('signatures, comments and structures', (t) => {
     expect(await env.ports.signatures.findById(map.id, sig.id)).toEqual(edited);
   });
 
+  it('a paste that changes a signature names who and when; one that changes nothing leaves both', async () => {
+    const HOUR = 60 * 60 * 1000;
+    const line = (name: string) => `GOM-778\tCosmic Signature\tGas Site\t${name}\t100.0%\t4.2 AU`;
+    const start = env.clock.now();
+    await signatures.paste(bob, map.id, SYSTEMS.c2, { text: line(''), mode: 'merge' });
+    const [added] = await env.ports.signatures.listForSystem(map.id, SYSTEMS.c2);
+    expect(added).toMatchObject({ updatedAt: start, updatedBy: { name: 'bob Main' } });
+
+    // Alice pastes it again with its name: a change, hers.
+    env.clock.set(start + HOUR);
+    await signatures.paste(alice, map.id, SYSTEMS.c2, {
+      text: line('Sizeable Perimeter Reservoir'),
+      mode: 'merge',
+    });
+    const named = await env.ports.signatures.findById(map.id, added!.id);
+    expect(named).toMatchObject({ updatedAt: start + HOUR, updatedBy: { name: 'alice Main' } });
+
+    // Bob pastes the same scan two hours later: seen again, not changed.
+    env.clock.set(start + 3 * HOUR);
+    const seq = await head();
+    const again = await signatures.paste(bob, map.id, SYSTEMS.c2, {
+      text: line('Sizeable Perimeter Reservoir'),
+      mode: 'merge',
+    });
+    expect(again).toMatchObject({ added: 0, updated: 0 });
+    expect(await types(seq)).toEqual([]);
+    const seen = await env.ports.signatures.findById(map.id, added!.id);
+    expect(seen).toMatchObject({
+      updatedAt: start + HOUR,
+      updatedBy: { name: 'alice Main' },
+      seenAt: start + 3 * HOUR,
+    });
+  });
+
   it('linking gives the connection size, lifetime and mass, and the far system the temporary name', async () => {
     const forward = await signatures.add(bob, map.id, SYSTEMS.c2, {
       eveId: 'FWD-001',

@@ -638,6 +638,12 @@ export const SignatureDto = z.object({
   /** Who added it, and who changed it last. */
   createdBy: AuthorDto.nullable().optional(),
   updatedBy: AuthorDto.nullable().optional(),
+  /**
+   * When a probe scanner paste last listed it without changing anything: it keeps the signature
+   * alive for the sweep but is not a change, so `updatedAt` and `updatedBy` stay. Absent until such
+   * a paste.
+   */
+  seenAt: Timestamp.nullable().optional(),
 });
 export type SignatureDto = z.infer<typeof SignatureDto>;
 

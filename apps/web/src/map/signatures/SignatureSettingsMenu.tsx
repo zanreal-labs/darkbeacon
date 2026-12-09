@@ -34,7 +34,7 @@ const COLUMN_LABEL: Record<SignatureColumn, string> = {
   description: 'Description',
   added: 'Added',
   updated: 'Updated',
-  author: 'Added by',
+  author: 'Updated by',
 };
 
 const KINDS = [

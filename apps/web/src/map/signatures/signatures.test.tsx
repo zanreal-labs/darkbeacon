@@ -221,6 +221,41 @@ describe('selecting and removing signatures', () => {
   });
 });
 
+describe('Updated and By columns', () => {
+  it('shows when a signature last changed and the character who changed it', async () => {
+    const now = Date.now();
+    const sig = signatureFixture('s1', SYSTEM, 'AAA-111', {
+      createdAt: now - 3 * 3_600_000,
+      updatedAt: now - 5 * 60_000,
+      createdBy: { accountId: 'a', characterId: 90000001, name: 'Ayla Vex' },
+      updatedBy: { accountId: 'b', characterId: 90000002, name: 'Kaelen Rho' },
+    });
+    render(<Section signatures={[sig]} />);
+    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent);
+    expect(headers).toEqual(['ID', 'Group', 'Info', 'Added', 'Updated', 'By']);
+    const cells = screen.getAllByRole('cell').map((c) => c.textContent);
+    expect(cells.slice(3)).toEqual(['3h 00m', '5m', 'Kaelen Rho']);
+    // The exact times are in our tooltips, not in native titles.
+    expect(document.querySelectorAll('[data-signatures] td[title]')).toHaveLength(0);
+  });
+
+  it('shows them once to preferences saved before they were defaults; hiding them again sticks', async () => {
+    const stored = {
+      ...DEFAULT_SIGNATURE_PREFS,
+      columns: { description: false, added: true, updated: false, author: false },
+    };
+    delete (stored as Partial<typeof stored>).columnsRev;
+    window.localStorage.setItem(SIGNATURE_PREFS_KEY, JSON.stringify(stored));
+    vi.resetModules();
+    const fresh = await import('./prefs');
+    expect(fresh.signaturePrefs().columns).toMatchObject({ updated: true, author: true });
+    fresh.setSignaturePrefs({ columns: { ...fresh.signaturePrefs().columns, author: false } });
+    vi.resetModules();
+    const again = await import('./prefs');
+    expect(again.signaturePrefs().columns).toMatchObject({ updated: true, author: false });
+  });
+});
+
 describe('CommentsSection', () => {
   it('lists the thread and sends with Ctrl+Enter', async () => {
     const sent: unknown[] = [];

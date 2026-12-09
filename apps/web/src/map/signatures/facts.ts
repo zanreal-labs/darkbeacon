@@ -119,6 +119,11 @@ export function typeChoices(system: UniverseSystemDto | undefined) {
   return wormholeTypesIn(system?.whClass ?? null, system?.statics ?? []);
 }
 
+/** Who changed the signature last (who added it, for those from before that was kept). */
+export function lastAuthor(sig: SignatureDto) {
+  return sig.updatedBy ?? sig.createdBy ?? null;
+}
+
 /** Probe scanner text of a row: "type, name". */
 export function infoText(sig: SignatureDto): string {
   return [sig.group === 'wormhole' ? sig.type : null, sig.name].filter(Boolean).join(', ');
@@ -141,7 +146,7 @@ function sortValue(sig: SignatureDto, field: SignatureSortField): string | numbe
     case 'updated':
       return sig.updatedAt;
     case 'author':
-      return sig.createdBy?.name ?? '';
+      return lastAuthor(sig)?.name ?? '';
   }
 }
 
