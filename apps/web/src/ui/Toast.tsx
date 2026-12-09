@@ -45,7 +45,7 @@ export function toast({
   });
 }
 
-/** The toaster that hosts pings: under the bell on a desktop, under the top bar on a phone. */
+/** The toaster that hosts pings: bottom left beside the bell on a desktop, under the top bar on a phone. */
 export const PINGS_TOASTER = 'pings';
 
 export interface PingToastOptions {
@@ -135,14 +135,23 @@ const PHONE_OFFSET = {
     'calc(var(--bottom-pill-height, 56px) + max(10px, env(safe-area-inset-bottom, 0px) - 8px) + var(--dbk-space-2))',
   left: 'var(--dbk-space-3)',
 };
-// Under the top bar (`--topbar-height`, styles.css), the bell at its right.
-const UNDER_TOP_BAR = 'calc(var(--topbar-height, 48px) + env(safe-area-inset-top, 0px) + var(--dbk-space-2))';
-const PINGS_OFFSET = { top: UNDER_TOP_BAR, right: 'var(--dbk-space-3)', left: 'var(--dbk-space-3)' };
+// Pings on a desktop: bottom left, beside the rail and its bell, stacked upwards above the map's
+// view controls (their column, 228px, stands 12px off the bottom; the minimap sits right of it).
+const PINGS_OFFSET = {
+  left: 'calc(var(--rail-width, 56px) + var(--dbk-space-3))',
+  bottom: 'calc(var(--map-controls-height, 228px) + var(--dbk-space-3) + var(--dbk-space-2))',
+};
+// Pings on a phone: under the top bar (`--topbar-height`, styles.css).
+const PINGS_PHONE_OFFSET = {
+  top: 'calc(var(--topbar-height, 48px) + env(safe-area-inset-top, 0px) + var(--dbk-space-2))',
+  right: 'var(--dbk-space-3)',
+  left: 'var(--dbk-space-3)',
+};
 
 /**
  * Mount once in the app shell. Two toasters: action results bottom right on a desktop and bottom
- * centre on a phone, above the bottom pill; pings (`showPing`) under the bell on a desktop and
- * under the top bar on a phone.
+ * centre on a phone, above the bottom pill; pings (`showPing`) bottom left beside the bell on a
+ * desktop, above the map's view controls, and under the top bar on a phone.
  */
 export function Toaster() {
   // Outside ThemeProvider (component tests) a fixed scheme: 'system' needs matchMedia.
@@ -165,14 +174,14 @@ export function Toaster() {
       <Sonner
         id={PINGS_TOASTER}
         theme={scheme}
-        position={phone ? 'top-center' : 'top-right'}
+        position={phone ? 'top-center' : 'bottom-left'}
         expand
         visibleToasts={3}
         gap={8}
         hotkey={[]}
         containerAriaLabel="Pings"
-        offset={PINGS_OFFSET}
-        mobileOffset={PINGS_OFFSET}
+        offset={phone ? PINGS_PHONE_OFFSET : PINGS_OFFSET}
+        mobileOffset={PINGS_PHONE_OFFSET}
         className={styles.toaster}
         style={{ '--width': '380px' } as CSSProperties}
         toastOptions={{ unstyled: true, className: styles.ping }}

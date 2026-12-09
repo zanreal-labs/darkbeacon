@@ -1,5 +1,11 @@
 'use client';
 
+import { routes, type HealthDto } from '@darkbeacon/shared';
+import { api } from '../lib/api';
+
+/** How long Reload looks for the new build's worker before reloading without it. */
+export const FIND_WORKER_MS = 3_000;
+
 /** Set in the tab that asked for the update, so only that tab reloads when the new worker takes over. */
 let reloading = false;
 
@@ -31,12 +37,73 @@ export function activateWorker(worker: ServiceWorker): void {
   window.setTimeout(() => window.location.reload(), 4_000);
 }
 
-/** Reloads to a new version: through the waiting worker when there is one, so both are new. */
+/**
+ * Reloads to a new version, through the new build's worker so both are new. Browsers look for a
+ * new worker only now and then, so it is usually not known yet when Reload is pressed: found only
+ * after the reload, it waited there and asked for a second Reload. It is looked for first.
+ */
 export async function reloadForUpdate(): Promise<void> {
   if (reloading) return;
-  const registration = await navigator.serviceWorker?.getRegistration?.().catch(() => undefined);
-  if (registration?.waiting && navigator.serviceWorker.controller) activateWorker(registration.waiting);
-  else window.location.reload();
+  reloading = true;
+  const sw = navigator.serviceWorker;
+  const registration = sw?.controller ? await sw.getRegistration?.().catch(() => undefined) : undefined;
+  const worker = registration ? await newWorker(registration, FIND_WORKER_MS) : null;
+  if (worker) return activateWorker(worker);
+  reloading = false;
+  window.location.reload();
+}
+
+/** The waiting worker, or the one being installed once it is ready; null when none comes in `ms`. */
+function newWorker(registration: ServiceWorkerRegistration, ms: number): Promise<ServiceWorker | null> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (worker: ServiceWorker | null) => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      registration.removeEventListener('updatefound', look);
+      resolve(worker);
+    };
+    const timer = window.setTimeout(() => finish(null), ms);
+    function look() {
+      if (registration.waiting) return finish(registration.waiting);
+      const installing = registration.installing;
+      installing?.addEventListener('statechange', () => {
+        if (installing.state === 'installed') finish(registration.waiting ?? installing);
+        else if (installing.state === 'redundant') finish(null);
+      });
+    }
+    registration.addEventListener('updatefound', look);
+    look();
+    if (registration.waiting || registration.installing) return;
+    // Asks the server for /sw.js now; a new one shows up as `installing` before this resolves.
+    registration.update().then(
+      () => {
+        if (!registration.installing && !registration.waiting) finish(null);
+      },
+      () => finish(null),
+    );
+  });
+}
+
+/**
+ * A new worker waits. A page already on the build the server serves (just reloaded into it, or
+ * opened after the release) lets it take over quietly; an older page offers the reload.
+ */
+export async function settleWaitingWorker(
+  worker: ServiceWorker,
+  isCurrent: () => Promise<boolean> = pageIsCurrent,
+): Promise<void> {
+  if (await isCurrent().catch(() => false)) worker.postMessage({ type: 'SKIP_WAITING' });
+  else announceUpdate();
+}
+
+/** True when this page comes from the build the server serves now. */
+async function pageIsCurrent(): Promise<boolean> {
+  const own = process.env.DBK_BUILD_ID;
+  if (!own) return false;
+  const health = await api<HealthDto>(routes.health.path);
+  return health.build === own;
 }
 
 /**

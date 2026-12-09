@@ -10,7 +10,7 @@ import {
 } from './install';
 import { opensInBrowser } from './links';
 import { CACHE_PREFIX } from './sw-script';
-import { announceUpdate, watchForWaitingWorker } from './update';
+import { settleWaitingWorker, watchForWaitingWorker } from './update';
 import { watchAppHeight } from './viewport';
 
 const UPDATE_CHECK_MS = 30 * 60_000;
@@ -103,8 +103,9 @@ export function PwaClient({ enabled }: { enabled: boolean }) {
       void navigator.serviceWorker
         .register('/sw.js', { scope: '/', updateViaCache: 'none' })
         .then((registration) => {
-          // One notice for a new version: the worker's side feeds the "Darkbeacon was updated" one.
-          stopWatching = watchForWaitingWorker(registration, announceUpdate);
+          // One notice for a new version: the worker's side feeds the "Darkbeacon was updated" one,
+          // unless this page is the new version already.
+          stopWatching = watchForWaitingWorker(registration, (worker) => void settleWaitingWorker(worker));
           checkForUpdate = () => void registration.update().catch(() => {});
           timer = window.setInterval(checkForUpdate, UPDATE_CHECK_MS);
           document.addEventListener('visibilitychange', visible);
