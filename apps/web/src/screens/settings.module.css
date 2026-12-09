@@ -480,14 +480,125 @@ ul.chips {
   font-size: var(--dbk-font-size-small);
 }
 
-/* Discord: what goes to a notification, as badges in a row. */
-.kindBadges {
+/* Discord: a notification as a row, its channel left and what goes there right; a click edits it. */
+.destItem {
+  border-top: 1px solid var(--dbk-color-border);
+}
+
+.destItem:first-child {
+  border-top: 0;
+}
+
+.destRow {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--dbk-space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dbk-space-3);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--dbk-space-2) var(--dbk-space-4);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.destRow:hover {
+  background: var(--dbk-color-surface-hover);
+}
+
+.destRow:focus-visible {
+  outline: 2px solid var(--dbk-color-accent);
+  outline-offset: -2px;
+}
+
+.destName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.destKinds {
+  flex: none;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
+.destHeld {
+  flex: none;
+  color: var(--dbk-color-danger);
+  font-size: var(--dbk-font-size-small);
+}
+
+.destAdd {
+  display: flex;
+  padding: var(--dbk-space-2) var(--dbk-space-4);
+}
+
+/* Discord: the common choices of what goes to a channel, large; the rest behind More. */
+.kindTiles {
+  display: grid;
+  gap: var(--dbk-space-2);
+}
+
+.kindTile {
+  display: flex;
+  align-items: center;
+  gap: var(--dbk-space-3);
+  width: 100%;
+  min-height: 48px;
+  padding: var(--dbk-space-2) var(--dbk-space-3);
+  border: 1px solid var(--dbk-color-border);
+  border-radius: var(--dbk-radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kindTile[aria-pressed='true'] {
+  border-color: var(--dbk-color-accent);
+}
+
+.kindTick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--dbk-color-border);
+  border-radius: 4px;
+}
+
+.kindTile[aria-pressed='true'] .kindTick {
+  border-color: var(--dbk-color-accent);
+  background: var(--dbk-color-accent);
+  color: var(--dbk-color-accent-contrast);
+}
+
+.kindTick svg {
+  width: 14px;
+  height: 14px;
+}
+
+.moreLink {
+  justify-self: start;
+}
+
+.mutedIcon {
+  color: var(--dbk-color-text-muted);
+}
+
+/* A dialog footer's leftmost action (Remove), apart from Back and Next. */
+.footerStart {
+  margin-right: auto;
 }
 
 /* Discord: a kind's tick, with who it mentions under it (ping levels). */

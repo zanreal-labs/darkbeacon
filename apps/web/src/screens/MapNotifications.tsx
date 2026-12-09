@@ -1,10 +1,10 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BellOff, Hash, Link2, Megaphone, Pencil, Plus, Trash2 } from 'lucide-react';
+import { BellOff, Check, Hash, Megaphone, Plus, Server } from 'lucide-react';
 import {
   buildPath,
   DISCORD_DESTINATION_KINDS,
@@ -27,22 +27,18 @@ import {
 import { api, ApiError } from '../lib/api';
 import { isInstanceAdmin, useMe, useProviders } from '../lib/session';
 import {
-  Badge,
   Button,
   Callout,
   Card,
   CardBody,
   CardFooter,
   CardHeader,
-  Checkbox,
-  Dialog,
-  DialogContent,
   EmptyState,
   ErrorState,
   Field,
-  IconButton,
   Input,
   MultiCombobox,
+  Rows,
   SearchPicker,
   Select,
   Skeleton,
@@ -79,6 +75,20 @@ const KINDS: Record<DiscordDestinationKind, { label: string; hint: string }> = {
     label: 'New connections',
     hint: 'A hole added to the chain. A new exit posts the way home through it.',
   },
+};
+
+/** The few words a notification's row and its "More" choices use. */
+const SHORT: Record<DiscordDestinationKind, string> = {
+  strategic: 'Strategic pings',
+  peacetime: 'Peacetime pings',
+  kills: 'Kills',
+  wayHome: 'Way home',
+  eol: 'EOL',
+  danger: 'Danger',
+  arrivals: 'Arrivals',
+  structures: 'Structures',
+  routes: 'Route alerts',
+  connections: 'New connections',
 };
 
 const isPing = (kind: string): kind is DiscordPingKind =>
@@ -180,8 +190,6 @@ const inputOf = (d: DiscordDestinationDto): DiscordDestinationInput => ({
   mentions: d.mentions,
 });
 
-const DESCRIPTION = 'Posts what matters on this map to Discord channels, a few seconds after it happens.';
-
 /** The Discord part of a map's settings (the bundled discord-notify plugin). */
 export function DiscordNotifications({ map }: { map: MapDto }) {
   const me = useMe();
@@ -194,7 +202,7 @@ export function DiscordNotifications({ map }: { map: MapDto }) {
   if (state.isPending) {
     return (
       <Card>
-        <CardHeader title="Discord" description={DESCRIPTION} />
+        <CardHeader title="Discord" />
         <CardBody>
           <Skeleton height={120} radius={8} />
         </CardBody>
@@ -205,7 +213,7 @@ export function DiscordNotifications({ map }: { map: MapDto }) {
     const off = state.error instanceof ApiError && state.error.status === 404;
     return (
       <Card>
-        <CardHeader title="Discord" description={DESCRIPTION} />
+        <CardHeader title="Discord" />
         <CardBody>
           {off ? (
             <EmptyState
@@ -241,14 +249,29 @@ type Editing = { kind: 'new' } | { kind: 'edit'; destination: DiscordDestination
 /** How long a removed notification can still be taken back. */
 const UNDO_MS = 6_000;
 
+/** What goes to a notification in a few words: "Pings", "Pings, kills". */
+function kindsSummary(kinds: readonly string[]): string {
+  const words = [
+    ...(kinds.some(isPing) ? ['Pings'] : []),
+    ...DISCORD_DESTINATION_KINDS.filter((k) => !isPing(k) && kinds.includes(k)).map((k) => SHORT[k]),
+  ];
+  if (words.length === 0) return 'Nothing yet';
+  return words.map((w, i) => (i === 0 ? w : w.charAt(0).toLowerCase() + w.slice(1))).join(', ');
+}
+
+/** "#kills" for "#kills on Hard Knocks": the channel, the server said once in the flow. */
+const channelName = (label: string) => label.replace(/ on .+$/, '');
+
 /**
- * The switch for all of the map's notifications, a card per notification (its channel and what
- * goes there, to edit or remove), "Add notification", and quiet hours.
+ * The map's Discord settings, least first: "Discord" and its switch, a row per notification
+ * (its channel, what goes there; a click edits it), "Add notification", and quiet hours as one
+ * row. With nothing yet, the first step of adding one, right here.
  */
 function DiscordSettings({ map, state }: { map: MapDto; state: DiscordNotifyStateDto }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const [editing, setEditing] = useState<Editing>(null);
+  const [quietOpen, setQuietOpen] = useState(false);
   // Back from adding the bot to a server: carry on adding the notification, that server picked.
   const hint = useSearchParams().get('guild');
   const [resumed, setResumed] = useState(false);
@@ -256,8 +279,6 @@ function DiscordSettings({ map, state }: { map: MapDto; state: DiscordNotifyStat
     setResumed(true);
     setEditing({ kind: 'new' });
   }
-  const [quietDraft, setQuietDraft] = useState<QuietHours | null>(null);
-  const quiet = quietDraft ?? state.quietHours;
   // Removed, waiting out their Undo: hidden now, saved once the Undo is over.
   const [removing, setRemoving] = useState<readonly string[]>([]);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -272,24 +293,21 @@ function DiscordSettings({ map, state }: { map: MapDto; state: DiscordNotifyStat
     toast({ title: 'Could not save', description: errorText(e, 'Try again.'), tone: 'danger' });
 
   const shown = state.destinations.filter((d) => !removing.includes(d.id));
-  /** Saves the notifications: these, without the ones being removed. */
-  const saveList = (list: readonly DiscordDestinationDto[], extra?: DiscordDestinationInput) =>
-    save.mutateAsync({
-      destinations: [...list.map(inputOf), ...(extra ? [extra] : [])],
-    });
 
   const remove = (d: DiscordDestinationDto) => {
+    setEditing(null);
     setRemoving((ids) => [...ids, d.id]);
     const timer = setTimeout(() => {
       timers.current.delete(d.id);
       const latest = queryClient.getQueryData<DiscordNotifyStateDto>(notifyKey(map.id)) ?? state;
-      void saveList(latest.destinations.filter((x) => x.id !== d.id))
+      void save
+        .mutateAsync({ destinations: latest.destinations.filter((x) => x.id !== d.id).map(inputOf) })
         .catch(failed)
         .finally(() => setRemoving((ids) => ids.filter((id) => id !== d.id)));
     }, UNDO_MS);
     timers.current.set(d.id, timer);
     toast({
-      title: `${d.label} removed`,
+      title: `${channelName(d.label)} removed`,
       duration: UNDO_MS,
       action: {
         label: 'Undo',
@@ -302,36 +320,6 @@ function DiscordSettings({ map, state }: { map: MapDto; state: DiscordNotifyStat
     });
   };
 
-  const status = state.status;
-  const failing =
-    status.lastErrorAt !== null && (status.lastSentAt === null || status.lastErrorAt > status.lastSentAt);
-  const badge = !state.enabled ? (
-    <Badge>Paused</Badge>
-  ) : failing ? (
-    <Badge tone="danger" dot>
-      Failing
-    </Badge>
-  ) : (
-    <Badge tone="success" dot>
-      Posting
-    </Badge>
-  );
-
-  const add = (
-    <div className={styles.actionsRow}>
-      <Button
-        icon={<Plus />}
-        variant="primary"
-        disabled={!state.bot}
-        onClick={() => setEditing({ kind: 'new' })}
-      >
-        Add notification
-      </Button>
-      {!state.bot && (
-        <span className={styles.rowMeta}>Needs the instance bot (Admin, Instance, Discord bot).</span>
-      )}
-    </div>
-  );
   /** Saves a notification the steps made: in its place when edited, last when new. */
   const saveOne = async (target: NonNullable<Editing>, input: DiscordDestinationInput) => {
     const others = shown.filter((d) => target.kind === 'new' || d.id !== target.destination.id);
@@ -343,25 +331,11 @@ function DiscordSettings({ map, state }: { map: MapDto; state: DiscordNotifyStat
     setEditing(null);
     toast({ title: target.kind === 'new' ? 'Notification added' : 'Notification saved', tone: 'success' });
   };
-  const flow = (
-    <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-      {editing && (
-        <NotificationSteps
-          map={map}
-          state={state}
-          editing={editing}
-          hint={hint}
-          onSave={(input) => saveOne(editing, input)}
-        />
-      )}
-    </Dialog>
-  );
 
   // Nothing yet: the first step of adding one, right here.
   if (shown.length === 0)
     return state.bot ? (
       <NotificationSteps
-        inline
         map={map}
         state={state}
         editing={{ kind: 'new' }}
@@ -371,218 +345,139 @@ function DiscordSettings({ map, state }: { map: MapDto; state: DiscordNotifyStat
     ) : (
       <p className={styles.rowMeta}>Discord needs the instance bot (Admin, Instance, Discord bot).</p>
     );
+  // Adding or editing one: the same steps, in place of the list, Cancel back to it.
+  if (editing)
+    return (
+      <NotificationSteps
+        key={editing.kind === 'edit' ? editing.destination.id : 'new'}
+        map={map}
+        state={state}
+        editing={editing}
+        hint={hint}
+        onSave={(input) => saveOne(editing, input)}
+        onCancel={() => setEditing(null)}
+        onRemove={editing.kind === 'edit' ? () => remove(editing.destination) : undefined}
+      />
+    );
+  if (quietOpen)
+    return (
+      <QuietHoursEditor
+        value={state.quietHours}
+        onCancel={() => setQuietOpen(false)}
+        onSave={async (quietHours) => {
+          await save.mutateAsync({ quietHours });
+          setQuietOpen(false);
+        }}
+      />
+    );
 
-  return (
-    <div className={styles.formStack}>
-      <Card>
-        <CardHeader
-          title={<span className={styles.rowTitle}>Discord {badge}</span>}
-          description={DESCRIPTION}
-          actions={
-            <Switch
-              checked={state.enabled}
-              disabled={save.isPending}
-              onCheckedChange={(enabled) => save.mutate({ enabled }, { onError: failed })}
-              label={<span className="sr-only">Post to Discord</span>}
-            />
-          }
-        />
-        <CardBody>
-          <div className={styles.formStack}>
-            {failing && status.lastError && (
-              <Callout tone="danger" title="Posting failed">
-                {status.lastError}
-              </Callout>
-            )}
-            <fieldset className={styles.fieldset}>
-              <legend className={styles.legend}>Quiet hours</legend>
-              <Switch
-                checked={quiet.enabled}
-                onCheckedChange={(enabled) => setQuietDraft({ ...quiet, enabled })}
-                label="Keep quiet at night"
-                description="Only strategic pings, urgent events and route alerts are posted then, without mentions."
-              />
-              {quiet.enabled && (
-                <div className={styles.grid}>
-                  <Field label="From">
-                    <Input
-                      type="time"
-                      value={quiet.start}
-                      onChange={(e) => setQuietDraft({ ...quiet, start: e.target.value })}
-                    />
-                  </Field>
-                  <Field label="Until">
-                    <Input
-                      type="time"
-                      value={quiet.end}
-                      onChange={(e) => setQuietDraft({ ...quiet, end: e.target.value })}
-                    />
-                  </Field>
-                  <Field label="Time zone">
-                    <Select
-                      value={quiet.timeZone}
-                      options={timeZones(quiet.timeZone).map((z) => ({
-                        value: z,
-                        label: z === 'UTC' ? 'UTC (EVE time)' : z.replace(/_/g, ' '),
-                      }))}
-                      onValueChange={(timeZone) => setQuietDraft({ ...quiet, timeZone })}
-                    />
-                  </Field>
-                </div>
-              )}
-            </fieldset>
-          </div>
-        </CardBody>
-        {quietDraft && (
-          <CardFooter>
-            <Button variant="ghost" onClick={() => setQuietDraft(null)}>
-              Discard
-            </Button>
-            <Button
-              variant="primary"
-              loading={save.isPending}
-              onClick={() =>
-                save.mutate(
-                  { quietHours: quietDraft },
-                  {
-                    onSuccess: () => {
-                      setQuietDraft(null);
-                      toast({ title: 'Quiet hours saved', tone: 'success' });
-                    },
-                    onError: failed,
-                  },
-                )
-              }
-            >
-              Save
-            </Button>
-          </CardFooter>
-        )}
-      </Card>
-
-      {shown.map((d) => (
-        <NotificationCard
-          key={d.id}
-          destination={d}
-          onEdit={() => setEditing({ kind: 'edit', destination: d })}
-          onRemove={() => remove(d)}
-        />
-      ))}
-
-      {add}
-      {flow}
-    </div>
-  );
-}
-
-/** One notification: its channel, what goes there and who pings mention, to edit or remove. */
-function NotificationCard({
-  destination: d,
-  onEdit,
-  onRemove,
-}: {
-  destination: DiscordDestinationDto;
-  onEdit(): void;
-  onRemove(): void;
-}) {
-  const kinds = DISCORD_DESTINATION_KINDS.filter((k) => d.kinds.includes(k));
-  const levels = DISCORD_PING_KINDS.filter((k) => d.kinds.includes(k));
-  const lacking = levels.filter((level) => {
-    const set = d.mentions[level];
-    return d.mentionEveryone?.[level] === false && (set.here || set.everyone);
-  });
+  const status = state.status;
+  const failing =
+    status.lastErrorAt !== null && (status.lastSentAt === null || status.lastErrorAt > status.lastSentAt);
+  const quiet = state.quietHours;
   return (
     <Card>
       <CardHeader
-        icon={
-          <span className={styles.subjectIcon} aria-hidden>
-            {d.kind === 'channel' ? <Hash /> : <Link2 />}
-          </span>
-        }
-        title={d.label}
+        title="Discord"
         actions={
-          <>
-            <IconButton size="sm" label="Edit" icon={<Pencil />} onClick={onEdit} />
-            <IconButton size="sm" label="Remove" icon={<Trash2 />} onClick={onRemove} />
-          </>
+          <Switch
+            checked={state.enabled}
+            disabled={save.isPending}
+            onCheckedChange={(enabled) => save.mutate({ enabled }, { onError: failed })}
+            label={<span className="sr-only">Post to Discord</span>}
+          />
         }
       />
-      <CardBody>
-        <div className={styles.formStack}>
-          {d.blocked && (
-            <Callout tone="danger" title="Nothing goes here for now">
-              {d.blocked}
-            </Callout>
-          )}
-          {kinds.length === 0 ? (
-            <p className={styles.rowMeta}>Nothing goes here yet. Edit it to tick what should.</p>
-          ) : (
-            <ul className={styles.kindBadges} aria-label="What goes here">
-              {kinds.map((k) => (
-                <li key={k}>
-                  <Badge>{KINDS[k].label}</Badge>
-                </li>
-              ))}
-            </ul>
-          )}
-          {levels.map((level) => {
-            const set = d.mentions[level];
-            const who = [
-              ...(set.here ? ['@here'] : []),
-              ...(set.everyone ? ['@everyone'] : []),
-              ...(set.roles.length > 0
-                ? [`${set.roles.length} ${set.roles.length === 1 ? 'role' : 'roles'}`]
-                : []),
-            ];
-            if (who.length === 0) return null;
-            return (
-              <p key={level} className={styles.rowMeta}>
-                {KINDS[level].label} mention {who.join(', ')}
-              </p>
-            );
-          })}
-          {lacking.length > 0 && (
-            <Callout tone="warning" title="The bot cannot mention everyone there">
-              Without the Mention Everyone permission in this channel, @here and @everyone show as plain text.
-              Give Darkbeacon&apos;s role Mention Everyone in the channel settings.
-            </Callout>
-          )}
-        </div>
+      {failing && status.lastError && (
+        <CardBody>
+          <Callout tone="danger" title="Posting failed">
+            {status.lastError}
+          </Callout>
+        </CardBody>
+      )}
+      <CardBody flush>
+        <Rows>
+          {shown.map((d) => (
+            <li key={d.id} className={styles.destItem}>
+              <button
+                type="button"
+                className={styles.destRow}
+                onClick={() => setEditing({ kind: 'edit', destination: d })}
+              >
+                <span className={styles.destName}>{channelName(d.label)}</span>
+                {d.blocked ? (
+                  <span className={styles.destHeld} title={d.blocked}>
+                    Held up
+                  </span>
+                ) : (
+                  <span className={styles.destKinds}>{kindsSummary(d.kinds)}</span>
+                )}
+              </button>
+            </li>
+          ))}
+          <li className={styles.destItem}>
+            <div className={styles.destAdd}>
+              <Button size="sm" icon={<Plus />} onClick={() => setEditing({ kind: 'new' })}>
+                Add notification
+              </Button>
+            </div>
+          </li>
+          <li className={styles.destItem}>
+            <button type="button" className={styles.destRow} onClick={() => setQuietOpen(true)}>
+              <span className={styles.destName}>Quiet hours</span>
+              <span className={styles.destKinds}>
+                {quiet.enabled ? `${quiet.start} to ${quiet.end}` : 'Off'}
+              </span>
+            </button>
+          </li>
+        </Rows>
       </CardBody>
     </Card>
   );
 }
 
-type Step = 'server' | 'channel' | 'kinds';
+type Step = 'server' | 'channel' | 'kinds' | 'mentions';
 
 /** Each step is one question. */
 const QUESTION: Record<Step, string> = {
   server: 'Which server?',
   channel: 'Which channel?',
   kinds: 'What should go there?',
+  mentions: 'Who gets mentioned?',
 };
 
+/** Who pings mention when nothing was chosen yet: strategic @everyone, peacetime @here. */
+const SUGGESTED: DiscordPingMentions = {
+  strategic: { here: false, everyone: true, roles: [] },
+  peacetime: { here: true, everyone: false, roles: [] },
+};
+
+const mentionsAnyone = (m: DiscordPingMentions) =>
+  [m.strategic, m.peacetime].some((s) => s.here || s.everyone || s.roles.length > 0);
+
 /**
- * Adding or editing a notification, one question a step: the server (the only one picked and
- * its step skipped), the channel, then what goes there (a ping level ticked shows who it
- * mentions), and Save. In a dialog, or `inline` as the empty Discord settings. Only servers and
- * channels the person's own Discord user may configure are offered, and the server checks it
- * again on Save.
+ * Adding or editing a notification, one question a step, always the same way in the tab itself:
+ * the server (the only one picked and its step skipped), the channel, what goes there, and who
+ * pings mention when pings go there. Cancel goes back to the list when there is one; editing,
+ * Remove takes it away (with Undo). Only servers and channels the person's own Discord user may
+ * configure are offered, and the server checks it again on Save.
  */
 function NotificationSteps({
   map,
   state,
   editing,
   hint,
-  inline,
   onSave,
+  onCancel,
+  onRemove,
 }: {
   map: MapDto;
   state: DiscordNotifyStateDto;
   editing: NonNullable<Editing>;
   hint: string | null;
-  inline?: boolean;
   onSave(input: DiscordDestinationInput): Promise<void>;
+  onCancel?(): void;
+  onRemove?(): void;
 }) {
   const before = editing.kind === 'edit' ? editing.destination : null;
   // A webhook kept from before has no server or channel to pick: only what goes there.
@@ -594,8 +489,14 @@ function NotificationSteps({
   const [kinds, setKinds] = useState<DiscordDestinationKind[]>(
     before ? inputOf(before).kinds : state.destinations.length === 0 ? ['strategic', 'peacetime'] : [],
   );
-  // A new one starts with who the map's pings mentioned before.
-  const [mentions, setMentions] = useState<DiscordPingMentions>(before?.mentions ?? state.defaultMentions);
+  // Who pings mention: as saved, else as the map chose before, else everyone and here.
+  const [mentions, setMentions] = useState<DiscordPingMentions>(
+    before && before.kinds.some(isPing) && mentionsAnyone(before.mentions)
+      ? before.mentions
+      : mentionsAnyone(state.defaultMentions)
+        ? state.defaultMentions
+        : SUGGESTED,
+  );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const guilds = useBindableGuilds(map.id, hint, !webhook);
@@ -612,6 +513,9 @@ function NotificationSteps({
     setStep('channel');
   }
   if (step === 'server' && guildId === null && hint && list.some((g) => g.id === hint)) setGuildId(hint);
+  // Whether the server step was shown: the channel step goes back to it only then.
+  const [sawServer, setSawServer] = useState(false);
+  if (step === 'server' && guilds.data && !sawServer && !(only && !skipped && !hint)) setSawServer(true);
 
   const pickGuild = (id: string | null) => {
     if (id !== guildId) {
@@ -625,6 +529,7 @@ function NotificationSteps({
     setGuildId(id);
   };
 
+  const pings = kinds.some(isPing);
   const submit = async () => {
     setError(null);
     setSaving(true);
@@ -645,9 +550,31 @@ function NotificationSteps({
     }
   };
 
-  const back = step === 'kinds' && !webhook ? 'channel' : step === 'channel' ? 'server' : null;
+  const back: Step | null =
+    step === 'mentions'
+      ? 'kinds'
+      : step === 'kinds' && !webhook
+        ? 'channel'
+        : step === 'channel' && sawServer
+          ? 'server'
+          : null;
+  const save = (
+    <Button variant="primary" loading={saving} onClick={() => void submit()}>
+      Save
+    </Button>
+  );
   const footer = (
     <>
+      {onRemove && (
+        <Button variant="danger-ghost" className={styles.footerStart} onClick={onRemove}>
+          Remove
+        </Button>
+      )}
+      {onCancel && (
+        <Button variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+      )}
       {back && (
         <Button variant="ghost" onClick={() => setStep(back)}>
           Back
@@ -663,11 +590,15 @@ function NotificationSteps({
           Next
         </Button>
       )}
-      {step === 'kinds' && (
-        <Button variant="primary" loading={saving} onClick={() => void submit()}>
-          Save
-        </Button>
-      )}
+      {step === 'kinds' &&
+        (pings ? (
+          <Button variant="primary" onClick={() => setStep('mentions')}>
+            Next
+          </Button>
+        ) : (
+          save
+        ))}
+      {step === 'mentions' && save}
     </>
   );
   const content = (
@@ -682,34 +613,38 @@ function NotificationSteps({
           value={channelId}
           taken={state.destinations.filter((d) => d.id !== before?.id).flatMap((d) => d.channelId ?? [])}
           onPick={setChannelId}
+          onAnotherServer={sawServer ? undefined : () => setStep('server')}
         />
       )}
-      {step === 'kinds' && (
-        <KindsStep
+      {step === 'kinds' && <KindsStep kinds={kinds} onKinds={setKinds} />}
+      {step === 'mentions' && (
+        <MentionsStep
           map={map}
           guildId={guildId}
           channelId={channelId}
-          kinds={kinds}
           mentions={mentions}
-          onKinds={setKinds}
+          lacking={before?.mentionEveryone ?? null}
           onMentions={setMentions}
         />
       )}
       {error && <span className="error">{error}</span>}
     </div>
   );
-  if (inline)
-    return (
-      <Card>
-        <CardHeader title={QUESTION[step]} />
-        <CardBody>{content}</CardBody>
-        <CardFooter>{footer}</CardFooter>
-      </Card>
-    );
   return (
-    <DialogContent title={QUESTION[step]} footer={footer} width={520} sheetOnPhone>
+    <StepCard title={QUESTION[step]} footer={footer}>
       {content}
-    </DialogContent>
+    </StepCard>
+  );
+}
+
+/** One step in the tab: its question, what answers it, and its buttons. */
+function StepCard({ title, footer, children }: { title: string; footer: ReactNode; children: ReactNode }) {
+  return (
+    <Card>
+      <CardHeader title={title} />
+      <CardBody>{children}</CardBody>
+      <CardFooter>{footer}</CardFooter>
+    </Card>
   );
 }
 
@@ -777,6 +712,7 @@ function ServerStep({
   return (
     <SearchPicker<ServerOption>
       aria-label="Server"
+      openOnFocus={false}
       value={servers.find((o) => o.guildId === value) ?? null}
       onChange={(option) => {
         if (!option || option.guildId) onPick(option?.guildId ?? null);
@@ -798,12 +734,14 @@ function ServerStep({
 }
 
 interface ChannelOption extends PickerOption {
-  channelId: string;
+  /** Null: the last option, another server. */
+  channelId: string | null;
 }
 
 /**
  * Step two: the channel, among those the person may configure on that server and no other
- * notification has (one channel, one notification).
+ * notification has (one channel, one notification). When the server step was skipped (one
+ * server), the last option goes to it: "Another server".
  */
 function ChannelStep({
   map,
@@ -811,12 +749,14 @@ function ChannelStep({
   value,
   taken,
   onPick,
+  onAnotherServer,
 }: {
   map: MapDto;
   guildId: string;
   value: string | null;
   taken: readonly string[];
   onPick(channelId: string | null): void;
+  onAnotherServer?(): void;
 }) {
   const channels = useBindableChannels(map.id, guildId);
   if (channels.isPending) return <Skeleton height={36} radius={6} />;
@@ -831,85 +771,149 @@ function ChannelStep({
       leading: c.kind === 'announcement' ? <Megaphone aria-hidden /> : <Hash aria-hidden />,
       channelId: c.id,
     }));
+  const another: ChannelOption | null = onAnotherServer
+    ? {
+        key: 'another-server',
+        label: 'Another server',
+        leading: <Server aria-hidden className={styles.mutedIcon} />,
+        channelId: null,
+      }
+    : null;
   return (
     <SearchPicker<ChannelOption>
       aria-label="Channel"
+      openOnFocus={false}
       value={options.find((o) => o.channelId === value) ?? null}
-      onChange={(option) => onPick(option?.channelId ?? null)}
-      cacheKey={['discord-channels', map.id, guildId, options.map((o) => o.key).join(',')]}
+      onChange={(option) => {
+        if (option && option.channelId === null) onAnotherServer?.();
+        else onPick(option?.channelId ?? null);
+      }}
+      cacheKey={['discord-channels', map.id, guildId, options.map((o) => o.key).join(','), Boolean(another)]}
       minLength={0}
       debounce={0}
-      disabled={options.length === 0}
+      disabled={options.length === 0 && !another}
       placeholder={options.length ? 'Pick a channel' : 'No channel you may manage there'}
       empty="No channel by that name"
       search={async (text) => {
         const q = text.toLowerCase().replace(/^#/, '');
-        return { options: options.filter((o) => o.label.toLowerCase().includes(q)) };
+        return {
+          options: [
+            ...options.filter((o) => o.label.toLowerCase().includes(q)),
+            ...(another ? [another] : []),
+          ],
+        };
       }}
     />
   );
 }
 
-/** Step three: what goes there; a ping level ticked shows who it mentions. */
+/** The choices most notifications are made of; the rest are behind "More". */
+const COMMON: ReadonlyArray<{ label: string; kinds: readonly DiscordDestinationKind[] }> = [
+  { label: 'Pings', kinds: ['strategic', 'peacetime'] },
+  { label: 'Kills', kinds: ['kills'] },
+  { label: 'Way home', kinds: ['wayHome'] },
+];
+const MORE: readonly DiscordDestinationKind[] = [
+  'eol',
+  'danger',
+  'arrivals',
+  'structures',
+  'routes',
+  'connections',
+];
+
+/** Step three: what goes there, the common choices large, the rest behind "More". */
 function KindsStep({
+  kinds,
+  onKinds,
+}: {
+  kinds: readonly DiscordDestinationKind[];
+  onKinds(kinds: DiscordDestinationKind[]): void;
+}) {
+  const [more, setMore] = useState(() => MORE.some((k) => kinds.includes(k)));
+  const toggle = (group: readonly DiscordDestinationKind[], on: boolean) =>
+    onKinds(DISCORD_DESTINATION_KINDS.filter((k) => (group.includes(k) ? on : kinds.includes(k))));
+  const tile = (label: string, group: readonly DiscordDestinationKind[]) => {
+    const on = group.some((k) => kinds.includes(k));
+    return (
+      <button
+        key={label}
+        type="button"
+        className={styles.kindTile}
+        aria-pressed={on}
+        onClick={() => toggle(group, !on)}
+      >
+        <span className={styles.kindTick} aria-hidden>
+          {on && <Check />}
+        </span>
+        {label}
+      </button>
+    );
+  };
+  return (
+    <div className={styles.kindTiles}>
+      {COMMON.map((c) => tile(c.label, c.kinds))}
+      {more ? (
+        MORE.map((k) => tile(SHORT[k], [k]))
+      ) : (
+        <Button variant="ghost" size="sm" className={styles.moreLink} onClick={() => setMore(true)}>
+          More
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Step four, with pings: who each level mentions, one line each. */
+function MentionsStep({
   map,
   guildId,
   channelId,
-  kinds,
   mentions,
-  onKinds,
+  lacking,
   onMentions,
 }: {
   map: MapDto;
   guildId: string | null;
   channelId: string | null;
-  kinds: readonly DiscordDestinationKind[];
   mentions: DiscordPingMentions;
-  onKinds(kinds: DiscordDestinationKind[]): void;
+  lacking: DiscordDestinationDto['mentionEveryone'];
   onMentions(mentions: DiscordPingMentions): void;
 }) {
   const roles = useMentionRoles(map.id, guildId, channelId);
-  const toggle = (kind: DiscordDestinationKind, on: boolean) =>
-    onKinds(DISCORD_DESTINATION_KINDS.filter((k) => (k === kind ? on : kinds.includes(k))));
   return (
-    <div className={styles.formStack}>
-      {DISCORD_DESTINATION_KINDS.map((kind) => (
-        <div key={kind} className={styles.pingLevel}>
-          <Checkbox
-            checked={kinds.includes(kind)}
-            onCheckedChange={(on) => toggle(kind, on)}
-            label={KINDS[kind].label}
-          />
-          {isPing(kind) && kinds.includes(kind) && (
-            <MentionPicker
-              level={kind}
-              roles={roles}
-              bot={guildId !== null && channelId !== null}
-              set={mentions[kind]}
-              onChange={(set) => onMentions({ ...mentions, [kind]: set })}
-            />
-          )}
-        </div>
+    <>
+      {DISCORD_PING_KINDS.map((level) => (
+        <MentionPicker
+          key={level}
+          level={level}
+          roles={roles}
+          bot={guildId !== null && channelId !== null}
+          lacking={lacking?.[level] === false}
+          set={mentions[level]}
+          onChange={(set) => onMentions({ ...mentions, [level]: set })}
+        />
       ))}
-    </div>
+    </>
   );
 }
 
 /**
  * Who a ping level mentions in this channel: @here, @everyone, roles of the server, any mix.
- * @here and @everyone need the bot's Mention Everyone permission there; the card says when it is
- * missing.
+ * @here and @everyone need the bot's Mention Everyone permission there.
  */
 function MentionPicker({
   level,
   roles,
   bot,
+  lacking,
   set,
   onChange,
 }: {
   level: DiscordPingKind;
   roles: ReturnType<typeof useMentionRoles>;
   bot: boolean;
+  lacking: boolean;
   set: DiscordMentionSet;
   onChange(set: DiscordMentionSet): void;
 }) {
@@ -936,15 +940,17 @@ function MentionPicker({
   const everyone = set.here || set.everyone;
   return (
     <Field
-      label="Mention"
+      label={KINDS[level].label}
       hint={
-        !bot
-          ? 'Roles need a channel through the Darkbeacon bot.'
-          : roles.data && !roles.data.linked
-            ? 'Connect your Discord account to pick roles.'
-            : roles.isError
-              ? errorText(roles.error, 'Roles could not be read.')
-              : undefined
+        lacking && everyone
+          ? 'The bot may not mention everyone in this channel: give it Mention Everyone there.'
+          : !bot
+            ? 'Roles need a channel through the Darkbeacon bot.'
+            : roles.data && !roles.data.linked
+              ? 'Connect your Discord account to pick roles.'
+              : roles.isError
+                ? errorText(roles.error, 'Roles could not be read.')
+                : undefined
       }
     >
       <MultiCombobox
@@ -956,5 +962,80 @@ function MentionPicker({
         onChange={(keys) => onChange(mentionSet(keys))}
       />
     </Field>
+  );
+}
+
+/** Quiet hours, in the tab like the steps: on or off, from when until when, in which time zone. */
+function QuietHoursEditor({
+  value,
+  onSave,
+  onCancel,
+}: {
+  value: QuietHours;
+  onSave(quiet: QuietHours): Promise<void>;
+  onCancel(): void;
+}) {
+  const [quiet, setQuiet] = useState(value);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const footer = (
+    <>
+      <Button variant="ghost" onClick={onCancel}>
+        Cancel
+      </Button>
+      <Button
+        variant="primary"
+        loading={saving}
+        onClick={() => {
+          setSaving(true);
+          setError(null);
+          onSave(quiet)
+            .catch((e: unknown) => setError(errorText(e, 'Could not save.')))
+            .finally(() => setSaving(false));
+        }}
+      >
+        Save
+      </Button>
+    </>
+  );
+  return (
+    <StepCard title="Quiet hours" footer={footer}>
+      <div className={styles.formStack}>
+        <Switch
+          checked={quiet.enabled}
+          onCheckedChange={(enabled) => setQuiet({ ...quiet, enabled })}
+          label="Keep quiet at night"
+        />
+        {quiet.enabled && (
+          <div className={styles.grid}>
+            <Field label="From">
+              <Input
+                type="time"
+                value={quiet.start}
+                onChange={(e) => setQuiet({ ...quiet, start: e.target.value })}
+              />
+            </Field>
+            <Field label="Until">
+              <Input
+                type="time"
+                value={quiet.end}
+                onChange={(e) => setQuiet({ ...quiet, end: e.target.value })}
+              />
+            </Field>
+            <Field label="Time zone">
+              <Select
+                value={quiet.timeZone}
+                options={timeZones(quiet.timeZone).map((z) => ({
+                  value: z,
+                  label: z === 'UTC' ? 'UTC (EVE time)' : z.replace(/_/g, ' '),
+                }))}
+                onValueChange={(timeZone) => setQuiet({ ...quiet, timeZone })}
+              />
+            </Field>
+          </div>
+        )}
+        {error && <span className="error">{error}</span>}
+      </div>
+    </StepCard>
   );
 }

@@ -57,6 +57,11 @@ export interface SearchPickerProps<T extends PickerOption> {
   bare?: boolean;
   /** What × on a picked value does, for screen readers and tests (default "Choose another"). */
   clearLabel?: string;
+  /**
+   * The list opens when the field gets the focus (default). False: only on a click or typing, so
+   * a picker a dialog focuses first does not cover the dialog with its list.
+   */
+  openOnFocus?: boolean;
   /** On the picker's outer box (its width where it sits). */
   className?: string;
   /** The list at least this wide, when the field may be narrower (a phone's top bar). */
@@ -81,6 +86,7 @@ export function SearchPicker<T extends PickerOption>({
   trailing,
   bare,
   clearLabel = 'Choose another',
+  openOnFocus = true,
   className,
   listMinWidth,
   ...aria
@@ -210,7 +216,8 @@ export function SearchPicker<T extends PickerOption>({
                 setActive(0);
                 setOpen(true);
               }}
-              onFocus={() => setOpen(true)}
+              onFocus={() => openOnFocus && setOpen(true)}
+              onClick={() => setOpen(true)}
               onBlur={() => setTimeout(() => setOpen(false), 120)}
               onKeyDown={keyDown}
             />
