@@ -7,7 +7,6 @@ mod route;
 
 use std::sync::{Arc, Mutex};
 
-#[cfg(desktop)]
 use tauri::Manager;
 use tauri::ipc::CapabilityBuilder;
 use tauri::webview::PageLoadEvent;
