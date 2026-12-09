@@ -161,10 +161,12 @@ export function AdminPage() {
             role="alert"
             title={`The last ${failing.operation === 'restore' ? 'restore' : 'backup'} failed ${relativeTime(failing.at)}`}
           >
-            {failing.message}{' '}
-            <button type="button" className={styles.noticeLink} onClick={() => setTab('backups')}>
-              Open Backups
-            </button>
+            {failing.message}
+            <div className={styles.noticeActions}>
+              <Button size="sm" onClick={() => setTab('backups')}>
+                Open Backups
+              </Button>
+            </div>
           </Callout>
         </div>
       )}
@@ -420,7 +422,7 @@ function SignInSettings() {
               disabled: !discord,
               description: discord
                 ? 'Sign in with Discord, then link EVE characters. Discord roles can grant map access and admin.'
-                : 'Not configured on this server (DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET).',
+                : 'Not configured on this server: set DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET.',
             },
           ]}
         />
@@ -723,7 +725,7 @@ function ImportSettings() {
           disabled={!settings.data || save.isPending}
           onCheckedChange={(on) => save.mutate({ importsFromPrivateNetworks: on })}
           label="Allow imports from private networks"
-          description="Off by default: imports read public Wanderer instances over https only. Turn it on for a Wanderer on this server's network (plain http allowed too)."
+          description="Off by default: imports read public Wanderer instances over https only. Turn it on for a Wanderer on this server's network, plain http included."
         />
       </CardBody>
     </Card>
@@ -821,7 +823,7 @@ function PeopleTab() {
                   </div>
                   <div className={styles.rowMeta}>
                     {a.discordId ? 'Discord' : eveMode ? 'EVE Online' : 'Local account'}
-                    {a.lastSeenAt ? ` · seen ${relativeTime(a.lastSeenAt)}` : ' · never seen'}
+                    {a.lastSeenAt ? `, seen ${relativeTime(a.lastSeenAt)}` : ', never seen'}
                   </div>
                 </div>
                 <div className={styles.rowActions}>
@@ -1244,7 +1246,7 @@ function ThemesTab() {
       toast({ title: 'Could not uninstall', description: errorText(error, 'Try again.'), tone: 'danger' }),
   });
   const options = [
-    { value: 'system', label: 'System (follows each computer)' },
+    { value: 'system', label: 'System: follows each computer' },
     ...(themes.data?.themes.map((t) => ({ value: t.id, label: t.name })) ?? []),
   ];
   const installed = themes.data?.themes.filter((t) => !t.builtIn) ?? [];

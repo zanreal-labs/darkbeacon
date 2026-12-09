@@ -6,7 +6,6 @@ import {
   ArrowRight,
   Download,
   Globe,
-  KeyRound,
   LogIn,
   Puzzle,
   Settings2,
@@ -49,6 +48,7 @@ import {
   characterPortraitUrl,
   EmptyState,
   ErrorState,
+  Field,
   Menu,
   MenuContent,
   MenuItem,
@@ -77,9 +77,9 @@ const CATEGORY_ICONS: Record<AuditCategory, ReactNode> = {
 export function AuditTab({ settingsKey }: { settingsKey: readonly unknown[] }) {
   return (
     <Stack>
-      <Activity />
       <Retention settingsKey={settingsKey} />
       <Integrity />
+      <Activity />
     </Stack>
   );
 }
@@ -297,15 +297,34 @@ export function EntryRow({
             {reading.changes.map((c) => (
               <li key={c.label} className={styles.change}>
                 <span className={styles.field}>{c.label}</span>
-                {c.after === '' ? (
-                  <span>{c.before}</span>
+                {c.added || c.removed ? (
+                  <>
+                    {c.added?.map((item, i) => (
+                      <span key={`+${i}`} className={styles.added} title={item}>
+                        + {item}
+                      </span>
+                    ))}
+                    {c.removed?.map((item, i) => (
+                      <span key={`-${i}`} className={styles.removed} title={item}>
+                        − {item}
+                      </span>
+                    ))}
+                  </>
+                ) : c.after === '' ? (
+                  <span title={c.before}>{c.before}</span>
                 ) : c.before === '—' ? (
-                  <span className={styles.after}>{c.after}</span>
+                  <span className={styles.after} title={c.after}>
+                    {c.after}
+                  </span>
                 ) : (
                   <>
-                    <span className={styles.before}>{c.before}</span>
+                    <span className={styles.before} title={c.before}>
+                      {c.before}
+                    </span>
                     <ArrowRight aria-label="to" className={styles.arrow} />
-                    <span className={styles.after}>{c.after}</span>
+                    <span className={styles.after} title={c.after}>
+                      {c.after}
+                    </span>
                   </>
                 )}
               </li>
@@ -405,20 +424,19 @@ function Retention({ settingsKey }: { settingsKey: readonly unknown[] }) {
         description="How long changes are kept, here and in every map's history. Live updates and webhooks never need old changes."
       />
       <CardBody>
-        <div className={styles.retention}>
+        <Field
+          label="Keep changes for"
+          hint={
+            days === null ? 'Nothing is deleted.' : `Changes older than ${days} days are deleted every hour.`
+          }
+        >
           <Select
-            aria-label="Keep history for"
             value={current}
             disabled={!settings.data || save.isPending}
             onValueChange={(value) => save.mutate(options.find((c) => c.value === value)?.days ?? null)}
             options={options.map((c) => ({ value: c.value, label: c.label }))}
           />
-          <span className={settingsStyles.footerNote}>
-            {days === null
-              ? 'Nothing is deleted.'
-              : `Changes older than ${days} days are deleted every hour.`}
-          </span>
-        </div>
+        </Field>
       </CardBody>
     </Card>
   );
@@ -444,8 +462,12 @@ function Integrity() {
     <Card>
       <CardHeader
         title="Integrity"
-        icon={<KeyRound />}
         description="Every change is chained to the one before it. A check recomputes the chain and finds edits made behind the server's back."
+        actions={
+          <Button size="sm" icon={<ShieldCheck />} loading={verify.isPending} onClick={() => verify.mutate()}>
+            {result ? 'Check again' : 'Check integrity'}
+          </Button>
+        }
       />
       {result && (
         <CardBody>
@@ -470,14 +492,6 @@ function Integrity() {
           <ErrorState compact error={verify.error} onRetry={() => verify.mutate()} />
         </CardBody>
       )}
-      <CardFooter>
-        <span className={settingsStyles.footerNote}>
-          {result ? 'Run it again after restoring a backup.' : 'Takes a moment on a long history.'}
-        </span>
-        <Button icon={<ShieldCheck />} loading={verify.isPending} onClick={() => verify.mutate()}>
-          {result ? 'Check again' : 'Check integrity'}
-        </Button>
-      </CardFooter>
     </Card>
   );
 }

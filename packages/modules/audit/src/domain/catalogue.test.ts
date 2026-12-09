@@ -519,6 +519,7 @@ const SAMPLES: Record<AuditedEventType, { data: unknown; before?: unknown }> = {
   },
   'support.replied': { data: { ticketId: 't1' } },
   'support.ticket_updated': { data: { ticketId: 't1', status: 'resolved', priority: 'high' } },
+  'admin.map_viewed': { data: { mapId: 'm', name: 'Home chain' } },
 };
 
 const facts = { accountId: 'a', accountName: 'Alice', characterId: 9, characterName: 'Alice Main' };

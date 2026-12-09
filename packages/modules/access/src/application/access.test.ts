@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  asAdminReader,
   ManualClock,
   OPEN_MAP_OWNER,
   type Actor,
@@ -140,6 +141,81 @@ describe('access', () => {
       expect(await service.roleOf(account('owner'), 'missing')).toBeNull();
       // Instance admins get no implicit map access.
       expect(await service.roleOf({ kind: 'account', id: 'boss', instanceRole: 'owner' }, 'm1')).toBeNull();
+    });
+
+    it('lets an instance admin read any map through the admin view, recorded, and nothing more', async () => {
+      const recorded: string[] = [];
+      const audited = new AccessService({
+        rules,
+        subjects,
+        ownership: owners,
+        recordAdminView: (admin, mapId) => {
+          recorded.push(`${admin.id}:${mapId}`);
+          return Promise.resolve();
+        },
+      });
+      const boss: Actor = { kind: 'account', id: 'boss', instanceRole: 'admin' };
+      const reading = asAdminReader(boss)!;
+      // A write (no mark): nothing, as before.
+      expect(await audited.roleOf(boss, 'm1')).toBeNull();
+      // A read of the admin's own session: a viewer, recorded.
+      expect(await audited.roleOf(reading, 'm1')).toBe('viewer');
+      expect(await audited.viewsAsAdmin(reading, 'm1')).toBe(true);
+      expect(recorded).toEqual(['boss:m1']);
+      // The owner of the instance too; a missing map stays missing.
+      expect(await audited.roleOf(asAdminReader({ ...boss, instanceRole: 'owner' })!, 'm1')).toBe('viewer');
+      expect(await audited.roleOf(reading, 'missing')).toBeNull();
+      // Never for a plain user, even when something marks the actor.
+      const user: Actor = { kind: 'account', id: 'pilot', instanceRole: 'user', adminView: true };
+      expect(asAdminReader(account('pilot'))).toEqual(account('pilot'));
+      expect(await audited.roleOf(user, 'm1')).toBeNull();
+      expect(await audited.viewsAsAdmin(user, 'm1')).toBe(false);
+      // Never through an API key or an OAuth app.
+      const keyed: Actor = { ...boss, grant: grant({ allMaps: 'admin' }) };
+      expect(asAdminReader(keyed)).toBe(keyed);
+      expect(await audited.roleOf({ ...keyed, adminView: true }, 'm1')).toBeNull();
+      // A real rule wins and is not the admin view: no record, the rule's role.
+      subjects.byAccount.set('boss', {
+        characterIds: [7],
+        corporationIds: [],
+        allianceIds: [],
+        discordRoles: [],
+      });
+      await accessRules.add(account('owner'), 'm1', {
+        subjectKind: 'character',
+        subjectId: '7',
+        role: 'member',
+      });
+      expect(await audited.roleOf(reading, 'm1')).toBe('member');
+      expect(await audited.viewsAsAdmin(reading, 'm1')).toBe(false);
+      expect(recorded).toEqual(['boss:m1', 'boss:m1']);
+      // A block on the admin does not hide the map from the admin view: still read-only.
+      owners.owners.set('m2', 'owner');
+      await accessRules.add(account('owner'), 'm2', {
+        subjectKind: 'character',
+        subjectId: '7',
+        role: 'blocked',
+      });
+      expect(await audited.roleOf(reading, 'm2')).toBe('viewer');
+      // The admin's own maps and the maps kept for everyone are never the admin view.
+      owners.owners.set('mine', 'boss');
+      expect(await audited.viewsAsAdmin(reading, 'mine')).toBe(false);
+      owners.owners.set('thera', OPEN_MAP_OWNER);
+      expect(await audited.viewsAsAdmin(reading, 'thera')).toBe(false);
+      // The admin's list of maps does not grow.
+      expect((await audited.mapsFor(reading)).map((m) => m.mapId).sort()).toEqual(['m1', 'mine', 'thera']);
+    });
+
+    it('refuses the admin view when it cannot be recorded', async () => {
+      const failing = new AccessService({
+        rules,
+        subjects,
+        ownership: owners,
+        recordAdminView: () => Promise.reject(new Error('audit down')),
+      });
+      const reading = asAdminReader({ kind: 'account', id: 'boss', instanceRole: 'admin' })!;
+      await expect(failing.roleOf(reading, 'm1')).rejects.toThrow('audit down');
+      await expect(failing.require(reading, 'm1', 'viewer')).rejects.toThrow('audit down');
     });
 
     it('resolves roles from rules and reports maps the actor can see', async () => {

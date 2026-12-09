@@ -140,14 +140,14 @@ export function AdminCharactersCard() {
                     </div>
                     <div className={styles.rowMeta}>
                       {[
-                        corp ?? (groups.isPending ? '…' : `Corporation ${c.corporationId}`),
+                        corp ?? (groups.isPending ? null : `Corporation ${c.corporationId}`),
                         alliance ?? (c.allianceId && !groups.isPending ? `Alliance ${c.allianceId}` : null),
                       ]
                         .filter(Boolean)
-                        .join(' · ')}
+                        .join(', ')}
                     </div>
                     <div className={styles.rowMeta}>
-                      {c.accountName ?? 'Unknown account'} · linked {relativeTime(c.linkedAt)}
+                      {c.accountName ?? 'Unknown account'}, linked {relativeTime(c.linkedAt)}
                     </div>
                   </div>
                   <div className={styles.rowActions}>

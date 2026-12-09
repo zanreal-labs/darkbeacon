@@ -41,7 +41,10 @@ export const adminMapsKey = ['admin-maps'] as const;
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** Every map of the instance with its owner, for instance admins. Never what is on a map. */
+/**
+ * Every map of the instance with its owner, for instance admins. Open shows a map read-only even
+ * without an access rule; the server records each such open in the audit log.
+ */
 export function AdminMapsTab() {
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -95,7 +98,7 @@ export function AdminMapsTab() {
     <Card>
       <CardHeader
         title="Maps"
-        description="Every map on this instance and who owns it. Admins see that a map exists, never what is on it."
+        description="Every map on this instance and who owns it. Admins can open any map read-only, and each open is recorded in the audit log."
       />
       <CardBody>
         <div className={styles.inline}>
@@ -110,7 +113,7 @@ export function AdminMapsTab() {
           <Switch
             checked={showDeleted}
             onCheckedChange={setShowDeleted}
-            label={deleted > 0 ? `Show deleted (${deleted})` : 'Show deleted'}
+            label={deleted > 0 ? `Show ${deleted} deleted` : 'Show deleted'}
           />
         </div>
       </CardBody>
@@ -139,11 +142,7 @@ export function AdminMapsTab() {
                 </span>
                 <div className={styles.rowBody}>
                   <div className={styles.rowTitle}>
-                    {m.deletedAt === null ? (
-                      <Link href={`/m/${encodeURIComponent(m.slug)}`}>{m.name}</Link>
-                    ) : (
-                      m.name
-                    )}
+                    {m.name}
                     <span className={`${styles.version} mono`}>{m.slug}</span>
                     {m.kind === 'composite' && <Badge variant="outline">Composite</Badge>}
                     {m.kind === 'hub' && <Badge variant="outline">EVE-Scout</Badge>}
@@ -154,13 +153,23 @@ export function AdminMapsTab() {
                     )}
                   </div>
                   <div className={styles.rowMeta}>
-                    {m.ownerName ? `Owned by ${m.ownerName}` : 'Owner account is gone'}
-                    {` · ${plural(m.systems, 'system')} · ${plural(m.rules, 'access rule')}`}
-                    {` · changed ${relativeTime(m.updatedAt)}`}
+                    {[
+                      m.ownerName ? `Owned by ${m.ownerName}` : 'Owner account is gone',
+                      plural(m.systems, 'system'),
+                      plural(m.rules, 'access rule'),
+                      `changed ${relativeTime(m.updatedAt)}`,
+                    ].join(', ')}
                   </div>
                   {m.description && <div className={styles.rowMeta}>{m.description}</div>}
                 </div>
                 <div className={styles.rowActions}>
+                  {m.deletedAt === null && (
+                    <Button asChild size="sm">
+                      <Link href={`/m/${encodeURIComponent(m.slug)}`} aria-label={`Open ${m.name}`}>
+                        Open
+                      </Link>
+                    </Button>
+                  )}
                   <Menu>
                     <MenuTrigger asChild>
                       <IconButton size="sm" label={`More for ${m.name}`} icon={<MoreHorizontal />} />

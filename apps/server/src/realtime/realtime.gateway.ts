@@ -4,6 +4,7 @@ import { Inject, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common'
 import { WebSocketGateway, type OnGatewayConnection, type OnGatewayDisconnect } from '@nestjs/websockets';
 import type { WebSocket } from 'ws';
 import type { AppConfig } from '../config/config.js';
+import { asAdminReader } from '@darkbeacon/core';
 import { RESTORED_CLOSE_CODE } from '@darkbeacon/shared';
 import { ActorResolverRegistry } from '../platform/actor.js';
 import { clientAddress } from '../platform/client-address.js';
@@ -74,7 +75,9 @@ export class RealtimeGateway
     const ip = clientAddress(request.socket.remoteAddress, request.headers['x-forwarded-for']);
     const flush = coalesceWrites(socket);
     const hub = this.hub.connect(
-      () => this.actors.resolve({ headers: request.headers, ip, url: '/ws' }),
+      // The socket only follows streams (reads); the one thing it sends, presence, is checked
+      // per stream (`mayPublish`), so an admin's session reads as an admin here.
+      () => this.actors.resolve({ headers: request.headers, ip, url: '/ws' }).then(asAdminReader),
       (message, text) => {
         if (socket.readyState !== socket.OPEN) return;
         flush();

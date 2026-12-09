@@ -2,8 +2,10 @@ import {
   capMapRole,
   hasMapRole,
   OPEN_MAP_OWNER,
+  readsAsAdmin,
   requireMapRole,
   resolveMapRole,
+  type AccountActor,
   type Actor,
   type GrantingMapRole,
   type MapAccess,
@@ -17,6 +19,11 @@ export interface AccessServiceDeps {
   rules: AccessRuleRepository;
   subjects: AccessSubjectsSource;
   ownership: MapOwnership;
+  /**
+   * Records that an instance admin views a map through the admin view (no access rule of their
+   * own lets them). Awaited before the view is granted: when it throws, the view is refused.
+   */
+  recordAdminView?: (admin: AccountActor, mapId: string) => Promise<void>;
 }
 
 /**
@@ -28,7 +35,10 @@ export interface AccessServiceDeps {
  *   grant, so only character and account grants get past it; else the highest granted role.
  * - Service keys hold the roles an instance admin gave them; a public visitor is a viewer of
  *   the one map whose link it came through; system and plugin actors act as admin.
- * - Instance owners and admins get no implicit map access.
+ * - Instance owners and admins get no implicit map access, with one exception: the reads of their
+ *   own browser session (`asAdminReader`, GET requests and followed streams only) view every
+ *   map as a viewer, so an admin can look at any map read-only. Each such view is recorded
+ *   (`recordAdminView`); writes never carry the mark, so they get only what rules give.
  * - The maps the server keeps for everyone (`OPEN_MAP_OWNER`: Thera and Turnur) are viewed by
  *   every signed-in account and every key that may read maps; only the system writes them.
  * - A credential (API key, MCP client) lowers the role to what its scopes allow (`capMapRole`).
@@ -60,7 +70,10 @@ export class AccessService implements MapAccess {
         ]);
         if (subjects.disabled) return null;
         if (owner === actor.id) return 'admin';
-        return resolveMapRole(grantsFor(rules, subjects));
+        const role = resolveMapRole(grantsFor(rules, subjects));
+        if (hasMapRole(role, 'viewer') || !readsAsAdmin(actor)) return role;
+        await this.deps.recordAdminView?.(actor, mapId);
+        return 'viewer';
       }
     }
   }
@@ -131,6 +144,21 @@ export class AccessService implements MapAccess {
       }
     }
     return result;
+  }
+
+  /**
+   * True when the actor sees the map only through the instance-admin view: an admin's read, on a
+   * map none of their access rules opens to them. The web app shows the read-only notice then.
+   */
+  async viewsAsAdmin(actor: Actor | null, mapId: string): Promise<boolean> {
+    if (!readsAsAdmin(actor)) return false;
+    const owner = await this.deps.ownership.ownerOf(mapId);
+    if (owner === null || owner === OPEN_MAP_OWNER || owner === actor.id) return false;
+    const [rules, subjects] = await Promise.all([
+      this.deps.rules.listForMap(mapId),
+      this.deps.subjects.subjectsOf(actor.id),
+    ]);
+    return !subjects.disabled && !hasMapRole(resolveMapRole(grantsFor(rules, subjects)), 'viewer');
   }
 
   /** Throws unless the actor has at least `min`; maps it cannot view are reported as not found. */

@@ -111,6 +111,11 @@ export interface AuditEventPayloads {
   'support.replied': { ticketId: string };
   /** Support hub with its own store: an admin changed a ticket's status or priority. */
   'support.ticket_updated': { ticketId: string; status: string; priority: string };
+  /**
+   * An instance admin opened a map no access rule opens to them, read-only (the admin view).
+   * Recorded once per admin and map in a few minutes; `name` is the map's name at the time.
+   */
+  'admin.map_viewed': { mapId: string; name: string };
 }
 
 export interface OAuthGrantAuditDto {
@@ -160,4 +165,5 @@ export const AUDIT_EVENT_TYPES = [
   'support.ticket_created',
   'support.replied',
   'support.ticket_updated',
+  'admin.map_viewed',
 ] as const satisfies readonly AuditEventType[];

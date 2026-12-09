@@ -1,4 +1,4 @@
-import { Global, Inject, Module, type OnModuleInit } from '@nestjs/common';
+import { Global, Inject, Logger, Module, type OnModuleInit } from '@nestjs/common';
 import {
   AccessRules,
   AccessService,
@@ -6,7 +6,14 @@ import {
   type AccessRuleRepository,
   type AccessSubjectsSource,
 } from '@darkbeacon/access';
-import { hasMapRole, type Clock, type EventBus, type EventLog, type UnitOfWork } from '@darkbeacon/core';
+import {
+  hasMapRole,
+  withoutAdminView,
+  type Clock,
+  type EventBus,
+  type EventLog,
+  type UnitOfWork,
+} from '@darkbeacon/core';
 import { Database } from '@darkbeacon/db';
 import { AccountService, DiscordBotService, EveDirectoryService } from '@darkbeacon/identity';
 import { isEventOfType } from '@darkbeacon/shared';
@@ -22,6 +29,7 @@ import { EventConsumers } from '../../platform/event-consumers.js';
 import { APP_CONFIG, CLOCK, EVENT_BUS, EVENT_LOG, MAP_ACCESS, UNIT_OF_WORK } from '../../platform/tokens.js';
 import { RealtimeRegistry } from '../../realtime/realtime.registry.js';
 import { AccessRulesController, InstanceSettingsController } from './access.controller.js';
+import { AdminViewAudit } from './admin-view-audit.js';
 import { MapOwnershipRegistry } from './map-ownership.registry.js';
 
 const RULES = 'access.AccessRuleRepository';
@@ -53,6 +61,29 @@ const RULES = 'access.AccessRuleRepository';
     },
     MapOwnershipRegistry,
     {
+      provide: AdminViewAudit,
+      useFactory: (db: Database, log: EventLog, clock: Clock) =>
+        new AdminViewAudit({
+          log,
+          clock,
+          transactions: db,
+          onError: (error) =>
+            new Logger('Audit').error(
+              `could not record an admin view: ${error instanceof Error ? error.message : String(error)}`,
+            ),
+          mapName: async (mapId) =>
+            (
+              await db
+                .db<{ maps: { id: string; name: string } }>()
+                .selectFrom('maps')
+                .select('name')
+                .where('id', '=', mapId)
+                .executeTakeFirst()
+            )?.name ?? null,
+        }),
+      inject: [Database, EVENT_LOG, CLOCK],
+    },
+    {
       provide: AccessService,
       // Identity's AccountService is this module's AccessSubjectsSource. Rules, subjects and
       // owners are read through the cache: every request and socket re-check authorizes.
@@ -61,13 +92,16 @@ const RULES = 'access.AccessRuleRepository';
         subjects: AccessSubjectsSource,
         ownership: MapOwnershipRegistry,
         cache: AccessCache,
+        adminViews: AdminViewAudit,
       ) =>
         new AccessService({
           rules,
           subjects: cache.subjectsSource(subjects),
           ownership: cache.ownership(ownership),
+          // An admin's read-only view of a map is recorded before it is granted.
+          recordAdminView: (admin, mapId) => adminViews.record(admin, mapId),
         }),
-      inject: [RULES, AccountService, MapOwnershipRegistry, AccessCache],
+      inject: [RULES, AccountService, MapOwnershipRegistry, AccessCache, AdminViewAudit],
     },
     { provide: MAP_ACCESS, useExisting: AccessService },
     {
@@ -155,6 +189,10 @@ export class AccessModule implements OnModuleInit {
     this.realtime.registerStream('map', {
       authorize: async (actor, mapId) =>
         actor !== null && hasMapRole(await this.access.roleOf(actor, mapId), 'viewer'),
+      // Presence is sent only on the account's own access: an admin viewing a map read-only
+      // receives its updates and shows up for nobody.
+      mayPublish: async (actor, mapId) =>
+        hasMapRole(await this.access.roleOf(withoutAdminView(actor), mapId), 'viewer'),
     });
     this.consumers.register({
       name: 'access.removed-maps',

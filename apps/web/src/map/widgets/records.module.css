@@ -114,6 +114,7 @@
   padding-left: 14px;
   color: var(--dbk-color-text-muted);
   font-size: var(--dbk-font-size-xs);
+  overflow-wrap: anywhere;
 }
 
 /* ---- Structures ---- */

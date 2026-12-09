@@ -265,7 +265,12 @@ function ServiceKeys() {
       <CardHeader
         title="Service keys"
         description="Keys for bots and integrations that act as themselves, not as a person, with the roles you give them."
-        actions={service.length > 0 && newKey('sm')}
+        actions={
+          <>
+            <ApiDocsLink size="sm" />
+            {service.length > 0 && newKey('sm')}
+          </>
+        }
       />
       <CardBody flush>
         {keys.isPending ? (
@@ -289,12 +294,6 @@ function ServiceKeys() {
           />
         )}
       </CardBody>
-      <CardFooter>
-        <span className={settingsStyles.footerNote}>
-          A token is shown once, when the key is made or rotated.
-        </span>
-        <ApiDocsLink />
-      </CardFooter>
       <NewKeyDialog
         open={creating}
         onOpenChange={setCreating}

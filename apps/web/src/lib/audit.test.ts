@@ -81,6 +81,68 @@ describe('reading audit entries', () => {
     });
   });
 
+  it('reads an admin opening a map read-only, by the name it had', () => {
+    const viewed = entry({
+      type: 'admin.map_viewed',
+      op: 'activity',
+      mapId: 'm9',
+      entity: { kind: 'map', id: 'm9' },
+      diff: { viewedMap: { before: null, after: 'Private chain' } },
+    });
+    expect(readEntry(viewed)).toMatchObject({
+      who: 'Alice',
+      what: 'opened Private chain as instance admin, read-only',
+      category: 'access',
+      changes: [],
+    });
+    expect(readEntry(viewed, { map: () => 'Renamed chain' }).what).toBe(
+      'opened Renamed chain as instance admin, read-only',
+    );
+  });
+
+  it('shows only what a list gained and lost, never the whole list', () => {
+    const events = ['alert.created', 'alert.updated', 'system.added', 'system.removed'];
+    const webhook = readEntry(
+      entry({
+        type: 'webhook.updated',
+        diff: { events: { before: events, after: [...events.slice(1), 'alert.retracted'] } },
+      }),
+    );
+    expect(webhook.changes).toEqual([
+      { label: 'Events', before: '', after: '', added: ['alert.retracted'], removed: ['alert.created'] },
+    ]);
+    const routes = readEntry(
+      entry({
+        type: 'routes.way_home_changed',
+        mapId: 'm',
+        diff: {
+          wayHome: {
+            before: ['Jita 9j via Vay', 'Amarr 14j via J125449'],
+            after: ['Jita 9j via Vay', 'Rens 12j via Vay'],
+          },
+        },
+      }),
+    );
+    expect(routes.changes).toEqual([
+      {
+        label: 'Way home',
+        before: '',
+        after: '',
+        added: ['Rens 12j via Vay'],
+        removed: ['Amarr 14j via J125449'],
+      },
+    ]);
+    // The same items in another order: changed, without a list.
+    expect(
+      readEntry(entry({ diff: { allowedIps: { before: ['a', 'b'], after: ['b', 'a'] } } })).changes,
+    ).toEqual([{ label: 'Allowed addresses', before: 'changed', after: '' }]);
+    // Long text is not cut in the data: the layout truncates it and shows it whole on hover.
+    const note = 'n'.repeat(200);
+    expect(readEntry(entry({ diff: { notes: { before: null, after: note } } })).changes).toEqual([
+      { label: 'Notes', before: '—', after: note },
+    ]);
+  });
+
   it('reads changes of Labels and custom labels in words, with label names', () => {
     const names = {
       system: () => 'J123456',
@@ -95,7 +157,7 @@ describe('reading audit entries', () => {
       );
     expect(system({ systemLabelIds: { before: [], after: ['wh1'] } })).toMatchObject({
       what: 'added label WH1 to J123456',
-      changes: [{ label: 'Labels', before: 'none', after: 'WH1' }],
+      changes: [{ label: 'Labels', before: '', after: '', added: ['WH1'], removed: [] }],
     });
     expect(system({ systemLabelIds: { before: ['wh1', 'wh2'], after: [] } }).what).toBe(
       'removed labels WH1, WH2 from J123456',

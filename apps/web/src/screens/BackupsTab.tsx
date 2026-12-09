@@ -131,7 +131,7 @@ export function BackupsTab() {
   if (status.isError) {
     return (
       <Card>
-        <CardHeader title="Backups" />
+        <CardHeader title="Backups" description="Copies of the database you can restore from." />
         <CardBody>
           <ErrorState compact error={status.error} onRetry={() => void status.refetch()} />
         </CardBody>
@@ -290,7 +290,7 @@ function BackupList({ status }: { status: BackupStatusDto }) {
                     <Badge tone={TRIGGERS[b.trigger].tone}>{TRIGGERS[b.trigger].label}</Badge>
                   </div>
                   <div className={styles.rowMeta}>
-                    {formatBytes(b.size)} · version {b.appVersion} · {relativeTime(b.createdAt)}
+                    {formatBytes(b.size)}, version {b.appVersion}, {relativeTime(b.createdAt)}
                   </div>
                 </div>
                 <div className={`${styles.rowActions} ${own.actions}`}>
@@ -512,9 +512,6 @@ function ScheduleSettings({ status }: { status: BackupStatusDto }) {
         </div>
       </CardBody>
       <CardFooter>
-        <span className={styles.footerNote}>
-          {status.nextRunAt === null ? 'No scheduled backups' : `Next backup ${untilText(status.nextRunAt)}`}
-        </span>
         {draft && (
           <Button variant="ghost" onClick={() => setDraft(null)}>
             Discard
@@ -628,7 +625,7 @@ function RestoreFromFile({ maxBytes }: { maxBytes: number }) {
     <Card>
       <CardHeader
         title="Restore from a file"
-        description={`A backup downloaded from this or another Darkbeacon (.db.gz), or a plain SQLite file, up to ${formatBytes(maxBytes)}. It is checked before anything changes.`}
+        description={`A .db.gz backup downloaded from this or another Darkbeacon, or a plain SQLite file, up to ${formatBytes(maxBytes)}. It is checked before anything changes.`}
       />
       <CardBody>
         <input
@@ -646,7 +643,7 @@ function RestoreFromFile({ maxBytes }: { maxBytes: number }) {
           </Button>
           {file ? (
             <span className={own.fileName}>
-              <span className="mono">{file.name}</span> · {formatBytes(file.size)}
+              <span className="mono">{file.name}</span> {formatBytes(file.size)}
             </span>
           ) : (
             <span className={styles.rowMeta}>No file chosen</span>

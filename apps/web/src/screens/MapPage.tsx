@@ -62,7 +62,10 @@ export function MapPage({ slug, snapshot }: { slug: string; snapshot?: StreamSna
   useBreadcrumbs([{ label: 'Maps', to: '/maps' }, { label: map.data?.name ?? slug }]);
   if (map.isPending) return <MapLoading />;
   if (map.isError) return <MapUnavailable slug={slug} error={map.error} onRetry={() => void map.refetch()} />;
-  const role = maps.data?.find((m) => m.id === map.data.id)?.role ?? 'viewer';
+  // Through the admin view (no access rule of the admin's own) the server allows reads only.
+  const role = map.data.adminView
+    ? 'viewer'
+    : (maps.data?.find((m) => m.id === map.data.id)?.role ?? 'viewer');
   return (
     <>
       <ReactFlowProvider>

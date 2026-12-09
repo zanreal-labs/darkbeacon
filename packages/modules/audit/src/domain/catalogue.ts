@@ -615,6 +615,12 @@ export const AUDIT_CATALOGUE: Record<AuditedEventType, AuditDescriptor> = {
     entity: byId('supportTicket', 'ticketId'),
     activity: (d) => ({ status: change(null, d.status), priority: change(null, d.priority) }),
   },
+  'admin.map_viewed': {
+    op: 'activity',
+    entity: byId('map', 'mapId'),
+    refs: (d) => ref('map', d.mapId),
+    activity: (d) => ({ viewedMap: change(null, d.name) }),
+  },
 };
 
 /** Types the plugins and future modules add are audited as activity with their data as new. */

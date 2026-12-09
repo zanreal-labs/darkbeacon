@@ -3,11 +3,11 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, ChevronsUpDown, LayoutList, Plus, Search, Settings, Star, StarOff } from 'lucide-react';
-import type { MapSummaryDto, MeDto } from '@darkbeacon/shared';
+import type { MapDto, MapSummaryDto, MeDto } from '@darkbeacon/shared';
 import { mapSettingsSections } from '../lib/map-settings';
 import { orderedMaps, useCachedData, useEnsureMaps, useSetDefaultMap } from '../lib/maps';
 import { mapPermissions } from '../lib/roles';
-import { mapsKey, meKey } from '../lib/session-keys';
+import { mapKey, mapsKey, meKey } from '../lib/session-keys';
 import { useMapSettings } from '../lib/useMapSettings';
 import { CreateMapDialog } from '../screens/HomePage';
 import {
@@ -62,6 +62,9 @@ export function MapSwitcher({ slug }: { slug: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
   const current = maps?.find((m) => m.slug === slug);
+  // A map an instance admin views without a rule is not in their list: its name comes from the page.
+  const opened = useCachedData<MapDto>(mapKey(slug));
+  const name = current?.name ?? (opened?.adminView ? opened.name : undefined);
   const defaultId = me?.account.defaultMapId ?? null;
   const starred = current !== undefined && defaultId === current.id;
   const settings = useMapSettings();
@@ -164,8 +167,8 @@ export function MapSwitcher({ slug }: { slug: string }) {
       <Popover open={open} onOpenChange={change}>
         <PopoverAnchor asChild>
           <div className={styles.switcher}>
-            <PopoverTrigger className={styles.switcherName} aria-label={`Map: ${current?.name ?? slug}`}>
-              {current?.name ?? <Skeleton width={96} height={12} />}
+            <PopoverTrigger className={styles.switcherName} aria-label={`Map: ${name ?? slug}`}>
+              {name ?? <Skeleton width={96} height={12} />}
             </PopoverTrigger>
             <PopoverTrigger asChild>
               <IconButton size="sm" label="Switch map" tooltip={false} icon={<ChevronsUpDown />} />
