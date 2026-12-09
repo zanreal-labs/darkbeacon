@@ -1,6 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import { useReactFlow } from '@xyflow/react';
 import {
   mayPing,
@@ -48,6 +57,7 @@ import type { ConnectionTraffic } from '../map/ConnectionEdge';
 import { systemDisplayName } from '../map/SystemNode';
 import { homeSystem } from '../map/mapState';
 import { useBookmarkLabels } from '../map/useBookmarkLabels';
+import { mapPopups } from '../map/mapPopups';
 import { useMapPreferences } from '../map/useMapPreferences';
 import { useMapStore } from '../map/useMapStore';
 import { useUndoShortcut } from '../map/undo/useUndoShortcut';
@@ -757,6 +767,14 @@ export function MapView({
       }),
     };
   })();
+  // The menu is the map's one popup while it is open: a hover card closes, none opens meanwhile.
+  const menuShown = !!menu && !!menuContent && menuContent.items.length > 0;
+  useLayoutEffect(() => {
+    mapPopups.setMenu(menuShown);
+    return () => {
+      if (menuShown) mapPopups.setMenu(false);
+    };
+  }, [menuShown]);
 
   /** `here`: on a composite, kept on this map alone instead of the map new systems go to. */
   const addSystem = (picked: UniverseSystemDto, here = false) => {
@@ -879,7 +897,7 @@ export function MapView({
           {store.pendingCount > 0 && (
             <span className={styles.saving} role="status">
               <Spinner label="Saving" />
-              Saving…
+              Saving
             </span>
           )}
           <span className={styles.spacer} />
@@ -971,7 +989,7 @@ export function MapView({
         {!store.loaded && (
           <div className={styles.center} role="status">
             <Spinner label="Loading systems" />
-            <span>Loading systems…</span>
+            <span>Loading systems</span>
           </div>
         )}
         {store.loaded && store.state.has.characters && untracked.length > 0 && (
@@ -1104,7 +1122,7 @@ export function MapView({
 
         <MapNotice mapId={map.id} returnTo={`/m/${map.slug}`} />
 
-        {menu && menuContent && menuContent.items.length > 0 && (
+        {menuShown && menu && menuContent && (
           <ContextMenu x={menu.x} y={menu.y} {...menuContent} onClose={closeMenu} />
         )}
       </div>

@@ -170,7 +170,7 @@ function SourceCard({ onRead, reading }: { onRead(jobId: string): void; reading:
       ) : (
         <FileSourceForm onRead={onRead} />
       )}
-      {reading && <CardBody className="muted">Reading the map…</CardBody>}
+      {reading && <CardBody className="muted">Reading the map</CardBody>}
     </Card>
   );
 }
@@ -204,7 +204,7 @@ function ApiSourceForm({ onRead }: { onRead(jobId: string): void }) {
     read.mutate(source, { onSuccess: (job) => onRead(job.id) });
   };
   const status = test.isPending
-    ? 'Testing…'
+    ? 'Testing'
     : test.data
       ? test.data.ok
         ? connectedText(test.data)

@@ -6,7 +6,8 @@ import { useSyncExternalStore } from 'react';
  * The one popup the map shows at a time: a node's tooltip, the hint of a part of it (kills, pilots,
  * the holder, a route chip, a mark), the stations peek. Each popup has a key; opening one closes
  * any other, and a popup that waits for its hover delay opens only if the pointer is still on its
- * trigger. Anything that moves the map (a pan, a zoom, a drag) closes it.
+ * trigger. Anything that moves the map (a pan, a zoom, a drag) closes it. A context menu counts as
+ * one too: while it is open nothing else opens, and opening it closes what was open (`setMenu`).
  */
 
 export interface MapPopup {
@@ -19,6 +20,8 @@ export interface MapPopup {
 export const HOVER_DELAY_MS = 400;
 
 let active: MapPopup | null = null;
+/** A context menu of the map is open: no other popup opens until it closes. */
+let menuOpen = false;
 const listeners = new Set<() => void>();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -39,11 +42,13 @@ export const mapPopups = {
   /** Opens this popup now; whatever else was open closes. */
   open(key: string, payload?: unknown) {
     cancel(key);
+    if (menuOpen) return;
     set({ key, payload });
   },
   /** Opens it after `delay`, unless it is closed before (the pointer left its trigger). */
   openLater(key: string, delay: number, payload?: unknown) {
     cancel(key);
+    if (menuOpen) return;
     if (delay <= 0) {
       mapPopups.open(key, payload);
       return;
@@ -77,6 +82,14 @@ export const mapPopups = {
     timers.clear();
     set(null);
   },
+  /**
+   * A context menu of the map opened or closed. Opening one closes whatever popup was open, and
+   * until it closes no hover card or hint opens.
+   */
+  setMenu(open: boolean) {
+    menuOpen = open;
+    if (open) mapPopups.clear();
+  },
   current(): MapPopup | null {
     return active;
   },
@@ -101,6 +114,9 @@ export function usePopupOpen(key: string): boolean {
 export function useActivePopup(): MapPopup | null {
   return useSyncExternalStore(mapPopups.subscribe, mapPopups.current, () => null);
 }
+
+/** The hover card of a connection: one per edge. */
+export const edgeKey = (edgeId: string) => `edge:${edgeId}`;
 
 /** The stations and structures peek of a known-space system: one per system. */
 export const peekKey = (solarSystemId: number) => `peek:${solarSystemId}`;

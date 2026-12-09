@@ -13,6 +13,7 @@ import type { ConnectionDto } from '@darkbeacon/shared';
 import { PluginSlot } from '../plugins/PluginSlot';
 import { edgeCurve } from './edgePath';
 import { EdgeShape } from './EdgeShape';
+import { edgeKey, mapPopups, usePopupOpen } from './mapPopups';
 import { edgeVisual, SHIP_SIZE_LABEL, SHIP_SIZE_TEXT, type EdgeVisual } from './edgeStyle';
 import type { Point, Rect } from './geometry';
 import type { BubbledEnds } from './signatures/bubbleSpots';
@@ -144,7 +145,7 @@ function EdgeDetails({ data, visual, at }: { data: ConnectionEdgeData; visual: E
                 : 'Wormhole'}
         </strong>
         {wormhole ? (
-          <span className={styles.detailsSize} title={SHIP_SIZE_TEXT[c.shipSize]}>
+          <span className={styles.detailsSize} aria-label={SHIP_SIZE_TEXT[c.shipSize]}>
             {SHIP_SIZE_LABEL[c.shipSize]}
           </span>
         ) : (
@@ -169,15 +170,6 @@ function EdgeDetails({ data, visual, at }: { data: ConnectionEdgeData; visual: E
   );
 }
 
-/** What the ring says on hover: which hole it is and where it leads, or the side the flag is on. */
-export function bubbleTitle(data: ConnectionEdgeData, end: 'source' | 'target'): string {
-  const here = (end === 'source' ? data.sourceName : data.targetName) ?? end;
-  const there = (end === 'source' ? data.targetName : data.sourceName) ?? 'the other end';
-  const holes = data.holes?.[end] ?? [];
-  if (holes.length === 0) return `Bubbled on the ${here} side`;
-  return holes.map((h) => `${h.eveId} leads to ${there}: hole is inside a bubble`).join('\n');
-}
-
 const state = (visual: EdgeVisual, kind: string) => visual.states.some((s) => s.kind === kind);
 
 /** Width of the invisible path that takes the pointer, wider than the line so it is easy to hit. */
@@ -199,6 +191,9 @@ export const ConnectionEdge = memo(function ConnectionEdge({
   const sourceNode = useInternalNode(source);
   const targetNode = useInternalNode(target);
   const [hover, setHover] = useState(false);
+  // The hover card is one of the map's popups: one at a time, none while a menu is open.
+  const card = usePopupOpen(edgeKey(id));
+  useEffect(() => () => mapPopups.close(edgeKey(id)), [id]);
   const eol = data?.connection.timeStatus === 'eol' && data.connection.eolAt !== null;
   const now = useMinuteClock(eol);
   if (!sourceNode || !targetNode || !data) return null;
@@ -224,15 +219,16 @@ export const ConnectionEdge = memo(function ConnectionEdge({
       data-size={c.shipSize}
       data-active={hover || selected || undefined}
       data-pending={c.id.startsWith('pending:') || undefined}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
+      onMouseEnter={() => {
+        setHover(true);
+        mapPopups.open(edgeKey(id));
+      }}
+      onMouseLeave={() => {
+        setHover(false);
+        mapPopups.close(edgeKey(id));
+      }}
     >
-      <EdgeShape
-        curve={curve}
-        visual={visual}
-        lineClassName="react-flow__edge-path"
-        bubbleTitle={(end) => bubbleTitle(data, end)}
-      />
+      <EdgeShape curve={curve} visual={visual} lineClassName="react-flow__edge-path" />
       <path
         d={curve.path}
         fill="none"
@@ -247,30 +243,25 @@ export const ConnectionEdge = memo(function ConnectionEdge({
           data-edge-label={id}
         >
           {visual.size && (
-            <span className={styles.size} data-size={c.shipSize} title={SHIP_SIZE_TEXT[c.shipSize]}>
+            <span className={styles.size} data-size={c.shipSize} aria-label={SHIP_SIZE_TEXT[c.shipSize]}>
               {visual.size}
             </span>
           )}
           {state(visual, 'saved') && (
-            <span
-              className={styles.saved}
-              role="img"
-              aria-label="Mass saved: do not roll it"
-              title="Mass saved: do not roll it"
-            >
+            <span className={styles.saved} role="img" aria-label="Mass saved: do not roll it">
               <PiggyBank aria-hidden />
               <span aria-hidden>Save mass</span>
             </span>
           )}
           {state(visual, 'rolling') && (
-            <span className={styles.rolling} role="img" aria-label="Rolling" title="Rolling">
+            <span className={styles.rolling} role="img" aria-label="Rolling">
               <RefreshCw aria-hidden />
               <span aria-hidden>Rolling</span>
             </span>
           )}
           <PluginSlot slot="edgeBadge" props={{ mapId: data.mapId, connectionId: c.id }} />
         </div>
-        {hover && <EdgeDetails data={data} visual={visual} at={mid} />}
+        {card && <EdgeDetails data={data} visual={visual} at={mid} />}
       </EdgeLabelRenderer>
     </g>
   );

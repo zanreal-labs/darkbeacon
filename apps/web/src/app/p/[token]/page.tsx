@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: PageProps<'/p/[token]'>): Pro
   const { token } = await params;
   const view = await getPublicMap(token).catch(() => null);
   return {
-    title: view ? `${view.map.name} · Darkbeacon` : 'Darkbeacon',
+    title: view ? `${view.map.name} – Darkbeacon` : 'Darkbeacon',
     referrer: 'no-referrer',
     robots: !view || view.map.noindex ? { index: false, follow: false } : undefined,
   };

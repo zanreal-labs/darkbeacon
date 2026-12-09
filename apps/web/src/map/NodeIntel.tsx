@@ -188,7 +188,7 @@ function NodeKillList({
   return (
     <div className={styles.killList}>
       <p className={styles.killListTitle}>{title}</p>
-      {kills.isLoading && <p className={styles.killListMuted}>Loading killmails…</p>}
+      {kills.isLoading && <p className={styles.killListMuted}>Loading killmails</p>}
       {!kills.isLoading && list.length === 0 && (
         <p className={styles.killListMuted}>ESI's hourly count; zKillboard has no killmails for it yet.</p>
       )}

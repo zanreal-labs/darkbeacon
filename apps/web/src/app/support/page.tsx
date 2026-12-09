@@ -4,7 +4,7 @@ import { SupportScreen } from '../../screens/SupportPage';
 import { Skeleton } from '../../ui';
 
 export const metadata: Metadata = {
-  title: 'Support · Darkbeacon',
+  title: 'Support – Darkbeacon',
   // The address carries the opener's origin and context; it never leaves as a referrer.
   referrer: 'no-referrer',
   robots: { index: false, follow: false },

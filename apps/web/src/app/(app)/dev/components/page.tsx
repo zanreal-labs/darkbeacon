@@ -5,7 +5,7 @@ import { getProviders } from '../../../../server/api';
 import { ComponentGallery } from '../../../../screens/ComponentGallery';
 import { Skeleton } from '../../../../ui';
 
-export const metadata = { title: 'Components · Darkbeacon' };
+export const metadata = { title: 'Components – Darkbeacon' };
 
 /**
  * `/dev/components`: the design system's gallery, light and dark side by side. Development

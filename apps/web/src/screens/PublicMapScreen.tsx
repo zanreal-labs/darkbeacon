@@ -19,7 +19,7 @@ export function PublicCanvasLoading() {
   return (
     <div className={styles.center} role="status">
       <Spinner label="Loading map" />
-      <span>Loading map…</span>
+      <span>Loading map</span>
     </div>
   );
 }

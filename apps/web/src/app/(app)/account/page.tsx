@@ -6,7 +6,7 @@ import { getMaps, getMe, getProviders, prefilled, serverGet } from '../../../ser
 import { AccountPage, AccountPageSkeleton } from '../../../screens/AccountPage';
 import { SignInRedirect } from '../../../shell/Session';
 
-export const metadata = { title: 'Account · Darkbeacon' };
+export const metadata = { title: 'Account – Darkbeacon' };
 
 /** `/account`: sign-in, EVE characters, the map that opens first, appearance, live cursors and sessions. */
 export default function AccountRoute({ searchParams }: PageProps<'/account'>) {

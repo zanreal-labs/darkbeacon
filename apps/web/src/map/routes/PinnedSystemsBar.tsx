@@ -262,7 +262,7 @@ function PinnedCard({
       </div>
       <section className={styles.pinCardExits} aria-label={`Jumps to ${target.name} from each exit`}>
         {waiting ? (
-          <p className={styles.hint}>Counting…</p>
+          <p className={styles.hint}>Counting</p>
         ) : connected.length === 0 ? (
           <p className={styles.hint}>The chain has no exit to known space.</p>
         ) : ways.length === 0 ? (

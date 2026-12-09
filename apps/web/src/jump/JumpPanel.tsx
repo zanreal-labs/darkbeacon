@@ -933,7 +933,7 @@ function SegmentState({ segment }: { segment: TravelSegment }) {
   if (segment.status === 'pending')
     return (
       <p className={styles.hint} role="status">
-        <Spinner label="Planning" /> Finding the way…
+        <Spinner label="Planning" /> Finding the way
       </p>
     );
   if (segment.status === 'none')
@@ -1354,7 +1354,7 @@ function Result(props: PanelState) {
   if (!plan) {
     return (
       <p className={styles.hint} role="status">
-        <Spinner label="Planning" /> Planning the route…
+        <Spinner label="Planning" /> Planning the route
       </p>
     );
   }

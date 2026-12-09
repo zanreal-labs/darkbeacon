@@ -98,7 +98,7 @@ export function MapFilter({
             <MenuSeparator />
             <p className={styles.mapFilterSummary}>
               {count === null ? (
-                'Finding the systems…'
+                'Finding the systems'
               ) : (
                 <>
                   <strong>{formatNumber(count)}</strong> {count === 1 ? 'system' : 'systems'}, jumps land only

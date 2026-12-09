@@ -5,7 +5,7 @@ import { getInstance, getMaps, getMe, getProviders, prefilled } from '../../../s
 import { MapsPage, MapsPageSkeleton } from '../../../screens/HomePage';
 import { SignInRedirect } from '../../../shell/Session';
 
-export const metadata = { title: 'All maps · Darkbeacon' };
+export const metadata = { title: 'All maps – Darkbeacon' };
 
 /** `/maps` ("All maps" in the map switcher): every map, starring the one `/` opens. */
 export default function MapsRoute() {

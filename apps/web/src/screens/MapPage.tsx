@@ -19,7 +19,7 @@ import { Button, EmptyState, ErrorState, Spinner } from '../ui';
 import styles from './MapPage.module.css';
 
 /** What the map page shows until the canvas is ready; also the server's Suspense fallback. */
-export function MapLoading({ label = 'Loading map…' }: { label?: string }) {
+export function MapLoading({ label = 'Loading map' }: { label?: string }) {
   return (
     <div className={styles.page} data-immersive>
       <div className={styles.center} role="status">
@@ -34,7 +34,7 @@ export function MapLoading({ label = 'Loading map…' }: { label?: string }) {
 // code arrived the page shows the same loading state as the streamed shell.
 const MapView = dynamic(() => import('./MapView').then((m) => m.MapView), {
   ssr: false,
-  loading: () => <MapLoading label="Loading systems…" />,
+  loading: () => <MapLoading label="Loading systems" />,
 });
 
 // Map settings are rarely opened: their code arrives when they are.

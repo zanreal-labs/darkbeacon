@@ -265,7 +265,7 @@ export function SearchPicker<T extends PickerOption>({
           {enabled && results.isSuccess && !waiting && options.length === 0 && (
             <div className={styles.status}>{empty}</div>
           )}
-          {(!enabled || waiting) && <div className={styles.status}>Searching…</div>}
+          {(!enabled || waiting) && <div className={styles.status}>Searching</div>}
           {results.isError && (
             <div className={styles.status} role="alert">
               {results.error instanceof Error ? results.error.message : 'Search failed. Try again.'}

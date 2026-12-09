@@ -90,7 +90,7 @@ export function PinnedRoutes({
           title = `${fromName ?? 'The start'} is ${name}.`;
         } else if (answer.isPending) {
           value = '…';
-          title = `Looking for the way from ${fromName} to ${name}…`;
+          title = `Looking for the way from ${fromName} to ${name}`;
         } else if (answer.isError) {
           value = '!';
           title = `The way to ${name} could not be read. It is asked again in two minutes.`;

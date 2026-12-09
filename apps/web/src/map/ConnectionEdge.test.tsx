@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import {
   ConnectionMode,
   Handle,
@@ -14,6 +14,12 @@ import { connectionFixture, MAP_ID } from '../test/fixtures';
 import { installFlowMocks, renderWithProviders } from '../test/setup';
 import type { BubbledEnds } from './signatures/bubbleSpots';
 import { ConnectionEdge, trafficLine, type ConnectionEdgeType } from './ConnectionEdge';
+import { mapPopups } from './mapPopups';
+
+afterEach(() => {
+  mapPopups.setMenu(false);
+  mapPopups.clear();
+});
 
 installFlowMocks();
 
@@ -123,12 +129,27 @@ describe('ConnectionEdge', () => {
     });
     const rings = [...container.querySelectorAll<SVGCircleElement>('[data-bubble]')];
     expect(rings.map((b) => [b.dataset.bubble, b.getAttribute('cx')])).toEqual([['source', '224']]);
-    expect(rings[0]!.querySelector('title')!.textContent).toBe(
-      'ABC-123 leads to Amamake: hole is inside a bubble',
-    );
+    // No browser title on the ring: the hover card is the one popup, and it says which hole.
+    expect(rings[0]!.querySelector('title')).toBeNull();
     fireEvent.mouseEnter(container.querySelector('.react-flow__edge g')!);
     const tip = await screen.findByRole('tooltip');
     expect(tip.textContent).toContain('Bubble at J100001: ABC-123');
+  });
+
+  it('is the one popup on the map: a context menu closes it, and it does not open while one is open', async () => {
+    const { container } = await renderEdge(connectionFixture('c5', 1, 2));
+    const edge = container.querySelector('.react-flow__edge g')!;
+    fireEvent.mouseEnter(edge);
+    await screen.findByRole('tooltip');
+    act(() => mapPopups.setMenu(true));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.mouseLeave(edge);
+    fireEvent.mouseEnter(edge);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    act(() => mapPopups.setMenu(false));
+    fireEvent.mouseLeave(edge);
+    fireEvent.mouseEnter(edge);
+    expect(await screen.findByRole('tooltip')).toBeTruthy();
   });
 
   it('marks only the bubbled end and explains everything on hover', async () => {

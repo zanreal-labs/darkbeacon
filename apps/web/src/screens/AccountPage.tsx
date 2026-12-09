@@ -350,7 +350,7 @@ function DefaultMap({ me }: { me: MeDto }) {
             <Select
               value={maps.data ? value : undefined}
               disabled={!maps.data || star.isPending}
-              placeholder="Loading maps…"
+              placeholder="Loading maps"
               options={[
                 { value: NO_DEFAULT, label: 'The map I used last' },
                 ...(maps.data ?? []).map((m) => ({ value: m.id, label: m.name, icon: <Star /> })),
