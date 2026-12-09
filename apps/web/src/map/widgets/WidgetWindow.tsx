@@ -35,6 +35,7 @@ import styles from './window.module.css';
 export interface WidgetBadge {
   count?: number;
   alert?: boolean;
+  danger?: boolean;
 }
 
 export interface WidgetHost {
@@ -79,6 +80,8 @@ interface Props {
   summary?: ReactNode;
   /** Draws the summary in the warning colour: something there needs a look. */
   alert?: boolean;
+  /** Draws the count in the danger colour (Local: a hostile pilot is here). */
+  danger?: boolean;
   /** Buttons on the right of the title bar. */
   actions?: ReactNode;
   /** The title's own content when it says more than a word (System info: the system). */
@@ -193,6 +196,7 @@ export function WidgetWindow({
   count,
   summary,
   alert,
+  danger,
   actions,
   heading,
   tabs,
@@ -274,8 +278,8 @@ export function WidgetWindow({
 
   const report = host?.report;
   useEffect(() => {
-    report?.(id, { count, alert });
-  }, [report, id, count, alert]);
+    report?.(id, { count, alert, danger });
+  }, [report, id, count, alert, danger]);
 
   // The content's height, before the first paint and whenever it changes.
   const floating = host?.mode === 'float';
@@ -308,7 +312,11 @@ export function WidgetWindow({
       <div className={styles.title}>
         {heading ?? <h2 className={styles.titleText}>{title}</h2>}
         {count !== undefined && (
-          <span className={styles.count} data-zero={count === 0 || undefined}>
+          <span
+            className={styles.count}
+            data-zero={count === 0 || undefined}
+            data-danger={danger || undefined}
+          >
             {count}
           </span>
         )}
@@ -373,6 +381,7 @@ export function WidgetWindow({
           count={count}
           summary={summary}
           alert={alert}
+          danger={danger}
           actions={
             actions ? (
               <span ref={actionsRef} className={styles.ownActions}>

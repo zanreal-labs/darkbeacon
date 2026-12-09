@@ -115,6 +115,11 @@
   color: var(--dbk-color-text-subtle);
 }
 
+.count[data-danger] {
+  background: var(--dbk-color-danger);
+  color: var(--dbk-color-danger-contrast);
+}
+
 /*
  * Small tabs in the title bar (Routes): in a narrow window they scroll sideways rather than run
  * under the buttons.
@@ -374,6 +379,11 @@
 .dockCount[data-alert] {
   background: var(--dbk-status-warning);
   color: var(--dbk-node-pill-text);
+}
+
+.dockCount[data-danger] {
+  background: var(--dbk-color-danger);
+  color: var(--dbk-color-danger-contrast);
 }
 
 /* The page dimmed behind the sheet, as behind every panel over the map. */

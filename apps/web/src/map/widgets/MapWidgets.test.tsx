@@ -821,7 +821,7 @@ describe('widget windows', () => {
 
   it('says an empty list in one line', () => {
     wrap(<Widgets state={{}} />);
-    expect(within(region('Local')).getByText('No pilots')).toBeTruthy();
+    expect(within(region('Local')).getByText('Nobody here')).toBeTruthy();
     expect(within(region('Signatures')).getByText(/No signatures/)).toBeTruthy();
   });
 
@@ -918,7 +918,7 @@ describe('the widgets', () => {
     );
     const title = (name: string) => region(name).querySelector('header')!.firstElementChild!.textContent;
     expect(title('Signatures')).toBe('Signatures4');
-    expect(title('Local')).toBe('Local21 offline');
+    expect(title('Local')).toBe('Local1');
     expect(title('Connections')).toBe('Connections11 EOL, 1 crit');
     await waitFor(() => expect(title('Kills')).toBe('Kills14h'));
     // The holder, the kill intel and the statics each live in one widget.
@@ -1082,7 +1082,7 @@ describe('the widgets', () => {
     expect(filled).toEqual([fit]);
   });
 
-  it('Local lists who is in the system, mine first and highlighted, with their ships', () => {
+  it('Local lists who is in the system on one line each, mine first and highlighted, with their ships', () => {
     showLocal();
     wrap(<Widgets state={{ characters: new Map(pilots.map((p) => [p.characterId, p])) }} />);
     const local = region('Local');
@@ -1093,10 +1093,27 @@ describe('the widgets', () => {
     ]);
     expect(rows[0]!.dataset.mine).toBe('true');
     expect(rows[1]!.dataset.mine).toBeUndefined();
+    expect(within(rows[1]!).getByRole('img', { name: /Loki/ })).toBeTruthy();
     expect(within(local.querySelector('header')!).getByText('2')).toBeTruthy();
   });
 
-  it('Local counts the hostile pilots in its title bar and tags them with the game standing colour', async () => {
+  it('Local shows the online pilots only: offline ones are left out of the list and the count', () => {
+    showLocal();
+    wrap(
+      <Widgets
+        state={{
+          characters: new Map([pilots[0]!, { ...pilots[1]!, online: false }].map((p) => [p.characterId, p])),
+        }}
+      />,
+    );
+    const local = region('Local');
+    expect(local.querySelector('header')!.firstElementChild!.textContent).toBe('Local1');
+    expect(within(local).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(local).queryByText('Hostile Guy')).toBeNull();
+    expect(within(local).queryByText(/offline/i)).toBeNull();
+  });
+
+  it('Local turns its count red while a hostile pilot is here, with no words and no tags', async () => {
     showLocal();
     server.use(
       http.get(routes.intel.standings.path, () =>
@@ -1108,13 +1125,23 @@ describe('the widgets', () => {
       ),
     );
     wrap(<Widgets state={{ characters: new Map(pilots.map((p) => [p.characterId, p])) }} />);
-    const title = () => region('Local').querySelector('header')!.firstElementChild!.textContent;
-    await waitFor(() => expect(title()).toBe('Local21 hostile'));
-    // The game's tag before the name (a red square with a minus); the name keeps its colour.
-    const tag = within(region('Local')).getByRole('img', { name: 'Standing −10 Terrible' });
-    expect(tag.textContent).toBe('−');
-    expect(tag.style.background).toBe('var(--dbk-standing-terrible)');
-    expect(within(region('Local')).getByText('Hostile Guy').getAttribute('style')).toBeNull();
+    const header = region('Local').querySelector('header')!;
+    const count = within(header).getByText('2');
+    await waitFor(() => expect(count.dataset.danger).toBe('true'));
+    expect(header.firstElementChild!.textContent).toBe('Local2');
+    expect(within(region('Local')).queryByRole('img', { name: /Standing/ })).toBeNull();
+  });
+
+  it('Local says nobody is here when every pilot is offline', () => {
+    showLocal();
+    wrap(
+      <Widgets
+        state={{ characters: new Map(pilots.map((p) => [p.characterId, { ...p, online: false }])) }}
+      />,
+    );
+    const local = region('Local');
+    expect(within(local).getByText('Nobody here')).toBeTruthy();
+    expect(local.querySelector('header')!.firstElementChild!.textContent).toBe('Local0');
   });
 
   it('Kills lists the killmails only, with choices for the list', async () => {

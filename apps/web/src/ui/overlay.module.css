@@ -389,6 +389,11 @@
   color: var(--dbk-color-text-subtle);
 }
 
+.sheetCount[data-danger] {
+  background: var(--dbk-color-danger);
+  color: var(--dbk-color-danger-contrast);
+}
+
 .sheetSummary {
   min-width: 0;
   overflow: hidden;
