@@ -166,51 +166,86 @@ button.railLink {
   flex: 1;
 }
 
-/* ---- Map switcher: the map's name in the top bar, a search field (SearchPicker) ---- */
-.switcherPicker {
-  width: min(280px, 46vw);
+/* ---- Map switcher: the map's name and a chevrons button, as Vercel's team switcher ---- */
+.switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
 }
 
-/* The current map's name reads as the field's value, not as a hint; a long one ends in "…". */
-.switcherPicker input {
-  text-overflow: ellipsis;
-}
-
-.switcherPicker input::placeholder {
+.switcherName {
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--dbk-color-text);
+  font: inherit;
   font-weight: 600;
-  opacity: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-/* Phones: the bar is narrow, so the field takes the room it gets and the name has the search
-   icon's room too. */
-@media (max-width: 767px) {
-  .switcherPicker {
-    width: auto;
-    min-width: 0;
-  }
-
-  .switcherPicker > div > svg:first-child {
-    display: none;
-  }
+.switcherName:focus-visible {
+  border-radius: var(--dbk-radius-small);
+  outline: 2px solid var(--dbk-color-focus);
+  outline-offset: 2px;
 }
 
-.switcherStar {
+.switcherPanel {
+  --popover-width: 300px;
+  display: flex;
+  flex-direction: column;
+}
+
+.switcherSearch {
+  padding: var(--dbk-space-2);
+  border-bottom: 1px solid var(--dbk-color-border);
+}
+
+.switcherList {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--dbk-space-1);
+}
+
+.switcherRow {
+  display: flex;
+  align-items: center;
+  gap: var(--dbk-space-2);
+  min-height: 32px;
+  padding: 0 var(--dbk-space-2);
+  border-radius: var(--dbk-radius);
+  cursor: pointer;
+}
+
+.switcherRow[data-active] {
+  background: var(--dbk-color-surface-hover);
+}
+
+.switcherLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.switcherNote {
   flex: none;
-  width: 13px;
-  height: 13px;
-  color: var(--dbk-status-warning);
-  fill: currentColor;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
 }
 
-.switcherChevron {
+.switcherCheck {
   flex: none;
   width: 16px;
   height: 16px;
-  color: var(--dbk-color-text-subtle);
 }
 
-/* A row's icon, or the same room left empty, so the names line up. */
 .switcherIcon {
   display: inline-grid;
   flex: none;
@@ -223,6 +258,33 @@ button.railLink {
 .switcherIcon svg {
   width: 16px;
   height: 16px;
+}
+
+.switcherDivider {
+  height: 1px;
+  margin: var(--dbk-space-1) calc(-1 * var(--dbk-space-1));
+  background: var(--dbk-color-border);
+}
+
+.switcherEmpty {
+  margin: 0;
+  padding: var(--dbk-space-2);
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
+/* Touch: rows a finger tall. */
+@media (pointer: coarse) {
+  .switcherRow {
+    min-height: 44px;
+  }
+}
+
+/* Phones: the panel spans the screen under the top bar. */
+@media (max-width: 767px) {
+  .switcherPanel {
+    --popover-width: 100vw;
+  }
 }
 
 .demo {
@@ -527,5 +589,19 @@ button.railLink {
 @media (max-width: 767px) {
   .phoneOnly.phoneOnly {
     display: flex;
+  }
+}
+
+/* The installed app (iOS home screen): the whole screen, the home indicator's band included, so
+   the map runs behind it and nothing below the app shows the page's background. `100vh` is the
+   screen there; `100%` and `100dvh` can stop short of its bottom. */
+@media (max-width: 767px) and (display-mode: standalone) {
+  html,
+  body {
+    background: var(--dbk-color-canvas);
+  }
+
+  .shell {
+    height: var(--dbk-app-height, 100vh);
   }
 }

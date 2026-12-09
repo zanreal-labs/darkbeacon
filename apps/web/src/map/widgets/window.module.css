@@ -276,10 +276,10 @@
 /* ---- Phones: a floating pill of the shown widgets, one sheet above it ---- */
 
 .dock {
-  /* The pill floats over the map, low in the home indicator's band (iOS sets the inset). */
+  /* The pill floats over the map, above the home indicator. */
   --dock-height: 56px;
-  /* Above the home indicator (iOS sets the inset; 10 px where there is none). */
-  --dock-bottom: max(10px, calc(env(safe-area-inset-bottom, 0px) - 8px));
+  /* Above the home indicator, 10 px clear of its band (iOS sets the inset; 0 where there is none). */
+  --dock-bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
   position: absolute;
   z-index: 10;
   right: 12px;
@@ -390,7 +390,7 @@
   z-index: 9;
   right: 8px;
   /* Above the floating dock (see .dock), with a gap so neither casts on the other. */
-  bottom: calc(56px + max(10px, calc(env(safe-area-inset-bottom, 0px) - 8px)) + 8px);
+  bottom: calc(56px + calc(env(safe-area-inset-bottom, 0px) + 10px) + 8px);
   left: 8px;
   height: 62%;
   border-width: 1px;

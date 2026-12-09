@@ -1,8 +1,6 @@
 .canvas {
   position: absolute;
   inset: 0;
-  /* Phones write the canvas larger and open further out (mapType.ts, PHONE_TEXT_SCALE). */
-  --map-text-phone-scale: 1;
   background: var(--dbk-color-canvas);
   /* React Flow reads these; without the -default suffix they win over its built-in light/dark values. */
   --xy-background-color: var(--dbk-color-canvas);
@@ -30,10 +28,4 @@
   border-radius: 0;
   background: none;
   box-shadow: none;
-}
-
-@media (max-width: 760px) {
-  .canvas {
-    --map-text-phone-scale: 1.4;
-  }
 }
