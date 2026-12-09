@@ -35,6 +35,8 @@ export interface TravelLeg {
   stop: boolean;
   /** A Thera or Turnur leg: the hole as EVE-Scout listed it (signatures, type, age). */
   hole?: RouteHoleDto;
+  /** A wormhole or bridge of the map: its connection (its signatures say where to warp). */
+  connectionId?: string;
 }
 
 /** What the panel and the map say about each kind of leg. */
@@ -84,6 +86,7 @@ export function travelLegs(steps: readonly RouteStepDto[], endsAtStop = false): 
       to: systemOf(to),
       stop: false,
       ...(to.hole ? { hole: to.hole } : {}),
+      ...(to.connectionId ? { connectionId: to.connectionId } : {}),
     });
   }
   if (endsAtStop && legs.length > 0) legs[legs.length - 1]!.stop = true;

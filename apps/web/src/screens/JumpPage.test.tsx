@@ -1382,4 +1382,199 @@ describe('JumpPage', () => {
       expect(within(panel).getByRole('button', { name: 'Skills' })).toBeTruthy();
     });
   });
+
+  describe('a route flown live', () => {
+    const J_SYSTEM = 31002531;
+    const AHBAZON = 30005196;
+    const AMI = 30005035;
+    const JITA = 30000142;
+    const LOKI = 29990;
+    const step = (
+      solarSystemId: number,
+      name: string,
+      via: RouteStepDto['via'],
+      extra: Partial<RouteStepDto> = {},
+    ): RouteStepDto => ({
+      solarSystemId,
+      name,
+      security: solarSystemId === J_SYSTEM ? -0.99 : 0.4,
+      whClass: solarSystemId === J_SYSTEM ? 3 : null,
+      classLabel: solarSystemId === J_SYSTEM ? 'C3' : null,
+      via,
+      connectionId: null,
+      regionName: 'Domain',
+      ...extra,
+    });
+    /** The way from each system to Ami: J123456 > its hole > Ahbazon > a gate > Ami. */
+    const ways: Record<number, RouteStepDto[]> = {
+      [J_SYSTEM]: [
+        step(J_SYSTEM, 'J014348', 'start'),
+        step(AHBAZON, 'Ahbazon', 'wormhole', { connectionId: 'c1' }),
+        step(AMI, 'Ami', 'gate'),
+      ],
+      [AHBAZON]: [step(AHBAZON, 'Ahbazon', 'start'), step(AMI, 'Ami', 'gate')],
+      [JITA]: [step(JITA, 'Jita', 'start'), step(AHBAZON, 'Ahbazon', 'gate'), step(AMI, 'Ami', 'gate')],
+    };
+    let at = J_SYSTEM;
+    let connections = [
+      { id: 'c1', source: J_SYSTEM, target: AHBAZON, timeStatus: 'normal', massStatus: 'fresh' },
+    ];
+    const asked: URL[] = [];
+    beforeEach(() => {
+      at = J_SYSTEM;
+      connections = [
+        { id: 'c1', source: J_SYSTEM, target: AHBAZON, timeStatus: 'normal', massStatus: 'fresh' },
+      ];
+      asked.length = 0;
+      server.use(
+        http.get(routes.routing.preferences.path, () => HttpResponse.json(DEFAULT_ROUTE_PREFERENCES)),
+        http.get(routes.routing.route.path, ({ request }) => {
+          const url = new URL(request.url);
+          asked.push(url);
+          const steps = ways[Number(url.searchParams.get('from'))] ?? [];
+          return HttpResponse.json({
+            from: Number(url.searchParams.get('from')),
+            to: AMI,
+            mode: 'shortest',
+            jumps: steps.length - 1,
+            steps,
+            securityStatus: null,
+          } satisfies RouteDto);
+        }),
+        // Ayla Vex flies a Loki, tracked on the chain.
+        http.get(routes.characters.myTracking.path, () =>
+          HttpResponse.json({
+            characters: [
+              {
+                characterId: AYLA,
+                solarSystemId: at,
+                shipTypeId: LOKI,
+                shipName: 'Quiet Hours',
+                online: true,
+                docked: false,
+                updatedAt: 0,
+                trackedOn: ['m-home'],
+              },
+            ],
+            maps: [],
+          } satisfies MyTrackingDto),
+        ),
+        http.get(routes.characters.mapSettings.path, () =>
+          HttpResponse.json({ mainCharacterId: null, followCharacterId: null }),
+        ),
+        // Where she is before the route answers: the system's static data.
+        http.get(routes.universe.getSystem.path, ({ params }) => {
+          const id = Number(params.solarSystemId);
+          return HttpResponse.json({
+            id,
+            name: id === J_SYSTEM ? 'J014348' : 'Jita',
+            regionName: 'Domain',
+            constellationName: 'Somewhere',
+            security: id === J_SYSTEM ? -0.99 : 0.9,
+            whClass: id === J_SYSTEM ? 3 : null,
+            statics: [],
+            effect: null,
+          });
+        }),
+        // The chain: home is J014348, Ahbazon its exit WH1; the hole's signature in home.
+        http.get(routes.realtime.snapshot.path, () =>
+          HttpResponse.json({
+            stream: 'map:m-home',
+            seq: 1,
+            data: {
+              map: { systemLabels: [{ id: 'l1', name: 'WH1' }] },
+              systems: [
+                {
+                  solarSystemId: J_SYSTEM,
+                  visible: true,
+                  status: 'home',
+                  systemLabelIds: [],
+                  customName: null,
+                },
+                { solarSystemId: AHBAZON, visible: true, status: 'unknown', systemLabelIds: ['l1'] },
+              ],
+              connections,
+              signatures: [
+                { solarSystemId: J_SYSTEM, eveId: 'DKR-845', type: 'D845', connectionId: 'c1' },
+                { solarSystemId: AHBAZON, eveId: 'KAE-162', type: null, connectionId: 'c1' },
+              ],
+            },
+          }),
+        ),
+      );
+    });
+
+    it('follows my character from wormhole space, marks the hops flown and plans again off the route', async () => {
+      window.history.replaceState(null, '', '/jump?to=Ami&mode=travel');
+      const { queryClient } = renderPage(CHAIN);
+      const live = await screen.findByRole('complementary', { name: 'Live route' });
+      // From where Ayla is, not from a start picked in the planner.
+      await waitFor(() => expect(asked[0]?.searchParams.get('from')).toBe(String(J_SYSTEM)));
+      const next = within(live).getByRole('region', { name: 'Next step' });
+      await waitFor(() =>
+        expect(next.textContent).toMatch(/^Warp to DKR-845, D845Ayla Vex in J014348 \(Home\)/),
+      );
+      const path = within(live).getByRole('list', { name: 'Systems on the route' });
+      const rows = () => within(path).getAllByRole('listitem');
+      expect(rows().map((r) => r.getAttribute('data-state'))).toEqual(['here', 'ahead', 'end']);
+      expect(rows()[1]!.textContent).toMatch(/Ahbazon \(WH1\)Gate to Ami/);
+      expect(within(live).getByText('2 jumps left')).toBeTruthy();
+      // The planner's start is Ayla herself; a click on it picks another start.
+      const panel = screen.getByRole('complementary', { name: 'Planner' });
+      expect(
+        within(panel).getByRole('button', { name: /^Start: Ayla Vex in J014348 \(Home\)/ }),
+      ).toBeTruthy();
+      await waitFor(() => expect(window.location.search).toBe('?to=Ami&mode=travel'));
+
+      // She jumps the hole: the hop is flown, what is left is planned from Ahbazon.
+      at = AHBAZON;
+      await queryClient.invalidateQueries({ queryKey: ['my-tracking'] });
+      await waitFor(() =>
+        expect(rows().map((r) => r.getAttribute('data-state'))).toEqual(['done', 'here', 'end']),
+      );
+      await waitFor(() => expect(next.textContent).toMatch(/^Take the gate to Ami/));
+      expect(within(live).getByText('1 jump left')).toBeTruthy();
+      expect(asked.at(-1)!.searchParams.get('from')).toBe(String(AHBAZON));
+
+      // She lands in Jita instead: planned again from there, and one toast says so.
+      at = JITA;
+      await queryClient.invalidateQueries({ queryKey: ['my-tracking'] });
+      expect(await screen.findByText('Off the route. Planned again from Jita.')).toBeTruthy();
+      await waitFor(() => expect(asked.at(-1)!.searchParams.get('from')).toBe(String(JITA)));
+      await waitFor(() => expect(within(live).getByText('2 jumps left')).toBeTruthy());
+    });
+
+    it('plans again and says so in one line when a hole ahead goes end of life', async () => {
+      window.history.replaceState(null, '', '/jump?to=Ami&mode=travel');
+      const { queryClient } = renderPage(CHAIN);
+      const live = await screen.findByRole('complementary', { name: 'Live route' });
+      await within(live).findByText('2 jumps left');
+      const before = asked.length;
+      connections = [{ ...connections[0]!, timeStatus: 'eol' }];
+      await queryClient.invalidateQueries({ queryKey: ['jump-live-chain', 'm-home'] });
+      expect(
+        await screen.findByText('The hole to Ahbazon (WH1) is end of life. Route planned again.'),
+      ).toBeTruthy();
+      await waitFor(() => expect(asked.length).toBeGreaterThan(before));
+      expect(within(live).getByText('EOL')).toBeTruthy();
+    });
+
+    it('shares the route without a start, so each pilot follows it from where they are', async () => {
+      window.history.replaceState(null, '', '/jump?to=Ami&mode=travel&fleet=battleship');
+      const user = userEvent.setup();
+      const writeText = vi.fn(async () => {});
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+      renderPage(CHAIN);
+      const live = await screen.findByRole('complementary', { name: 'Live route' });
+      // A fleet of battleships keeps out of frigate and cruiser holes.
+      await waitFor(() => expect(asked[0]?.searchParams.get('skip')).toBe('frigate,medium'));
+      await user.click(within(live).getByRole('button', { name: 'Share' }));
+      await waitFor(() =>
+        expect(writeText).toHaveBeenCalledWith(
+          `${window.location.origin}/jump?to=Ami&mode=travel&fleet=battleship`,
+        ),
+      );
+      expect(await screen.findByText('Share link copied')).toBeTruthy();
+    });
+  });
 });

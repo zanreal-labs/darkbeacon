@@ -25,12 +25,18 @@ export const onlineCountsKey = ['online-counts'] as const;
 export const eveStatusKey = ['eve-status'] as const;
 export const mapTrackingSettingsKey = (mapId: string) => ['map-tracking-settings', mapId] as const;
 
-/** My characters' whereabouts and the maps they may be tracked on. */
-export function useMyTracking({ enabled = true }: { enabled?: boolean } = {}) {
+/**
+ * My characters' whereabouts and the maps they may be tracked on. `every` reads them more often
+ * (a route flown live: as often as the server reads them from ESI).
+ */
+export function useMyTracking({
+  enabled = true,
+  every = 30_000,
+}: { enabled?: boolean; every?: number } = {}) {
   return useQuery({
     queryKey: myTrackingKey,
     queryFn: () => api<MyTrackingDto>(routes.characters.myTracking.path),
-    refetchInterval: 30_000,
+    refetchInterval: every,
     enabled,
   });
 }

@@ -12,6 +12,11 @@ export function corporationLogoUrl(corporationId: number, size: 32 | 64 | 128 = 
   return `https://images.evetech.net/corporations/${corporationId}/logo?size=${size}`;
 }
 
+/** A ship's 3D render from the image server (types of ships only; others answer 404). */
+export function shipRenderUrl(typeId: number, size: 32 | 64 | 128 | 256 = 64): string {
+  return `https://images.evetech.net/types/${typeId}/render?size=${size}`;
+}
+
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   const letters =
@@ -22,6 +27,8 @@ function initials(name: string): string {
 export interface AvatarProps {
   /** Image URL; initials of `name` are shown without one or when it fails to load. */
   src?: string | null;
+  /** The same image for sharp screens (`url 2x`). */
+  srcSet?: string;
   name: string;
   size?: number;
   shape?: 'circle' | 'rounded';
@@ -30,7 +37,7 @@ export interface AvatarProps {
 }
 
 /** Discord avatar, EVE portrait or initials. */
-export function Avatar({ src, name, size = 28, shape = 'circle', decorative = true }: AvatarProps) {
+export function Avatar({ src, srcSet, name, size = 28, shape = 'circle', decorative = true }: AvatarProps) {
   const [failed, setFailed] = useState<string | null>(null);
   const showImage = !!src && failed !== src;
   return (
@@ -43,7 +50,14 @@ export function Avatar({ src, name, size = 28, shape = 'circle', decorative = tr
       aria-hidden={decorative || undefined}
     >
       {showImage ? (
-        <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(src)} />
+        <img
+          src={src}
+          srcSet={srcSet}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailed(src)}
+        />
       ) : (
         initials(name)
       )}
@@ -67,6 +81,35 @@ export function CharacterAvatar({
   return (
     <Avatar
       src={characterPortraitUrl(id, px)}
+      name={name}
+      size={size}
+      shape="rounded"
+      decorative={decorative}
+    />
+  );
+}
+
+const RENDER_SIZES = [32, 64, 128, 256] as const;
+
+/** A ship's render, at twice the shown size for sharp screens; the ship's initials without one. */
+export function ShipRender({
+  typeId,
+  name,
+  size = 28,
+  decorative,
+}: {
+  typeId: number;
+  /** The ship's type name, or what to call it ("Ship"). */
+  name: string;
+  size?: number;
+  decorative?: boolean;
+}) {
+  const px = RENDER_SIZES.find((s) => s >= size) ?? 256;
+  const sharp = RENDER_SIZES.find((s) => s >= size * 2) ?? 256;
+  return (
+    <Avatar
+      src={shipRenderUrl(typeId, px)}
+      srcSet={`${shipRenderUrl(typeId, sharp)} 2x`}
       name={name}
       size={size}
       shape="rounded"
