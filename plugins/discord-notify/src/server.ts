@@ -700,17 +700,7 @@ export class DiscordNotify {
         // The core reports a kill on every map showing the system; the kind is opt-in per map.
         const kill = event.data as KillmailDto;
         if (!config.settings.kinds.kills || view.systems.get(kill.solarSystemId)?.visible !== true) return [];
-        return [
-          killInChain(view, {
-            killId: kill.id,
-            systemId: kill.solarSystemId,
-            victim: kill.victim.character?.name ?? null,
-            ship: kill.victim.ship?.name ?? null,
-            value: kill.value,
-            attackers: kill.attackerCount,
-            time: kill.time,
-          }),
-        ];
+        return [killInChain(view, await this.namedKill(kill))];
       }
       case 'character.jumped': {
         const jump = event.data as { characterId: number; from: number; to: number };
@@ -949,7 +939,26 @@ export class DiscordNotify {
     return data;
   }
 
-  /** Names of characters and ship types from ESI (`POST /universe/names`), remembered. */
+  /** A killmail with the pilots, groups and ships ESI had not named yet named, where ESI can. */
+  private async namedKill(kill: KillmailDto): Promise<KillmailDto> {
+    const parts = [kill.victim, ...(kill.finalBlow ? [kill.finalBlow] : [])];
+    const unnamed = parts
+      .flatMap((p) => [p.character, p.corporation, p.alliance, p.ship])
+      .flatMap((e) => (e && e.name === null ? [e.id] : []));
+    if (unnamed.length === 0) return kill;
+    const names = await this.characterNames(unnamed);
+    const name = <T extends { id: number; name: string | null } | null>(e: T): T =>
+      e && e.name === null && names.has(e.id) ? { ...e, name: names.get(e.id)! } : e;
+    const named = (p: KillmailDto['victim']) => ({
+      character: name(p.character),
+      corporation: name(p.corporation),
+      alliance: name(p.alliance),
+      ship: name(p.ship),
+    });
+    return { ...kill, victim: named(kill.victim), finalBlow: kill.finalBlow ? named(kill.finalBlow) : null };
+  }
+
+  /** Names of characters, groups and ship types from ESI (`POST /universe/names`), remembered. */
   private async characterNames(ids: readonly number[]): Promise<Map<number, string>> {
     const missing = [...new Set(ids)].filter((id) => !this.names.has(id));
     if (missing.length > 0) {

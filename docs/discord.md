@@ -93,6 +93,12 @@ one line per hub, nearest first, with its jumps from home, the exit system, and 
 only" when the whole gate route keeps to one band; nothing else. Exits opened within one batch window are
 posted together. The way home after 10 quiet minutes is the same message.
 
+A kill is posted as KillFeed posts it: "From the map in J164751 (-1.0), C-R00014" as the author (the system,
+its security and its region), "<Ship> destroyed" linked to zKillboard, one sentence
+("<Victim> (**<alliance or corporation>**) lost their <Ship> to <final blow> (**<group>**) flying a <Ship>,
+solo." or "..., and 6 others."), the zKillboard value and the kill time as a list, and the ship's render on the
+right.
+
 ## Mentions
 
 Each ping level mentions its own mix: @here, @everyone and any roles of the connected server ("@here + @FC +

@@ -895,7 +895,7 @@ describeEachDialect('discord-notify plugin', (t) => {
     await s.app.flush();
     expect(s.botPosts.map((p) => p.channelId).sort()).toEqual(['601', '602']);
     const killPost = s.botPosts.find((p) => p.channelId === '602')!;
-    expect(killPost.body).toMatchObject({ embeds: [{ title: expect.stringContaining('Kill in') }] });
+    expect(killPost.body).toMatchObject({ embeds: [{ title: 'Loki destroyed' }] });
 
     // Sending a kind back to the connected channel; a webhook has no channels per kind.
     await s.call('PUT', '', { channels: { kills: null } });

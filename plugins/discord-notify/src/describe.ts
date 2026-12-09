@@ -3,6 +3,7 @@
 import type {
   ConnectionDto,
   DiscordNotifyKind,
+  KillmailDto,
   MapDto,
   MapSystemDto,
   NotificationRaisedDto,
@@ -39,13 +40,15 @@ export const COLORS = {
 
 export interface Embed {
   /** Who it is from: the map, linked (pings and the way home). */
-  author?: { name: string; url?: string };
+  author?: { name: string; url?: string; icon_url?: string };
   title: string;
   description?: string;
   url?: string;
   color: number;
   fields?: Array<{ name: string; value: string; inline?: boolean }>;
   footer?: { text: string };
+  /** A small picture on the right (a kill's ship). */
+  thumbnail?: { url: string };
   timestamp?: string;
 }
 
@@ -387,42 +390,68 @@ export function arrival(view: MapView, character: string, systemId: number, at: 
   };
 }
 
-export interface KillSummary {
-  killId: number;
-  systemId: number;
-  victim: string | null;
-  ship: string | null;
-  value: number | null;
-  attackers: number | null;
-  time: number;
-}
-
 export function isk(value: number): string {
   if (value >= 1e9) return `${(value / 1e9).toFixed(1)}B ISK`;
   if (value >= 1e6) return `${(value / 1e6).toFixed(1)}M ISK`;
   return `${Math.round(value / 1e3)}K ISK`;
 }
 
-export function killInChain(view: MapView, kill: KillSummary): Note {
-  const what = [kill.ship, kill.victim ? `of ${kill.victim}` : null].filter(Boolean).join(' ');
+type KillParticipant = KillmailDto['victim'];
+
+/** A pilot linked to zKillboard, with their alliance (else corporation) in bold brackets. */
+function killPilot(p: KillParticipant): string {
+  const group = p.alliance?.name ?? p.corporation?.name ?? null;
+  const name = p.character?.name
+    ? `[${linkLabel(p.character.name)}](https://zkillboard.com/character/${p.character.id}/)`
+    : null;
+  if (name) return group ? `${name} (**${linkLabel(group)}**)` : name;
+  return group ? `**${linkLabel(group)}**` : 'Someone';
+}
+
+/** "a Loki", "an Ishtar". */
+const aShip = (ship: string) => `${/^[aeiou]/i.test(ship) ? 'an' : 'a'} ${ship}`;
+
+/**
+ * A kill as KillFeed posts it: "From the map in J164751 (-1.0), C-R00014" as the author (the
+ * system, its security, its region: C-R00014 is a C3 region), "<Ship> destroyed" linked to
+ * zKillboard, one sentence of who lost what to whom ("..., solo." or "..., and 6 others."), the
+ * zKillboard value and the time as a list, the ship's render on the right.
+ */
+export function killInChain(view: MapView, kill: KillmailDto): Note {
+  const u = view.universe(kill.solarSystemId);
+  const where = [
+    `${u?.name ?? `System ${kill.solarSystemId}`}${u ? ` (${securityLabel(u.security)})` : ''}`,
+    u?.regionName,
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const ship = kill.victim.ship?.name ?? 'Ship';
+  const others = Math.max(0, kill.attackerCount - 1);
+  const by = kill.finalBlow
+    ? `${killPilot(kill.finalBlow)}${kill.finalBlow.ship?.name ? ` flying ${aShip(kill.finalBlow.ship.name)}` : ''}`
+    : 'NPCs';
+  const company = kill.solo || others === 0 ? 'solo' : `and ${others} ${others === 1 ? 'other' : 'others'}`;
+  const sentence = `${killPilot(kill.victim)} lost their ${ship} to ${by}${kill.finalBlow ? `, ${company}` : ''}.`;
+  const list = [
+    ...(kill.value ? [`- ZKill Value: ${isk(kill.value)}`] : []),
+    `- Time: <t:${Math.floor(kill.time / 1000)}:f>`,
+  ];
   return {
     kind: 'kills',
-    key: `kill:${kill.killId}`,
+    key: `kill:${kill.id}`,
     embed: {
-      title: `Kill in ${placeName(view, kill.systemId)}`,
-      ...lines(
-        [what || 'A ship', 'died', kill.value ? `(${isk(kill.value)})` : null].filter(Boolean).join(' ') +
-          '.',
-        [
-          ['Attackers', kill.attackers ? String(kill.attackers) : null],
-          ['On the map', `[Open ${linkLabel(view.map.name)}](${mapLink(view, kill.systemId)})`],
-          ['System', `[zKillboard](${zkillSystem(kill.systemId)})`],
-        ],
-      ),
-      url: zkillKill(kill.killId),
+      author: {
+        name: `From the map in ${where}`.slice(0, 256),
+        url: mapLink(view, kill.solarSystemId),
+        icon_url: `${view.publicUrl.replace(/\/+$/, '')}/icons/icon-192.png`,
+      },
+      title: `${ship} destroyed`.slice(0, 256),
+      description: [sentence, '', ...list].join('\n').slice(0, 4000),
+      url: zkillKill(kill.id),
       color: COLORS.kill,
-      footer: footer(view),
-      timestamp: when(kill.time),
+      ...(kill.victim.ship
+        ? { thumbnail: { url: `https://images.evetech.net/types/${kill.victim.ship.id}/render?size=128` } }
+        : {}),
     },
   };
 }

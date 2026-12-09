@@ -19,8 +19,8 @@ import { DEFAULT_SETTINGS, inQuietHours, parseUpdate, unionMentions, withDefault
 const UNIVERSE: Record<number, Partial<UniverseSystemDto>> = {
   31000001: { name: 'J100001', whClass: 3 },
   31000002: { name: 'J100002', whClass: 5 },
-  31000003: { name: 'J164751', whClass: 2 },
-  30002537: { name: 'Amamake', whClass: 8 },
+  31000003: { name: 'J164751', whClass: 2, security: -1, regionName: 'C-R00014' },
+  30002537: { name: 'Amamake', whClass: 8, security: 0.4, regionName: 'Heimatar' },
   30000142: { name: 'Jita', whClass: 7 },
 };
 const universe = (id: number) => (UNIVERSE[id] ? ({ id, ...UNIVERSE[id] } as UniverseSystemDto) : null);
@@ -129,15 +129,6 @@ describe('what notifications say', () => {
     const embeds = [
       connectionAdded(opened, exit, 0).embed,
       systemMarkedHostile(v, { ...v.systems.get(31000003)!, description: 'Loki camp' }, 0).embed,
-      killInChain(v, {
-        killId: 1,
-        systemId: 31000003,
-        victim: 'Kael',
-        ship: 'Gila',
-        value: 2e8,
-        attackers: 7,
-        time: 0,
-      }).embed,
       notificationNote(v, {
         id: 'n9',
         mapId: 'm1',
@@ -156,13 +147,74 @@ describe('what notifications say', () => {
     expect(embeds.map((e) => e.description)).toEqual([
       'J164751 (WH1 > WH2) now connects to known space.\n\nType: Wormhole\nShips: Up to battleships',
       'Loki camp\n\nKills: [zKillboard](https://zkillboard.com/system/31000003/)',
-      'Gila of Kael died (200.0M ISK).\n\nAttackers: 7\n' +
-        'On the map: [Open Home chain](https://beacon.example/m/home-chain?system=31000003)\n' +
-        'System: [zKillboard](https://zkillboard.com/system/31000003/)',
       'Armor timer\n\nSystem: Whatever Bay (Home)\nFrom: Ayla Vex',
     ]);
     expect(embeds[0]!.title).toBe('New exit to Amamake (WH1 > WH2 > Amamake)');
     expect(embeds[1]!.title).toBe('Hostile: J164751 (WH1 > WH2)');
+  });
+
+  it('posts a kill as KillFeed does, solo or with a fleet', () => {
+    const v = chain();
+    const who = (id: number, name: string, group: string, ship: [number, string]) => ({
+      character: { id, name, ticker: null },
+      corporation: { id: id + 1, name: `${group} Corp`, ticker: null },
+      alliance: { id: id + 2, name: group, ticker: null },
+      ship: { id: ship[0], name: ship[1], ticker: null },
+    });
+    const time = Date.UTC(2026, 11, 9, 18, 40);
+    const solo = killInChain(v, {
+      id: 124556781,
+      solarSystemId: 31000003,
+      time,
+      value: 67_300_000,
+      npc: false,
+      solo: true,
+      victim: who(90001, 'Kael Morrow', 'Dziury', [11202, 'Gila']),
+      finalBlow: who(90011, 'Vex Arborn', 'Hard Knocks', [12011, 'Ishtar']),
+      attackerCount: 1,
+      attackers: [],
+    });
+    expect(solo).toMatchObject({ kind: 'kills', key: 'kill:124556781' });
+    expect(solo.embed).toEqual({
+      author: {
+        name: 'From the map in J164751 (-1.0), C-R00014',
+        url: 'https://beacon.example/m/home-chain?system=31000003',
+        icon_url: 'https://beacon.example/icons/icon-192.png',
+      },
+      title: 'Gila destroyed',
+      description: [
+        '[Kael Morrow](https://zkillboard.com/character/90001/) (**Dziury**) lost their Gila to ' +
+          '[Vex Arborn](https://zkillboard.com/character/90011/) (**Hard Knocks**) flying an Ishtar, solo.',
+        '',
+        '- ZKill Value: 67.3M ISK',
+        `- Time: <t:${time / 1000}:f>`,
+      ].join('\n'),
+      url: 'https://zkillboard.com/kill/124556781/',
+      color: COLORS.kill,
+      thumbnail: { url: 'https://images.evetech.net/types/11202/render?size=128' },
+    });
+
+    // A fleet kill in known space: the others counted, the region named; a victim without an
+    // alliance shows the corporation.
+    const fleet = killInChain(v, {
+      id: 124556802,
+      solarSystemId: 30002537,
+      time,
+      value: 1_640_000_000,
+      npc: false,
+      solo: false,
+      victim: { ...who(90021, 'Mira Tsukada', 'Roam', [29990, 'Loki']), alliance: null },
+      finalBlow: who(90031, 'Jonah Reyes', 'Hard Knocks', [22456, 'Sabre']),
+      attackerCount: 7,
+      attackers: [],
+    });
+    expect(fleet.embed.author!.name).toBe('From the map in Amamake (0.4), Heimatar');
+    expect(fleet.embed.title).toBe('Loki destroyed');
+    expect(fleet.embed.description!.split('\n')[0]).toBe(
+      '[Mira Tsukada](https://zkillboard.com/character/90021/) (**Roam Corp**) lost their Loki to ' +
+        '[Jonah Reyes](https://zkillboard.com/character/90031/) (**Hard Knocks**) flying a Sabre, and 6 others.',
+    );
+    expect(JSON.stringify([solo.embed, fleet.embed])).not.toMatch(/[·«»]/);
   });
 
   it("posts the way home in the corp's own format, nothing added", () => {
