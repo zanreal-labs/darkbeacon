@@ -7,7 +7,7 @@ import {
   securityPillText,
   securityToken,
 } from './security.js';
-import { builtInThemes } from './themes.js';
+import { builtInThemes, darkTheme, lightTheme } from './themes.js';
 import type { TokenName } from './tokens.js';
 
 /** `a` laid over `b` at `share` (0..1), in sRGB as the browser composites it. */
@@ -132,6 +132,28 @@ describe('contrast', () => {
       // The Home tag reads well above the floor: the owner found 4.8-6.2:1 hard to read.
       expect(contrastRatio(t('node-home-text'), t('node-home'))).toBeGreaterThanOrEqual(7);
       expect(contrastRatio(t('node-home'), t('color-canvas'))).toBeGreaterThanOrEqual(3);
+    },
+  );
+
+  it.each([lightTheme, darkTheme].map((t) => [t.name, t] as const))(
+    'reads the text on a danger fill, also hovered (%s)',
+    (_, theme) => {
+      const t = (name: TokenName) => theme.tokens[name];
+      // The danger button hovers 12 % towards black (button.module.css).
+      for (const fill of [t('color-danger'), mixHex('#000000', t('color-danger'), 0.12)]) {
+        expect(contrastRatio(t('color-danger-contrast'), fill), fill).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
+
+  it.each(builtInThemes.map((t) => [t.name, t] as const))(
+    'reads the inverted chips: a Label on its fill and the size letter on a connection (%s)',
+    (_, theme) => {
+      const t = (name: TokenName) => theme.tokens[name];
+      // A Label above a node (WH1) writes the node background on `node-label`, the size letter
+      // the canvas; the chip stands off the canvas it sits on.
+      expect(contrastRatio(t('node-bg'), t('node-label'))).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(t('color-canvas'), t('node-label'))).toBeGreaterThanOrEqual(4.5);
     },
   );
 

@@ -21,7 +21,7 @@ import { pingPlace, type PlaceMap } from './place.js';
  */
 export const COLORS = {
   /** color-accent */
-  connection: 0x4fb3bf,
+  connection: 0xededed,
   /** security-high: a way out to known space */
   exit: 0x4dcbf5,
   /** edge-time-eol */

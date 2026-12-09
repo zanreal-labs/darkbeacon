@@ -101,48 +101,96 @@ const shared = {
   'color-danger-subtle': mix('color-danger', 12),
   'color-warning-subtle': mix('color-warning', 14),
   'color-success-subtle': mix('color-success', 12),
+  'ping-strategic-subtle': mix('ping-strategic', 12),
 } as const satisfies Partial<TokenValues>;
 
 type PairedToken = Exclude<TokenName, keyof typeof shared>;
+
+/**
+ * The dark accent, one of three calm readings. The default is neutral, as in Vercel's dark theme
+ * (Geist): a light-grey primary (gray-1000) with near-black text (background-100), and Geist's
+ * blue-900 as the focus ring. Swap `DARK_ACCENTS.neutral` below for another. Blue and teal sit at
+ * OKLCH lightness 0.72 (fill) and 0.78 (text) with chroma 0.07 and 0.047: Geist blue-900 (0.15)
+ * and the former teal (#4fb3bf, 0.094) at half their saturation or less. `mine` marks my own
+ * pilots on a node: with a grey accent it takes the focus blue, so it still stands out.
+ */
+export const DARK_ACCENTS = {
+  neutral: {
+    fill: '#ededed',
+    hover: '#cccccc',
+    contrast: '#0a0a0a',
+    text: '#ededed',
+    focus: '#52a8ff',
+    mine: '#52a8ff',
+  },
+  blue: {
+    fill: '#83a7cf',
+    hover: '#99bbe0',
+    contrast: '#0a0a0a',
+    text: '#99bbe0',
+    focus: '#99bbe0',
+    mine: '#99bbe0',
+  },
+  teal: {
+    fill: '#80abb1',
+    hover: '#93bdc2',
+    contrast: '#0a0a0a',
+    text: '#93bdc2',
+    focus: '#93bdc2',
+    mine: '#93bdc2',
+  },
+} as const;
+const darkAccent = DARK_ACCENTS.neutral;
 
 /**
  * Every colour as a `[light, dark]` pair: the light and dark built-in themes are two readings of
  * the same palette, so they stay in step.
  */
 const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
-  // Surfaces: neutral light; deep graphite (never pure black) in the dark.
-  'color-bg': ['#f7f8fa', '#0d0f14'],
-  'color-bg-subtle': ['#f0f2f5', '#0a0c10'],
-  'color-surface': ['#ffffff', '#13161d'],
-  'color-surface-raised': ['#ffffff', '#191d26'],
-  'color-surface-hover': ['#f1f3f6', '#1c212b'],
-  'color-surface-active': ['#e8ebf0', '#232935'],
-  'color-border': ['#e2e5ea', '#232833'],
-  'color-border-strong': ['#c9ced7', '#343b49'],
-  'color-text': ['#14171f', '#e6e9ef'],
-  'color-text-muted': ['#596170', '#9aa3b2'],
-  'color-text-subtle': ['#646b79', '#7d8697'],
-  // One accent, a muted teal. Every signal colour below is a calmer reading of its hue (players
-  // found the saturated set loud on a second screen); they stay apart from each other by hue.
-  'color-accent': ['#2d7a86', '#4fb3bf'],
-  'color-accent-hover': ['#256a74', '#6cc3cd'],
-  'color-accent-contrast': ['#ffffff', '#041619'],
-  'color-accent-text': ['#2a6f7a', '#74c2cc'],
-  'color-danger': ['#b4454f', '#e07079'],
-  'color-warning': ['#8f5f1f', '#d9a356'],
-  'color-success': ['#2f6f50', '#5bb488'],
-  'color-focus': ['#2d7a86', '#6cc3cd'],
-  'color-overlay': ['rgba(15, 18, 25, 0.36)', 'rgba(3, 5, 8, 0.66)'],
-  'color-canvas': ['#f3f5f8', '#0a0c10'],
-  'color-canvas-grid': ['#a4adba', '#4d5462'],
+  // Surfaces: neutral light. The dark is Vercel's (Geist, vercel.com/geist/colors): black and
+  // pure greys, no hue. Page background-200, panels background-100, menus gray-100, hover
+  // gray-200, pressed gray-300, borders gray-400 and -500, text gray-1000, -900 and -700.
+  'color-bg': ['#f7f8fa', '#000000'],
+  'color-bg-subtle': ['#f0f2f5', '#0a0a0a'],
+  'color-surface': ['#ffffff', '#0a0a0a'],
+  'color-surface-raised': ['#ffffff', '#1a1a1a'],
+  'color-surface-hover': ['#f1f3f6', '#1f1f1f'],
+  'color-surface-active': ['#e8ebf0', '#292929'],
+  'color-border': ['#e2e5ea', '#2e2e2e'],
+  'color-border-strong': ['#c9ced7', '#454545'],
+  'color-text': ['#14171f', '#ededed'],
+  'color-text-muted': ['#596170', '#a1a1a1'],
+  'color-text-subtle': ['#646b79', '#8f8f8f'],
+  // One accent: a muted teal in the light theme, `darkAccent` in the dark. Every signal colour
+  // below is a calmer reading of its hue (players found the saturated set loud on a second
+  // screen); they stay apart from each other by hue.
+  'color-accent': ['#2d7a86', darkAccent.fill],
+  'color-accent-hover': ['#256a74', darkAccent.hover],
+  'color-accent-contrast': ['#ffffff', darkAccent.contrast],
+  'color-accent-text': ['#2a6f7a', darkAccent.text],
+  // In the dark, Geist's text steps (red-, amber- and green-900), no pastels.
+  'color-danger': ['#b4454f', '#ff6166'],
+  // Text on a danger fill (the danger button, the unread count): white on the deep light red,
+  // near-black on the dark theme's brighter one (6.7:1, 5.3:1 on the hovered button).
+  'color-danger-contrast': ['#ffffff', '#0a0a0a'],
+  'color-warning': ['#8f5f1f', '#f2a20d'],
+  'color-success': ['#2f6f50', '#62c073'],
+  // A Strategic ping keeps its own red (the danger red from before the Geist steps), set apart
+  // from errors so it does not move when the signal colours do.
+  'ping-strategic': ['#b4454f', '#e07079'],
+  'color-focus': ['#2d7a86', darkAccent.focus],
+  'color-overlay': ['rgba(15, 18, 25, 0.36)', 'rgba(0, 0, 0, 0.7)'],
+  'color-canvas': ['#f3f5f8', '#000000'],
+  'color-canvas-grid': ['#a4adba', '#525252'],
   // Text colours of high, low and null-sec (static codes, "HS LS NS"): the client's 0.8, 0.4 and
   // 0.0 (security.ts) where they read as text (at least 4.5:1), else the same hue lighter (dark
   // mode's bordeaux) or darker (light mode's cyan and orange).
   'security-high': ['#1a7aa0', '#4dcbf5'],
   'security-low': ['#a5530a', '#d96c07'],
   'security-null': ['#8b3263', '#cf6f96'],
-  'security-wormhole': ['#5567bf', '#8a9ce6'],
-  'security-special': ['#7e5cb8', '#ad94dc'],
+  // Wormhole and special space as text: in the dark Geist's blue- and purple-900.
+  'security-wormhole': ['#5567bf', '#52a8ff'],
+  'security-special': ['#7e5cb8', '#bf7af0'],
   // A status tints a whole node background. Statuses that mean a standing take the game's standing
   // colour exactly (the same hex as `standing-*`, see there): Friendly +5, Empty neutral, Warning -5,
   // Hostile -10. Home, Occupied and Target have no standing; their hues stay clear of those.
@@ -160,10 +208,13 @@ const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
   'effect-pulsar': ['#3f63b0', '#7ea4d8'],
   'effect-red-giant': ['#a84444', '#d87a7a'],
   'effect-wolf-rayet': ['#9c6a2c', '#d4ad55'],
-  'node-bg': ['#ffffff', '#151920'],
-  'node-border': ['#b9c0cb', '#3a4252'],
-  'node-text': ['#14171f', '#e6e9ef'],
-  'node-selected-border': ['#2d7a86', '#4fb3bf'],
+  'node-bg': ['#ffffff', '#1a1a1a'],
+  'node-border': ['#b9c0cb', '#454545'],
+  'node-text': ['#14171f', '#ededed'],
+  'node-selected-border': ['#2d7a86', darkAccent.fill],
+  // The inverted chips (a Label such as WH1, a connection's size letter): the node text in the
+  // light theme; a light grey in the dark (Geist gray-900), so they read first without glaring.
+  'node-label': ['#14171f', '#a1a1a1'],
   // How much of the status colour tints a node (its strongest edge; the rest fades to half).
   'node-tint': ['16%', '22%'],
   // The same for the holder's standing on an unmarked system: stronger, because the game's
@@ -174,7 +225,10 @@ const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
   'node-pill-text': ['#0a0c10', '#0a0c10'],
   // Icons and live counts in a node: nearer the name than secondary text, so a lock or pilots
   // read on every tint (6.3:1 and up) and still stay under the name (contrast test).
-  'node-icon': ['#2f3540', '#c9cfd9'],
+  'node-icon': ['#2f3540', '#cccccc'],
+  // The count of my own pilots in a node: the accent text in the light theme, `darkAccent.mine`
+  // in the dark.
+  'node-pilots-mine': ['#2a6f7a', darkAccent.mine],
   // Kills in the last hour: an orange tag that reads as an alert in both themes, white on the
   // deeper light orange, near-black on the brighter dark one.
   'node-kills': ['#c2410c', '#f0883e'],
@@ -192,17 +246,17 @@ const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
   // A fresh core is the canvas side of the outer colour (dark on dark, light on light), so a
   // normal line reads as two fine rails and a core in a state that matters stands out. Gates are
   // the same line in green, bridges dotted lime.
-  'edge-color': ['#607a92', '#7e98b0'],
+  'edge-color': ['#607a92', '#8f8f8f'],
   'edge-gate': ['#3a7f60', '#5aab85'],
   'edge-bridge': ['#6a8a3a', '#a3c46a'],
-  'edge-mass-fresh': ['#e3e9f0', '#2c3844'],
+  'edge-mass-fresh': ['#e3e9f0', '#2e2e2e'],
   'edge-time-eol': ['#8259a8', '#a275c4'],
   'edge-time-critical': ['#c25587', '#d9709f'],
   'edge-mass-reduced': ['#d4a443', '#d6a850'],
   'edge-mass-critical': ['#c84848', '#e05a5a'],
   'edge-dangerous': ['#bf4a4a', '#d86464'],
   'edge-bubble': ['#b0782e', '#d9a252'],
-  'edge-selected': ['#2d7a86', '#6cc3cd'],
+  'edge-selected': ['#2d7a86', darkAccent.fill],
   // People on the map: eight hues that stay apart from each other and readable on the canvas.
   'presence-0': ['#2563eb', '#60a5fa'],
   'presence-1': ['#c026d3', '#e879f9'],
@@ -270,6 +324,8 @@ export const contrastTheme: Theme = {
     'color-accent-text': '#ffd400',
     'color-accent-subtle': 'rgba(255, 212, 0, 0.22)',
     'color-danger': '#ff4d4d',
+    'color-danger-contrast': '#ffffff',
+    'ping-strategic': '#ff4d4d',
     'color-warning': '#ffb000',
     'color-success': '#00e676',
     'color-focus': '#00e5ff',
@@ -285,6 +341,7 @@ export const contrastTheme: Theme = {
     'node-border': '#ffffff',
     'node-text': '#ffffff',
     'node-selected-border': '#ffd400',
+    'node-label': '#ffffff',
     'node-border-width': '1px',
     'node-tint': '30%',
     'node-tint-standing': '40%',
@@ -297,6 +354,7 @@ export const contrastTheme: Theme = {
     'edge-time-critical': '#ff3fa4',
     'node-pill-text': '#000000',
     'node-icon': '#f2f2f2',
+    'node-pilots-mine': '#ffd400',
     'node-kills': '#ff8c1a',
     'node-kills-text': '#000000',
     'node-home': '#33e0c8',

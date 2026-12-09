@@ -116,7 +116,9 @@ and danger, `status-warning` amber for pings and stars, `status-friendly` green 
 The palette is calm: the map sits on a second screen for hours, so the chrome and every signal
 colour is a muted reading of its hue (accent a muted teal, effects, statuses and connection states
 desaturated), and the states stay apart by hue, not by loudness (a test checks the connection
-states differ). Calmer or louder is a token change, never a component's.
+states differ). The dark theme is Vercel's (Geist): black and pure greys with no hue, a light-grey
+accent (`DARK_ACCENTS` in theme-sdk holds the muted blue and teal alternatives), and Geist's text
+steps for danger, warning and success. Calmer or louder is a token change, never a component's.
 
 System security is the exception: it is the EVE client's own scale (`security-1-0` ...
 `security-0-0`: blue at 1.0, cyan, green, yellow, orange, red, and the bordeaux of 0.1 and 0.0 and

@@ -121,7 +121,7 @@
 }
 
 .pilots[data-mine] {
-  color: var(--dbk-color-accent-text);
+  color: var(--dbk-node-pilots-mine);
 }
 
 .line {
@@ -294,8 +294,8 @@
 
 /* A Label from the map's list (WH1, WH2...): inverted, so it reads first at a glance. */
 .systemLabel {
-  border-color: var(--dbk-node-text);
-  background: var(--dbk-node-text);
+  border-color: var(--dbk-node-label);
+  background: var(--dbk-node-label);
   color: var(--dbk-node-bg);
   font-weight: 800;
   pointer-events: auto;

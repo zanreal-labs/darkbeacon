@@ -79,7 +79,7 @@
 .danger {
   --button-bg: var(--dbk-color-danger);
   --button-bg-hover: color-mix(in oklab, var(--dbk-color-danger) 88%, black);
-  --button-fg: #fff;
+  --button-fg: var(--dbk-color-danger-contrast);
   --button-border: transparent;
   --button-border-hover: transparent;
 }

@@ -197,8 +197,8 @@
 
 /* A Label: filled and inverted, as the map draws it above the node. */
 .labelChip {
-  border-color: var(--dbk-node-text);
-  background: var(--dbk-node-text);
+  border-color: var(--dbk-node-label);
+  background: var(--dbk-node-label);
   color: var(--dbk-node-bg);
   font-weight: 800;
 }

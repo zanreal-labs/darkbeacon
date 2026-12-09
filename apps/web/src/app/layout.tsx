@@ -2,6 +2,7 @@ import '@fontsource-variable/inter/wght.css';
 import '@fontsource-variable/jetbrains-mono/wght.css';
 import '../styles.css';
 import type { Metadata, Viewport } from 'next';
+import { darkTheme, lightTheme } from '@darkbeacon/theme-sdk';
 import { Suspense, type ReactNode } from 'react';
 import { AnalyticsSlot } from '../analytics/AnalyticsSlot';
 import { PwaSlot } from '../pwa/PwaSlot';
@@ -29,8 +30,8 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
   colorScheme: 'light dark',
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f7f8fa' },
-    { media: '(prefers-color-scheme: dark)', color: '#0d0f14' },
+    { media: '(prefers-color-scheme: light)', color: lightTheme.tokens['color-bg'] },
+    { media: '(prefers-color-scheme: dark)', color: darkTheme.tokens['color-bg'] },
   ],
 };
 

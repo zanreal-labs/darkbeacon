@@ -7,7 +7,7 @@
   padding: 0 4px;
   border-radius: 999px;
   background: var(--dbk-color-danger);
-  color: #fff;
+  color: var(--dbk-color-danger-contrast);
   font-size: 10px;
   font-weight: 700;
   line-height: 16px;
@@ -134,8 +134,8 @@ a.link:hover,
 }
 
 .item[data-pinned] .link {
-  background: var(--dbk-color-danger-subtle);
-  box-shadow: inset 3px 0 0 var(--dbk-color-danger);
+  background: var(--dbk-ping-strategic-subtle);
+  box-shadow: inset 3px 0 0 var(--dbk-ping-strategic);
 }
 
 /*
@@ -202,5 +202,5 @@ a.link:hover,
 }
 
 .dot[data-level='strategic'] {
-  background: var(--dbk-color-danger);
+  background: var(--dbk-ping-strategic);
 }

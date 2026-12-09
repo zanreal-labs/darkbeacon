@@ -1,7 +1,8 @@
 import type { MetadataRoute } from 'next';
+import { darkTheme } from '@darkbeacon/theme-sdk';
 
 /** The dark theme's background (theme-sdk `color-bg`), behind the splash screen and the title bar. */
-export const MANIFEST_BACKGROUND = '#0d0f14';
+export const MANIFEST_BACKGROUND = darkTheme.tokens['color-bg'];
 
 /**
  * The web app manifest (`/manifest.webmanifest`). Each instance is its own origin and serves its
