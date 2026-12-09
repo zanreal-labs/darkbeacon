@@ -259,8 +259,17 @@ describe('SignaturesSection', () => {
     expect(row('DDD-400').dataset).toMatchObject({ kind: 'anomaly', scan: 'green' });
     expect(row('DDD-400').getAttribute('data-kind')).toBe('anomaly');
     expect(root.dataset.color).toBe('true');
+    // The icon in the game's scan colour, as the probe scanner tints it (not by group).
+    const icon = (id: string) => row(id).querySelector<HTMLElement>('td[data-group] [aria-hidden]')!;
+    expect(icon('AAA-100').dataset.tint).toBe('red');
+    expect(icon('BBB-200').dataset.tint).toBe('orange');
+    expect(icon('BBB-200').style.backgroundColor).toBe('var(--scan-orange)');
+    expect(icon('CCC-300').dataset.tint).toBe('green');
+    expect(icon('DDD-400').dataset.tint).toBe('green');
     act(() => setSignaturePrefs({ colorByGroup: false }));
     expect(root.dataset.color).toBeUndefined();
+    expect(icon('BBB-200').tagName).toBe('IMG');
+    expect(icon('BBB-200').dataset.tint).toBeUndefined();
     setSignaturePrefs(DEFAULT_SIGNATURE_PREFS);
   });
 

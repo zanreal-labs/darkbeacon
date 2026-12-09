@@ -136,14 +136,19 @@
 }
 
 /*
- * A group as CCP's bracket icon, as the game ships it, at its native 16 px. An unknown result is a
- * plain "?" in the cell's colour.
+ * A group as CCP's bracket icon at its native 16 px. In the list it takes the game's scan colour
+ * through the glyph (a mask, see GroupIcon); elsewhere it is the PNG as shipped. An unknown result
+ * is a plain "?", in the scan colour in the list.
  */
 .groupIcon {
   display: inline-block;
   flex: none;
   width: 16px;
   height: 16px;
+}
+
+.groupIcon[data-tint]:not([data-unknown]) {
+  mask: var(--group-icon) center / 16px 16px no-repeat;
 }
 
 .groupIcon[data-unknown] {
