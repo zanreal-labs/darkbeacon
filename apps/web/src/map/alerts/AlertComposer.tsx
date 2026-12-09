@@ -1035,7 +1035,7 @@ function Confirm({
     [systems],
   );
   return (
-    <Panel title="Send this alert?" onBack={onBack}>
+    <Panel title="Ping" onBack={onBack}>
       <div className={styles.body}>
         {canStrategic && <LevelChoice value={level} onChange={setLevel} />}
         {preset.requiresSystem && (
@@ -1071,7 +1071,6 @@ function Confirm({
             </div>
             <Field label="System" hideLabel>
               <Select
-                size="sm"
                 value={system === null ? undefined : String(system)}
                 placeholder="or choose from list"
                 options={options}

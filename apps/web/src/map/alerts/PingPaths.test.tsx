@@ -276,7 +276,7 @@ describe('picking a system on the map', () => {
     await user.click(screen.getAllByRole('button', { name: 'Edit before sending' })[0]!);
     await user.click(screen.getByRole('button', { name: 'Pick on map' }));
     await user.click(await screen.findByText('Amamake'));
-    const dialog = await screen.findByRole('dialog', { name: 'Send this alert?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Ping' });
     expect(dialog.textContent).toContain('Hostiles in Amamake');
     expect(sent).toEqual([]);
   });
@@ -304,7 +304,7 @@ describe('picking a system on the map', () => {
     await user.type(await screen.findByRole('combobox', { name: 'Search for a system to ping' }), 'Jita');
     await screen.findByRole('option', { name: /Jita/ });
     await user.keyboard('{Enter}');
-    const dialog = await screen.findByRole('dialog', { name: 'Send this alert?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Ping' });
     expect(dialog.textContent).toContain('Hostiles in Jita');
     expect(sent).toEqual([]);
   });
