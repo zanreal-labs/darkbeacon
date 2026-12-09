@@ -303,7 +303,8 @@ describe('SignaturesSection', () => {
     act(() => setSignaturePrefs({ kinds: { other: false } }));
     expect(list()).not.toContain('PQR-678');
     expect(list()).toContain('MNO-345');
-    expect(screen.getByText('2 hidden by the filters (signature settings)')).toBeTruthy();
+    expect(screen.getByText('2 hidden by filters')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy();
     act(() => setSignaturePrefs(DEFAULT_SIGNATURE_PREFS));
   });
 });

@@ -50,7 +50,6 @@
     "apps/web/src/map/widgets/SignaturesSection.tsx | native-title | <span title=\"Written by someone, not from the scanner\">": 1,
     "apps/web/src/map/widgets/SignaturesSection.tsx | native-title | <span title={[URGENCY_TEXT[info.urgency], timeLeft(info.time.remainingMs, true)] .filt>": 1,
     "apps/web/src/map/widgets/SignaturesSection.tsx | native-title | <td title={s.description || undefined}>": 1,
-    "apps/web/src/map/widgets/SignaturesSection.tsx | paren-aside | hidden by the filters (signature settings)": 1,
     "apps/web/src/map/widgets/StructureEditor.tsx | paren-aside | Timer ends (EVE time)": 1,
     "apps/web/src/map/widgets/StructuresSection.tsx | native-title | <span title={[`${s.typeName}: ${s.name}`, s.notes].filter(Boolean).join('\\n')}>": 1,
     "apps/web/src/map/widgets/StructuresSection.tsx | native-title | <span title={[s.typeName, s.name, sourceLabel(s)].filter(Boolean).join('\\n')}>": 1,

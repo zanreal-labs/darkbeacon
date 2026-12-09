@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BookOpen, Columns3, Filter, Link2, Settings2, SlidersHorizontal, Undo2 } from 'lucide-react';
 import {
   IconButton,
@@ -37,6 +37,13 @@ const COLUMN_LABEL: Record<SignatureColumn, string> = {
   author: 'Updated by',
 };
 
+const openers = new Set<() => void>();
+
+/** Opens the signature settings from elsewhere in the widget ("2 hidden by filters"). */
+export function openSignatureSettings(): void {
+  openers.forEach((open) => open());
+}
+
 const KINDS = [
   ['signature', 'Signatures'],
   ['anomaly', 'Anomalies'],
@@ -52,10 +59,18 @@ export function SignatureSettingsMenu({ can }: { can: { edit: boolean } }) {
   const set = (patch: Partial<SignaturePrefs>) => setSignaturePrefs(patch);
   const keep = (e: Event) => e.preventDefault();
   const [onLink, setOnLink] = useState(false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const show = () => setOpen(true);
+    openers.add(show);
+    return () => {
+      openers.delete(show);
+    };
+  }, []);
   return (
     <>
       <OnLinkSettings key={String(onLink)} open={onLink} onOpenChange={setOnLink} />
-      <Menu>
+      <Menu open={open} onOpenChange={setOpen}>
         <MenuTrigger asChild>
           <IconButton size="sm" label="Signature settings" tooltipSide="left" icon={<Settings2 />} />
         </MenuTrigger>

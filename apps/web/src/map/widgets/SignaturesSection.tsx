@@ -20,6 +20,7 @@ import {
   Clock,
   MessageSquareText,
   Radar,
+  Settings2,
   TriangleAlert,
   Undo2,
   X,
@@ -68,6 +69,7 @@ import {
   type SignatureSortField,
 } from '../signatures/prefs';
 import { SignatureEditor } from '../signatures/SignatureEditor';
+import { openSignatureSettings } from '../signatures/SignatureSettingsMenu';
 import { useActivity, useHeldActivity } from '../presence/activity';
 import { rememberRemoved, useSignatureRemoval, useUndo } from '../signatures/undo';
 import type { MapStore } from '../useMapStore';
@@ -745,11 +747,13 @@ export function SignaturesSection({
             ) : (
               <p className={styles.empty}>
                 <Radar aria-hidden />
-                {hidden > 0
-                  ? `${hidden} hidden by the filters.`
-                  : can.edit
-                    ? 'No signatures yet. Copy the probe scanner and paste.'
-                    : 'Nobody has scanned here yet.'}
+                {hidden > 0 ? (
+                  <HiddenByFilters count={hidden} />
+                ) : can.edit ? (
+                  'No signatures yet. Copy the probe scanner and paste.'
+                ) : (
+                  'Nobody has scanned here yet.'
+                )}
               </p>
             )}
           </div>
@@ -758,7 +762,9 @@ export function SignaturesSection({
         )}
         {hidden > 0 && rows.length > 0 && (
           <div className={sig.pinned}>
-            <p className={sig.hiddenNote}>{hidden} hidden by the filters (signature settings)</p>
+            <p className={sig.hiddenNote}>
+              <HiddenByFilters count={hidden} />
+            </p>
           </div>
         )}
       </div>
@@ -868,6 +874,18 @@ function AuthorCell({ signature }: { signature: SignatureDto }) {
     </span>
   );
   return <td className={sig.authorCell}>{hint ? <Tooltip content={hint}>{label}</Tooltip> : label}</td>;
+}
+
+/** How many results the signature settings hide, and the button that opens them. */
+function HiddenByFilters({ count }: { count: number }) {
+  return (
+    <>
+      <span>{count} hidden by filters</span>
+      <Button size="sm" variant="ghost" icon={<Settings2 />} onClick={openSignatureSettings}>
+        Settings
+      </Button>
+    </>
+  );
 }
 
 /** A state shown as an icon in a row (end of life, mass, bubble, notes), named on hover and focus. */
