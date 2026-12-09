@@ -164,6 +164,7 @@ const SECTIONS: readonly Section[] = [
     title: 'Characters',
     icon: <Users />,
     find: [
+      'Who shows as on the map',
       'Characters on this map',
       'Only with every character tracked',
       'Offline characters',
