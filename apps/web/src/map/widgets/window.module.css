@@ -116,12 +116,17 @@
   color: var(--dbk-color-text-subtle);
 }
 
-/* Small tabs in the title bar (Routes): they keep their size, the summary gives way. */
+/*
+ * Small tabs in the title bar (Routes): in a narrow window they scroll sideways rather than run
+ * under the buttons.
+ */
 .tabs {
   display: inline-flex;
-  flex: none;
+  flex: 0 1 auto;
   align-items: center;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
   cursor: default;
 }
 
@@ -156,6 +161,21 @@
 /* A title bar button's icon, copied into the window's menu. */
 .menuIcon {
   display: inline-flex;
+}
+
+/*
+ * The band under a window's content (System info's buttons): a card footer's divider on the
+ * window's own surface, the buttons on the right; a narrow window wraps them.
+ */
+.footer {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  padding: 2px 2px 2px 8px;
+  border-top: 1px solid var(--dbk-color-border);
 }
 
 .body {
@@ -391,6 +411,29 @@
 
 .sheet .actions > :global(button) {
   width: 36px;
+}
+
+/* The band's buttons at the title bar's touch size. */
+.sheet .footer {
+  --dbk-control-height-small: 44px;
+  gap: 0;
+  padding: 0 0 0 16px;
+}
+
+.sheet .footer :is(:global(button), :global(a)) {
+  width: 36px;
+}
+
+/* System info's title bar grows with the system's name, which is never cut. */
+.titleBar:has([data-identity]) {
+  height: auto;
+  min-height: 26px;
+  padding-block: 3px;
+}
+
+.sheet .titleBar:has([data-identity]) {
+  min-height: 48px;
+  padding-block: 0;
 }
 
 /* The dock already names the sheet; tabs (Routes) take the title's room. */

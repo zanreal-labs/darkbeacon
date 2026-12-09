@@ -3,30 +3,6 @@
  * and values bright, no boxes inside a window.
  */
 
-/* The count after a title, and the chevron of a fold. */
-.sectionCount {
-  flex: none;
-  min-width: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--dbk-color-surface-active);
-  color: var(--dbk-color-text);
-  font-family: var(--dbk-font-family-mono);
-  font-size: var(--dbk-font-size-xs);
-  font-weight: 600;
-  line-height: 16px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.chevron {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  color: var(--dbk-color-text-subtle);
-  transition: transform var(--dbk-motion-fast) var(--dbk-motion-easing);
-}
-
 .sectionActions {
   display: inline-flex;
   align-items: center;
@@ -155,50 +131,21 @@
   font-weight: 600;
 }
 
-/* The status next to the name: a dot and a word, a menu for members. */
-.statusButton {
-  display: inline-flex;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.statusButton:focus-visible {
-  outline: 2px solid var(--dbk-color-focus);
-  outline-offset: 1px;
-}
-
-.statusChip {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 5px;
-  height: 20px;
-  padding: 0 7px;
-  border: 1px solid var(--dbk-color-border);
-  border-radius: 999px;
-  color: var(--dbk-color-text);
-  font-size: var(--dbk-font-size-small);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.statusButton:hover .statusChip {
-  border-color: var(--dbk-color-border-strong);
-  background: var(--dbk-color-surface-hover);
-}
-
-.statusChip[data-status='unknown'] {
-  color: var(--dbk-color-text-muted);
-  font-weight: 500;
-}
-
-/* System info's title bar: the system itself, pill and name. */
+/*
+ * System info's title bar: the system itself, pill, name, the real name under a custom one, and
+ * the lock. The name is never cut: it wraps, and what follows it goes to the next line when the
+ * line is full.
+ */
 .heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  min-width: 0;
+}
+
+/* The pill and the name stay on one line; a long name wraps beside the pill. */
+.identityLine {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -210,15 +157,13 @@
 }
 
 .heading .systemName {
+  overflow: visible;
   font-size: 14px;
   font-weight: 700;
   line-height: 20px;
-}
-
-.heading .statusChip {
-  height: 18px;
-  padding: 0 6px;
-  font-size: 11px;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .heading .lockIcon {
@@ -375,13 +320,6 @@
   box-shadow: 0 0 0 2px var(--dbk-color-accent-subtle);
 }
 
-.statusDot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-
 .activity {
   gap: 12px;
   font-variant-numeric: tabular-nums;
@@ -418,16 +356,8 @@
   color: var(--dbk-color-text-muted);
 }
 
-/* A narrow System info keeps the system's name whole: the links out are in its context menu. */
-@container (max-width: 330px) {
-  .links {
-    display: none;
-  }
-}
-
-/* So does a phone's sheet, whose buttons are a finger wide. */
 :global([data-sheet]) .links {
-  display: none;
+  gap: 0;
 }
 
 /* ---- Signatures ---- */
@@ -768,57 +698,6 @@
 .ship img {
   flex: none;
   border-radius: 3px;
-}
-
-/* Anomalies and other scanner results: a fold under the signatures, collapsed by default. */
-.others {
-  border-top: 1px solid var(--dbk-color-border);
-}
-
-.othersToggle {
-  display: flex;
-  align-items: center;
-  gap: var(--dbk-space-2);
-  width: 100%;
-  padding: var(--dbk-space-2) var(--dbk-space-3);
-  border: 0;
-  background: none;
-  color: var(--dbk-color-text-muted);
-  font: inherit;
-  font-size: var(--dbk-font-size-small);
-  cursor: pointer;
-}
-
-.othersToggle:hover {
-  color: var(--dbk-color-text);
-}
-
-.othersToggle[aria-expanded='true'] .chevron {
-  transform: rotate(90deg);
-}
-
-.othersFilter {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--dbk-space-1);
-  padding: 0 var(--dbk-space-3) var(--dbk-space-2);
-}
-
-.filterChip {
-  padding: 1px var(--dbk-space-2);
-  border: 1px solid var(--dbk-color-border);
-  border-radius: 999px;
-  background: none;
-  color: var(--dbk-color-text-muted);
-  font: inherit;
-  font-size: var(--dbk-font-size-xs);
-  cursor: pointer;
-}
-
-.filterChip[aria-pressed='true'] {
-  border-color: var(--dbk-color-accent);
-  background: var(--dbk-color-accent-subtle);
-  color: var(--dbk-color-text);
 }
 
 /* "custom" after the id of an entry someone wrote. */

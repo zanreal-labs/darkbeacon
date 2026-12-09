@@ -67,6 +67,8 @@ import type { WidgetsController } from './useWidgetsLayout';
 import { WidgetHostContext, WidgetWindow, type WidgetBadge, type WidgetHost } from './WidgetWindow';
 import styles from './widgets.module.css';
 import win from './window.module.css';
+import { visibleSignatures } from '../signatures/facts';
+import { useSignaturePrefs, type SignaturePrefs } from '../signatures/prefs';
 
 const ICONS: Record<string, ComponentType> = {
   motd: Megaphone,
@@ -88,23 +90,22 @@ const SHORT: Record<string, string> = { motd: 'MOTD', checks: 'Checks', info: 'S
 /** A window whose content got shorter waits this long before it shrinks (it may only be loading). */
 const SHRINK_DELAY = 400;
 
-/** "3 unscanned · 2 WH": what the Signatures title bar says about the probed ones. */
-export function signaturesSummary(signatures: readonly SignatureDto[]): {
-  count: number;
-  text: string;
-  unscanned: number;
-} {
-  const probed = signatures.filter((s) => (s.kind ?? 'signature') === 'signature');
-  const unscanned = probed.filter((s) => s.group === 'unknown').length;
-  const holes = probed.filter((s) => s.group === 'wormhole').length;
-  return {
-    count: probed.length,
-    unscanned,
-    text: [unscanned > 0 && `${unscanned} unscanned`, holes > 0 && `${holes} WH`].filter(Boolean).join(' · '),
-  };
+/**
+ * The Signatures title bar's count: every row its list shows (what the signature settings show).
+ * And how many probed signatures are still unscanned (the phone dock's badge takes the warning
+ * colour while any are).
+ */
+export function signaturesSummary(
+  signatures: readonly SignatureDto[],
+  prefs: SignaturePrefs,
+): { count: number; unscanned: number } {
+  const unscanned = signatures.filter(
+    (s) => (s.kind ?? 'signature') === 'signature' && s.group === 'unknown',
+  ).length;
+  return { count: visibleSignatures(signatures, prefs).length, unscanned };
 }
 
-/** "1 hostile · 2 offline": what the Local title bar says about the pilots here. */
+/** "1 hostile, 2 offline": what the Local title bar says about the pilots here. */
 export function localSummary(
   here: readonly CharacterPresenceDto[],
   standings: ReadonlyMap<number, number>,
@@ -115,18 +116,18 @@ export function localSummary(
     hostile,
     text: [hostile > 0 && `${hostile} hostile`, offline > 0 && `${offline} offline`]
       .filter(Boolean)
-      .join(' · '),
+      .join(', '),
   };
 }
 
-/** "1 EOL · 1 crit": connections of the system that are going away. */
+/** "1 EOL, 1 crit": connections of the system that are going away. */
 export function connectionsSummary(connections: readonly ConnectionDto[]): string {
   const eol = connections.filter((c) => c.timeStatus === 'eol').length;
   const critical = connections.filter((c) => c.massStatus === 'critical').length;
   const reduced = connections.filter((c) => c.massStatus === 'reduced').length;
   return [eol > 0 && `${eol} EOL`, critical > 0 && `${critical} crit`, reduced > 0 && `${reduced} reduced`]
     .filter(Boolean)
-    .join(' · ');
+    .join(', ');
 }
 
 /**
@@ -458,7 +459,8 @@ function SystemWidgets({
   });
 
   const signatures = [...state.signatures.values()].filter((s) => s.solarSystemId === id);
-  const sigs = signaturesSummary(signatures);
+  const signaturePrefs = useSignaturePrefs();
+  const sigs = signaturesSummary(signatures, signaturePrefs);
   const here = [...state.characters.values()].filter((c) => c.solarSystemId === id);
   const local = localSummary(here, standings);
   const links = [...state.connections.values()].filter((c) => c.source === id || c.target === id);
@@ -493,7 +495,6 @@ function SystemWidgets({
           id="signatures"
           title="Signatures"
           count={sigs.count}
-          summary={sigs.text}
           alert={sigs.unscanned > 0}
           actions={
             <>

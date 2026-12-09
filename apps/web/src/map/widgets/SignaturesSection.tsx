@@ -15,7 +15,6 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowDown,
   ArrowUp,
-  ChevronRight,
   CircleDot,
   ClipboardPaste,
   Clock,
@@ -53,7 +52,6 @@ import { signatureMenu } from '../signatures/SignatureMenu';
 import { TypeLabel } from '../signatures/catalog';
 import { TypeReferenceButton } from '../../reference/WormholeReferenceHost';
 import { ageLabel, freshness, GROUP_LABEL, targetOf, visibleSignatures } from '../signatures/facts';
-import { OtherFilters } from '../signatures/FilterChips';
 import { isIdentifiedWormhole, SCAN_COLOR_VARS, scanColor, scanTitle } from '../signatures/scan';
 import { LeadsToMenu } from '../signatures/LeadsToMenu';
 import { announceLink } from '../signatures/onLink';
@@ -313,15 +311,10 @@ export function SignaturesSection({
   const rootRef = useRef<HTMLDivElement>(null);
   const focusTable = useCallback(() => rootRef.current?.focus({ preventScroll: true }), []);
 
-  // Probed signatures in the table; anomalies and other scanner rows fold away below it.
+  // Every scan result the signature settings show (signatures, anomalies, the rest), in one table
+  // in the chosen order; nothing shown is folded away.
   const rows = useMemo(() => visibleSignatures(signatures, prefs), [signatures, prefs]);
-  const probed = rows.filter((x) => (x.kind ?? 'signature') === 'signature');
-  const others = rows.filter((x) => (x.kind ?? 'signature') !== 'signature');
-  const hiddenOthers = signatures.filter(
-    (x) => (x.kind ?? 'signature') !== 'signature' && !rows.includes(x),
-  ).length;
-  const hidden = signatures.filter((x) => (x.kind ?? 'signature') === 'signature').length - probed.length;
-  const [showOthers, setShowOthers] = useState(false);
+  const hidden = signatures.length - rows.length;
   const live = new Set(signatures.map((s) => s.eveId));
   const ghosts = undo.batches
     .flatMap((b) => b.signatures)
@@ -770,7 +763,7 @@ export function SignaturesSection({
         </div>
       )}
 
-      {pasteOnly ? null : probed.length === 0 && ghosts.length === 0 ? (
+      {pasteOnly ? null : rows.length === 0 && ghosts.length === 0 ? (
         listed.isLoading ? (
           <div className={styles.padded} aria-busy="true">
             {[0, 1, 2].map((i) => (
@@ -782,37 +775,15 @@ export function SignaturesSection({
             <Radar aria-hidden />
             {hidden > 0
               ? `${hidden} hidden by the filters.`
-              : others.length + hiddenOthers > 0
-                ? 'No probed signatures yet.'
-                : can.edit
-                  ? 'No signatures yet. Copy the probe scanner and paste.'
-                  : 'Nobody has scanned here yet.'}
+              : can.edit
+                ? 'No signatures yet. Copy the probe scanner and paste.'
+                : 'Nobody has scanned here yet.'}
           </p>
         )
       ) : (
-        renderTable(probed, 'Signatures', true)
+        renderTable(rows, 'Signatures', true)
       )}
-      {others.length + hiddenOthers > 0 && (
-        <div className={styles.others}>
-          <button
-            type="button"
-            className={styles.othersToggle}
-            aria-expanded={showOthers}
-            onClick={() => setShowOthers((v) => !v)}
-          >
-            <ChevronRight className={styles.chevron} aria-hidden />
-            Anomalies and other results
-            <span className={styles.sectionCount}>{others.length}</span>
-          </button>
-          {showOthers && (
-            <>
-              <OtherFilters />
-              {others.length > 0 && renderTable(others, 'Anomalies and other results', false)}
-            </>
-          )}
-        </div>
-      )}
-      {hidden > 0 && probed.length > 0 && (
+      {hidden > 0 && rows.length > 0 && (
         <p className={sig.hiddenNote}>{hidden} hidden by the filters (signature settings)</p>
       )}
 

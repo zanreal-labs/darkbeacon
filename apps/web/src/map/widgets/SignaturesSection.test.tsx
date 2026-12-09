@@ -236,7 +236,6 @@ describe('SignaturesSection', () => {
       /^color-mix\(in oklab, light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\) var\(--dbk-signal-strength, 100%\), var\(--dbk-color-text-muted\)\)$/,
     );
     expect(row('AAA-100').querySelector('td[data-group]')?.getAttribute('title')).toMatch(/not scanned yet/);
-    await userEvent.click(screen.getByRole('button', { name: /Anomalies and other results/ }));
     expect(row('DDD-400').dataset).toMatchObject({ kind: 'anomaly', scan: 'green' });
     expect(row('DDD-400').getAttribute('data-kind')).toBe('anomaly');
     expect(root.dataset.color).toBe('true');
@@ -245,7 +244,7 @@ describe('SignaturesSection', () => {
     setSignaturePrefs(DEFAULT_SIGNATURE_PREFS);
   });
 
-  it('folds anomalies and other scanner results away, filterable, and marks custom entries', async () => {
+  it('lists every result the settings show in one table, nothing folded, and marks custom entries', () => {
     render(
       <Section
         signatures={[
@@ -261,26 +260,20 @@ describe('SignaturesSection', () => {
         ]}
       />,
     );
-    const signatures = screen.getByRole('table', { name: 'Signatures' });
-    expect(signatures.textContent).toContain('ABC-123');
-    expect(signatures.textContent).toContain('Tower 3Unknown?custom');
-    expect(signatures.textContent).not.toContain('JKL-012');
-    // Collapsed by default.
-    const fold = screen.getByRole('button', { name: /Anomalies and other results/ });
-    expect(fold.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByRole('table', { name: 'Anomalies and other results' })).toBeNull();
-    await userEvent.click(fold);
-    const others = () => screen.getByRole('table', { name: 'Anomalies and other results' }).textContent;
-    expect(others()).toContain('JKL-012');
-    expect(others()).toContain('PQR-678');
-    // The chips show or hide a group (the same filters as the signature settings).
-    await userEvent.click(screen.getByRole('button', { name: 'Combat' }));
-    expect(screen.getByRole('button', { name: 'Combat' }).getAttribute('aria-pressed')).toBe('false');
-    expect(others()).toContain('MNO-345');
-    expect(others()).not.toContain('JKL-012');
-    await userEvent.click(screen.getByRole('button', { name: 'Other' }));
-    expect(others()).not.toContain('PQR-678');
-    expect(others()).toContain('MNO-345');
-    setSignaturePrefs(DEFAULT_SIGNATURE_PREFS);
+    // One table, nothing to unfold.
+    expect(screen.getAllByRole('table')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /Anomalies/ })).toBeNull();
+    const list = () => screen.getByRole('table', { name: 'Signatures' }).textContent;
+    for (const id of ['ABC-123', 'JKL-012', 'MNO-345', 'PQR-678']) expect(list()).toContain(id);
+    expect(list()).toContain('Tower 3Unknown?custom');
+    // The signature settings decide what is shown, exactly.
+    act(() => setSignaturePrefs({ groups: { combat: false } }));
+    expect(list()).not.toContain('JKL-012');
+    expect(list()).toContain('MNO-345');
+    act(() => setSignaturePrefs({ kinds: { other: false } }));
+    expect(list()).not.toContain('PQR-678');
+    expect(list()).toContain('MNO-345');
+    expect(screen.getByText('2 hidden by the filters (signature settings)')).toBeTruthy();
+    act(() => setSignaturePrefs(DEFAULT_SIGNATURE_PREFS));
   });
 });

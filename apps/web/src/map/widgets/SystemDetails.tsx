@@ -19,7 +19,7 @@ import { Markdown } from '../../components/Markdown';
 import { chainPresenceText, type ChainPresence } from '../../lib/chain-presence';
 import { citadelSummary, structureLabel, useKnownStructures } from '../../lib/known-structures';
 import { IconButton, Tooltip } from '../../ui';
-import { classPill, shownSecurity, STATUS_LABEL } from '../nodeFacts';
+import { classPill, shownSecurity } from '../nodeFacts';
 import { isHomeTag } from '../SystemNode';
 import node from '../SystemNode.module.css';
 import { destinationToken } from '../WormholeFacts';
@@ -105,23 +105,7 @@ function Effect({ effect, whClass }: { effect: WormholeEffect; whClass: number |
 export const statusColor = (s: SystemStatus) =>
   s === 'unknown' ? 'var(--dbk-color-border-strong)' : cssVar(`status-${s}`);
 
-/** The status as a small coloured chip, read only (it is changed in Edit system). */
-function StatusBadge({ status }: { status: SystemStatus }) {
-  if (status === 'unknown') return null;
-  return (
-    <span
-      className={styles.statusChip}
-      data-status={status}
-      role="img"
-      aria-label={`Status: ${STATUS_LABEL[status]}`}
-    >
-      <span className={styles.statusDot} style={{ background: statusColor(status) }} />
-      <span aria-hidden>{STATUS_LABEL[status]}</span>
-    </span>
-  );
-}
-
-/** zKillboard, Dotlan and (in wormhole space) Anoikis: in System info's title bar. */
+/** zKillboard, Dotlan and (in wormhole space) Anoikis: in System info's band of buttons. */
 export function SystemLinks({ info }: { info: UniverseSystemDto }) {
   const dotlan = `https://evemaps.dotlan.net/system/${encodeURIComponent(info.name.replace(/ /g, '_'))}`;
   return (
@@ -304,12 +288,12 @@ export function CitadelsLine({ solarSystemId, name }: { solarSystemId: number; n
 
 /**
  * The System info widget: what a pilot reads at a glance, nothing to edit. The title bar is the
- * system (pill, name, the real name under a custom one) with its status and the links out; under
- * it where it is with the effect and the statics, the system's Labels and Tags as the map draws
- * them, two lines of notes, and its kill intel in numbers. Under where it is, one line says
+ * system (pill, the whole name, the real name under a custom one) and its lock (the status
+ * shows on the map's node; its context menu and Edit system change it). Under it where it is with the effect and the statics, the system's Labels and Tags as the map
+ * draws them, two lines of notes, and its kill intel in numbers. Under where it is, one line says
  * when the system was last in the chain from home (not on a home system, which is the chain's
- * start). Editing is the Edit system dialog (the pencil, the context menu, a double-click on the
- * system).
+ * start). A band at the bottom holds its buttons (copy, the links out, ping, edit). Editing is
+ * the Edit system dialog (the pencil, the context menu, a double-click on the system).
  */
 export function SystemInfoWidget({
   mapId,
@@ -342,32 +326,34 @@ export function SystemInfoWidget({
 }) {
   const realName = info?.name ?? 'Unknown system';
   const custom = system.customName;
+  const band = info || onPing || (canEdit && onEdit);
   return (
     <WidgetWindow
       id="info"
       title="System info"
       heading={
         <span className={styles.heading} data-identity>
-          <DesignationPill info={info} />
-          <h2 className={styles.systemName} title={custom ? `${custom} (${realName})` : realName}>
-            {custom || realName}
-          </h2>
+          <span className={styles.identityLine}>
+            <DesignationPill info={info} />
+            <h2 className={styles.systemName} title={custom ? `${custom} (${realName})` : realName}>
+              {custom || realName}
+            </h2>
+          </span>
           {custom && <span className={styles.realName}>{realName}</span>}
-          <StatusBadge status={system.status} />
           {system.locked && <Lock className={styles.lockIcon} aria-label={lockedText(system)} />}
         </span>
       }
-      actions={
-        <>
-          {info && <CopySystemName name={info.name} tooltipSide="left" />}
-          {info && <SystemLinks info={info} />}
-          {onPing && (
-            <IconButton size="sm" label="Ping" tooltipSide="left" icon={<Megaphone />} onClick={onPing} />
-          )}
-          {canEdit && onEdit && (
-            <IconButton size="sm" label="Edit system" tooltipSide="left" icon={<Pencil />} onClick={onEdit} />
-          )}
-        </>
+      footer={
+        band ? (
+          <>
+            {info && <CopySystemName name={info.name} />}
+            {info && <SystemLinks info={info} />}
+            {onPing && <IconButton size="sm" label="Ping" icon={<Megaphone />} onClick={onPing} />}
+            {canEdit && onEdit && (
+              <IconButton size="sm" label="Edit system" icon={<Pencil />} onClick={onEdit} />
+            )}
+          </>
+        ) : undefined
       }
     >
       {info && (

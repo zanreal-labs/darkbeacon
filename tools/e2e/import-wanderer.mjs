@@ -156,10 +156,9 @@ for (const c of connections)
     .length;
 assert.equal(passages, 5, 'passages');
 
-step('the sidebar shows connections with their padlock and the anomalies fold');
+step('the sidebar shows connections with their padlock and the anomalies in the signatures list');
 await page.locator('.react-flow__node', { hasText: 'Farm' }).first().click();
 await page.getByRole('region', { name: 'Connections' }).waitFor({ timeout: 15_000 });
-await page.getByRole('button', { name: /Anomalies and other results/ }).click();
 await page.waitForTimeout(400);
 await shot('07b-sidebar-farm');
 // The locked hole (Thera to EC-P8R): select its far end once the sidebar is closed and the chain fits.

@@ -88,6 +88,11 @@ interface Props {
    * all its height; pressed, never dragged.
    */
   tabs?: ReactNode;
+  /**
+   * A band under the content (System info's buttons): it stays at the bottom, the content
+   * scrolls. Its buttons are in the window's menu too, after the title bar's.
+   */
+  footer?: ReactNode;
   children: ReactNode;
 }
 
@@ -158,13 +163,21 @@ export function headerItems(actions: HTMLElement | null): MenuItem[] {
   });
 }
 
-/** The window's height its content asks for: title bar, content, the body's padding, the border. */
-function measure(section: HTMLElement, header: HTMLElement, content: HTMLElement): number {
+/**
+ * The window's height its content asks for: title bar, content, the body's padding, the band
+ * under it, the border.
+ */
+function measure(
+  section: HTMLElement,
+  header: HTMLElement,
+  content: HTMLElement,
+  footer: HTMLElement | null,
+): number {
   const body = content.parentElement!;
   const style = getComputedStyle(body);
   const pad = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
   const frame = section.offsetHeight - section.clientHeight;
-  return Math.ceil(header.offsetHeight + content.offsetHeight + pad + frame);
+  return Math.ceil(header.offsetHeight + content.offsetHeight + pad + (footer?.offsetHeight ?? 0) + frame);
 }
 
 /**
@@ -174,7 +187,18 @@ function measure(section: HTMLElement, header: HTMLElement, content: HTMLElement
  * corners, brought to the front when touched, and moved or resized with the arrow keys (Shift)
  * while it has the focus. On phones the same content opens in the bottom sheet.
  */
-export function WidgetWindow({ id, title, count, summary, alert, actions, heading, tabs, children }: Props) {
+export function WidgetWindow({
+  id,
+  title,
+  count,
+  summary,
+  alert,
+  actions,
+  heading,
+  tabs,
+  footer,
+  children,
+}: Props) {
   const host = useContext(WidgetHostContext);
   const hintId = useId();
   const [live, setLive] = useState<Box | null>(null);
@@ -183,6 +207,7 @@ export function WidgetWindow({ id, title, count, summary, alert, actions, headin
   const bodyRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLSpanElement>(null);
+  const footerRef = useRef<HTMLElement>(null);
 
   // The window's own menu (right click or a long press on its title bar, Shift+F10 or the menu
   // key): Hide it, as its switch in the widgets menu does, and what its title bar's buttons do.
@@ -191,7 +216,7 @@ export function WidgetWindow({ id, title, count, summary, alert, actions, headin
   const hide = host?.hider?.(id);
   const openMenu = (x: number, y: number) => {
     // A button of its own that hides it ("Hide until it changes") is the Hide item already.
-    const own = headerItems(actionsRef.current).filter(
+    const own = [...headerItems(actionsRef.current), ...headerItems(footerRef.current)].filter(
       (i) => !(hide && i.kind !== 'separator' && 'label' in i && /^Hide\b/.test(i.label)),
     );
     const items: MenuItem[] = [
@@ -255,19 +280,22 @@ export function WidgetWindow({ id, title, count, summary, alert, actions, headin
   // The content's height, before the first paint and whenever it changes.
   const floating = host?.mode === 'float';
   const reportHeight = host?.reportHeight;
+  const hasFooter = !!footer;
   useLayoutEffect(() => {
     const section = sectionRef.current;
     const header = headerRef.current;
     const content = contentRef.current;
     if (!floating || !reportHeight || !section || !header || !content) return;
-    const update = () => reportHeight(id, measure(section, header, content));
+    const band = footerRef.current;
+    const update = () => reportHeight(id, measure(section, header, content, band));
     update();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(update);
     observer.observe(content);
     observer.observe(header);
+    if (band) observer.observe(band);
     return () => observer.disconnect();
-  }, [floating, reportHeight, id]);
+  }, [floating, reportHeight, id, hasFooter]);
 
   // Another system: back to the top of the list.
   const resetKey = host?.resetKey;
@@ -314,6 +342,12 @@ export function WidgetWindow({ id, title, count, summary, alert, actions, headin
     </div>
   );
 
+  const band = footer ? (
+    <footer ref={footerRef} className={styles.footer}>
+      {footer}
+    </footer>
+  ) : null;
+
   // Outside a host (tests of one widget): a plain region.
   if (!host)
     return (
@@ -322,6 +356,7 @@ export function WidgetWindow({ id, title, count, summary, alert, actions, headin
           {titleBar()}
         </header>
         {body}
+        {band}
         {contextMenu}
       </section>
     );
@@ -342,6 +377,7 @@ export function WidgetWindow({ id, title, count, summary, alert, actions, headin
           )}
         </header>
         {body}
+        {band}
         {contextMenu}
       </section>
     );
@@ -460,6 +496,7 @@ export function WidgetWindow({ id, title, count, summary, alert, actions, headin
         {titleBar()}
       </header>
       {body}
+      {band}
       {contextMenu}
       <span id={hintId} className="sr-only">
         Arrow keys move the window, Shift and the arrow keys resize it. Double-click a corner to fit it to its

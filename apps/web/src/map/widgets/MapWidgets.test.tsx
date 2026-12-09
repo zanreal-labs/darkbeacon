@@ -863,9 +863,9 @@ describe('the widgets', () => {
       />,
     );
     const title = (name: string) => region(name).querySelector('header')!.firstElementChild!.textContent;
-    expect(title('Signatures')).toBe('Signatures32 unscanned · 1 WH');
+    expect(title('Signatures')).toBe('Signatures4');
     expect(title('Local')).toBe('Local21 offline');
-    expect(title('Connections')).toBe('Connections11 EOL · 1 crit');
+    expect(title('Connections')).toBe('Connections11 EOL, 1 crit');
     await waitFor(() => expect(title('Kills')).toBe('Kills14h'));
     // The holder, the kill intel and the statics each live in one widget.
     expect(screen.getAllByRole('list', { name: 'Statics' })).toHaveLength(1);
@@ -873,7 +873,7 @@ describe('the widgets', () => {
     expect(within(region('Kills')).queryByRole('group', { name: 'Kill intel' })).toBeNull();
   });
 
-  it('System info shows the system’s status, Labels, Tags and notes, with nothing to edit', () => {
+  it('System info shows the system’s Labels, Tags and notes, with nothing to edit and no status chip', () => {
     wrap(
       <Widgets
         state={{}}
@@ -888,7 +888,8 @@ describe('the widgets', () => {
       />,
     );
     const info = region('System info');
-    expect(within(info).getByRole('img', { name: 'Status: Hostile' })).toBeTruthy();
+    // The status is on the map's node; the Tags below already say Home.
+    expect(within(info).queryByRole('img', { name: /^Status/ })).toBeNull();
     // Only the system's own Labels and Tags, as the map draws them.
     expect(
       within(within(info).getByRole('list', { name: 'Labels' }))
