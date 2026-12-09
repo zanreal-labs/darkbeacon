@@ -73,7 +73,10 @@ structures), Kills, Routes (route alerts, the way home from the hubs) and Pilots
 Every message puts its information one line under another, never side by side, and never splits it with dots.
 A system is named where it is: home by its map name ("Whatever Bay (Home)", its J-code when it has none), a
 system of the chain by its name and the short labels the map shows on the way from home up to it ("J164751
-(WH1 > WH2)"), anything else by its name alone.
+(WH1 > WH2)"; a hop without a label by its name, the system itself left out when it has none, so "Uedama
+(WH1)", and "Amamake" with nothing left), anything else by its name alone. A ping's title names its system
+that way too ("Strategic: Hostiles in B-VIP9 (WH1 > WH2)"), a structure in trouble has its place as the
+title and the trouble, the structure and when as lines, and a route alert names its exit that way.
 
 A ping is one embed: the map as its author, the title ("Strategic: " in front of a strategic one), the message,
 then one line for each detail that is set, in the order Formup, FC, Comms (https links as masked links) and

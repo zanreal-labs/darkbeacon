@@ -92,6 +92,30 @@ export function placeName(view: MapView, id: number): string {
   return pingPlace(id, placeMap(view));
 }
 
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Text that names a system by its EVE name ("Hostiles in B-VIP9") with that name written by
+ * `pingPlace` instead ("Hostiles in B-VIP9 (WH1 > WH2)"), once; `bracketed` also takes the
+ * brackets after the name with it ("the exit Amamake (0.4)"). A name already followed by
+ * brackets is left as it is, so text written with the helper is not written twice.
+ */
+export function placedText(
+  view: MapView,
+  text: string,
+  systemId: number | undefined,
+  bracketed = false,
+): string {
+  if (systemId === undefined) return text;
+  const name = view.universe(systemId)?.name;
+  const place = placeName(view, systemId);
+  if (!name || place === name) return text;
+  const at = new RegExp(
+    `(?<![\\w-])${escapeRegExp(name)}(?![\\w-])${bracketed ? ' \\([^)]*\\)' : '(?!\\s*\\()'}`,
+  );
+  return text.replace(at, () => place);
+}
+
 const SHIP_SIZE: Record<ConnectionDto['shipSize'], string> = {
   small: 'Frigates only',
   medium: 'Up to battlecruisers',
@@ -290,7 +314,11 @@ export function pingNote(view: MapView, p: PingInput, key?: string): Note {
     ...(key ? { key } : {}),
     embed: {
       author: { name: view.map.name.slice(0, 256), url: mapLink(view) },
-      title: `${strategic ? 'Strategic: ' : ''}${p.title}`.slice(0, 256),
+      title:
+        `${strategic ? 'Strategic: ' : ''}${placedText(view, p.title, p.solarSystemId ?? f.formup ?? undefined)}`.slice(
+          0,
+          256,
+        ),
       ...body,
       url: mapLink(view, system),
       color: strategic ? COLORS.critical : COLORS.connection,
@@ -355,24 +383,52 @@ export function notificationNote(view: MapView, n: NotificationRaisedDto): Note 
     );
   const route = n.kind === 'route';
   const exit = route && typeof n.data?.exitSystemId === 'number' ? n.data.exitSystemId : undefined;
-  const system = n.solarSystemId ?? exit;
-  const body = lines(n.body ? n.body.slice(0, 2000) : null, [
-    ['System', system !== undefined && !route ? placeName(view, system) : null],
-    ['From', n.author?.slice(0, 100)],
-  ]);
+  const structure = n.kind === 'structure' ? structureOf(n.data) : null;
+  const system = n.solarSystemId ?? exit ?? structure?.solarSystemId;
+  const text = route && n.body ? placedText(view, n.body, exit, true) : n.body;
+  const body = structure
+    ? {
+        description: [
+          structure.trouble,
+          ...(structure.structure ? [`Structure: ${structure.structure}`] : []),
+          ...(structure.detail ? [structure.detail] : []),
+        ].join('\n'),
+      }
+    : lines(text ? text.slice(0, 2000) : null, [
+        ['System', system !== undefined && !route ? placeName(view, system) : null],
+        ['From', n.author?.slice(0, 100)],
+      ]);
   return {
     kind: NOTIFICATION_KIND[n.kind],
     ...(route ? {} : { urgent: n.severity === 'danger' }),
     ...(route && n.accountId ? { ping: { accountId: n.accountId } } : {}),
     key: `notification:${n.id}`,
     embed: {
-      title: n.title.slice(0, 256),
+      title: (structure ? placeName(view, structure.solarSystemId) : n.title).slice(0, 256),
       ...body,
       url: mapLink(view, system),
       color: route ? COLORS.exit : SEVERITY_COLOR[n.severity],
       footer: footer(view),
       timestamp: when(n.createdAt),
     },
+  };
+}
+
+/** What a structure notice carries for the message to word it (`StructureNotice.data`). */
+interface StructureData {
+  solarSystemId: number;
+  structure: string;
+  trouble: string;
+  detail: string | null;
+}
+
+function structureOf(data: NotificationRaisedDto['data']): StructureData | null {
+  if (!data || typeof data.solarSystemId !== 'number' || typeof data.trouble !== 'string') return null;
+  return {
+    solarSystemId: data.solarSystemId,
+    trouble: data.trouble,
+    structure: typeof data.structure === 'string' ? data.structure : '',
+    detail: typeof data.detail === 'string' ? data.detail : null,
   };
 }
 

@@ -35,6 +35,16 @@ export function systemShortLabel(system: MapSystemDto, map: PlaceMap): string {
   );
 }
 
+/** Whether the map shows a label on a system: a Label, its own label or a bookmark label. */
+function hasLabel(system: MapSystemDto, map: PlaceMap): boolean {
+  const known = new Set(map.systemLabels.map((l) => l.id));
+  return (
+    (system.systemLabelIds ?? []).some((id) => known.has(id)) ||
+    !!system.customLabel ||
+    !!map.bookmarkOf?.(system.solarSystemId)
+  );
+}
+
 /**
  * Who each visible system hangs off in the chain, as the shared `chainTree` walks it: breadth
  * first from the systems with status `home` (oldest first), then from the oldest system of every
@@ -78,7 +88,9 @@ function parents(map: PlaceMap): Map<number, number> {
  * The one way a message writes the place it is about:
  * - home: its name on the map and "(Home)": "Whatever Bay (Home)", or "J164751 (Home)";
  * - a system in the chain out of home: its EVE name and the way from home in the short labels the
- *   map shows on every hop, that system's included: "J164751 (WH1 > WH2)";
+ *   map shows on every hop (a hop without one by its name), that system's included when it has a
+ *   label: "J164751 (WH1 > WH2)", "Uedama (WH1)"; with nothing left, its name alone ("Amamake"
+ *   next to home);
  * - anything else (known space off the chain, a system on no map known here): its name alone.
  * No wormhole class, no other marks. `name` is the EVE name when the caller has it already.
  */
@@ -97,5 +109,7 @@ export function pingPlace(solarSystemId: number, map: PlaceMap | null, name?: st
   }
   const root = at === undefined ? undefined : byId.get(at);
   if (root?.status !== 'home' || hops.length === 0) return real;
-  return `${real} (${hops.map((hop) => systemShortLabel(hop, map)).join(' > ')})`;
+  const route = hops.map((hop) => systemShortLabel(hop, map));
+  if (!hasLabel(system, map)) route.pop();
+  return route.length > 0 ? `${real} (${route.join(' > ')})` : real;
 }

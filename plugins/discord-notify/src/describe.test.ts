@@ -149,8 +149,68 @@ describe('what notifications say', () => {
       'Loki camp\n\nKills: [zKillboard](https://zkillboard.com/system/31000003/)',
       'Armor timer\n\nSystem: Whatever Bay (Home)\nFrom: Ayla Vex',
     ]);
-    expect(embeds[0]!.title).toBe('New exit to Amamake (WH1 > WH2 > Amamake)');
+    expect(embeds[0]!.title).toBe('New exit to Amamake (WH1 > WH2)');
     expect(embeds[1]!.title).toBe('Hostile: J164751 (WH1 > WH2)');
+  });
+
+  it('names places in titles, structures and route alerts as the map does', () => {
+    const base = chain();
+    const exit = connection('x', 31000002, 30002537);
+    const v = view([...base.systems.values(), system(30002537)], [...base.connections!, exit]);
+    const raised = (over: Record<string, unknown>) =>
+      notificationNote(v, {
+        id: 'n',
+        mapId: 'm1',
+        kind: 'alert',
+        severity: 'danger',
+        title: '',
+        body: '',
+        url: null,
+        author: null,
+        createdAt: 0,
+        ...over,
+      } as never);
+
+    // A ping's title names its system with the helper, and is not written twice.
+    const hostiles = raised({ level: 'strategic', title: 'Hostiles in J164751', solarSystemId: 31000003 });
+    expect(hostiles.embed.title).toBe('Strategic: Hostiles in J164751 (WH1 > WH2)');
+    const home = raised({ level: 'peacetime', title: 'Form up in J100001 now', solarSystemId: 31000001 });
+    expect(home.embed.title).toBe('Form up in Whatever Bay (Home) now');
+    const written = raised({ title: 'Hostiles in J164751 (WH1 > WH2)', solarSystemId: 31000003 });
+    expect(written.embed.title).toBe('Hostiles in J164751 (WH1 > WH2)');
+
+    // A structure: the place as the title, the trouble, the structure and when as plain lines.
+    const fuel = raised({
+      kind: 'structure',
+      title: 'Whatever Fab: Fuel for under 2 days',
+      body: 'J100001: fuel runs out 2026-12-11 03:40 ET',
+      data: {
+        solarSystemId: 31000001,
+        structure: 'Whatever Fab',
+        trouble: 'Fuel for under 2 days',
+        detail: 'Fuel runs out 2026-12-11 03:40 ET',
+      },
+    });
+    expect(fuel.embed).toMatchObject({
+      title: 'Whatever Bay (Home)',
+      description: 'Fuel for under 2 days\nStructure: Whatever Fab\nFuel runs out 2026-12-11 03:40 ET',
+      url: 'https://beacon.example/m/home-chain?system=31000001',
+    });
+
+    // A route alert names its exit as the map does.
+    const route = raised({
+      kind: 'route',
+      severity: 'info',
+      title: 'Route to Jita: 3 jumps, high-sec only',
+      body: '3 jumps from the exit Amamake (0.4).',
+      accountId: 'a1',
+      data: { exitSystemId: 30002537, destinationSystemId: 30000142, jumps: 3, from: 'chain' },
+    });
+    expect(route.embed).toMatchObject({
+      title: 'Route to Jita: 3 jumps, high-sec only',
+      description: '3 jumps from the exit Amamake (WH1).',
+    });
+    expect(JSON.stringify([hostiles, home, fuel, route])).not.toMatch(/[·«»]/);
   });
 
   it('posts a kill as KillFeed does, solo or with a fleet', () => {

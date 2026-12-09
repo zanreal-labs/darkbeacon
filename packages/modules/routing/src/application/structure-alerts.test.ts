@@ -91,6 +91,13 @@ describe('structure alerts', () => {
       ['ally', 'Whatever Fab: Fuel for under 2 days', 'danger'],
     ]);
     expect(raised[0]!.body).toMatch(/^J164751: fuel runs out /);
+    // The parts, for Discord to word the place as the map names it.
+    expect(raised[0]!.data).toEqual({
+      solarSystemId: 31001269,
+      structure: 'Whatever Fab',
+      trouble: 'Fuel for under 2 days',
+      detail: `Fuel runs out ${new Date(NOW + 3 * DAY).toISOString().slice(0, 16).replace('T', ' ')} ET`,
+    });
     expect(await alerts.check()).toBe(0); // told once
 
     // Attacked: the armor timer, then the hull timer, each once.

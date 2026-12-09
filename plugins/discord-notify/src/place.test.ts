@@ -65,7 +65,19 @@ describe('the place a ping is about', () => {
       systems: map().systems.map((s) => ({ ...s, systemLabelIds: [] })),
       bookmarkOf: (id) => (id === 31000003 ? 'ABC-123' : null),
     });
-    expect(pingPlace(31000002, bare)).toBe('J164751 (ABC-123 > J164751)');
+    expect(pingPlace(31000002, bare)).toBe('J164751 (ABC-123)');
+  });
+
+  it('leaves an unlabelled system out of its own way, and the brackets when nothing is left', () => {
+    const exits = map({
+      systems: [...map().systems, system(30002537), system(30002768)],
+      connections: [...map().connections, link(31000001, 30002537, 3), link(31000003, 30002768, 4)],
+      nameOf: (id) => ({ ...NAMES, 30002537: 'Amamake', 30002768: 'Uedama' })[id],
+    });
+    expect(pingPlace(30002537, exits)).toBe('Amamake');
+    expect(pingPlace(30002768, exits)).toBe('Uedama (WH1)');
+    expect(pingPlace(31000002, exits)).toBe('J164751 (WH1 > WH2)');
+    expect(pingPlace(31000001, exits)).toBe('Whatever Bay (Home)');
   });
 
   it('names known space off the chain, or a system no map is known for, by its name alone', () => {

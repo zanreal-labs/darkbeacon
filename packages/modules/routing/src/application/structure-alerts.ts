@@ -19,6 +19,8 @@ export interface StructureNotice {
   body: string;
   url: null;
   author: null;
+  /** The parts, for a message to word on its own (Discord names the system as the map does). */
+  data: { solarSystemId: number; structure: string; trouble: string; detail: string };
 }
 
 export interface StructureAlertsDeps {
@@ -100,8 +102,16 @@ export class StructureAlerts {
     const maps = await this.deps.notedOn(news.map((n) => n.structure));
     let sent = 0;
     for (const { structure, trouble } of news) {
-      const body = this.body(structure, trouble);
+      const detail = this.detail(structure, trouble);
+      const system = this.deps.systemName(structure.solarSystemId) ?? `System ${structure.solarSystemId}`;
+      const body = `${system}: ${detail}`;
       const title = `${this.label(structure)}: ${TITLE[trouble]}`;
+      const data = {
+        solarSystemId: structure.solarSystemId,
+        structure: this.label(structure),
+        trouble: TITLE[trouble],
+        detail: detail.charAt(0).toUpperCase() + detail.slice(1),
+      };
       for (const { mapId } of maps.filter((m) => m.structureId === structure.structureId)) {
         await this.deps.raise({
           mapId,
@@ -111,6 +121,7 @@ export class StructureAlerts {
           body,
           url: null,
           author: null,
+          data,
         });
         sent++;
       }
@@ -125,22 +136,20 @@ export class StructureAlerts {
     return prefix && s.name.startsWith(prefix) ? s.name.slice(prefix.length) : s.name;
   }
 
-  private body(s: CorporationStructure, trouble: StructureTrouble): string {
-    const system = this.deps.systemName(s.solarSystemId) ?? `System ${s.solarSystemId}`;
+  /** What and when: "fuel runs out 2026-12-11 03:40 ET", "Armor timer, ends ...". */
+  private detail(s: CorporationStructure, trouble: StructureTrouble): string {
     const status = s.status;
-    const detail =
-      trouble === 'reinforced' || trouble === 'vulnerable'
-        ? [
-            STATE_TEXT[status.state],
-            status.stateTimerEnd !== null ? `ends ${eveTime(status.stateTimerEnd)}` : null,
-          ]
-            .filter(Boolean)
-            .join(', ')
-        : trouble === 'unanchoring' && status.unanchorsAt !== null
-          ? `unanchors ${eveTime(status.unanchorsAt)}`
-          : status.fuelExpires !== null && trouble !== 'low-power'
-            ? `fuel runs out ${eveTime(status.fuelExpires)}`
-            : 'services off';
-    return `${system}: ${detail}`;
+    return trouble === 'reinforced' || trouble === 'vulnerable'
+      ? [
+          STATE_TEXT[status.state],
+          status.stateTimerEnd !== null ? `ends ${eveTime(status.stateTimerEnd)}` : null,
+        ]
+          .filter(Boolean)
+          .join(', ')
+      : trouble === 'unanchoring' && status.unanchorsAt !== null
+        ? `unanchors ${eveTime(status.unanchorsAt)}`
+        : status.fuelExpires !== null && trouble !== 'low-power'
+          ? `fuel runs out ${eveTime(status.fuelExpires)}`
+          : 'services off';
   }
 }

@@ -331,8 +331,8 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect(post).not.toHaveProperty('content');
     // Without a way home known yet, a new exit is told as a new connection.
     expect((post!.embeds as Array<{ title: string; url: string }>).map((e) => e.title)).toEqual([
-      'New exit to Amamake (Amamake)',
-      'End of life: J100001 (Home) ↔ Amamake (Amamake)',
+      'New exit to Amamake',
+      'End of life: J100001 (Home) ↔ Amamake',
       'Ayla Vex entered the chain',
     ]);
     expect((post!.embeds as Array<{ url: string }>)[0]!.url).toBe(
