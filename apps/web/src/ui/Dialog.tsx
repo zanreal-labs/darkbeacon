@@ -151,6 +151,8 @@ export interface SheetHeaderProps extends Omit<ComponentProps<'header'>, 'title'
   summary?: ReactNode;
   /** Draws the summary in the warning colour: something there needs a look. */
   alert?: boolean;
+  /** Draws the count in the danger colour (Local: a hostile pilot is here). */
+  danger?: boolean;
   /** Before the title: Back, when there is a way back. */
   start?: ReactNode;
   /** Buttons between the title and the X. */
@@ -172,6 +174,7 @@ export function SheetHeader({
   count,
   summary,
   alert,
+  danger,
   start,
   actions,
   onClose,
@@ -200,7 +203,11 @@ export function SheetHeader({
             <D.Title className={styles.sheetTitle}>{title}</D.Title>
           ))}
         {count !== undefined && (
-          <span className={styles.sheetCount} data-zero={count === 0 || undefined}>
+          <span
+            className={styles.sheetCount}
+            data-zero={count === 0 || undefined}
+            data-danger={danger || undefined}
+          >
             {count}
           </span>
         )}

@@ -807,18 +807,13 @@
   color: var(--dbk-color-text-muted);
 }
 
-/* Local: name with corporation and alliance tickers, docked, links, compact rows. */
-/* Name and tickers on one line; the tickers give way first. */
+/* Local: one line per pilot, name and ticker, the ship's icon, links. */
+/* Name and ticker on one line; the ticker gives way first. */
 .pilotText {
   display: flex;
   align-items: baseline;
   gap: 6px;
   min-width: 0;
-}
-
-/* The standing tag before the name: the row's gap spaces it. */
-.pilotText > [data-standing] {
-  margin-right: 0;
 }
 
 .pilotGroup {
@@ -831,11 +826,26 @@
   white-space: nowrap;
 }
 
-.docked {
+.pilotShip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+  white-space: nowrap;
+}
+
+/* The ship's type, as wide as Wanderer's (120 px), then cut. */
+.pilotShipName {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pilotShip img {
   flex: none;
-  width: 13px;
-  height: 13px;
-  color: var(--dbk-color-text-subtle);
+  border-radius: 3px;
 }
 
 .pilotMore {
@@ -861,21 +871,9 @@
   }
 }
 
-.pilots[data-compact] .pilot {
-  grid-template-columns: 16px minmax(0, 1fr) auto 20px;
-  min-height: 20px;
-  padding-block: 0;
-}
-
 .pilotMore {
   width: 20px;
   height: 20px;
-}
-
-.pilotsHidden {
-  margin: var(--dbk-space-1) 0 0;
-  color: var(--dbk-color-text-subtle);
-  font-size: var(--dbk-font-size-small);
 }
 
 /* ---- System info: the system's chips and notes, read only ---- */

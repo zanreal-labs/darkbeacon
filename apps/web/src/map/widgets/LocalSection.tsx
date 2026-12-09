@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Anchor, ExternalLink, MoreHorizontal, Radio } from 'lucide-react';
+import { ExternalLink, MoreHorizontal, Radio } from 'lucide-react';
 import { buildPath, routes, type CharacterDto, type CharacterPresenceDto } from '@darkbeacon/shared';
 import { api, ApiError } from '../../lib/api';
 import { characterLinks, shipIconUrl, useEveEntities, useShipTypes } from '../../lib/characters';
@@ -22,7 +22,6 @@ import {
 } from '../../ui';
 import { seedCharacters } from '../mapState';
 import type { MapStore } from '../useMapStore';
-import { StandingMark } from './ActivitySection';
 import styles from './widgets.module.css';
 
 /**
@@ -44,14 +43,12 @@ export function usePresence(mapId: string, store: Pick<MapStore, 'seed'>) {
 
 /** Wanderer's Local widget options, kept with my preferences. */
 export interface LocalOptions {
-  /** One line per pilot, smaller portraits. */
-  compact: boolean;
   showOffline: boolean;
   /** The ship's own name instead of its type. */
   showShipName: boolean;
 }
 
-export const LOCAL_DEFAULTS: LocalOptions = { compact: false, showOffline: true, showShipName: false };
+export const LOCAL_DEFAULTS: LocalOptions = { showOffline: false, showShipName: false };
 
 const isLocalOptions = (v: unknown): v is LocalOptions =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -137,13 +134,6 @@ export function LocalMenu({
         >
           Ship names instead of types
         </MenuCheckboxItem>
-        <MenuCheckboxItem
-          checked={options.compact}
-          onCheckedChange={(on) => setOptions({ compact: on === true })}
-          onSelect={keepOpen}
-        >
-          Compact list
-        </MenuCheckboxItem>
       </MenuContent>
     </Menu>
   );
@@ -161,122 +151,116 @@ export function pilotStanding(
 
 const openOutside = (url: string) => window.open(url, '_blank', 'noopener,noreferrer');
 
-/** Corporation and alliance tickers, `[CORP] <ALLY>`. */
-function tickers(corp: string | null | undefined, alliance: string | null | undefined): string | null {
-  const parts = [corp && `[${corp}]`, alliance && `<${alliance}>`].filter(Boolean);
-  return parts.length > 0 ? parts.join(' ') : null;
+/** Pilots in Local: online ones, or everyone with "Offline pilots" on. */
+export function localPilots(
+  here: readonly CharacterPresenceDto[],
+  showOffline: boolean,
+): CharacterPresenceDto[] {
+  return showOffline ? [...here] : here.filter((c) => c.online);
 }
 
 /**
- * Tracked characters in the selected system: portrait, name with corporation and alliance, ship
- * type (or name) and docked; mine first and highlighted, then online, then offline (hidden on
- * request). Each row links to zKillboard and EveWho.
+ * Tracked characters in the selected system, one line each as in Wanderer: portrait, name, the
+ * alliance's ticker (else the corporation's), the ship's type (or name) muted and its icon, the
+ * type (and docked) in the icon's tooltip. Mine
+ * first, then online, then offline (shown only on request). Each row links to zKillboard and
+ * EveWho.
  */
 export function LocalSection({
   here,
   mine,
-  standings = new Map(),
   expired = new Set(),
 }: {
   here: CharacterPresenceDto[];
   mine: ReadonlySet<number>;
-  /** The viewer's standings: names are drawn in their colour. */
-  standings?: ReadonlyMap<number, number>;
   /** My characters whose sign-in expired: their place here is stale. */
   expired?: ReadonlySet<number>;
 }) {
   const [options] = useLocalOptions();
   const groups = useEveEntities(here.flatMap((c) => [c.corporationId, c.allianceId]));
   const ships = useShipTypes(here.map((c) => c.shipTypeId));
-  const shown = options.showOffline ? here : here.filter((c) => c.online || mine.has(c.characterId));
-  const hidden = here.length - shown.length;
-  if (here.length === 0) return <p className={styles.empty}>No pilots</p>;
-  const sorted = [...shown].sort(
+  const shown = localPilots(here, options.showOffline);
+  if (shown.length === 0) return <p className={styles.empty}>Nobody here</p>;
+  const sorted = shown.sort(
     (a, b) =>
       Number(mine.has(b.characterId)) - Number(mine.has(a.characterId)) ||
       Number(b.online) - Number(a.online) ||
       a.name.localeCompare(b.name),
   );
   return (
-    <>
-      <ul className={styles.pilots} data-compact={options.compact || undefined}>
-        {sorted.map((c) => {
-          const corp = c.corporationId ? groups.byId.get(c.corporationId) : undefined;
-          const alliance = c.allianceId ? groups.byId.get(c.allianceId) : undefined;
-          const type = c.shipTypeId !== null ? ships.get(c.shipTypeId)?.name : undefined;
-          const ship = options.showShipName ? (c.shipName ?? type) : (type ?? c.shipName);
-          const stale = expired.has(c.characterId);
-          const links = characterLinks(c.characterId);
-          const affiliation = tickers(corp?.ticker, alliance?.ticker);
-          const affiliationTitle = [corp?.name, alliance?.name].filter(Boolean).join(' · ');
-          return (
-            <li
-              key={c.characterId}
-              className={styles.pilot}
-              data-mine={mine.has(c.characterId) || undefined}
-              data-online={c.online}
-            >
-              <CharacterAvatar id={c.characterId} name={c.name} size={options.compact ? 18 : 20} />
-              <span className={styles.pilotText}>
-                <StandingMark standing={pilotStanding(c, standings)} />
-                <span className={styles.pilotName}>
-                  {c.name}
-                  {mine.has(c.characterId) && <span className="sr-only"> (you)</span>}
+    <ul className={styles.pilots}>
+      {sorted.map((c) => {
+        const group = c.allianceId
+          ? groups.byId.get(c.allianceId)
+          : c.corporationId
+            ? groups.byId.get(c.corporationId)
+            : undefined;
+        const type = c.shipTypeId !== null ? ships.get(c.shipTypeId)?.name : undefined;
+        const ship = (options.showShipName ? (c.shipName ?? type) : (type ?? c.shipName)) ?? 'Ship unknown';
+        const stale = expired.has(c.characterId);
+        const links = characterLinks(c.characterId);
+        return (
+          <li
+            key={c.characterId}
+            className={styles.pilot}
+            data-mine={mine.has(c.characterId) || undefined}
+            data-online={c.online}
+          >
+            <CharacterAvatar id={c.characterId} name={c.name} size={18} />
+            <span className={styles.pilotText}>
+              <span className={styles.pilotName}>
+                {c.name}
+                {mine.has(c.characterId) && <span className="sr-only"> (you)</span>}
+              </span>
+              {group?.ticker && (
+                <span className={styles.pilotGroup} title={group.name}>
+                  [{group.ticker}]
                 </span>
-                {affiliation && !options.compact && (
-                  <span className={styles.pilotGroup} title={affiliationTitle || undefined}>
-                    {affiliation}
-                  </span>
+              )}
+            </span>
+            {stale ? (
+              <span className="error">Sign-in expired</span>
+            ) : c.online ? (
+              <span className={styles.pilotShip}>
+                <span className={styles.pilotShipName}>{ship}</span>
+                {c.shipTypeId !== null && (
+                  <Tooltip content={c.docked ? `${type ?? ship}, docked` : (type ?? ship)}>
+                    <img
+                      src={shipIconUrl(c.shipTypeId)}
+                      alt={type ?? ship}
+                      width={18}
+                      height={18}
+                      tabIndex={0}
+                    />
+                  </Tooltip>
                 )}
               </span>
-              <span className={styles.ship}>
-                {stale ? (
-                  <span className="error">Sign-in expired</span>
-                ) : (
-                  <>
-                    {c.online && c.docked && (
-                      <Tooltip content="Docked">
-                        <Anchor className={styles.docked} aria-label="Docked" tabIndex={0} />
-                      </Tooltip>
-                    )}
-                    {c.shipTypeId !== null && c.online && (
-                      <img src={shipIconUrl(c.shipTypeId)} alt="" width={16} height={16} />
-                    )}
-                    <span title={ship && type && ship !== type ? type : undefined}>
-                      {c.online ? (ship ?? 'Ship unknown') : 'Offline'}
-                    </span>
-                  </>
-                )}
-              </span>
-              <Menu>
-                <MenuTrigger asChild>
-                  <IconButton
-                    size="sm"
-                    variant="ghost"
-                    className={styles.pilotMore}
-                    label={`Links for ${c.name}`}
-                    tooltip={false}
-                    icon={<MoreHorizontal />}
-                  />
-                </MenuTrigger>
-                <MenuContent align="end">
-                  <MenuItem icon={<ExternalLink />} onSelect={() => openOutside(links.zkill)}>
-                    zKillboard
-                  </MenuItem>
-                  <MenuItem icon={<ExternalLink />} onSelect={() => openOutside(links.evewho)}>
-                    EveWho
-                  </MenuItem>
-                </MenuContent>
-              </Menu>
-            </li>
-          );
-        })}
-      </ul>
-      {hidden > 0 && (
-        <p className={styles.pilotsHidden}>
-          {hidden} offline {hidden === 1 ? 'pilot' : 'pilots'} hidden
-        </p>
-      )}
-    </>
+            ) : (
+              <span />
+            )}
+            <Menu>
+              <MenuTrigger asChild>
+                <IconButton
+                  size="sm"
+                  variant="ghost"
+                  className={styles.pilotMore}
+                  label={`Links for ${c.name}`}
+                  tooltip={false}
+                  icon={<MoreHorizontal />}
+                />
+              </MenuTrigger>
+              <MenuContent align="end">
+                <MenuItem icon={<ExternalLink />} onSelect={() => openOutside(links.zkill)}>
+                  zKillboard
+                </MenuItem>
+                <MenuItem icon={<ExternalLink />} onSelect={() => openOutside(links.evewho)}>
+                  EveWho
+                </MenuItem>
+              </MenuContent>
+            </Menu>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

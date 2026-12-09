@@ -25,7 +25,6 @@ import {
 } from 'lucide-react';
 import type {
   CharacterDto,
-  CharacterPresenceDto,
   ConnectionDto,
   LabelDto,
   MapSystemDto,
@@ -57,7 +56,14 @@ import {
   type Area,
   type FitRoom,
 } from './layout';
-import { LocalMenu, LocalSection, pilotStanding, usePresence } from './LocalSection';
+import {
+  LocalMenu,
+  LocalSection,
+  localPilots,
+  pilotStanding,
+  useLocalOptions,
+  usePresence,
+} from './LocalSection';
 import {
   RemoveMissing,
   type SignaturePaste,
@@ -108,21 +114,6 @@ export function signaturesSummary(
     (s) => (s.kind ?? 'signature') === 'signature' && s.group === 'unknown',
   ).length;
   return { count: visibleSignatures(signatures, prefs).length, unscanned };
-}
-
-/** "1 hostile, 2 offline": what the Local title bar says about the pilots here. */
-export function localSummary(
-  here: readonly CharacterPresenceDto[],
-  standings: ReadonlyMap<number, number>,
-): { text: string; hostile: number } {
-  const hostile = here.filter((c) => (pilotStanding(c, standings) ?? 0) < 0).length;
-  const offline = here.filter((c) => !c.online).length;
-  return {
-    hostile,
-    text: [hostile > 0 && `${hostile} hostile`, offline > 0 && `${offline} offline`]
-      .filter(Boolean)
-      .join(', '),
-  };
 }
 
 /** "1 EOL, 1 crit": connections of the system that are going away. */
@@ -313,7 +304,7 @@ export function MapWidgets(props: Props) {
   const reportBadge = useCallback((id: string, badge: WidgetBadge) => {
     setBadges((current) => {
       const was = current[id];
-      return was && was.count === badge.count && was.alert === badge.alert
+      return was && was.count === badge.count && was.alert === badge.alert && was.danger === badge.danger
         ? current
         : { ...current, [id]: badge };
     });
@@ -384,7 +375,12 @@ export function MapWidgets(props: Props) {
                         <Icon aria-hidden />
                         <span aria-hidden>{SHORT[id] ?? title}</span>
                         {badge?.count ? (
-                          <span className={win.dockCount} data-alert={badge.alert || undefined} aria-hidden>
+                          <span
+                            className={win.dockCount}
+                            data-alert={badge.alert || undefined}
+                            data-danger={badge.danger || undefined}
+                            aria-hidden
+                          >
                             {badge.count}
                           </span>
                         ) : null}
@@ -446,6 +442,7 @@ function SystemWidgets({
     [signaturePaste, structurePaste],
   );
   const standings = useStandings();
+  const [localOptions] = useLocalOptions();
   const exits = useMemo(() => exitSystems(state.connections.values()), [state.connections]);
 
   // Ctrl+V anywhere on the map goes where the clipboard belongs (see useMapPaste).
@@ -460,7 +457,10 @@ function SystemWidgets({
   const signaturePrefs = useSignaturePrefs();
   const sigs = signaturesSummary(signatures, signaturePrefs);
   const here = [...state.characters.values()].filter((c) => c.solarSystemId === id);
-  const local = localSummary(here, standings);
+  // Any hostile pilot in the list turns Local's count red; no words.
+  const hostileHere = localPilots(here, localOptions.showOffline).some(
+    (c) => (pilotStanding(c, standings) ?? 0) < 0,
+  );
   const links = [...state.connections.values()].filter((c) => c.source === id || c.target === id);
   const linksText = connectionsSummary(links);
   const mine = new Set(myCharacters.map((c) => c.id));
@@ -524,9 +524,8 @@ function SystemWidgets({
         <WidgetWindow
           id="local"
           title="Local"
-          count={here.length}
-          summary={local.text || undefined}
-          alert={local.hostile > 0}
+          count={localPilots(here, false).length}
+          danger={hostileHere}
           actions={
             <LocalMenu
               mapId={mapId}
@@ -540,7 +539,6 @@ function SystemWidgets({
           <LocalSection
             here={here}
             mine={mine}
-            standings={standings}
             expired={new Set(myCharacters.filter((c) => !c.tokenValid).map((c) => c.id))}
           />
         </WidgetWindow>
