@@ -210,23 +210,23 @@ describeEachDialect('Discord notifications of a map', (t) => {
     const embed = (body.embeds as Array<Record<string, unknown>>)[0]!;
     expect(embed).toMatchObject({
       author: { name: 'Home chain' },
-      title: 'Strategic: Hostiles @everyone',
-      description: expect.stringMatching(
-        new RegExp(
-          [
-            '^Form up <@&123> now',
-            '',
-            String.raw`Formup: \[J\d+[^\]]*\]\(https://beacon\.example/m/.+\?system=31002238\)`,
-            'FC: Ayla Vex',
-            String.raw`Comms: \[Op 1\]\(https://discord\.gg/op1\)`,
-            'Doctrine: Ferox fleet$',
-          ].join('\n'),
-        ),
-      ),
+      title: 'Hostiles @everyone',
+      description: 'Form up <@&123> now',
+      fields: [
+        { name: 'Level', value: 'Strategic' },
+        {
+          name: 'Where',
+          value: expect.stringMatching(
+            /^\[J\d+[^\]]*\]\(https:\/\/beacon\.example\/m\/.+\?system=31002238\)$/,
+          ),
+        },
+        { name: 'FC', value: 'Ayla Vex' },
+        { name: 'Comms', value: '[Op 1](https://discord.gg/op1)' },
+        { name: 'Doctrine', value: 'Ferox fleet' },
+      ],
       footer: { text: expect.stringMatching(/^Sent by .+$/) },
       timestamp: expect.any(String),
     });
-    expect(embed).not.toHaveProperty('fields');
   }, 40_000);
   it('lets a map admin bind only Discord servers and channels their own Discord user manages', async () => {
     const network = new FakeNetwork();
