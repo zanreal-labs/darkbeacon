@@ -62,15 +62,32 @@ pub fn run() {
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_log::Builder::new().level(log::LevelFilter::Info).build())
         .plugin(tauri_plugin_opener::init());
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    #[cfg(target_os = "ios")]
     {
         builder = builder.plugin(tauri_plugin_notifications::init());
+    }
+    // On the Mac the plugin needs a bundled .app (the system's notification center refuses a bare
+    // binary and the plugin fails the start): `tauri dev` runs without notifications.
+    #[cfg(target_os = "macos")]
+    if in_app_bundle() {
+        builder = builder.plugin(tauri_plugin_notifications::init());
+    } else {
+        log::warn!("not a bundled .app: no notifications (tauri dev)");
     }
     builder
         .invoke_handler(tauri::generate_handler![open_external])
         .setup(setup)
         .run(tauri::generate_context!())
         .expect("Darkbeacon could not start");
+}
+
+/// Whether this run is a bundled app (`….app/Contents/MacOS/…`), not `tauri dev`'s bare binary.
+#[cfg(target_os = "macos")]
+fn in_app_bundle() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.ends_with("Contents/MacOS")))
+        .unwrap_or(false)
 }
 
 fn bridge_script(site: &Url, version: &str) -> String {
