@@ -199,7 +199,8 @@ const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
   // Text on a danger fill (the danger button, the unread count): white on the deep light red,
   // near-black on the dark theme's brighter one (6.7:1, 5.3:1 on the hovered button).
   'color-danger-contrast': ['#ffffff', '#0a0a0a'],
-  'color-warning': ['#8f5f1f', '#f2a20d'],
+  // The light warning a step darker than the old #8f5f1f: 4.5:1 on its own subtle tint (a badge).
+  'color-warning': ['#85581c', '#f2a20d'],
   'color-success': ['#2f6f50', '#62c073'],
   // A Strategic ping keeps its own red (the danger red from before the Geist steps), set apart
   // from errors so it does not move when the signal colours do.
@@ -216,8 +217,9 @@ const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
   'security-high': ['#1a7aa0', '#4dcbf5'],
   'security-low': ['#a5530a', '#d96c07'],
   'security-null': ['#8b3263', '#cf6f96'],
-  // Wormhole and special space as text: in the dark Geist's blue- and purple-900.
-  'security-wormhole': ['#5567bf', '#52a8ff'],
+  // Wormhole and special space as text: in the dark Geist's blue- and purple-900. The light
+  // wormhole blue is the old #5567bf's hue, dark enough for 4.5:1 on every node tint.
+  'security-wormhole': ['#3f4f9e', '#52a8ff'],
   'security-special': ['#7e5cb8', '#bf7af0'],
   // A status tints a whole node background. Statuses that mean a standing take the game's standing
   // colour exactly (the same hex as `standing-*`, see there): Friendly +5, Empty neutral, Warning -5,

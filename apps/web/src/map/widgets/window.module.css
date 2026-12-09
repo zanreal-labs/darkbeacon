@@ -375,9 +375,10 @@
   line-height: 15px;
 }
 
+/* The alert orange of the map's kill tags, with its own readable text in both themes. */
 .dockCount[data-alert] {
-  background: var(--dbk-status-warning);
-  color: var(--dbk-node-pill-text);
+  background: var(--dbk-node-kills);
+  color: var(--dbk-node-kills-text);
 }
 
 .dockCount[data-danger] {
