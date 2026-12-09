@@ -15,6 +15,7 @@ import {
   visibleIds,
   type Area,
   type Box,
+  type FitRoom,
   type WidgetsLayout,
 } from './layout';
 import { readStored, writeStored } from './storage';
@@ -41,8 +42,13 @@ export interface WidgetsController {
   place(id: string, box: Box, area: Area, how?: { resized?: boolean; below?: string | undefined }): void;
   /** A docked window resized by hand: the height it keeps, and the column's width. */
   resizeDocked(id: string, box: Box, area: Area): void;
-  /** Back to the content's height: one window, or every window without an id. */
+  /**
+   * Back to the content's height: one window, or every window without an id (then Signatures also
+   * takes the column's free height, from what the map shows: see `measure`).
+   */
   fit(id?: string): void;
+  /** The map's widgets say what they show (area, windows, content heights), for `fit()`. */
+  measure(room: (() => FitRoom | null) | null): void;
   /** Brings a window to the front. */
   raise(id: string): void;
   /** Wanderer's "Reset widgets": the default set, every window back in the column. */
@@ -58,6 +64,7 @@ export interface WidgetsController {
  */
 export function useWidgetsLayout(): WidgetsController {
   const [layout, setLayout] = useState<WidgetsLayout>(read);
+  const room = useRef<(() => FitRoom | null) | null>(null);
 
   const update = useCallback((change: (current: WidgetsLayout) => WidgetsLayout) => {
     setLayout((current) => {
@@ -95,9 +102,12 @@ export function useWidgetsLayout(): WidgetsController {
         }),
       fit: (id) =>
         update((current) => {
-          const next = fitToContent(current, id);
+          const next = fitToContent(current, id, (id === undefined && room.current?.()) || undefined);
           return JSON.stringify(next) === JSON.stringify(current) ? current : next;
         }),
+      measure: (fn) => {
+        room.current = fn;
+      },
       reset: () => update(() => EMPTY_LAYOUT),
       replace: (next) => update(() => parseLayout(next) ?? EMPTY_LAYOUT),
     };

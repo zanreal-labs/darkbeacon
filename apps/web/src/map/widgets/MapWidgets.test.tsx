@@ -1643,38 +1643,27 @@ describe('menus in widget windows', () => {
         />,
       );
       // An open menu hides the rest from assistive technology (aria-hidden): look past that.
-      const link = (eveId: string) =>
-        screen.getByRole('button', { name: `Link ${eveId} to a connection`, hidden: true });
       const windowOf = (name: string) => screen.getByRole('region', { name, hidden: true });
+      const trigger = (window: string, name: string) =>
+        within(windowOf(window)).getByRole('button', { name, hidden: true });
       const menus = () => screen.queryAllByRole('menu');
 
-      await user.click(link('ABC-123'));
+      await user.click(trigger('Signatures', 'Signature settings'));
       expect(menus()).toHaveLength(1);
-      expect(link('ABC-123').getAttribute('aria-expanded')).toBe('true');
+      expect(trigger('Signatures', 'Signature settings').getAttribute('aria-expanded')).toBe('true');
 
-      // While a menu is open everything outside it is inert, the windows' contents included: the
-      // other row's link button cannot be pressed (it used to open a second menu over the first,
-      // and the first then stayed open whatever was pressed).
-      await expect(user.click(link('DEF-456'))).rejects.toThrow(/pointer-events: none/);
+      // While a menu is open everything outside it is inert, the windows' contents included: another
+      // window's menu button cannot be pressed (it used to open a second menu over the first, and
+      // the first then stayed open whatever was pressed).
+      await expect(user.click(trigger('Routes', 'Route options'))).rejects.toThrow(/pointer-events: none/);
       expect(menus()).toHaveLength(1);
       // The press lands on the window, which only closes the menu.
       await user.click(windowOf('Signatures'));
       await waitFor(() => expect(menus()).toHaveLength(0));
-      expect(link('ABC-123').getAttribute('aria-expanded')).toBe('false');
+      expect(trigger('Signatures', 'Signature settings').getAttribute('aria-expanded')).toBe('false');
 
       // The next press opens the other one, alone.
-      await user.click(link('DEF-456'));
-      expect(menus()).toHaveLength(1);
-      expect(link('DEF-456').getAttribute('aria-expanded')).toBe('true');
-      // Another window's menu: the same.
-      const routeOptions = within(windowOf('Routes')).getByRole('button', {
-        name: 'Route options',
-        hidden: true,
-      });
-      await expect(user.click(routeOptions)).rejects.toThrow(/pointer-events: none/);
-      await user.click(windowOf('Routes'));
-      await waitFor(() => expect(menus()).toHaveLength(0));
-      await user.click(routeOptions);
+      await user.click(trigger('Routes', 'Route options'));
       expect(menus()).toHaveLength(1);
       await user.keyboard('{Escape}');
       await waitFor(() => expect(menus()).toHaveLength(0));

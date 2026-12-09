@@ -490,8 +490,23 @@ export function placeFloating(
   return { ...layout, boxes: { ...layout.boxes, [id]: stored }, order: raise(layout.order, id) };
 }
 
-/** Back to its content's height (a double-click on a resize corner); every window without an id. */
-export function fitToContent(layout: WidgetsLayout, id?: string): WidgetsLayout {
+/** What the map shows now: the room "Fit heights to content" hands to Signatures. */
+export interface FitRoom {
+  area: Area;
+  /** The windows shown, as `resolveBoxes` takes them. */
+  ids: readonly string[];
+  natural: Readonly<Record<string, number | undefined>>;
+}
+
+/** The window that takes the column's free height when every window is fitted. */
+const FILLS = 'signatures';
+
+/**
+ * Back to its content's height (a double-click on a resize corner); every window without an id.
+ * Fitting every window with `room` (the layout menu's "Fit heights to content"): the others fit
+ * their content and Signatures, in the column, also takes the free height left at its foot.
+ */
+export function fitToContent(layout: WidgetsLayout, id?: string, room?: FitRoom): WidgetsLayout {
   const fits = (key: string) => id === undefined || key === id;
   const caps = Object.fromEntries(Object.entries(layout.caps ?? {}).filter(([key]) => !fits(key)));
   const boxes = Object.fromEntries(
@@ -502,7 +517,29 @@ export function fitToContent(layout: WidgetsLayout, id?: string): WidgetsLayout 
     }),
   );
   const { caps: _caps, ...rest } = layout;
-  return { ...rest, boxes, ...(Object.keys(caps).length > 0 ? { caps } : {}) };
+  const fitted = { ...rest, boxes, ...(Object.keys(caps).length > 0 ? { caps } : {}) };
+  return id === undefined && room ? fillColumn(fitted, room) : fitted;
+}
+
+/**
+ * Signatures, docked, as tall as its content plus the free height below the column's last window,
+ * kept as its height (its content scrolls past it); the column then reaches the map's foot.
+ */
+function fillColumn(layout: WidgetsLayout, { area, ids, natural }: FitRoom): WidgetsLayout {
+  if (!ids.includes(FILLS) || layout.boxes[FILLS]) return layout;
+  const foot = area.height - GUTTER;
+  const lowest = (r: Resolved) => Math.max(...[...r.docked].map((d) => r.boxes[d]!.y + r.boxes[d]!.h));
+  const now = resolveBoxes(layout, area, ids, natural);
+  const free = foot - lowest(now);
+  if (free <= 0) return layout;
+  const grow = (h: number): WidgetsLayout => ({
+    ...layout,
+    caps: { ...layout.caps, [FILLS]: Math.round(h) },
+  });
+  const taller = now.boxes[FILLS]!.h + free;
+  // A window floating over the column can stack the rest differently: never past the foot.
+  const over = lowest(resolveBoxes(grow(taller), area, ids, natural)) - foot;
+  return grow(over > 0 ? Math.max(minSize(FILLS).h, taller - over) : taller);
 }
 
 /** The nearest candidate within the snap distance, or null. */
