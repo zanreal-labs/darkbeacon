@@ -129,14 +129,15 @@ a.link:hover,
 }
 
 .body {
-  color: var(--dbk-color-text-muted);
+  color: var(--dbk-color-text);
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
 
+/* Where, who and when: the secondary text colour (at least 4.5:1 on every background here). */
 .meta {
-  color: var(--dbk-color-text-subtle);
-  font-size: var(--dbk-font-size-xs);
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
 }
 
 .empty {

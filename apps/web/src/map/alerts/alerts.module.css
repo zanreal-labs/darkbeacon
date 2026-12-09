@@ -406,7 +406,7 @@
 
 .bannerBody {
   margin: 0;
-  color: var(--dbk-color-text-muted);
+  color: var(--dbk-color-text);
   overflow-wrap: anywhere;
 }
 
@@ -434,21 +434,19 @@
 
 /*
  * A ping's one line of what is set (the bell, a strategic ping on the map): its system as a name
- * that centres the map, Copy beside it only on hover, focus or a long press, then FC, doctrine,
- * comms and the time, separated by dots.
+ * that centres the map (with Copy right after it on the map's card), then FC, doctrine, comms and
+ * the time, separated by dots. A part never breaks inside; a long doctrine or comms is cut short.
  */
-.meta {
-  overflow-wrap: anywhere;
+.metaPart {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
 }
 
 .metaSystem {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-.metaSystem > button,
-.metaSystem > b {
   padding: 0;
   border: 0;
   background: none;
@@ -457,34 +455,24 @@
   font-weight: 600;
 }
 
-.metaSystem > button {
+button.metaSystem {
   cursor: pointer;
 }
 
-.metaSystem > button:hover {
+button.metaSystem:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
+/* Copy, inline after the system name, the size of the line. */
 .metaCopy {
-  position: absolute;
-  z-index: 1;
-  top: 50%;
-  left: 100%;
-  display: none;
-  transform: translateY(-50%);
+  margin-left: 2px;
+  vertical-align: middle;
 }
 
-.metaCopy button {
-  width: 22px;
-  height: 22px;
-  background: var(--dbk-color-surface-raised);
-}
-
-.metaSystem:hover .metaCopy,
-.metaSystem:focus-within .metaCopy,
-.metaSystem[data-copy] .metaCopy {
-  display: inline-flex;
+.metaPart .metaCopy button {
+  width: 20px;
+  height: 20px;
 }
 
 .metaLink {

@@ -359,11 +359,14 @@ back to what opened it (the bell's button for the bell, the system for its menu)
   times a minute, 2 of them strategic; a refusal is said in the dialog.
 - Two levels, peacetime first. A preset keeps its level; the review and the custom message switch
   it (for someone who may not send strategic pings there is no choice, and it goes as peacetime).
-- A ping reads simply everywhere: its title (the level as its dot's colour, strategic red), its
-  message, and one line of only what is set: its system (Formup, else the system it is about; a
-  click centres the map, Copy on hover or a long press), "FC <name>" (or "by <sender>" without
-  one), doctrine, comms (links open) and the time, "20:03 EVE"; in the bell the map's name ends it
-  off that map. No chip, no grid, no Type.
+- A ping reads simply everywhere, like any bell entry: its title in bold (the level as its dot's
+  colour, strategic red), its message in the text colour, and one line of only what is set in the
+  secondary text colour: its system (Formup, else the system it is about; a click centres the
+  map), "FC <name>" (or "by <sender>" without one), doctrine, comms (links open) and the time in
+  EVE time ("20:03 EVE" today, "yesterday 20:03 EVE", else "8 Dec 20:03 EVE"); in the bell the
+  map's name ends it off that map. The line breaks only between its parts, never inside one. On
+  the map's strategic card Copy system name follows the system inline; the bell has none (the
+  system there is the way to the map). No chip, no grid, no Type.
 - In the bell every notification has an X: one tap takes it out of my bell on every device;
   "Clear all" takes them all, with Undo. Unread ones are tinted and the badge counts them.
 - A strategic ping opens on every viewer's map for 5 minutes, under the top bar between the

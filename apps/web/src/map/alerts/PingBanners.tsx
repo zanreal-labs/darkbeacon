@@ -94,7 +94,7 @@ export function PingBanners({
             <p className={styles.bannerTitle}>{ping.title}</p>
             {ping.body && <p className={styles.bannerBody}>{ping.body}</p>}
             <footer className={styles.bannerMeta}>
-              <PingMeta ping={ping} now={now} systemName={systemName} onSystem={onSelectSystem} />
+              <PingMeta ping={ping} now={now} systemName={systemName} onSystem={onSelectSystem} copy />
             </footer>
           </article>
         );
