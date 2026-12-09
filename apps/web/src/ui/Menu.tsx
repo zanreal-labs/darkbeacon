@@ -1,22 +1,33 @@
 'use client';
 
-import { useCallback, useState, type ComponentProps, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useState,
+  type ComponentProps,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { DropdownMenu as D } from 'radix-ui';
-import { Check, ChevronRight } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { KbdGroup } from './Badge';
+import { Button, type ButtonVariant } from './Button';
 import { cx } from './cx';
 import { DismissContext, mergeRefs, useDismissOnOutsidePress } from './dismiss';
 import styles from './overlay.module.css';
 
 /*
- * Dropdown menus. Items take an optional lucide icon, a keyboard shortcut hint and
- * `tone="danger"` for destructive actions. (The map's right-click menu is
+ * Dropdown menus. Items take an optional lucide icon, a keyboard shortcut hint, quiet `trailing`
+ * text (a count) and `tone="danger"` for destructive actions. (The map's right-click menu is
  * `components/ContextMenu`, opened at the pointer.)
  */
 
 interface ItemExtras {
   icon?: ReactNode;
   shortcut?: string;
+  /** Quiet text at the row's end, e.g. how many there are behind it. */
+  trailing?: ReactNode;
   tone?: 'default' | 'danger';
 }
 
@@ -41,7 +52,63 @@ export function Menu({ open: openProp, defaultOpen, onOpenChange, ...props }: Co
 export const MenuTrigger = D.Trigger;
 export const MenuGroup = D.Group;
 export const MenuRadioGroup = D.RadioGroup;
-export const MenuSub = D.Sub;
+
+/** Phones, where a submenu beside its menu has no room (the account menu's `phoneOnly` width). */
+const PHONE_QUERY = '(max-width: 767px)';
+
+/** Where a submenu opened on a phone covers its menu, measured from the row that opened it. */
+interface InPlace {
+  sideOffset: number;
+  alignOffset: number;
+  width: number;
+  height: number;
+}
+
+const SubContext = createContext<{
+  close(): void;
+  inPlace: InPlace | null;
+  measure(row: HTMLElement): void;
+} | null>(null);
+
+/**
+ * Radix's submenu, which a back row can close (MenuSubContent's `inPlaceOnPhone`), and which on a
+ * phone knows where its menu is.
+ */
+export function MenuSub({
+  open: openProp,
+  defaultOpen,
+  onOpenChange,
+  ...props
+}: ComponentProps<typeof D.Sub>) {
+  const [inner, setInner] = useState(defaultOpen ?? false);
+  const [inPlace, setInPlace] = useState<InPlace | null>(null);
+  const open = openProp ?? inner;
+  const change = useCallback(
+    (next: boolean) => {
+      setInner(next);
+      onOpenChange?.(next);
+    },
+    [onOpenChange],
+  );
+  const close = useCallback(() => change(false), [change]);
+  const measure = useCallback((row: HTMLElement) => {
+    const menu = row.closest<HTMLElement>('[role="menu"]');
+    if (!menu || !window.matchMedia?.(PHONE_QUERY).matches) return setInPlace(null);
+    const r = row.getBoundingClientRect();
+    const m = menu.getBoundingClientRect();
+    setInPlace({
+      sideOffset: m.left - r.right,
+      alignOffset: m.top - r.top,
+      width: m.width,
+      height: m.height,
+    });
+  }, []);
+  return (
+    <SubContext.Provider value={{ close, inPlace, measure }}>
+      <D.Sub open={open} onOpenChange={change} {...props} />
+    </SubContext.Provider>
+  );
+}
 
 export function MenuContent({
   className,
@@ -68,6 +135,7 @@ export function MenuContent({
 export function MenuItem({
   icon,
   shortcut,
+  trailing,
   tone,
   href,
   children,
@@ -78,6 +146,7 @@ export function MenuItem({
     <>
       {icon}
       <span>{children}</span>
+      {trailing !== undefined && <span className={styles.trailing}>{trailing}</span>}
       {shortcut && <KbdGroup className={styles.shortcut} keys={shortcut} />}
     </>
   );
@@ -132,14 +201,25 @@ export function MenuRadioItem({
 
 export function MenuSubTrigger({
   icon,
+  trailing,
   children,
   className,
+  onClick,
   ...props
 }: ComponentProps<typeof D.SubTrigger> & ItemExtras) {
+  const sub = useContext(SubContext);
   return (
-    <D.SubTrigger className={cx(styles.item, className)} {...props}>
+    <D.SubTrigger
+      className={cx(styles.item, className)}
+      onClick={(e: MouseEvent<HTMLDivElement>) => {
+        sub?.measure(e.currentTarget);
+        onClick?.(e);
+      }}
+      {...props}
+    >
       {icon}
       <span>{children}</span>
+      {trailing !== undefined && <span className={styles.trailing}>{trailing}</span>}
       <span className={styles.itemIndicator}>
         <ChevronRight />
       </span>
@@ -147,16 +227,80 @@ export function MenuSubTrigger({
   );
 }
 
-export function MenuSubContent({ className, ...props }: ComponentProps<typeof D.SubContent>) {
+/**
+ * A submenu's panel, beside its row. With `inPlaceOnPhone` (a label for its back row), a tap on a
+ * phone opens it over its menu instead, as wide and as tall, a back row first: like the map's
+ * menus on phones, where a submenu replaces the rows.
+ */
+export function MenuSubContent({
+  className,
+  inPlaceOnPhone,
+  style,
+  children,
+  ...props
+}: ComponentProps<typeof D.SubContent> & { inPlaceOnPhone?: string }) {
+  const sub = useContext(SubContext);
+  const place = inPlaceOnPhone ? sub?.inPlace : null;
   return (
     <D.Portal>
       <D.SubContent
         className={cx(styles.surface, className)}
-        sideOffset={4}
+        sideOffset={place ? place.sideOffset : 4}
+        alignOffset={place?.alignOffset}
+        avoidCollisions={!place}
         collisionPadding={8}
+        style={place ? { ...style, width: place.width, minHeight: place.height } : style}
         {...props}
-      />
+      >
+        {place && (
+          <D.Item
+            className={cx(styles.item, styles.back)}
+            onSelect={(e) => {
+              e.preventDefault();
+              sub?.close();
+            }}
+          >
+            <ChevronLeft />
+            <span>{inPlaceOnPhone}</span>
+          </D.Item>
+        )}
+        {children}
+      </D.SubContent>
     </D.Portal>
+  );
+}
+
+/**
+ * A real button in a menu (the action at the foot of a list, e.g. Link character): the design
+ * system's Button to the eye, a menu item to the arrow keys. `href` makes it a plain link (full
+ * page navigation, e.g. OAuth).
+ */
+export function MenuButton({
+  icon,
+  href,
+  variant = 'secondary',
+  children,
+  className,
+  ...props
+}: Omit<ComponentProps<typeof D.Item>, 'asChild'> & {
+  icon?: ReactNode;
+  href?: string;
+  variant?: ButtonVariant;
+}) {
+  return (
+    <div className={cx(styles.menuButton, className)}>
+      <D.Item asChild {...props}>
+        {href ? (
+          <Button variant={variant} block icon={icon} asChild>
+            <a href={href}>{children}</a>
+          </Button>
+        ) : (
+          <Button variant={variant} block icon={icon}>
+            {children}
+          </Button>
+        )}
+      </D.Item>
+    </div>
   );
 }
 

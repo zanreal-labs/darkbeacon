@@ -1,28 +1,27 @@
 'use client';
 
-import { usePathname, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { KeyRound, LogOut, Palette, Plus, Settings, Sparkles, UsersRound } from 'lucide-react';
 import type { MeDto } from '@darkbeacon/shared';
 import { accessHref, activeCharacter, lockedFeatures } from '../lib/access';
 import { accountImage } from '../lib/account';
-import { relinkHref } from '../lib/scope-health';
+import { charactersNeedingAttention, relinkHref } from '../lib/scope-health';
 import { useLogout, useMe, useProviders } from '../lib/session';
 import {
   Avatar,
   Badge,
   CharacterAvatar,
   Menu,
+  MenuButton,
   MenuContent,
   MenuGroup,
   MenuItem,
-  MenuLabel,
   MenuSeparator,
   MenuSub,
   MenuSubContent,
   MenuSubTrigger,
   MenuTrigger,
 } from '../ui';
-import { MAP_CHARACTERS_EVENT } from '../map/characters/useMapCharacters';
 import { SupportMenuItems } from './HelpMenu';
 import { ThemeRadioItems } from './ThemeMenu';
 import styles from './AppShell.module.css';
@@ -35,12 +34,11 @@ export function eveLinkHref(returnTo = '/characters'): string {
 }
 
 /**
- * Avatar button with the account, its EVE characters (and, on a map, who of them and everyone else
- * is tracked there) and sign out. `me` is the server's copy.
+ * Avatar button with the account, its EVE characters behind one Characters row (a submenu; on a
+ * phone it opens over the menu, with a back row) and sign out. `me` is the server's copy.
  */
 export function AccountMenu({ me: rendered }: { me: MeDto }) {
   const router = useRouter();
-  const onMap = /^\/m\/[^/]+\/?$/.test(usePathname() ?? '');
   const logout = useLogout();
   const providers = useProviders();
   const me = useMe().data ?? rendered;
@@ -49,6 +47,57 @@ export function AccountMenu({ me: rendered }: { me: MeDto }) {
   // What the active character's EVE access could still unlock, on its Access page.
   const active = activeCharacter(me);
   const locked = active && providers.data?.eve ? lockedFeatures(active) : [];
+  // Characters whose sign-in needs linking again: the Characters row says so before it opens.
+  const attention = charactersNeedingAttention(me);
+  const relink = attention.length > 0 && (
+    <Badge tone={attention.some((a) => a.expired) ? 'danger' : 'warning'}>Re-link</Badge>
+  );
+
+  const characterRows = (
+    <>
+      <MenuGroup>
+        {characters.length === 0 && <div className={styles.menuNote}>No characters linked yet.</div>}
+        {characters.map((c) => (
+          <MenuItem
+            key={c.id}
+            icon={<CharacterAvatar id={c.id} name={c.name} size={20} />}
+            onSelect={() => router.push('/characters')}
+          >
+            <span className={styles.menuCharacter}>
+              {c.name}
+              {c.id === main?.id && <Badge tone="accent">Main</Badge>}
+              {!c.tokenValid && <Badge tone="danger">Re-link</Badge>}
+              {c.tokenValid && (c.missingScopes?.length ?? 0) > 0 && <Badge tone="warning">Re-link</Badge>}
+            </span>
+          </MenuItem>
+        ))}
+        {active && locked.length > 0 && (
+          <MenuItem icon={<KeyRound />} onSelect={() => router.push(accessHref(active.id))}>
+            <span className={styles.menuCharacter}>
+              Unlock more features
+              <Badge tone="accent">{locked.length}</Badge>
+            </span>
+          </MenuItem>
+        )}
+      </MenuGroup>
+      {providers.data?.eve && (
+        <>
+          <MenuSeparator />
+          <MenuButton icon={<Plus />} href={eveLinkHref()}>
+            Link character
+          </MenuButton>
+        </>
+      )}
+    </>
+  );
+  const charactersLabel = (
+    <span className={styles.menuCharacter}>
+      Characters
+      {relink}
+    </span>
+  );
+  const count = characters.length > 0 ? characters.length : undefined;
+
   return (
     <Menu>
       <MenuTrigger className={styles.accountTrigger} aria-label={`Account: ${account.name}`}>
@@ -59,56 +108,18 @@ export function AccountMenu({ me: rendered }: { me: MeDto }) {
           <Avatar src={accountImage(me)} name={account.name} size={36} />
           <div className={styles.accountHeading}>
             <strong>{account.name}</strong>
-            <span className="muted">
-              {providers.data?.loginMethod === 'eve'
-                ? 'EVE Online'
-                : account.discordId
-                  ? 'Discord'
-                  : 'Local account'}
-            </span>
             <span className="muted">{ROLE_LABEL[account.instanceRole]}</span>
           </div>
         </div>
         <MenuSeparator />
-        <MenuLabel>EVE characters</MenuLabel>
-        <MenuGroup>
-          {characters.length === 0 && <div className={styles.menuNote}>No characters linked yet.</div>}
-          {characters.map((c) => (
-            <MenuItem
-              key={c.id}
-              icon={<CharacterAvatar id={c.id} name={c.name} size={20} />}
-              onSelect={() => router.push('/characters')}
-            >
-              <span className={styles.menuCharacter}>
-                {c.name}
-                {c.id === main?.id && <Badge tone="accent">Main</Badge>}
-                {!c.tokenValid && <Badge tone="danger">Re-link</Badge>}
-                {c.tokenValid && (c.missingScopes?.length ?? 0) > 0 && <Badge tone="warning">Re-link</Badge>}
-              </span>
-            </MenuItem>
-          ))}
-          {active && locked.length > 0 && (
-            <MenuItem icon={<KeyRound />} onSelect={() => router.push(accessHref(active.id))}>
-              <span className={styles.menuCharacter}>
-                Unlock more features
-                <Badge tone="accent">{locked.length}</Badge>
-              </span>
-            </MenuItem>
-          )}
-          {providers.data?.eve && (
-            <MenuItem icon={<Plus />} href={eveLinkHref()}>
-              Link EVE character
-            </MenuItem>
-          )}
-          {onMap && (
-            <MenuItem
-              icon={<UsersRound />}
-              onSelect={() => window.dispatchEvent(new CustomEvent(MAP_CHARACTERS_EVENT))}
-            >
-              Characters on this map
-            </MenuItem>
-          )}
-        </MenuGroup>
+        <MenuSub>
+          <MenuSubTrigger icon={<UsersRound />} trailing={count}>
+            {charactersLabel}
+          </MenuSubTrigger>
+          <MenuSubContent className={styles.charactersMenu} inPlaceOnPhone="Characters">
+            {characterRows}
+          </MenuSubContent>
+        </MenuSub>
         <MenuSeparator />
         <MenuItem icon={<Settings />} onSelect={() => router.push('/account')}>
           Account settings
@@ -117,7 +128,7 @@ export function AccountMenu({ me: rendered }: { me: MeDto }) {
           <MenuSubTrigger icon={<Palette />} className={styles.phoneOnly}>
             Theme
           </MenuSubTrigger>
-          <MenuSubContent>
+          <MenuSubContent inPlaceOnPhone="Theme">
             <ThemeRadioItems />
           </MenuSubContent>
         </MenuSub>
