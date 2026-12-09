@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useId, useMemo, useState, type FormEvent } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   SITE_CHECK_GROUP_LABEL,
@@ -18,12 +18,10 @@ import {
 import {
   Button,
   ConfirmDialog,
-  cx,
   Field,
   IconButton,
   Input,
   Select,
-  Skeleton,
   SkeletonRows,
   Tooltip,
   useToast,
@@ -33,10 +31,11 @@ import type { MapState } from '../mapState';
 import { systemDisplayName } from '../SystemNode';
 import { useBookmarkLabels } from '../useBookmarkLabels';
 import { useMapPreferences } from '../useMapPreferences';
-import { DesignationPill } from '../widgets/SystemDetails';
 import { WidgetWindow } from '../widgets/WidgetWindow';
 import {
   breakdownText,
+  breakdownWorthSaying,
+  isClosed,
   jumpsText,
   matchesCheck,
   validityBasis,
@@ -89,16 +88,6 @@ function sitesWord(group: SiteCheckDto['group'], count = 1): string {
   return group ? `${SITE_CHECK_GROUP_LABEL[group].toLowerCase()} ${site}` : site;
 }
 
-/** The time, once a minute: the ways' hours count down while the window is open. */
-function useMinute(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
-
 const newId = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID().slice(0, 8)
@@ -114,14 +103,16 @@ interface Props {
 }
 
 /**
- * Site checks (a map widget): each of the viewer's checks with how many sites answer it, by
- * distance from home and by the hole out of home they hang off, then the systems themselves, each
- * with the time its way is likely to stay open. A click on one shows its way on the map; the copy
- * button puts its real name on the clipboard.
+ * Site checks (a map widget): each of the viewer's checks as one line ("Gas within 3 jumps") with
+ * how many sites answer it, the breakdown by distance and hole out of home when it says more than
+ * the rows, then the systems themselves: the name and its sites, and under it how far ("1 jump via
+ * WH3") and the time its way is likely to stay open when that is known. Nothing behind a closed
+ * connection is counted. A click on a system's name shows its way on the map; the copy button
+ * after it puts its real name on the clipboard.
  */
 export function ChecksWidget({ checks, state, universe, systemLabels, loaded }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
-  const now = useMinute();
+  const now = checks.now;
   const total = checks.results.reduce((sum, r) => sum + r.total, 0);
   const full = checks.checks.length >= SITE_CHECKS_MAX;
 
@@ -238,7 +229,7 @@ export function ChecksWidget({ checks, state, universe, systemLabels, loaded }: 
 /**
  * One tap adds a check of a category within `QUICK_JUMPS` of home ("Gas ≤3j"), for each category
  * the pilot does not count yet (in the empty window, else after the checks); the jumps can then be
- * typed on the check's row.
+ * changed in the check's editor.
  */
 function QuickAdds({ checks }: { checks: SiteChecksState }) {
   const toast = useToast();
@@ -279,52 +270,6 @@ function QuickAdds({ checks }: { checks: SiteChecksState }) {
   );
 }
 
-/**
- * Jumps typed in (the phone opens its number pad): digits only, kept on Enter or when the field is
- * left, back to the value on Escape or when nothing valid was typed. Keyed by the value, so a
- * saved change shows.
- */
-function JumpsInput({
-  value,
-  label,
-  onCommit,
-  className,
-}: {
-  value: number;
-  label: string;
-  onCommit(jumps: number): void;
-  className?: string;
-}) {
-  const [text, setText] = useState(String(value));
-  const commit = () => {
-    const jumps = parseJumps(text);
-    setText(String(jumps ?? value));
-    if (jumps !== null && jumps !== value) onCommit(jumps);
-  };
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      commit();
-    } else if (e.key === 'Escape') setText(String(value));
-  };
-  return (
-    <Input
-      size="sm"
-      mono
-      className={cx(styles.jumps, className)}
-      inputMode="numeric"
-      pattern="[0-9]*"
-      maxLength={2}
-      enterKeyHint="done"
-      aria-label={label}
-      value={text}
-      onChange={(e) => setText(e.target.value.replace(/\D/g, ''))}
-      onBlur={commit}
-      onKeyDown={onKeyDown}
-    />
-  );
-}
-
 /** Where the checks count from: the map's home unless the viewer picked another system on the map. */
 function HomeLine({
   checks,
@@ -345,8 +290,11 @@ function HomeLine({
   const options = useMemo(
     () => [
       {
+        // One short line: "From Whatever Bay (home)".
         value: 'map',
-        label: mapHome ? `${name(mapHome)}, the map's home` : "The map's home",
+        label: mapHome
+          ? `${systemDisplayName(mapHome, universe.get(mapHome.solarSystemId))} (home)`
+          : "The map's home",
       },
       ...[...state.systems.values()]
         .filter((s) => s.visible && s.solarSystemId !== checks.mapHome)
@@ -396,28 +344,11 @@ function CheckBlock({
   now: number;
   onEdit(): void;
 }) {
-  const toast = useToast();
-  const breakdown = breakdownText(result, nameOf);
-  const setJumps = (maxJumps: number) =>
-    void checks
-      .save(checks.checks.map((c) => (c.id === result.check.id ? { ...c, maxJumps } : c)))
-      .catch(() => toast({ title: 'The check was not saved', tone: 'danger' }));
+  const title = checkTitle(result.check);
   return (
-    <section className={styles.check} aria-label={checkTitle(result.check)}>
+    <section className={styles.check} aria-label={title}>
       <header className={styles.checkHead}>
-        <span className={styles.checkTitle}>{checkWhat(result.check)}</span>
-        <span className={styles.within} aria-hidden>
-          ≤
-        </span>
-        <JumpsInput
-          key={result.check.maxJumps}
-          value={result.check.maxJumps}
-          label={`Jumps from home for ${checkWhat(result.check)}`}
-          onCommit={setJumps}
-        />
-        <span className={styles.within} aria-hidden>
-          j
-        </span>
+        <span className={styles.checkTitle}>{title}</span>
         <span className={styles.checkTotal} data-none={result.total === 0 || undefined}>
           {result.total}
         </span>
@@ -433,7 +364,10 @@ function CheckBlock({
         </p>
       ) : (
         <>
-          <p className={styles.breakdown}>{breakdown}</p>
+          {/* Only when it says more than the rows: several distances or holes out of home. */}
+          {breakdownWorthSaying(result) && (
+            <p className={styles.breakdown}>{breakdownText(result, nameOf)}</p>
+          )}
           <ul className={styles.results}>
             {result.systems.map((s) => (
               <ResultRow
@@ -454,6 +388,11 @@ function CheckBlock({
   );
 }
 
+/**
+ * One system that answers a check: its name (a click shows its way on the map) with the copy button
+ * right after it and its sites on the right, and under it, muted, how far it is ("1 jump via WH3")
+ * and "~3h" while the time the way holds is known.
+ */
 function ResultRow({
   system,
   checkId,
@@ -480,10 +419,10 @@ function ResultRow({
   const where =
     reach.jumps === 0
       ? 'home'
-      : `${reach.jumps}j${reach.branch !== null ? ` via ${nameOf(reach.branch)}` : ''}`;
+      : `${jumpsText(reach.jumps)}${reach.branch !== null ? ` via ${nameOf(reach.branch)}` : ''}`;
 
   // The hole that closes first names its far side; holes at critical mass on the way are said too.
-  const expiry = reach.expiry;
+  const expiry = reach.expiry && !isClosed(reach.expiry.at, now) ? reach.expiry : null;
   const holeInto = (connectionId: string) => {
     const at = reach.connections.indexOf(connectionId);
     return at >= 0 ? nameOf(reach.systems[at + 1]!) : 'the next system';
@@ -495,21 +434,22 @@ function ResultRow({
 
   return (
     <li className={styles.result} data-active={active || undefined}>
-      <button
-        type="button"
-        className={styles.resultButton}
+      <Button
+        variant="ghost"
+        size="sm"
+        className={styles.resultName}
         aria-pressed={active}
         title={sites}
         onClick={() => checks.pick(active ? null : { checkId, solarSystemId: id })}
       >
-        <DesignationPill info={info} />
-        <span className={styles.resultName}>{shown}</span>
-        <span className={styles.resultWhere}>{where}</span>
-        <span className={styles.resultCount} aria-label={`${system.count} sites`}>
-          {system.count}
-        </span>
-      </button>
-      {expiry ? (
+        {shown}
+      </Button>
+      {info && <CopySystemName name={info.name} tooltipSide="left" />}
+      <span className={styles.resultCount}>
+        {system.count} {system.count === 1 ? 'site' : 'sites'}
+      </span>
+      <span className={styles.resultWhere}>{where}</span>
+      {expiry && (
         <Tooltip content={validityBasis(expiry, holeInto(expiry.connectionId), now, critical)} side="left">
           <span
             className={styles.validity}
@@ -519,12 +459,7 @@ function ResultRow({
             {validityText(expiry.at, now)}
           </span>
         </Tooltip>
-      ) : expiry === null && !checks.timed ? (
-        <Skeleton width={26} height={10} style={{ justifySelf: 'end' }} />
-      ) : (
-        <span className={styles.validity} aria-hidden />
       )}
-      {info && <CopySystemName name={info.name} tooltipSide="left" />}
     </li>
   );
 }
@@ -618,7 +553,7 @@ function CheckEditor({
         <Field label="Category">
           <Select size="sm" value={group} options={GROUP_OPTIONS} onValueChange={setGroup} />
         </Field>
-        <Field label="Jumps from home" hint="0 is home only">
+        <Field label="Jumps" hint="0 is home only">
           <Input
             size="sm"
             mono

@@ -17,7 +17,16 @@ import {
   STORED_CHECK,
   TYB,
 } from './chainFixture';
-import { breakdownText, connectionExpiry, reachFrom, runCheck, validityBasis, validityText } from './compute';
+import {
+  breakdownText,
+  breakdownWorthSaying,
+  connectionExpiry,
+  isClosed,
+  reachFrom,
+  runCheck,
+  validityBasis,
+  validityText,
+} from './compute';
 
 /*
  * Site checks on a real chain (see chainFixture): the report was "no gas site within 3 jumps" with
@@ -201,5 +210,78 @@ describe('the time each way holds', () => {
       'At most 3 h left on this way: the hole into J132048 was marked EOL 1 h ago (EOL lasts at most 4 h). ' +
         'Critical mass on the hole into J132048: it may close sooner.',
     );
+  });
+});
+
+describe('a closed connection on the way', () => {
+  // Gas within 3 jumps from home: both gas sites in J154642 (1 jump via WH3), two more in J132048
+  // (2 jumps via WH3), behind home's hole into WH3.
+  const all = [...chainSignatures, ...laterSignatures];
+  const gasFrom = (connections: readonly ConnectionDto[], now = NOW) =>
+    runCheck(
+      check({}),
+      reachFrom(HOME, chainSystems, connections, (c) => connectionExpiry(c, undefined), now),
+      all,
+    );
+  const closing = (patch: Partial<ConnectionDto>) =>
+    chainConnections.map((c) => (c.id === 'home-wh3' ? { ...c, ...patch } : c));
+
+  it('counts everything while the way is open', () => {
+    expect(gasFrom(chainConnections).total).toBe(4);
+  });
+
+  it('marked expired (collapsed): nothing behind it is counted or broken down, and no row says closed', () => {
+    const gas = gasFrom(closing({ timeStatus: 'eol', lifetime: { mark: 'expired', at: NOW - 60_000 } }));
+    expect(gas.total).toBe(0);
+    expect(gas.distances).toEqual([]);
+    expect(gas.systems).toEqual([]);
+    expect(breakdownText(gas, nameOf)).toBe('');
+  });
+
+  it('EOL for more than 4 hours, or past its lifetime: closed, the same as the validity mark says', () => {
+    const eol = closing({ timeStatus: 'eol', eolAt: NOW - 4 * HOUR - 1 });
+    expect(gasFrom(eol).total).toBe(0);
+    const expiry = connectionExpiry(
+      eol.find((c) => c.id === 'home-wh3')!,
+      undefined,
+    )!;
+    expect(isClosed(expiry.at, NOW)).toBe(true);
+    expect(validityText(expiry.at, NOW)).toBe('closed');
+
+    const old = chainConnections.find((c) => c.id === 'home-wh3')!;
+    const lifetime = {
+      wormholeType: 'D845',
+      time: { firstSeenAt: NOW - 17 * HOUR, lifetimeHours: 16, lifetimeFrom: 'type' as const },
+    };
+    const pastLife = runCheck(
+      check({}),
+      reachFrom(
+        HOME,
+        chainSystems,
+        chainConnections,
+        (c) => connectionExpiry(c, c.id === old.id ? lifetime : undefined),
+        NOW,
+      ),
+      all,
+    );
+    expect(pastLife.total).toBe(0);
+  });
+
+  it('EOL with time left still counts, until the minute it closes', () => {
+    const eol = closing({ timeStatus: 'eol', eolAt: NOW - 3 * HOUR });
+    expect(gasFrom(eol).total).toBe(4);
+    expect(gasFrom(eol, NOW + HOUR).total).toBe(0);
+  });
+
+  it('a closed hole further out cuts off only what is behind it', () => {
+    const cut = chainConnections.map((c) =>
+      c.id === 'wh3-c2' ? { ...c, lifetime: { mark: 'expired' as const, at: NOW - 1 } } : c,
+    );
+    const gas = gasFrom(cut);
+    expect(gas.total).toBe(2);
+    expect(gas.systems.map((s) => s.solarSystemId)).toEqual([J154642]);
+    // One distance through one hole: the rows say it all, no breakdown line.
+    expect(breakdownWorthSaying(gas)).toBe(false);
+    expect(breakdownWorthSaying(gasFrom(chainConnections))).toBe(true);
   });
 });

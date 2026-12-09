@@ -99,12 +99,15 @@ export interface Reach {
  * Every visible system the map's connections reach from `home`, by fewest jumps (stargates and
  * bridges count as jumps too; hidden systems are never routed through). Among ways of equal length
  * the one whose earliest closing is latest wins, so a pilot is shown the way most likely to hold.
+ * With `now`, a connection already closed then (`isClosed`: EOL for over 4 hours, marked expired,
+ * past its lifetime) is no way at all: nothing behind it is in reach through it.
  */
 export function reachFrom(
   home: number | null,
   systems: ReadonlyMap<number, Pick<MapSystemDto, 'solarSystemId' | 'visible'>>,
   connections: Iterable<ExpiryConnection & Pick<ConnectionDto, 'source' | 'target'>>,
   expiryOf: (connection: ExpiryConnection) => Expiry | null | undefined,
+  now?: number,
 ): Map<number, Reach> {
   const reach = new Map<number, Reach>();
   if (home === null || !systems.get(home)?.visible) return reach;
@@ -115,8 +118,12 @@ export function reachFrom(
     list.push({ to, connection });
     links.set(from, list);
   };
+  const expiries = new Map<string, Expiry | null | undefined>();
   for (const c of connections) {
     if (c.source === c.target) continue;
+    const own = expiryOf(c);
+    if (now !== undefined && own && isClosed(own.at, now)) continue;
+    expiries.set(c.id, own);
     link(c.source, c.target, c);
     link(c.target, c.source, c);
   }
@@ -138,7 +145,7 @@ export function reachFrom(
       const at = reach.get(from)!;
       for (const { to, connection } of links.get(from) ?? []) {
         if (reach.has(to)) continue;
-        const own = expiryOf(connection);
+        const own = expiries.get(connection.id);
         const expiry = earliest(
           at.expiry,
           own === undefined ? undefined : own && { ...own, connectionId: connection.id },
@@ -280,6 +287,15 @@ export function runCheck(
 export const jumpsText = (jumps: number) => `${jumps} jump${jumps === 1 ? '' : 's'}`;
 
 /**
+ * Whether the breakdown says more than the systems' rows: sites at more than one distance, or
+ * behind more than one hole out of home. One distance through one hole only repeats the rows.
+ */
+export function breakdownWorthSaying(result: CheckResult): boolean {
+  const branches = new Set(result.distances.flatMap((d) => d.branches.map((b) => b.branch)));
+  return result.distances.length > 1 || branches.size > 1;
+}
+
+/**
  * The breakdown in one line, as a pilot says it: "3 in home, 8 at 1 jump (4 via WH1, 3 via WH2,
  * 1 via WH8)". A distance reached through one branch only names it once ("2 at 2 jumps via WH1").
  */
@@ -294,10 +310,15 @@ export function breakdownText(result: CheckResult, branchName: (branch: number) 
     .join(', ');
 }
 
+/** Whether a hole (or a way) that can last until `expiresAt` is closed at `now`: its latest moment passed. */
+export function isClosed(expiresAt: number, now: number): boolean {
+  return expiresAt - now <= 0;
+}
+
 /** The time left as a short mark: "~6h", "<1h", or "closed" once the latest moment has passed. */
 export function validityText(expiresAt: number, now: number): string {
   const left = expiresAt - now;
-  if (left <= 0) return 'closed';
+  if (isClosed(expiresAt, now)) return 'closed';
   if (left < HOUR) return '<1h';
   return `~${Math.floor(left / HOUR)}h`;
 }

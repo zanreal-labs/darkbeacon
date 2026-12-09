@@ -1,6 +1,6 @@
 /*
- * Site checks: dense like the other widgets, no boxes inside the window. Each check is its title
- * and total, the breakdown as one line, then its systems as rows.
+ * Site checks: dense like the other widgets, no boxes inside the window. Each check is one line
+ * (its title and total), the breakdown when it says more than the rows, then its systems as rows.
  */
 
 .body {
@@ -13,22 +13,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-/* The jumps typed on a check's row: the app's input, two digits wide. */
-.jumps {
-  flex: none;
-  width: 4.5ch;
-}
-
-.jumps input {
-  text-align: center;
-}
-
-.within {
-  flex: none;
-  color: var(--dbk-color-text-muted);
-  font-size: var(--dbk-font-size-small);
 }
 
 /* No checks yet: one row, what is missing and the button that opens the first one. */
@@ -115,13 +99,20 @@
   list-style: none;
 }
 
-/* One system: the row is the button that shows its way; time and copy sit after it. */
+/*
+ * One system: its name (shows its way), copy and its sites on the first line; how far and how long
+ * the way holds, muted, on the second.
+ */
 .result {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 34px auto;
+  grid-template-columns: fit-content(70%) auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'name copy . count'
+    'where where where validity';
   align-items: center;
-  gap: 4px;
-  min-height: 28px;
+  column-gap: 4px;
+  min-width: 0;
+  padding: 2px 4px 2px 0;
   border-radius: var(--dbk-radius-small);
 }
 
@@ -134,39 +125,34 @@
   box-shadow: inset 2px 0 0 var(--dbk-color-accent);
 }
 
-.resultButton {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  height: 28px;
-  padding: 0 4px 0 6px;
-  border: 0;
-  border-radius: var(--dbk-radius-small);
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.resultButton:focus-visible {
-  outline: 2px solid var(--dbk-color-focus);
-  outline-offset: -2px;
-}
-
+/* The name is the app's ghost button, sized like the copy button next to it, in the text colour. */
 .resultName {
-  flex: 0 1 auto;
+  --button-fg: var(--dbk-color-text);
+  grid-area: name;
+  justify-content: flex-start;
   min-width: 0;
-  overflow: hidden;
+  max-width: 100%;
+  padding: 0 6px;
   font-weight: 600;
+}
+
+.resultName > span {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.resultCount {
+  grid-area: count;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
 .resultWhere {
-  flex: 1 1 auto;
+  grid-area: where;
   min-width: 0;
+  padding-left: 6px;
   overflow: hidden;
   color: var(--dbk-color-text-muted);
   font-size: var(--dbk-font-size-small);
@@ -174,16 +160,8 @@
   white-space: nowrap;
 }
 
-.resultCount {
-  flex: none;
-  min-width: 2ch;
-  font-family: var(--dbk-font-family-mono);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
 .validity {
+  grid-area: validity;
   color: var(--dbk-color-text-muted);
   font-family: var(--dbk-font-family-mono);
   font-size: var(--dbk-font-size-small);

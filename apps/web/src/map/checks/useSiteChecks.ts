@@ -22,6 +22,16 @@ const isIdList = (v: unknown): v is string[] => Array.isArray(v) && v.every((id)
 const readHidden = (): string[] =>
   (typeof window === 'undefined' ? null : readStored(CHECKS_HIDDEN_KEY, isIdList)) ?? [];
 
+/** The time, once a minute: the ways' hours count down, and a hole that closes drops out of reach. */
+function useMinute(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
 /** One result the viewer picked: its way is shown on the map. */
 export interface CheckPick {
   checkId: string;
@@ -40,6 +50,8 @@ export interface SiteChecksState {
   ownHome: number | null;
   mapHome: number | null;
   reach: ReadonlyMap<number, Reach>;
+  /** When the checks were counted (once a minute): connections closed by then are left out. */
+  now: number;
   /** Connection intel arrived (without it no way has a time). */
   timed: boolean;
   /**
@@ -93,12 +105,18 @@ export function useSiteChecks({
   const home = ownHome !== null && state.systems.get(ownHome)?.visible ? ownHome : mapHome;
 
   const intelById = useMemo(() => new Map((intel ?? []).map((i) => [i.connectionId, i])), [intel]);
+  // A connection closed by now (EOL run out, marked expired, past its lifetime) reaches nothing.
+  const now = useMinute();
   const reach = useMemo(
     () =>
-      reachFrom(home, state.systems, state.connections.values(), (c) =>
-        connectionExpiry(c, intelById.get(c.id)),
+      reachFrom(
+        home,
+        state.systems,
+        state.connections.values(),
+        (c) => connectionExpiry(c, intelById.get(c.id)),
+        now,
       ),
-    [home, state.systems, state.connections, intelById],
+    [home, state.systems, state.connections, intelById, now],
   );
   const results = useMemo(
     () => checks.map((check) => runCheck(check, reach, state.signatures.values())),
@@ -179,6 +197,7 @@ export function useSiteChecks({
     ownHome,
     mapHome,
     reach,
+    now,
     timed: intel !== undefined,
     shown: enabled && (adding || !hidden),
     hidden,
