@@ -8,7 +8,7 @@ import { SignInRedirect } from '../../../shell/Session';
 import { Spinner } from '../../../ui';
 
 export const metadata: Metadata = {
-  title: 'Allow access · Darkbeacon',
+  title: 'Allow access – Darkbeacon',
   referrer: 'no-referrer',
   robots: { index: false, follow: false },
 };

@@ -5,6 +5,7 @@ import { CircleDot } from 'lucide-react';
 import type { ConnectionDto, SignatureDto } from '@darkbeacon/shared';
 import { usePluginRegistry } from '../../plugins/PluginSlot';
 import type { PluginRegistry } from '../../plugins/registry';
+import { NodeHint } from '../NodeIntel';
 import { bubbleSpots } from './bubbleSpots';
 import styles from './signatures.module.css';
 
@@ -36,15 +37,13 @@ function BubbledBadge({ mapId, solarSystemId }: { mapId: string; solarSystemId: 
     () => false,
   );
   if (!on) return null;
+  // In the map's own tooltip, so it is the one popup shown (no browser title).
   return (
-    <span
-      className={styles.nodeBubble}
-      role="img"
-      aria-label="A signature here is bubbled"
-      title="A signature in this system is bubbled"
-    >
-      <CircleDot aria-hidden />
-    </span>
+    <NodeHint text="A signature in this system is bubbled">
+      <span className={styles.nodeBubble} role="img" aria-label="A signature here is bubbled">
+        <CircleDot aria-hidden />
+      </span>
+    </NodeHint>
   );
 }
 

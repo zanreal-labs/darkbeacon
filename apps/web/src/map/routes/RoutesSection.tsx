@@ -271,7 +271,7 @@ function RoutesBody({
       )}
       {tab === 'alerts' ? (
         watches.isPending ? (
-          <p className={styles.hint}>Loading…</p>
+          <p className={styles.hint}>Loading</p>
         ) : watching || (watches.data?.watches.length ?? 0) === 0 ? (
           <WatchForm
             key={watching?.target?.solarSystemId ?? 'any'}
@@ -311,7 +311,7 @@ function RoutesBody({
             <Checkbox checked={highsec} onCheckedChange={(on) => setHighsec(on === true)} label="High-sec" />
           </div>
           {by.isPending ? (
-            <p className={styles.hint}>Looking…</p>
+            <p className={styles.hint}>Looking</p>
           ) : by.isError ? (
             <p className={styles.hint}>Could not load these routes.</p>
           ) : (by.data?.entries.length ?? 0) === 0 ? (
@@ -362,7 +362,7 @@ function RoutesBody({
             />
           )}
           {hubRoutes.isPending ? (
-            <p className={styles.hint}>Finding routes…</p>
+            <p className={styles.hint}>Finding routes</p>
           ) : hubRoutes.isError ? (
             <p className={styles.hint}>Could not load the routes.</p>
           ) : (hubRoutes.data?.routes.length ?? 0) === 0 ? (
@@ -652,7 +652,7 @@ export function WaysTo({
       )}
       <p className={styles.hint}>
         {waiting
-          ? 'Weighing the exits…'
+          ? 'Weighing the exits'
           : connected.length === 0
             ? 'The chain has no exit to known space.'
             : ways.length === 0
@@ -751,7 +751,7 @@ function WayRow({
     >
       <NameButton id={id} name={name} onMap={onMap} onSelect={onSelect} />
       {pending ? (
-        <span className={styles.none}>Looking…</span>
+        <span className={styles.none}>Looking</span>
       ) : jumps === null ? (
         <span className={styles.none}>No connection</span>
       ) : (

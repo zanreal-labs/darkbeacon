@@ -117,7 +117,7 @@ export function LandingSkeleton() {
   return (
     <div className={styles.landing} aria-busy="true">
       <Spinner label="Opening your map" />
-      <span className="muted">Opening your map…</span>
+      <span className="muted">Opening your map</span>
     </div>
   );
 }

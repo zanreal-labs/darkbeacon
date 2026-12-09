@@ -6,7 +6,7 @@ import { AccessPage } from '../../../../screens/AccessPage';
 import { SignInRedirect } from '../../../../shell/Session';
 import { SkeletonRows } from '../../../../ui';
 
-export const metadata = { title: 'Access · Darkbeacon' };
+export const metadata = { title: 'Access – Darkbeacon' };
 
 /** `/characters/access`: each character's EVE access, granted with one sign-in (`?character=` for one). */
 export default function AccessRoute() {

@@ -219,7 +219,7 @@ export function AddSystemSearch({
         <ul id={listId} role="listbox" className={styles.results}>
           {rows.length === 0 && (
             <li className={styles.empty}>
-              {canAdd && searching ? 'Searching…' : canAdd ? 'No system by that name.' : 'Not on this map.'}
+              {canAdd && searching ? 'Searching' : canAdd ? 'No system by that name.' : 'Not on this map.'}
             </li>
           )}
           {rows.map((row, i) => {

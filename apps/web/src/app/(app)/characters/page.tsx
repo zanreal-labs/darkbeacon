@@ -6,7 +6,7 @@ import { getMe, getProviders, prefilled, serverGet } from '../../../server/api';
 import { CharactersPage, CharactersPageSkeleton } from '../../../screens/CharactersPage';
 import { SignInRedirect } from '../../../shell/Session';
 
-export const metadata = { title: 'Characters · Darkbeacon' };
+export const metadata = { title: 'Characters – Darkbeacon' };
 
 /** `/characters`: my characters, where they are, their scopes and the maps that track them. */
 export default function CharactersRoute({ searchParams }: PageProps<'/characters'>) {

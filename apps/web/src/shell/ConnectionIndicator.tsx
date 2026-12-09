@@ -6,7 +6,7 @@ import styles from './AppShell.module.css';
 
 const STATUS = {
   open: { label: 'Live', color: 'var(--dbk-color-success)', hint: 'Live' },
-  connecting: { label: 'Connecting', color: 'var(--dbk-color-warning)', hint: 'Reconnecting to the server…' },
+  connecting: { label: 'Connecting', color: 'var(--dbk-color-warning)', hint: 'Reconnecting to the server' },
   closed: {
     label: 'Offline',
     color: 'var(--dbk-color-danger)',

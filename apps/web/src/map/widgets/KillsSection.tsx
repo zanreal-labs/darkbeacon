@@ -229,7 +229,7 @@ export function KillsSection({
 }) {
   const all = settings.scope === 'all';
   const { kills, list } = useKillList(mapId, solarSystemId, settings);
-  if (kills.isLoading) return <p className={styles.empty}>Loading kills…</p>;
+  if (kills.isLoading) return <p className={styles.empty}>Loading kills</p>;
   if (list.length === 0)
     return (
       <p className={styles.empty}>

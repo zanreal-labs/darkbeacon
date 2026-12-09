@@ -89,7 +89,7 @@ export function EditSystemDialog({
 
 type SaveState = 'saved' | 'saving' | 'failed';
 
-/** Sends a change and keeps the header's "Saving…" / "Saved" / "Not saved" in step. */
+/** Sends a change and keeps the header's "Saving" / "Saved" / "Not saved" in step. */
 function useSave(store: Store, id: number): { save(patch: UpdateSystemRequest): void; state: SaveState } {
   const [pending, setPending] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -187,7 +187,7 @@ function SaveIndicator({ state }: { state: SaveState }) {
       {state === 'saving' ? (
         <>
           <LoaderCircle className={css.spin} aria-hidden />
-          Saving…
+          Saving
         </>
       ) : state === 'failed' ? (
         <>

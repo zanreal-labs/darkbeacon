@@ -16,8 +16,8 @@ export async function generateMetadata({ params }: PageProps<'/j/[token]'>): Pro
   const legs = view?.plan.route?.legs ?? [];
   const title =
     view && legs.length > 0
-      ? `${legs[0]!.from.name} > ${legs[legs.length - 1]!.to.name} · ${view.plan.ship.name} · Darkbeacon`
-      : 'Shared jump route · Darkbeacon';
+      ? `${legs[0]!.from.name} > ${legs[legs.length - 1]!.to.name}, ${view.plan.ship.name} – Darkbeacon`
+      : 'Shared jump route – Darkbeacon';
   return { title, referrer: 'no-referrer', robots: { index: false, follow: false } };
 }
 

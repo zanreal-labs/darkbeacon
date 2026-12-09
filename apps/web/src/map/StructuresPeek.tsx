@@ -64,7 +64,7 @@ export function StructuresPeek({
     >
       <div className={styles.head}>Stations and structures</div>
       {known.isLoading ? (
-        <p className={styles.note}>Looking up…</p>
+        <p className={styles.note}>Looking up</p>
       ) : shown.length === 0 ? (
         <p className={styles.note}>None known</p>
       ) : (

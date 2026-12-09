@@ -40,7 +40,7 @@ export function TidyChainDialog({
   });
   const p = preview.data;
   const description = preview.isPending
-    ? 'Working out what is off the chain…'
+    ? 'Working out what is off the chain'
     : preview.error
       ? preview.error instanceof ApiError
         ? preview.error.message

@@ -5,7 +5,7 @@ import { getMaps, getMe, prefilled } from '../../../server/api';
 import { ImportPage, ImportPageSkeleton } from '../../../screens/ImportPage';
 import { SignInRedirect } from '../../../shell/Session';
 
-export const metadata = { title: 'Import from Wanderer · Darkbeacon' };
+export const metadata = { title: 'Import from Wanderer – Darkbeacon' };
 
 /** `/import` (All maps) and `/import?into=<slug>` (a map's settings): import a Wanderer map. */
 export default function ImportRoute({ searchParams }: PageProps<'/import'>) {

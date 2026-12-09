@@ -5,7 +5,7 @@ import { safeNext } from '../../lib/safe-next';
 import { getProviders, prefilled } from '../../server/api';
 import { LoginActions, LoginActionsSkeleton, LoginScreen } from '../../screens/LoginPage';
 
-export const metadata = { title: 'Sign in · Darkbeacon' };
+export const metadata = { title: 'Sign in – Darkbeacon' };
 
 /** `/login`: the page itself is prerendered; the ways in stream in. */
 export default function LoginRoute({ searchParams }: PageProps<'/login'>) {

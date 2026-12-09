@@ -20,7 +20,7 @@ export default function GlobalError({
     <html lang="en">
       <head>
         <meta name="color-scheme" content="light dark" />
-        <title>Something went wrong · Darkbeacon</title>
+        <title>Something went wrong – Darkbeacon</title>
         <style id="dbk-themes" dangerouslySetInnerHTML={{ __html: themeStyles }} />
       </head>
       <body>

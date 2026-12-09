@@ -289,9 +289,7 @@ export function SystemCard({
         </ul>
       )}
       {/* Said, not left blank: still asking, nothing there, or why private ones are missing. */}
-      {asked && lookup.isLoading && (
-        <div className={styles.cardNote}>Looking up stations and structures…</div>
-      )}
+      {asked && lookup.isLoading && <div className={styles.cardNote}>Looking up stations and structures</div>}
       {asked && !lookup.isLoading && known.length === 0 && (
         <div className={styles.cardNote}>No stations or structures known</div>
       )}

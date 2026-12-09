@@ -21,13 +21,11 @@ export function EdgeShape({
   curve,
   visual,
   lineClassName,
-  bubbleTitle,
 }: {
   curve: EdgeCurve;
   visual: EdgeVisual;
   /** Extra class of the outer layer (React Flow's edge path class on the map). */
   lineClassName?: string;
-  bubbleTitle?(end: 'source' | 'target'): string;
 }) {
   const { path } = curve;
   const inner = edgeInnerStyle(visual);
@@ -58,9 +56,7 @@ export function EdgeShape({
             cx={Math.round(at.x * 10) / 10}
             cy={Math.round(at.y * 10) / 10}
             r={BUBBLE_RADIUS}
-          >
-            {bubbleTitle && <title>{bubbleTitle(end)}</title>}
-          </circle>
+          />
         );
       })}
     </g>
