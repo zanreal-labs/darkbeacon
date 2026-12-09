@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useSyncExternalStore } from 'react';
-import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
+import { notifyManager, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { routes, type InstanceInfoDto, type MapSummaryDto, type MeDto } from '@darkbeacon/shared';
 import { api } from './api';
 import { instanceKey, mapsKey, meKey } from './session-keys';
@@ -69,7 +69,10 @@ export function useRememberMap(mapId: string | undefined) {
 export function useCachedData<T>(key: QueryKey): T | undefined {
   const client = useQueryClient();
   return useSyncExternalStore(
-    (onChange) => client.getQueryCache().subscribe(onChange),
+    // Told after the render, as react-query's own hooks are: the cache changes while other
+    // components render (a page hydrating, a useQuery creating its query), and updating this
+    // one right then is a React error.
+    (onChange) => client.getQueryCache().subscribe(notifyManager.batchCalls(onChange)),
     () => client.getQueryData<T>(key),
     () => undefined,
   );
