@@ -112,3 +112,25 @@ export function landingText(
   );
   return names.length > 0 ? names.join(', ') : null;
 }
+
+/** Where a jump lands, as one fact: what it lands at ("Fortizar"), or what it lacks ("no Fortizar"). */
+export interface LandingFact {
+  at: string | null;
+  miss: string | null;
+}
+
+/**
+ * Where a jump lands, as the pilot asked: the chosen kinds standing in the system ("Fortizar", or
+ * "NPC station" when stations count and one is there), else what it lacks ("no Fortizar"). Both
+ * come from the same structures the route was planned with, so a leg never says both; nothing
+ * when the pilot lands anywhere.
+ */
+export function landingOf(
+  landAt: readonly LandingKind[],
+  typeIds: ReadonlySet<number> | undefined,
+  station: boolean,
+): LandingFact {
+  if (landAt.length === 0) return { at: null, miss: null };
+  const at = landingText(landAt, typeIds) ?? (station && landAt.includes('station') ? 'NPC station' : null);
+  return { at, miss: at === null ? missLabel(landAt) : null };
+}

@@ -33,7 +33,7 @@ import { usePageView } from '../lib/useTelemetry';
 import { useBreadcrumbs } from '../shell/breadcrumbs';
 import { ErrorState, useToast } from '../ui';
 import type { Overlay, RouteLeg } from '../jump/draw';
-import { endpointsReducer } from '../jump/endpoints';
+import { endpointsReducer, settleTrip, type Trip } from '../jump/endpoints';
 import {
   FreightPanel,
   JumpPanel,
@@ -209,23 +209,27 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
   // A trip through stops may end where it started (C-J6MT > Amamake > C-J6MT): then the ends may
   // be one system; without a stop, picking the other end's system swaps them as before.
   const looping = stops.some((s) => s !== null);
-  // The destination emptied by "Add stop" is no reason to move the view (see the effect below).
-  const addingStop = useRef(false);
-  // "Add stop" adds the next destination at the bottom: the destination so far becomes the last
-  // stop, and an empty destination waits to be picked.
+  // Every change to the points (a stop added, removed, moved) leaves the last system in the list
+  // as the destination; the plan is asked again for it.
+  const setTrip = (next: Trip) => {
+    const trip = settleTrip(next);
+    dispatch({ type: 'set', origin: trip.origin, destination: trip.destination });
+    setStops([...trip.stops]);
+  };
+  // "Add stop" adds an empty stop before the destination, as a maps app does: the destination
+  // stays the last system and the route on screen stays until the stop is picked.
   const addStop = () => {
     if (destination === null) {
       document.querySelector<HTMLInputElement>('[data-picker="destination"] input')?.focus();
       return;
     }
-    setStops((s) => [...s, destination]);
-    addingStop.current = true;
-    dispatch({ type: 'set', origin, destination: null });
+    const row = stops.length + 1;
+    setStops((s) => [...s, null]);
     requestAnimationFrame(() =>
-      document.querySelector<HTMLInputElement>('[data-picker="destination"] input')?.focus(),
+      document.querySelector<HTMLInputElement>(`[data-point="${row}"] input`)?.focus(),
     );
   };
-  const removeStop = (n: number) => setStops((s) => s.filter((_, k) => k !== n));
+  const removeStop = (n: number) => setTrip({ origin, destination, stops: stops.filter((_, k) => k !== n) });
   // A system picked for either end is remembered as a recent pick (reorders and the address are not).
   const remember = useCallback(
     (system: number | null) => {
@@ -245,6 +249,11 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
     [remember, looping, destination],
   );
   const pickDestination = (system: number | null) => {
+    // Taking the destination away makes the last stop the destination.
+    if (system === null && stops.length > 0) {
+      setTrip({ origin, destination: null, stops });
+      return;
+    }
     if (looping && system !== null && system === origin)
       dispatch({ type: 'set', origin, destination: system });
     else dispatch({ type: 'destination', system });
@@ -709,10 +718,7 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
     const before = lastEnds.current;
     lastEnds.current = ends;
     // A destination that became the start (a reorder) is where the view already is.
-    const added = addingStop.current;
-    addingStop.current = false;
-    if (added || ends.origin === null || ends.destination !== null || ends.origin === before.destination)
-      return;
+    if (ends.origin === null || ends.destination !== null || ends.origin === before.destination) return;
     mapRef.current?.centre(ends.origin);
   }, [ends]);
 
@@ -891,12 +897,11 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
           const points = [origin, ...stops, destination];
           const [moved] = points.splice(from, 1);
           points.splice(to, 0, moved ?? null);
-          dispatch({
-            type: 'set',
+          setTrip({
             origin: points[0] ?? null,
+            stops: points.slice(1, -1),
             destination: points[points.length - 1] ?? null,
           });
-          setStops(points.slice(1, -1));
           setActiveLeg(null);
         }}
         removeStop={removeStop}

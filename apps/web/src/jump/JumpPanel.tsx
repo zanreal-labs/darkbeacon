@@ -90,7 +90,7 @@ import { classPill } from '../map/nodeFacts';
 import { searchSystems, securityColor, securityLabel, securityTextColor, type StarModel } from './model';
 import type { PilotFill } from './pilot';
 import type { PlannerSettings } from './settings';
-import { landingText, missLabel, type DockSystems } from './docks';
+import { landingOf, type DockSystems, type LandingFact } from './docks';
 import {
   handoverText,
   LEG_TAGS,
@@ -294,11 +294,14 @@ export function JumpPanel({ ref, ...props }: JumpPanelProps) {
     rangeAt: props.rangeAt ?? null,
     held: props.heldBy,
     docks: props.docksIn,
+    // Read from the structures the route was planned with (its filter), not the plan's `dock`:
+    // the plan is asked with no `docks`, so the server cannot tell.
     landing: {
-      wanted: settings.filter.length > 0,
-      miss: missLabel(settings.filter),
-      at: (leg: JumpLegDto) => landingText(settings.filter, props.dockSystems.bySystem.get(leg.to.id)),
+      of: (leg: JumpLegDto) =>
+        landingOf(settings.filter, props.dockSystems.bySystem.get(leg.to.id), leg.to.station),
     },
+    // A system's numbers fold until it is clicked: its line says where it lands.
+    fold: true,
   };
   const pointRow = (k: number, arrival?: { leg: PlannerLeg; n: number }) => {
     const last = k === points - 1;
@@ -327,7 +330,9 @@ export function JumpPanel({ ref, ...props }: JumpPanelProps) {
           debounce={0}
           placeholder={k === 0 ? 'Start ( / )' : label}
           bare
-          clearLabel={stop !== null ? `Remove stop ${k}` : undefined}
+          clearLabel={
+            stop !== null ? `Remove stop ${k}` : last && points > 2 ? 'Remove destination' : undefined
+          }
           empty="No known-space system by that name"
           trailing={
             stop !== null ? (
@@ -372,7 +377,7 @@ export function JumpPanel({ ref, ...props }: JumpPanelProps) {
             <strong>{travel ? 'Route' : ship.name}</strong>
             <span>
               {route
-                ? `${route.jumps} ${route.jumps === 1 ? 'jump' : 'jumps'} · ${formatLy(route.ly)} · ${formatNumber(route.fuel)} fuel`
+                ? `${route.jumps} ${route.jumps === 1 ? 'jump' : 'jumps'}, ${formatLy(route.ly)}, ${formatNumber(route.fuel)} fuel`
                 : trip?.legs
                   ? jumpsText(trip.legs.length)
                   : summary}
@@ -512,28 +517,26 @@ interface LegHover {
   held?: ReadonlyMap<number, ForeignSpace>;
   /** Stations and structures of the systems, to say where one can dock. */
   docks?: ReadonlyMap<number, readonly KnownStructureDto[]>;
-  /** What the pilot lands at: what a jump without it says, and what a jump lands at. */
+  /** What the pilot lands at: what a jump lands at, or what it lacks. */
   landing?: Landing;
   /** Only the distance under each system (a client's freight quote shows no fuel or fatigue). */
   brief?: boolean;
+  /** A system's numbers fold until it is clicked (the planner); a shared route shows them. */
+  fold?: boolean;
 }
 
 /** How legs speak of where the pilot asked to land. */
 interface Landing {
-  /** The pilot asked to land somewhere (even where no structure of the kinds is known). */
-  wanted: boolean;
-  /** A jump that lands without a dock: "no station", "no Keepstar", "no dock". */
-  miss: string;
-  /** The chosen places to dock where the leg lands ("Keepstar"); null for none known. */
-  at?(leg: JumpLegDto): string | null;
+  /** Where a jump lands, as the pilot asked; a shared route knows only the plan's `dock`. */
+  of?(leg: JumpLegDto): LandingFact;
 }
 
 /** A shared route knows only whether each leg lands at a dock, not what kind. */
-const SHARED_LANDING: Landing = { wanted: false, miss: 'no dock' };
+const SHARED_LANDING: Landing = {};
 
 /**
  * One point of the trip: its picker as wide as the panel, a grip in the margin to reorder it,
- * and under it how the route arrives there (the leg that ends at it).
+ * and under it how the route arrives there (the leg that ends at it), folded to one line.
  */
 function PointRow({
   n,
@@ -546,7 +549,8 @@ function PointRow({
   show,
   held,
   docks,
-  landing,
+  landing = SHARED_LANDING,
+  fold = false,
   children,
 }: {
   n: number;
@@ -556,8 +560,11 @@ function PointRow({
   arrival?: { leg: PlannerLeg; n: number };
   children: ReactNode;
 } & LegHover) {
+  const [open, setOpen] = useState(false);
   const target =
     drag && drag.from !== n && drag.to === n ? (drag.to < drag.from ? 'before' : 'after') : undefined;
+  const jump = arrival?.leg.kind === 'jump' ? (arrival as { leg: JumpLegDto; n: number }) : null;
+  const fact = jump ? landingFactOf(jump.leg, landing) : null;
   return (
     <div
       className={styles.point}
@@ -586,13 +593,25 @@ function PointRow({
         <Field label={label} hideLabel>
           {children}
         </Field>
-        {arrival?.leg.kind === 'jump' && (
+        {jump && fold && (
+          <button
+            type="button"
+            className={styles.legLine}
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            <span>
+              {fact?.at ? `Lands at ${fact.at}` : fact?.miss ? capitalize(fact.miss) : formatLy(jump.leg.ly)}
+            </span>
+            {open ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
+          </button>
+        )}
+        {jump && (open || !fold) && (
           <LegStats
-            leg={arrival.leg}
-            held={held?.get(arrival.leg.to.id)}
-            docks={docks?.get(arrival.leg.to.id)}
-            landsAt={landing?.at?.(arrival.leg) ?? null}
-            onShow={() => show(arrival.n)}
+            leg={jump.leg}
+            held={held?.get(jump.leg.to.id)}
+            docks={docks?.get(jump.leg.to.id)}
+            onShow={() => show(jump.n)}
           />
         )}
       </div>
@@ -636,15 +655,12 @@ function LegStats({
   leg,
   held,
   docks,
-  landsAt = null,
   brief,
   onShow,
 }: {
   leg: JumpLegDto;
   held?: ForeignSpace;
   docks?: readonly KnownStructureDto[];
-  /** The chosen places to dock where it lands ("Keepstar"). */
-  landsAt?: string | null;
   brief?: boolean;
   onShow(): void;
 }) {
@@ -670,8 +686,6 @@ function LegStats({
               ],
             ] as Array<[string, string, undefined, string]>)
           : []),
-        // What it lands at of what the pilot asked for, by type (the structures counted above).
-        ...(landsAt ? ([['Lands at', landsAt]] as Array<[string, string]>) : []),
       ];
   return (
     <button
@@ -693,7 +707,10 @@ function LegStats({
   );
 }
 
-/** A system the route passes between two points: a card with its name and how the route gets there. */
+/**
+ * A system the route passes between two points: a card with its name and where it lands; in the
+ * planner a click on that line opens how the route gets there (folded until then).
+ */
 function LegRow({
   leg,
   n,
@@ -704,10 +721,27 @@ function LegRow({
   docks,
   landing = SHARED_LANDING,
   brief,
+  fold = false,
   rangeAt = null,
   passed = false,
 }: { leg: PlannerLeg; n: number; passed?: boolean } & LegHover) {
+  const [open, setOpen] = useState(false);
   const ranged = rangeAt === leg.to.id;
+  const jump = leg.kind === 'jump' ? leg : null;
+  const fact = jump && !jump.stop && !brief ? landingFactOf(jump, landing) : null;
+  const folds = jump !== null && fold;
+  const name = (
+    <>
+      <SystemPill system={leg.to} />
+      <strong>{leg.to.name}</strong>
+      <span className={styles.systemRegion}>{leg.to.region}</span>
+      {leg.kind !== 'jump' && !passed && <em>{LEG_TAGS[leg.kind]}</em>}
+      {fact?.at && <em>lands at {fact.at}</em>}
+      {fact?.miss && <em>{fact.miss}</em>}
+      {leg.stop && <em>stop</em>}
+      {ranged && <em>jump range shown</em>}
+    </>
+  );
   return (
     <div
       className={styles.systemCard}
@@ -719,24 +753,25 @@ function LegRow({
       onMouseEnter={() => setActive(n)}
       onMouseLeave={() => setActive(null)}
     >
-      <div className={styles.systemName}>
-        <SystemPill system={leg.to} />
-        <strong>{leg.to.name}</strong>
-        <span className={styles.systemRegion}>{leg.to.region}</span>
-        {leg.kind !== 'jump' && !passed && <em>{LEG_TAGS[leg.kind]}</em>}
-        {leg.kind === 'jump' && !leg.stop && !brief && missOf(leg, landing) && (
-          <em>{missOf(leg, landing)}</em>
-        )}
-        {leg.stop && <em>stop</em>}
-        {ranged && <em>jump range shown</em>}
-      </div>
+      {folds ? (
+        <button
+          type="button"
+          className={styles.systemName}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {name}
+          {open ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
+        </button>
+      ) : (
+        <div className={styles.systemName}>{name}</div>
+      )}
       {'hole' in leg && leg.hole && !passed && <p className={styles.hint}>{handoverText(leg)}</p>}
-      {leg.kind === 'jump' && (
+      {jump && (open || !folds) && (
         <LegStats
-          leg={leg}
+          leg={jump}
           held={held?.get(leg.to.id)}
           docks={docks?.get(leg.to.id)}
-          landsAt={landing.at?.(leg) ?? null}
           brief={brief}
           onShow={() => show(n)}
         />
@@ -746,14 +781,21 @@ function LegRow({
 }
 
 /**
- * What a jump says where it lands without a dock: as asked ("no Keepstar") when the pilot asked
- * to land somewhere, else whether it has an NPC station, as before. A plan for structure kinds
- * none of which is known lands anywhere (`dock` null), and every jump of it lacks one.
+ * Where a jump lands, one fact: what it lands at ("Fortizar") or what it lacks ("no Fortizar"),
+ * never both. In the planner both come from the structures of its filter (`landingOf`); a plan
+ * without a filter says what its `dock` says. A shared route planned with a filter (`dock` null)
+ * cannot tell which structures it lands at, so it says nothing: each of its jumps lands at one.
  */
-function missOf(leg: JumpLegDto, landing: Landing): string | null {
+function landingFactOf(leg: JumpLegDto, landing: Landing): LandingFact {
+  const asked = landing.of?.(leg);
+  if (asked && (asked.at !== null || asked.miss !== null)) return asked;
   const dock = leg.to.dock ?? null;
-  if (dock === null) return landing.wanted ? landing.miss : leg.to.station ? null : 'no station';
-  return dock ? null : landing.miss;
+  if (dock === null) return { at: null, miss: null };
+  return { at: null, miss: dock ? null : 'no dock' };
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /**
@@ -794,7 +836,7 @@ function GateRun({ legs, ...hover }: { legs: ReadonlyArray<{ leg: PlannerLeg; n:
         </span>
         {regions.length > 0 && (
           <span className={styles.gateRegions} title={regions.join(' → ')}>
-            · {regions.join(' → ')}
+            {regions.join(' → ')}
           </span>
         )}
         {open ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
@@ -845,8 +887,10 @@ export function RouteSystems({
 }
 
 /**
- * The route's legs cut at the points of the trip (start, stops, destination), or null when the
- * route on screen is not for these points (still planning, or a stop without a system yet).
+ * The route's legs cut at the points of the trip (start, stops, destination), one list for each
+ * point after the start, or null when the route on screen is not for these points (still
+ * planning). A stop whose picker is still empty is not on the route: it has no legs, and the
+ * next point with a system gets the way from the one before.
  */
 type Segments = Array<Array<{ leg: PlannerLeg; n: number }>>;
 
@@ -855,8 +899,9 @@ function segmentsOf(
   points: ReadonlyArray<number | null>,
   model: StarModel,
 ): Segments | null {
-  if (points.some((p) => p === null) || route.legs.length === 0) return null;
-  const ids = points.map((p) => model.ids[p!]!);
+  const filled = points.flatMap((p, k) => (p === null ? [] : [k]));
+  if (filled[0] !== 0 || filled.length < 2 || route.legs.length === 0) return null;
+  const ids = filled.map((k) => model.ids[points[k]!]!);
   if (route.legs[0]!.from.id !== ids[0]) return null;
   const segments: Array<Array<{ leg: JumpLegDto; n: number }>> = [[]];
   route.legs.forEach((leg, n) => {
@@ -865,7 +910,9 @@ function segmentsOf(
   });
   if (segments.length !== ids.length - 1) return null;
   for (let k = 0; k < segments.length; k++) if (segments[k]!.at(-1)!.leg.to.id !== ids[k + 1]) return null;
-  return segments;
+  const byPoint: Segments = points.slice(1).map(() => []);
+  for (let j = 1; j < filled.length; j++) byPoint[filled[j]! - 1] = segments[j - 1]!;
+  return byPoint;
 }
 
 /** A trip's legs per segment, numbered across the whole trip; a segment without its way has none. */
@@ -1008,7 +1055,7 @@ function optionsSummary(settings: PlannerSettings, props: PanelState): string {
   const avoided = props.avoidSystems.size + props.avoidRegions.length;
   if (avoided > 0) parts.push(`${avoided} avoided`);
   if (props.ship.ansiblex && settings.ansiblex) parts.push('Ansiblex');
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 
 interface AvoidOption extends PickerOption {
@@ -1064,12 +1111,12 @@ function PilotSkills(props: PanelState) {
       </div>
       {/* The range they give and where they come from, then what to do when EVE could fill them. */}
       <p className={styles.skillsHint}>
-        {formatRange(props.rangeLy)} range ·{' '}
+        {formatRange(props.rangeLy)} range,{' '}
         {fromEsi
-          ? `From ESI · ${fill.pilot!.name}`
+          ? `from ESI (${fill.pilot!.name})`
           : byHand
-            ? 'Set by hand · refresh to read ESI again'
-            : 'Assumed, not read from EVE'}
+            ? 'set by hand, refresh to read ESI again'
+            : 'assumed, not read from EVE'}
       </p>
       <PilotHint {...props} />
     </Disclosure>
@@ -1204,7 +1251,7 @@ function Options(props: PanelState) {
         <Field
           label="Fatigue now (min)"
           hint={
-            fill.fatigueExpiresAt !== undefined && fill.pilot ? `From ESI · ${fill.pilot.name}` : undefined
+            fill.fatigueExpiresAt !== undefined && fill.pilot ? `From ESI (${fill.pilot.name})` : undefined
           }
         >
           <Input
@@ -1390,7 +1437,7 @@ export function RouteSummary({ plan, fuelPrices }: Pick<PanelState, 'plan' | 'fu
             {formatNumber(route.fuel)} {isotope}
             {fuelIsk !== null && (
               <small>
-                ≈ {formatIsk(fuelIsk)} · {hub}
+                ≈ {formatIsk(fuelIsk)} at {hub}
               </small>
             )}
           </dd>
