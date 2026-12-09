@@ -22,7 +22,7 @@
   gap: 2px;
   height: 24px;
   padding: 0 2px 0 8px;
-  border: 1px solid var(--dbk-color-border-strong);
+  border: 1px solid var(--dbk-color-border-input);
   border-radius: 6px;
   background: var(--dbk-color-surface-raised);
   color: var(--dbk-color-text);

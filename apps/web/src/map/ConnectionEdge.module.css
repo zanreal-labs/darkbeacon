@@ -69,7 +69,7 @@
   border: 1.5px solid var(--dbk-color-canvas);
   border-radius: 4px;
   background: var(--dbk-node-label);
-  color: var(--dbk-color-canvas);
+  color: var(--dbk-node-label-text);
   font-size: var(--map-text-edge, 12.5px);
   font-weight: 800;
   line-height: 1;
@@ -145,7 +145,7 @@
   padding: 0 4px;
   border-radius: 3px;
   background: var(--dbk-node-label);
-  color: var(--dbk-color-canvas);
+  color: var(--dbk-node-label-text);
   font-weight: 800;
   text-align: center;
 }

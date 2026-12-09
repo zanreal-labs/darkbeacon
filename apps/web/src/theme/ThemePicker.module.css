@@ -25,8 +25,7 @@
 }
 
 .card[data-state='checked'] {
-  border-color: var(--dbk-color-accent);
-  box-shadow: 0 0 0 1px var(--dbk-color-accent);
+  background: var(--dbk-color-surface-active);
 }
 
 .split {

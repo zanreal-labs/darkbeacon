@@ -340,9 +340,7 @@
 }
 
 .levelCard[aria-checked='true'] {
-  border-color: var(--dbk-color-text);
-  background: var(--dbk-color-surface-hover);
-  box-shadow: inset 0 0 0 1px var(--dbk-color-text);
+  background: var(--dbk-color-surface-active);
 }
 
 .levelCard[data-level='strategic'][aria-checked='true'] {

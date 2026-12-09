@@ -199,7 +199,7 @@
 .labelChip {
   border-color: var(--dbk-node-label);
   background: var(--dbk-node-label);
-  color: var(--dbk-node-bg);
+  color: var(--dbk-node-label-text);
   font-weight: 800;
 }
 

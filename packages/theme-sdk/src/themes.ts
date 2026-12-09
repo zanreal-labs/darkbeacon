@@ -156,8 +156,15 @@ const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
   'color-surface-raised': ['#ffffff', '#1a1a1a'],
   'color-surface-hover': ['#f1f3f6', '#1f1f1f'],
   'color-surface-active': ['#e8ebf0', '#292929'],
-  'color-border': ['#e2e5ea', '#2e2e2e'],
-  'color-border-strong': ['#c9ced7', '#454545'],
+  'color-border': ['#e2e5ea', '#1f1f1f'],
+  'color-border-strong': ['#c9ced7', '#2e2e2e'],
+  // Inputs and selects keep a visible edge (1.8:1 on panels, 1.6:1 in menus and dialogs in the
+  // dark) while dividers and card outlines stay quiet.
+  'color-border-input': ['#e2e5ea', '#3d3d3d'],
+  // A switch that is off: a grey track and a light thumb, 3:1 or more apart; on, it takes the
+  // accent with the accent's text colour as the thumb (contrast test).
+  'switch-track-off': ['#8f8f8f', '#2e2e2e'],
+  'switch-thumb-off': ['#ffffff', '#a1a1a1'],
   'color-text': ['#14171f', '#ededed'],
   'color-text-muted': ['#596170', '#a1a1a1'],
   'color-text-subtle': ['#646b79', '#8f8f8f'],
@@ -209,12 +216,14 @@ const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
   'effect-red-giant': ['#a84444', '#d87a7a'],
   'effect-wolf-rayet': ['#9c6a2c', '#d4ad55'],
   'node-bg': ['#ffffff', '#1a1a1a'],
-  'node-border': ['#b9c0cb', '#454545'],
+  'node-border': ['#b9c0cb', '#2e2e2e'],
   'node-text': ['#14171f', '#ededed'],
   'node-selected-border': ['#2d7a86', darkAccent.fill],
   // The inverted chips (a Label such as WH1, a connection's size letter): the node text in the
-  // light theme; a light grey in the dark (Geist gray-900), so they read first without glaring.
-  'node-label': ['#14171f', '#a1a1a1'],
+  // light theme; in the dark a light grey between the old white and gray-900, bright enough to
+  // read first without glaring, with near-black text (11.7:1).
+  'node-label': ['#14171f', '#c7c7c7'],
+  'node-label-text': ['#ffffff', '#0a0a0a'],
   // How much of the status colour tints a node (its strongest edge; the rest fades to half).
   'node-tint': ['16%', '22%'],
   // The same for the holder's standing on an unmarked system: stronger, because the game's
@@ -315,6 +324,9 @@ export const contrastTheme: Theme = {
     'color-surface-active': '#262626',
     'color-border': '#ffffff',
     'color-border-strong': '#ffffff',
+    'color-border-input': '#ffffff',
+    'switch-track-off': '#5c5c5c',
+    'switch-thumb-off': '#ffffff',
     'color-text': '#ffffff',
     'color-text-muted': '#e0e0e0',
     'color-text-subtle': '#bdbdbd',
@@ -342,6 +354,7 @@ export const contrastTheme: Theme = {
     'node-text': '#ffffff',
     'node-selected-border': '#ffd400',
     'node-label': '#ffffff',
+    'node-label-text': '#000000',
     'node-border-width': '1px',
     'node-tint': '30%',
     'node-tint-standing': '40%',

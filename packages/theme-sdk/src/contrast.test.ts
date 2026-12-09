@@ -147,13 +147,37 @@ describe('contrast', () => {
   );
 
   it.each(builtInThemes.map((t) => [t.name, t] as const))(
+    'tells a switch that is on from one that is off, thumb 3:1 or more on its track (%s)',
+    (_, theme) => {
+      const t = (name: TokenName) => theme.tokens[name];
+      const on = { track: t('color-accent'), thumb: t('color-accent-contrast') };
+      const off = { track: t('switch-track-off'), thumb: t('switch-thumb-off') };
+      expect(contrastRatio(on.thumb, on.track), 'on').toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(off.thumb, off.track), 'off').toBeGreaterThanOrEqual(3);
+      // The two states never share a track colour.
+      expect(on.track).not.toBe(off.track);
+    },
+  );
+
+  it.each([darkTheme].map((t) => [t.name, t] as const))(
+    'keeps input edges visible on panels, menus and dialogs (%s)',
+    (_, theme) => {
+      const t = (name: TokenName) => theme.tokens[name];
+      for (const surface of ['color-surface', 'color-surface-raised'] as const) {
+        expect(contrastRatio(t('color-border-input'), t(surface)), surface).toBeGreaterThanOrEqual(1.5);
+      }
+    },
+  );
+
+  it.each(builtInThemes.map((t) => [t.name, t] as const))(
     'reads the inverted chips: a Label on its fill and the size letter on a connection (%s)',
     (_, theme) => {
       const t = (name: TokenName) => theme.tokens[name];
-      // A Label above a node (WH1) writes the node background on `node-label`, the size letter
-      // the canvas; the chip stands off the canvas it sits on.
-      expect(contrastRatio(t('node-bg'), t('node-label'))).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(t('color-canvas'), t('node-label'))).toBeGreaterThanOrEqual(4.5);
+      // A Label above a node (WH1) and the size letter on a connection: their text at 7:1 or
+      // more, and the chip standing off the node and the canvas it sits by.
+      expect(contrastRatio(t('node-label-text'), t('node-label'))).toBeGreaterThanOrEqual(7);
+      expect(contrastRatio(t('node-label'), t('node-bg'))).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(t('node-label'), t('color-canvas'))).toBeGreaterThanOrEqual(3);
     },
   );
 

@@ -151,7 +151,7 @@
 }
 
 .segment[data-state='on'] {
-  background: var(--dbk-color-surface);
+  background: var(--dbk-color-surface-active);
   box-shadow: var(--dbk-shadow-small);
   color: var(--dbk-color-text);
 }

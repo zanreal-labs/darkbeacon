@@ -189,7 +189,7 @@
 /*
  * The top bar's tool buttons (pin, filter, ping, quick views, layout, panel): one button, the
  * same states. Open (its menu or popover showing) as hovered; pressed (the view on screen, the
- * panel shown) in the accent colour. The widgets button and the view on screen mark unsaved
+ * panel shown) a pressed background, with the same border as the others. The widgets button and the view on screen mark unsaved
  * changes to the view with a dot.
  */
 .toolButton {
@@ -202,9 +202,8 @@
 }
 
 .toolButton[aria-pressed='true'] {
-  border-color: var(--dbk-color-accent);
-  background: var(--dbk-color-accent-subtle);
-  color: var(--dbk-color-accent-text);
+  background: var(--dbk-color-surface-active);
+  color: var(--dbk-color-text);
 }
 
 .toolButton[data-changed]::after {

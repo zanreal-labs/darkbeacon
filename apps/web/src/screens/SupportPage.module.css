@@ -181,8 +181,7 @@
 }
 
 .ratingButton[data-on] {
-  border-color: var(--dbk-color-accent);
-  background: var(--dbk-color-accent-subtle);
+  background: var(--dbk-color-surface-active);
   color: var(--dbk-color-accent-text);
 }
 

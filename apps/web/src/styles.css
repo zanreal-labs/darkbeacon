@@ -227,7 +227,7 @@ img {
   height: var(--dbk-control-height);
   min-width: 0;
   padding: 0 var(--dbk-space-2);
-  border: 1px solid var(--dbk-color-border);
+  border: 1px solid var(--dbk-color-border-input);
   border-radius: var(--dbk-radius);
   background: var(--dbk-color-surface);
   box-shadow: var(--dbk-shadow-small);
@@ -237,7 +237,7 @@ img {
 }
 
 .input:hover:not(:disabled) {
-  border-color: var(--dbk-color-border-strong);
+  border-color: color-mix(in oklab, var(--dbk-color-border-input) 70%, var(--dbk-color-text));
 }
 
 .input:focus-visible {

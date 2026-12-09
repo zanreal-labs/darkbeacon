@@ -29,6 +29,9 @@ export const TOKENS = {
   'color-surface-active': { group: 'color', description: 'Pressed or selected rows' },
   'color-border': { group: 'color', description: 'Dividers and control borders' },
   'color-border-strong': { group: 'color', description: 'Hovered control borders, emphasis' },
+  'color-border-input': { group: 'color', description: 'Edges of inputs and selects' },
+  'switch-track-off': { group: 'color', description: 'Track of a switch that is off' },
+  'switch-thumb-off': { group: 'color', description: 'Thumb of a switch that is off' },
   'color-text': { group: 'color', description: 'Primary text' },
   'color-text-muted': { group: 'color', description: 'Secondary text' },
   'color-text-subtle': { group: 'color', description: 'Placeholders, hints, disabled text' },
@@ -121,6 +124,7 @@ export const TOKENS = {
     group: 'node',
     description: 'Fill of the inverted chips: a Label above a node (WH1) and a connection size letter',
   },
+  'node-label-text': { group: 'node', description: 'Text on the inverted chips (`node-label`)' },
   'node-pill-text': { group: 'node', description: 'Text on a filled designation pill (class or security)' },
   'node-icon': {
     group: 'node',

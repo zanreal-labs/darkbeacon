@@ -563,7 +563,7 @@ ul.chips {
 }
 
 .kindTile[aria-pressed='true'] {
-  border-color: var(--dbk-color-accent);
+  background: var(--dbk-color-surface-active);
 }
 
 .kindTick {

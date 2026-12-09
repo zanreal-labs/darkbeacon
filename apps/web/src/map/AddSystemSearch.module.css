@@ -18,7 +18,7 @@
   width: 100%;
   height: var(--dbk-control-height);
   padding: 0 32px 0 32px;
-  border: 1px solid var(--dbk-color-border);
+  border: 1px solid var(--dbk-color-border-input);
   border-radius: var(--dbk-radius);
   background: var(--dbk-color-surface);
   box-shadow: var(--dbk-shadow-medium);

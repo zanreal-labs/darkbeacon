@@ -103,9 +103,7 @@
 
 /* The accent tint is translucent: laid over the surface so the map does not show through. */
 .mapFilterButton[data-active] {
-  border-color: var(--dbk-color-accent);
-  background:
-    linear-gradient(var(--dbk-color-accent-subtle), var(--dbk-color-accent-subtle)), var(--dbk-color-surface);
+  background: var(--dbk-color-surface-active);
   color: var(--dbk-color-text);
 }
 
@@ -930,8 +928,7 @@
 }
 
 .landChip[aria-pressed='true'] {
-  border-color: var(--dbk-color-accent);
-  background: var(--dbk-color-accent-subtle);
+  background: var(--dbk-color-surface-active);
   color: var(--dbk-color-text);
 }
 
@@ -1078,8 +1075,7 @@
 }
 
 .choice[aria-checked='true'] {
-  border-color: var(--dbk-color-accent);
-  background: var(--dbk-color-accent-subtle);
+  background: var(--dbk-color-surface-active);
 }
 
 .choice:focus-visible {
