@@ -62,6 +62,7 @@ import {
   FieldGroup,
   IconButton,
   Input,
+  Kbd,
   Menu,
   MenuContent,
   MenuItem,
@@ -260,7 +261,7 @@ export function JumpPanel({ ref, ...props }: JumpPanelProps) {
       index: i,
       label: model.names[i]!,
       leading: <SecPill security={model.security[i]!} />,
-      detail: why ? `${region}, ${whyLabel(why)}` : region,
+      detail: why && whyLabel(why) ? `${region}, ${whyLabel(why)}` : region,
     };
   };
   // Suggestions and search share one list: the same rows, suggestions first.
@@ -328,7 +329,7 @@ export function JumpPanel({ ref, ...props }: JumpPanelProps) {
           ]}
           minLength={0}
           debounce={0}
-          placeholder={k === 0 ? 'Start ( / )' : label}
+          placeholder={k === 0 ? 'Start' : label}
           bare
           clearLabel={
             stop !== null ? `Remove stop ${k}` : last && points > 2 ? 'Remove destination' : undefined
@@ -343,6 +344,8 @@ export function JumpPanel({ ref, ...props }: JumpPanelProps) {
                 tooltip={false}
                 onClick={() => props.removeStop(stop)}
               />
+            ) : k === 0 && !value ? (
+              <Kbd>/</Kbd>
             ) : undefined
           }
         />
@@ -1084,7 +1087,6 @@ function PilotSkills(props: PanelState) {
       <div className={styles.skills}>
         <Field label="Calibration">
           <Select
-            size="sm"
             value={String(skills.jdc)}
             onValueChange={(v) => update({ skills: { ...skills, jdc: Number(v) }, skillsByHand: true })}
             options={LEVELS}
@@ -1092,7 +1094,6 @@ function PilotSkills(props: PanelState) {
         </Field>
         <Field label="Conservation">
           <Select
-            size="sm"
             value={String(skills.jfc)}
             onValueChange={(v) => update({ skills: { ...skills, jfc: Number(v) }, skillsByHand: true })}
             options={LEVELS}
@@ -1101,7 +1102,6 @@ function PilotSkills(props: PanelState) {
         {ship.hull === 'jump_freighter' && (
           <Field label="Freighters">
             <Select
-              size="sm"
               value={String(skills.jf)}
               onValueChange={(v) => update({ skills: { ...skills, jf: Number(v) }, skillsByHand: true })}
               options={LEVELS}
@@ -1131,14 +1131,12 @@ function Pilot({ pilot: fill, update }: PanelState) {
     <div className={styles.pilot}>
       <Field label="Pilot">
         <Select
-          size="sm"
           value={String(pilot.id)}
           onValueChange={(v) => update({ pilot: Number(v), skillsByHand: false })}
           options={characters.map((c) => ({ value: String(c.id), label: c.name }))}
         />
       </Field>
       <IconButton
-        size="sm"
         label="Read skills and fatigue from ESI again"
         icon={<RefreshCw />}
         loading={fill.fetching}
@@ -1219,7 +1217,6 @@ function Options(props: PanelState) {
     <div className={styles.options}>
       <Field label="Fuel prices">
         <Select
-          size="sm"
           value={settings.fuelHub}
           onValueChange={(hub) => update({ fuelHub: hub as JumpFuelHub })}
           options={(Object.keys(HUB_LABELS) as JumpFuelHub[]).map((h) => ({
@@ -1486,7 +1483,6 @@ function AmountField({
   return (
     <Field label={label} error={invalid ? 'Not a number' : undefined}>
       <Input
-        size="sm"
         inputMode="decimal"
         value={text}
         placeholder="0"

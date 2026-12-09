@@ -451,7 +451,7 @@ function NameDialog({
               autoFocus
               value={name}
               maxLength={VIEW_NAME_MAX}
-              placeholder="Scan, Fleet, Rolling…"
+              placeholder="Scan, Fleet, Rolling"
               onChange={(e) => {
                 setName(e.target.value);
                 setError(null);

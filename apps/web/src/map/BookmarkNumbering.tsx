@@ -96,7 +96,7 @@ export function NumberingPreview({
             <li key={s.connectionId}>
               <span className={styles.tag}>{sampleLabel(shown, s, s.n, numbering) || '—'}</span>
               <span className={styles.sampleFacts}>
-                {s.signature ?? 'no signature yet'} · {s.destClass}
+                {s.signature ?? 'no signature yet'}, {s.destClass}
               </span>
             </li>
           ))}
@@ -454,7 +454,10 @@ function ValueMappings({
   return (
     <details className={styles.mappings}>
       <summary>
-        Write values as {Object.keys(values).length > 0 && `(${Object.keys(values).length} changed)`}
+        Write values as{' '}
+        {Object.keys(values).length > 0 && (
+          <span className="muted">{Object.keys(values).length} changed</span>
+        )}
       </summary>
       <div className={styles.mappingGrid}>
         {(Object.entries(BOOKMARK_MAPPABLE_VALUES) as [string, readonly string[]][]).map(
@@ -468,7 +471,6 @@ function ValueMappings({
                   <label key={key} className={styles.mappingRow}>
                     <span className="mono">{value}</span>
                     <Input
-                      size="sm"
                       mono
                       aria-label={`${variable} ${value} written as`}
                       placeholder={value}
@@ -476,11 +478,7 @@ function ValueMappings({
                       value={mapped ? values[key] : ''}
                       onChange={(e) => set(key, e.target.value === '' ? null : e.target.value)}
                     />
-                    {mapped && (
-                      <button type="button" className={styles.mappingClear} onClick={() => set(key, null)}>
-                        Reset
-                      </button>
-                    )}
+                    {mapped && <Button onClick={() => set(key, null)}>Reset</Button>}
                   </label>
                 );
               })}

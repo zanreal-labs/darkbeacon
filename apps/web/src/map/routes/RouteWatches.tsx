@@ -67,7 +67,7 @@ function left(expiresAt: number, now: number): string {
 
 /**
  * The route alerts as one quiet line of chips: where to, the limit and rule, and the route while
- * one is open ("Amarr ≤10 HS · 9j via Irnin"). × removes one; a map admin also sees others'.
+ * one is open ("Amarr ≤10 HS, 9j via Irnin"). × removes one; a map admin also sees others'.
  */
 export function WatchChips({
   mapId,
@@ -100,8 +100,8 @@ export function WatchChips({
               {watch.target.name} ≤{watch.maxJumps}
               {RULE_SHORT[watch.mode]}
               {/* The jumps before the exit, so a narrow column cuts the exit's name, not the count. */}
-              {route ? ` · ${route.jumps}j via ${route.mouth.name}` : ''}
-              {mine ? '' : ` · ${watch.ownerName}`}
+              {route ? `, ${route.jumps}j via ${route.mouth.name}` : ''}
+              {mine ? '' : `, ${watch.ownerName}`}
             </span>
             <button
               type="button"
@@ -217,7 +217,7 @@ export function WatchForm({
       )}
       <SearchPicker<SystemOption>
         aria-label="Destination"
-        placeholder="Or any system…"
+        placeholder="Or any system"
         minLength={2}
         value={target}
         cacheKey={['watch-search']}
@@ -238,7 +238,6 @@ export function WatchForm({
         <label className={styles.watchJumps}>
           <span>At most</span>
           <Input
-            size="sm"
             type="number"
             inputMode="numeric"
             min={1}
@@ -250,7 +249,6 @@ export function WatchForm({
           <span>jumps</span>
         </label>
         <Select
-          size="sm"
           className={styles.watchSelect}
           aria-label="Route rule"
           value={mode}
@@ -260,7 +258,6 @@ export function WatchForm({
       </div>
       <div className={styles.watchFields}>
         <Select
-          size="sm"
           className={styles.watchSelect}
           aria-label="Count the jumps"
           value={from}
@@ -268,7 +265,6 @@ export function WatchForm({
           onValueChange={(v) => setFrom(v as RouteWatchFrom)}
         />
         <Select
-          size="sm"
           className={styles.watchSelect}
           aria-label="How long"
           value={hours}

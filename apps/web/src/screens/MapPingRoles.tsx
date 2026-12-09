@@ -87,7 +87,6 @@ export function MapPingRoles({ map }: { map: MapDto }) {
     <>
       <SettingRow label="Who can ping">
         <Select
-          size="sm"
           className={styles.settingSelect}
           aria-label="Who can ping"
           value={roles.send}
@@ -98,7 +97,6 @@ export function MapPingRoles({ map }: { map: MapDto }) {
       </SettingRow>
       <SettingRow label="Who can send strategic pings">
         <Select
-          size="sm"
           className={styles.settingSelect}
           aria-label="Who can send strategic pings"
           value={roles.strategic ?? SAME}

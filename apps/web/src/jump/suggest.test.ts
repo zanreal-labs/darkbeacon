@@ -41,6 +41,8 @@ describe('suggestions', () => {
       ['Jita', 'favourite'],
     ]);
     expect(whyLabel({ kind: 'favourite' })).toBe('Favourite');
+    // A system picked before says nothing more than its name and region.
+    expect(whyLabel({ kind: 'recent' })).toBeNull();
   });
 
   it('names the character in a start that is also an exit, where the exit was', () => {

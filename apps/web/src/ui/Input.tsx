@@ -10,6 +10,7 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
   icon?: ReactNode;
   /** Element inside the right edge (e.g. a clear button or a unit). */
   trailing?: ReactNode;
+  /** @deprecated Inputs have one size, the map search's; ignored. */
   size?: 'sm' | 'md';
   /** Monospace with tabular figures, for ids and numbers. */
   mono?: boolean;
@@ -17,12 +18,14 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
 
 /** Text input. Inside a <Field> it takes the label, hint and error wiring automatically. */
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
-  { icon, trailing, size = 'md', mono, className, id, ...rest },
+  // `size` is taken out so it never reaches the <input> (its own `size` attribute).
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  { icon, trailing, size, mono, className, id, ...rest },
   ref,
 ) {
   const field = useFieldControl();
   return (
-    <div className={cx(styles.control, size === 'sm' && styles.sm, className)}>
+    <div className={cx(styles.control, className)}>
       {icon}
       <input
         ref={ref}

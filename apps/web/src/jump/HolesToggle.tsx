@@ -15,7 +15,7 @@ export function HolesToggle({
   onChange(on: boolean): void;
 }) {
   const label = on
-    ? `Hide Thera and Turnur holes${count !== null ? ` (${count} listed by EVE-Scout)` : ''}`
+    ? `Hide Thera and Turnur holes${count !== null ? `, ${count} listed by EVE-Scout` : ''}`
     : 'Show Thera and Turnur holes';
   return (
     <button

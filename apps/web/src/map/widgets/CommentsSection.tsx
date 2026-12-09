@@ -88,11 +88,11 @@ export function CommentsSection({
       {can.edit && (
         <div className={own.composer}>
           <textarea
-            className={`${styles.notes} ${own.composerField}`}
+            className={styles.notes}
             aria-label="New comment"
             rows={draft.includes('\n') ? 3 : 1}
             maxLength={COMMENT_MAX_LENGTH}
-            placeholder={`Comment… (${isMac ? '⌘' : 'Ctrl'}+Enter sends)`}
+            placeholder="Comment"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -103,9 +103,9 @@ export function CommentsSection({
             }}
           />
           <IconButton
-            size="sm"
             variant="primary"
             label="Send comment"
+            shortcut={`${isMac ? '⌘' : 'Ctrl'}+Enter`}
             icon={<SendHorizontal />}
             loading={busy}
             disabled={!draft.trim()}

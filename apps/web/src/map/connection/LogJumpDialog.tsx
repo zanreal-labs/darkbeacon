@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, ClipboardPaste } from 'lucide-react';
 import {
   jumpMass,
   type ConnectionDto,
@@ -108,7 +108,7 @@ export function LogJumpDialog({
       const fitNote = weighed
         ? `${mode === 'hot' ? 'Hot' : 'Cold'} fit${weighed.name ? ` ${weighed.name}` : ''}`
         : '';
-      const text = [fitNote, note.trim()].filter(Boolean).join(' · ');
+      const text = [fitNote, note.trim()].filter(Boolean).join(', ');
       await commands.log.mutateAsync({
         shipTypeId: facts.id,
         direction,
@@ -178,15 +178,14 @@ export function LogJumpDialog({
             </Field>
           )}
           <Button
-            size="sm"
-            variant="ghost"
+            icon={byFit ? undefined : <ClipboardPaste />}
             className={styles.switchSource}
             onClick={() => {
               setByFit((b) => !b);
               setFit(null);
             }}
           >
-            {byFit ? 'Pick a ship instead' : 'Weigh a pasted fit instead (plates and all)'}
+            {byFit ? 'Pick a ship instead' : 'Paste a fit'}
           </Button>
           <Field label="Direction">
             <Segmented
@@ -285,7 +284,7 @@ export function LogJumpDialog({
               <Input
                 value={note}
                 maxLength={200}
-                placeholder="Who flew it, plates…"
+                placeholder="Who flew it, plates"
                 onChange={(e) => setNote(e.target.value)}
               />
             </Field>

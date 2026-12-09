@@ -246,7 +246,7 @@ export function ChannelSelect({
       }
       options={(channels.data ?? []).map((c) => ({
         value: c.id,
-        label: c.category ? `${c.name} · ${c.category}` : c.name,
+        label: c.category ? `${c.name}, ${c.category}` : c.name,
         icon: c.kind === 'announcement' ? <Megaphone /> : <Hash />,
       }))}
     />

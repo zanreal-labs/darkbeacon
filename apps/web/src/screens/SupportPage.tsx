@@ -551,7 +551,7 @@ function NewTicket({
             maxLength={SUPPORT_MESSAGE_MAX}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder="When I paste signatures in J-space…"
+            placeholder="When I paste signatures in J-space"
           />
         </Field>
         <p className={styles.consent}>{SUPPORT_TICKET_CONSENT}</p>
@@ -813,7 +813,7 @@ function MyTickets({
                         </span>
                         <span className={styles.ticketPreview}>{t.preview ?? ''}</span>
                         <span className={styles.ticketMeta}>
-                          {t.messageCount} {t.messageCount === 1 ? 'message' : 'messages'} ·{' '}
+                          {t.messageCount} {t.messageCount === 1 ? 'message' : 'messages'},{' '}
                           {relativeTime(t.lastMessageAt ?? t.createdAt)}
                         </span>
                       </button>
@@ -874,7 +874,7 @@ function Thread({ id, characterId, onBack }: { id: string; characterId: number; 
         icon={<IconButton label="All tickets" icon={<ArrowLeft />} size="sm" onClick={onBack} />}
         title={
           ticket
-            ? `${ticket.number !== null ? `#${ticket.number}` : 'Ticket'}${ticket.category ? ` · ${CATEGORY[ticket.category]}` : ''}`
+            ? `${ticket.number !== null ? `#${ticket.number}` : 'Ticket'}${ticket.category ? `, ${CATEGORY[ticket.category]}` : ''}`
             : 'Ticket'
         }
         description={ticket ? `Opened ${relativeTime(ticket.createdAt)}` : undefined}
@@ -896,7 +896,7 @@ function Thread({ id, characterId, onBack }: { id: string; characterId: number; 
             {thread.data.messages.map((m) => (
               <li key={m.id} className={styles.message} data-author={m.author}>
                 <span className={styles.messageMeta}>
-                  {m.author === 'you' ? 'You' : (m.authorName ?? 'Support')} · {relativeTime(m.createdAt)}
+                  {m.author === 'you' ? 'You' : (m.authorName ?? 'Support')}, {relativeTime(m.createdAt)}
                 </span>
                 <div className={styles.messageBody}>{m.body}</div>
               </li>
@@ -952,7 +952,7 @@ function Handles() {
             <Row
               key={h.id}
               title={new URL(h.origin).host}
-              meta={`Allowed ${relativeTime(h.createdAt)}${h.lastUsedAt ? ` · last checked ${relativeTime(h.lastUsedAt)}` : ''}`}
+              meta={`Allowed ${relativeTime(h.createdAt)}${h.lastUsedAt ? `, last checked ${relativeTime(h.lastUsedAt)}` : ''}`}
               actions={
                 <IconButton
                   label={`Stop showing answers on ${new URL(h.origin).host}`}

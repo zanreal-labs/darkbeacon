@@ -380,7 +380,7 @@ describe('routes section', () => {
     section();
     const chips = await screen.findByRole('list', { name: 'Route alerts' });
     const chip = within(chips).getByRole('listitem');
-    expect(chip.textContent).toBe('Jita ≤10 HS · 9j via Tama');
+    expect(chip.textContent).toBe('Jita ≤10 HS, 9j via Tama');
     expect(chip.getAttribute('title')).toMatch(/3 wormhole jumps to Tama, then 6 gates/);
     await userEvent.click(await screen.findByRole('radio', { name: /^Alerts\s*1$/ }));
     expect(screen.queryByRole('form', { name: 'New route alert' })).toBeNull();

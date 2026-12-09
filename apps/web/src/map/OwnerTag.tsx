@@ -38,7 +38,7 @@ export function OwnerTag({
     <em
       className={[styles.tag, className].filter(Boolean).join(' ')}
       data-tone={tone}
-      title={`${owner.name ?? text} · ${STANDING_LABEL[tone]}`}
+      title={`${owner.name ?? text}, ${STANDING_LABEL[tone]}`}
       style={tone === 'neutral' ? undefined : { background: cssVar(STANDING_COLOR[tone]) }}
     >
       {text}

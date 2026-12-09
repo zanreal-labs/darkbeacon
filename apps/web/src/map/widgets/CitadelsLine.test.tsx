@@ -51,7 +51,7 @@ describe('CitadelsLine', () => {
   it('says which citadels stand in a system, biggest first, names on hover', async () => {
     renderWithProviders(<CitadelsLine solarSystemId={PERIMETER} name="Perimeter" />);
     const line = await screen.findByTestId('citadels');
-    expect(line.textContent).toBe('Keepstar · 2 Fortizar');
+    expect(line.textContent).toBe('Keepstar, 2 Fortizar');
     expect(screen.getByText('Keepstar').closest('span')!.title).toBe('Tranquility Trading Tower [CRP]');
   });
 

@@ -122,9 +122,7 @@ export function CanvasSettings() {
         {JSON.stringify(prefs) !== JSON.stringify(DEFAULT_CANVAS_PREFS) && (
           <CardFooter>
             <span className={styles.footerNote}>Kept in this browser.</span>
-            <Button variant="ghost" onClick={() => setCanvasPrefs(DEFAULT_CANVAS_PREFS)}>
-              Back to the defaults
-            </Button>
+            <Button onClick={() => setCanvasPrefs(DEFAULT_CANVAS_PREFS)}>Back to the defaults</Button>
           </CardFooter>
         )}
       </Card>

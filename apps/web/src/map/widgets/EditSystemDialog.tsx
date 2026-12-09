@@ -286,7 +286,7 @@ function SystemForm({
         {systemLabels.length > 0 ? (
           <MultiCombobox
             aria-label="Labels"
-            placeholder="Add a label…"
+            placeholder="Add a label"
             options={systemLabels.map((l) => ({
               key: l.id,
               label: l.name,
@@ -325,7 +325,7 @@ function SystemForm({
           {labels.length > 0 ? (
             <MultiCombobox
               aria-label="Tags"
-              placeholder="Add a tag…"
+              placeholder="Add a tag"
               options={labels.map((t) => ({
                 key: t.id,
                 label: t.name,
@@ -543,7 +543,7 @@ function NotesInput({ id, value, onCommit }: { id: string; value: string; onComm
         className={css.notes}
         rows={5}
         maxLength={10_000}
-        placeholder="Structures, who lives here, what to watch for…"
+        placeholder="Structures, who lives here, what to watch for"
         value={d.shown}
         data-dirty={d.dirty || undefined}
         onFocus={d.start}

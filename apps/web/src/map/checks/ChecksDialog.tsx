@@ -239,10 +239,10 @@ function HomeLine({
   const options = useMemo(
     () => [
       {
-        // One short line: "From Whatever Bay (home)".
+        // One short line: "From Whatever Bay (Home)".
         value: 'map',
         label: mapHome
-          ? `${systemDisplayName(mapHome, universe.get(mapHome.solarSystemId))} (home)`
+          ? `${systemDisplayName(mapHome, universe.get(mapHome.solarSystemId))} (Home)`
           : "The map's home",
       },
       ...[...state.systems.values()]
@@ -261,7 +261,6 @@ function HomeLine({
     <div className={styles.home}>
       <span className={styles.homeLabel}>From</span>
       <Select
-        size="sm"
         className={styles.homeSelect}
         aria-label="Count from"
         value={own ? String(checks.ownHome) : 'map'}
@@ -395,11 +394,10 @@ function CheckEditor({
     >
       <div className={styles.editorRow}>
         <Field label="Category">
-          <Select size="sm" value={group} options={GROUP_OPTIONS} onValueChange={setGroup} />
+          <Select value={group} options={GROUP_OPTIONS} onValueChange={setGroup} />
         </Field>
         <Field label="Jumps" hint="0 is home only">
           <Input
-            size="sm"
             mono
             inputMode="numeric"
             pattern="[0-9]*"
@@ -413,7 +411,6 @@ function CheckEditor({
       </div>
       <Field label="Only sites named" optional={group !== 'any'} hint={hint}>
         <Input
-          size="sm"
           value={name}
           maxLength={SITE_CHECK_NAME_MAX}
           placeholder={category ? `Every ${sitesWord(category)}` : "Part of a site's name"}

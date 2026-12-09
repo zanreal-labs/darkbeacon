@@ -77,7 +77,8 @@
 
 .result {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
+  /* The name keeps its full width; the region after it is cut first. */
+  grid-template-columns: 48px auto minmax(0, 1fr);
   /* Whatever follows the name (region, "On map", a hint, a second way to add) in one row. */
   grid-auto-columns: auto;
   grid-auto-flow: column;
@@ -110,6 +111,13 @@
 .empty {
   color: var(--dbk-color-text-muted);
   font-size: var(--dbk-font-size-small);
+}
+
+.region {
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .onMap {
@@ -204,7 +212,6 @@
 }
 
 .search[data-compact] .input {
-  height: var(--dbk-control-height-small);
   padding-right: var(--dbk-space-2);
   box-shadow: none;
 }

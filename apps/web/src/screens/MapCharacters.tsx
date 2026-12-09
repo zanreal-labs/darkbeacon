@@ -103,7 +103,7 @@ export function MapCharactersSection({ map }: { map: MapDto }) {
                       <div className={styles.rowBody}>
                         <div className={styles.rowTitle}>{c.name}</div>
                         <div className={styles.rowMeta}>
-                          {group.name} · tracked {relativeTime(c.since)}
+                          {group.name}, tracked {relativeTime(c.since)}
                         </div>
                       </div>
                       <div className={styles.rowActions}>

@@ -61,7 +61,7 @@ export function optionsSummary(p: RoutePreferencesDto): string | null {
   if (p.capital) parts.push('capital, no bridges');
   else if (!p.bridges) parts.push('no bridges');
   if (!p.thera) parts.push('no Thera');
-  return parts.length > 0 ? parts.join(' · ') : null;
+  return parts.length > 0 ? parts.join(', ') : null;
 }
 
 const toggle = <T,>(list: readonly T[], value: T, on: boolean): T[] =>
@@ -146,7 +146,7 @@ export function RouteSettingsMenu({
           onSelect={keep}
           onCheckedChange={(on) => onChange({ capital: on === true })}
         >
-          Flying a capital (no jump bridges)
+          Flying a capital
         </MenuCheckboxItem>
         <MenuSeparator />
         <MenuLabel>Avoid</MenuLabel>

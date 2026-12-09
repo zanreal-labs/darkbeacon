@@ -64,9 +64,9 @@ export function AccountMenu({ me: rendered }: { me: MeDto }) {
                 ? 'EVE Online'
                 : account.discordId
                   ? 'Discord'
-                  : 'Local account'}{' '}
-              · {ROLE_LABEL[account.instanceRole]}
+                  : 'Local account'}
             </span>
+            <span className="muted">{ROLE_LABEL[account.instanceRole]}</span>
           </div>
         </div>
         <MenuSeparator />

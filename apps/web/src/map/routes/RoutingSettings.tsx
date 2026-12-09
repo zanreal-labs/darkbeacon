@@ -122,7 +122,7 @@ export function RoutesSettings({ map, can }: { map: MapDto; can: MapPermissions 
             <Field label="Add a hub">
               <SearchPicker<SystemOption>
                 aria-label="Add a map hub"
-                placeholder="System name…"
+                placeholder="System name"
                 minLength={2}
                 value={null}
                 cacheKey={['hub-search']}
@@ -292,7 +292,6 @@ export function BridgesSettings({ map }: { map: MapDto }) {
               {characters.length > 1 && (
                 <span className={styles.reader}>
                   <Select
-                    size="sm"
                     aria-label="Character to find jump bridges with"
                     value={String(reader ?? '')}
                     options={characters.map((c) => ({ value: String(c.id), label: c.name }))}
@@ -356,7 +355,7 @@ export function BridgesSettings({ map }: { map: MapDto }) {
                     b.structureName,
                   ]
                     .filter(Boolean)
-                    .join(' · ')}
+                    .join(', ')}
                   actions={
                     <>
                       <Button

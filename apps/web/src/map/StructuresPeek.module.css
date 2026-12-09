@@ -86,16 +86,3 @@
   color: var(--dbk-color-text-muted);
   font-style: normal;
 }
-
-.more {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--dbk-color-accent);
-  font: inherit;
-  cursor: pointer;
-}
-
-.more:hover {
-  text-decoration: underline;
-}

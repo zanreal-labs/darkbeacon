@@ -138,12 +138,7 @@ function HistoryList({
         })}
       </ul>
       {history.hasNextPage && (
-        <Button
-          size="sm"
-          variant="ghost"
-          loading={history.isFetchingNextPage}
-          onClick={() => void history.fetchNextPage()}
-        >
+        <Button size="sm" loading={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}>
           Show older
         </Button>
       )}

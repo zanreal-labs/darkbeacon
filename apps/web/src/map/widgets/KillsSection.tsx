@@ -166,7 +166,7 @@ function KillRow({ kill, systemName }: { kill: KillmailDto; systemName: string |
       )}
       <span className={styles.killMain}>
         <span className={styles.killTitle}>
-          {systemName && <span className={styles.killSystem}>{systemName} · </span>}
+          {systemName && <span className={styles.killSystem}>{systemName}, </span>}
           {ship?.name ?? 'A ship'}
           {victimGroup && <span className={styles.ticker}> {groupLabel(victimGroup)}</span>}
         </span>

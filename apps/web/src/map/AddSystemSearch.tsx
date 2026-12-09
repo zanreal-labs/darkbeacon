@@ -202,7 +202,7 @@ export function AddSystemSearch({
         aria-controls={listId}
         aria-activedescendant={rows[active] ? `${listId}-${rows[active].key}` : undefined}
         aria-label={label ?? (canAdd ? 'Search systems to add' : 'Find a system on the map')}
-        placeholder={placeholder ?? (canAdd ? 'Find or add a system…' : 'Find a system…')}
+        placeholder={placeholder ?? (canAdd ? 'Find or add a system' : 'Find a system')}
         value={text}
         onChange={(e) => {
           setText(e.target.value);

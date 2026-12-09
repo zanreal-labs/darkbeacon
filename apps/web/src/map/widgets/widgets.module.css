@@ -334,8 +334,8 @@
 .notes {
   display: block;
   width: 100%;
-  min-height: 28px;
-  padding: 4px 8px;
+  min-height: var(--dbk-control-height);
+  padding: 6px var(--dbk-space-3);
   border: 1px solid var(--dbk-color-border);
   border-radius: var(--dbk-radius);
   background: transparent;
@@ -941,7 +941,7 @@
 }
 
 .notesExcerpt :is(p, li) + :is(p, li)::before {
-  content: ' · ';
+  content: ' ';
 }
 
 .notesExcerpt li {

@@ -203,7 +203,7 @@ function MotdEditor({ motd }: { motd: MotdState }) {
         maxLength={MAP_MOTD_MAX}
         // Opened on purpose (the pencil, the widgets menu): the text is what comes next.
         autoFocus
-        placeholder={'The in-game channel, links, standing orders…\nMarkdown: **bold**, [a link](https://…)'}
+        placeholder={'The in-game channel, links, standing orders\nMarkdown: **bold**, [a link](https://…)'}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {

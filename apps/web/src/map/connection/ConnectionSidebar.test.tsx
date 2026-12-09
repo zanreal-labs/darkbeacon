@@ -376,7 +376,7 @@ describe('the connection sidebar', () => {
     const sidebar = await openConnection();
     await user.click(within(sidebar).getByRole('button', { name: 'Log a jump' }));
     const dialog = await screen.findByRole('dialog', { name: 'Log a jump' });
-    await user.click(within(dialog).getByRole('button', { name: /pasted fit/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Paste a fit' }));
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Fit' }), {
       target: { value: '[Megathron, Roller]\nLarge Higgs Anchor I' },
     });

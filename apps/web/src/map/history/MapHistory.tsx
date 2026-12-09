@@ -150,15 +150,14 @@ export function MapHistory({ map, can }: { map: MapDto; can: MapPermissions }) {
               </Button>
             </MenuTrigger>
             <MenuContent align="end">
-              <MenuItem href={historyExportUrl(map.id, filters, 'csv')}>Spreadsheet (CSV)</MenuItem>
-              <MenuItem href={historyExportUrl(map.id, filters, 'json')}>Data (JSON)</MenuItem>
+              <MenuItem href={historyExportUrl(map.id, filters, 'csv')}>CSV spreadsheet</MenuItem>
+              <MenuItem href={historyExportUrl(map.id, filters, 'json')}>JSON data</MenuItem>
             </MenuContent>
           </Menu>
         }
       />
       <div className={`${auditStyles.filters} ${styles.filters}`}>
         <Select
-          size="sm"
           aria-label="Period"
           value={period}
           onValueChange={(value) => {
@@ -168,14 +167,12 @@ export function MapHistory({ map, can }: { map: MapDto; can: MapPermissions }) {
           options={PERIODS.map((p) => ({ value: p.value, label: p.label }))}
         />
         <Select
-          size="sm"
           aria-label="Kind of change"
           value={kind}
           onValueChange={setKind}
           options={MAP_HISTORY_KINDS.map((k) => ({ value: k.value, label: k.label }))}
         />
         <Select
-          size="sm"
           aria-label="Person"
           value={person}
           onValueChange={setPerson}
@@ -241,11 +238,7 @@ export function MapHistory({ map, can }: { map: MapDto; can: MapPermissions }) {
       </CardBody>
       {history.hasNextPage && (
         <CardFooter>
-          <Button
-            variant="ghost"
-            loading={history.isFetchingNextPage}
-            onClick={() => void history.fetchNextPage()}
-          >
+          <Button loading={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}>
             Show older
           </Button>
         </CardFooter>

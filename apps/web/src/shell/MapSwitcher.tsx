@@ -187,7 +187,6 @@ export function MapSwitcher({ slug }: { slug: string }) {
           <div className={styles.switcherSearch}>
             <Input
               ref={inputRef}
-              size="sm"
               icon={<Search aria-hidden />}
               trailing={<Kbd>Esc</Kbd>}
               placeholder="Maps"

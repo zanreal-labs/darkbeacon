@@ -131,15 +131,18 @@ export function rankSystems(
   return [...mine, ...rest].slice(0, limit);
 }
 
-/** A short reason for a suggestion, for the result row ("Exit", "On the map", a character). */
-export function whyLabel(why: SuggestionWhy): string {
+/**
+ * A short reason for a suggestion, for the result row ("Exit", "On the map", a character); null
+ * when the row says enough on its own (a system picked before).
+ */
+export function whyLabel(why: SuggestionWhy): string | null {
   switch (why.kind) {
     case 'exit':
       return 'Chain exit';
     case 'map':
       return 'On the map';
     case 'recent':
-      return 'Recent';
+      return null;
     case 'favourite':
       return 'Favourite';
     case 'character': {

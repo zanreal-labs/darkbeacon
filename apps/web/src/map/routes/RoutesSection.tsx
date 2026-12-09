@@ -303,7 +303,6 @@ function RoutesBody({
         <>
           <div className={styles.bar}>
             <Select
-              size="sm"
               aria-label="Nearest what"
               value={kind}
               options={BY_KINDS}
@@ -561,7 +560,7 @@ function BestExits({ mapId, solarSystemId, preferences, onMap, onSelect, onMenu,
       <div className={styles.bar}>
         <SearchPicker<TargetOption>
           aria-label="Ways to"
-          placeholder="System name…"
+          placeholder="System name"
           minLength={2}
           value={picking ? null : option}
           cacheKey={['route-target-search']}
@@ -789,7 +788,7 @@ function AddHub({
     <div className={styles.add}>
       <SearchPicker<SystemOption>
         aria-label={list === 'map' ? 'Add a map hub' : 'Add a hub of mine'}
-        placeholder="System name…"
+        placeholder="System name"
         minLength={2}
         value={null}
         cacheKey={['hub-search']}

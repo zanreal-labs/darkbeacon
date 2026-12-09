@@ -13,12 +13,6 @@
   margin-bottom: 4px;
 }
 
-/* One line until it holds more; the send button sits beside it. */
-.composerField {
-  min-height: 28px;
-  padding-block: 4px;
-}
-
 .composer > .hint {
   grid-column: 1 / -1;
   text-align: right;
@@ -237,15 +231,6 @@
 
 .timer[data-over] {
   color: var(--dbk-color-danger);
-}
-
-.setTimer {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--dbk-color-accent-text);
-  font: inherit;
-  cursor: pointer;
 }
 
 .ownerList {

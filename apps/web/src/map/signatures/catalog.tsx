@@ -35,7 +35,7 @@ export function tons(kg: number | null): string {
   return `${Math.round(t).toLocaleString('en-US').replaceAll(',', ' ')} t`;
 }
 
-/** "Total 2 000 000 t · jump 375 000 t · 24 h · regen …" for a type's tooltip. */
+/** "Total 2 000 000 t, jump 375 000 t, 24 h, regen …" for a type's tooltip. */
 export function typeFacts(type: WormholeTypeDto | undefined): string | undefined {
   if (!type || type.code === 'K162') return type ? 'The exit side of another hole' : undefined;
   return [
@@ -45,7 +45,7 @@ export function typeFacts(type: WormholeTypeDto | undefined): string | undefined
     type.massRegeneration ? `mass regen ${tons(type.massRegeneration)}` : null,
   ]
     .filter(Boolean)
-    .join(' · ');
+    .join(', ');
 }
 
 /** A wormhole type as players write it: code and its destination in the destination's colour. */

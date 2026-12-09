@@ -165,7 +165,6 @@ function ConnectionIdentity({
         <span className={sidebarStyles.space}>{typeLine(c, intel)}</span>
         {wormhole && (
           <>
-            <span aria-hidden>·</span>
             <span>{SHIP_SIZE_TEXT[c.shipSize]}</span>
           </>
         )}
@@ -186,7 +185,7 @@ function ConnectionIdentity({
               title={`Reliable lifetime: ${GAME_LIFETIME_LABEL[life]}`}
             >
               {GAME_LIFETIME_SHORT[life]}
-              {eol ? ` · ${eol}` : ''}
+              {eol ? `, ${eol}` : ''}
             </Badge>
           ) : (
             <Badge variant="outline" title={`Reliable lifetime: ${GAME_LIFETIME_LABEL.day}`}>
@@ -265,7 +264,6 @@ function ConnectionDetails({
       <dd>
         {can.edit ? (
           <Select
-            size="sm"
             aria-label="Mass stability"
             className={styles.select}
             value={c.massStatus}
@@ -283,7 +281,6 @@ function ConnectionDetails({
       <dd>
         {can.edit ? (
           <Select
-            size="sm"
             aria-label="Reliable lifetime"
             className={styles.select}
             value={gameLifetime(c, now)}
@@ -306,7 +303,7 @@ function ConnectionDetails({
             {time.lifetimeHours} h{' '}
             <span className={styles.muted}>{time.lifetimeFrom === 'class' ? 'by class' : 'by type'}</span>
             {left !== null && (
-              <> · {left > 0 ? `gone in ${formatDuration(left)} at most` : 'should be gone'}</>
+              <>, {left > 0 ? `gone in ${formatDuration(left)} at most` : 'should be gone'}</>
             )}
           </span>
         ) : (
@@ -318,7 +315,7 @@ function ConnectionDetails({
         {intel?.maxJumpMass ? (
           <span>
             {formatTonnes(intel.maxJumpMass)}
-            {fits && <span className={styles.muted}> · fits {fits}</span>}
+            {fits && <span className={styles.muted}>, fits {fits}</span>}
           </span>
         ) : (
           <span className={styles.muted}>{SHIP_SIZE_TEXT[c.shipSize]}</span>
@@ -460,10 +457,9 @@ function PassageRow({
         </div>
         <div className={styles.passageMeta}>
           {who}
-          <span aria-hidden>·</span>
           <time dateTime={new Date(p.occurredAt).toISOString()}>{formatAgo(p.occurredAt, now)}</time>
-          {p.recordedOn && <span>· on {p.recordedOn}</span>}
-          {p.note && <span className={styles.ellipsis}>· {p.note}</span>}
+          {p.recordedOn && <span>on {p.recordedOn}</span>}
+          {p.note && <span className={styles.ellipsis}>{p.note}</span>}
         </div>
       </div>
       <div className={styles.passageMass}>

@@ -102,7 +102,7 @@ export function MapAutoMapSettings({ map }: { map: MapDto }) {
             <Field label="Leave out another system">
               <SearchPicker<SystemOption>
                 aria-label="Leave out a system"
-                placeholder="System name…"
+                placeholder="System name"
                 minLength={2}
                 value={null}
                 cacheKey={['automap-exclude']}

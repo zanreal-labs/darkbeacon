@@ -128,7 +128,7 @@ export function SovereigntyLine({
     const faction = sov.kind === 'faction';
     const name = sov.holder.name ?? (faction ? 'Faction' : 'Alliance');
     const claimed = sov.corporation
-      ? ` · claimed by ${sov.corporation.name ?? 'a corporation'}${sov.corporation.ticker ? ` [${sov.corporation.ticker}]` : ''}`
+      ? `, claimed by ${sov.corporation.name ?? 'a corporation'}${sov.corporation.ticker ? ` [${sov.corporation.ticker}]` : ''}`
       : '';
     return (
       <p className={styles.holder} title={`${faction ? 'Faction space' : 'Sovereignty'}: ${name}${claimed}`}>
