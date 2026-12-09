@@ -94,6 +94,43 @@
   font-size: var(--dbk-font-size-small);
 }
 
+/* Quiet text at a row's end (a count), like the shortcut; a submenu's chevron follows it. */
+.trailing {
+  margin-left: auto;
+  padding-left: var(--dbk-space-4);
+  color: var(--dbk-color-text-subtle);
+  font-size: var(--dbk-font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.trailing ~ .itemIndicator {
+  margin-left: var(--dbk-space-1);
+}
+
+/* The back row of a submenu opened over its menu on a phone, like the map menus' back row. */
+.back {
+  color: var(--dbk-color-text-muted);
+  font-weight: 600;
+}
+
+/* A real button in a menu (MenuButton): the arrow keys highlight it as the pointer does. */
+.menuButton {
+  padding: var(--dbk-space-1);
+}
+
+.menuButton [data-highlighted] {
+  outline: none;
+  background: var(--button-bg-hover);
+  border-color: var(--button-border-hover);
+}
+
+/* As tall as the rows around it on touch screens. */
+@media (pointer: coarse) {
+  .menuButton {
+    --dbk-control-height: 44px;
+  }
+}
+
 .label {
   padding: 6px var(--dbk-space-2) 4px;
   color: var(--dbk-color-text-subtle);

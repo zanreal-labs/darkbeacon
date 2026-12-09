@@ -414,6 +414,11 @@ button.railLink {
   gap: var(--dbk-space-2);
 }
 
+/* The account menu's Characters submenu: as wide as the map's All views. */
+.charactersMenu {
+  min-width: 260px;
+}
+
 .menuNote {
   padding: var(--dbk-space-1) var(--dbk-space-2) var(--dbk-space-2);
   color: var(--dbk-color-text-muted);
