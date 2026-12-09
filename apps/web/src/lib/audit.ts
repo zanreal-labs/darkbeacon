@@ -1,4 +1,5 @@
 import type { AuditChannelDto, AuditEntryDto, ShareScope } from '@darkbeacon/shared';
+import { eventLabel, eventsLabel } from './events';
 import { describeScopes } from './scope-builder';
 import { SHARE_SCOPE_TEXT } from './share-scopes';
 
@@ -269,6 +270,8 @@ function value(field: string, v: unknown, names: AuditNames, mapId: string | nul
   if (field === 'rateLimitPerMinute' && v === null) return 'Default';
   if (field === 'mcpMode' && typeof v === 'string') return MCP_MODES[v] ?? v;
   if (field === 'scopes' && Array.isArray(v)) return scopesValue(v, names);
+  if (field === 'events' && Array.isArray(v))
+    return v.length ? eventsLabel(v.map(String)).join(', ') : 'none';
   if (v === null || v === undefined || v === '') return '—';
   if (typeof v === 'boolean') return v ? 'Yes' : 'No';
   if ((field === 'location' || field === 'bookmarkParent') && typeof v === 'number')
@@ -303,6 +306,7 @@ function listItems(field: string, v: unknown, names: AuditNames, mapId: string |
   if (OPAQUE.has(field) || field === 'scopes' || field === 'position' || field === 'settings') return null;
   const list = (v ?? []) as unknown[];
   if (field === 'systemLabelIds') return labelNames(list, mapId, names);
+  if (field === 'events') return list.map((e) => eventLabel(String(e)));
   if (field === 'labels' || field === 'systemLabels' || field === 'views')
     return list.map((l) => (l as { name?: string }).name ?? '');
   if (list.some((item) => typeof item === 'object' && item !== null)) return null;
@@ -496,7 +500,7 @@ export function readEntry(entry: AuditEntryDto, names: AuditNames = {}): AuditRe
     case 'access.owner_changed':
       return read(`handed ${mapName} to a new owner`, 'access');
     case 'map.trashed':
-      return read(`deleted ${mapName} (an instance admin can restore it)`, 'map');
+      return read(`deleted ${mapName}; an instance admin can restore it`, 'map');
     case 'map.restored':
       return read(`restored ${mapName}`, 'map');
     case 'account.disabled_changed':
@@ -736,7 +740,7 @@ export function readEntry(entry: AuditEntryDto, names: AuditNames = {}): AuditRe
         'map',
       );
     default:
-      return read(`made a change (${entry.type})`, 'map');
+      return read('made a change', 'map');
   }
 }
 

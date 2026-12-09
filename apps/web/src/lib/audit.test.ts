@@ -109,8 +109,16 @@ describe('reading audit entries', () => {
       }),
     );
     expect(webhook.changes).toEqual([
-      { label: 'Events', before: '', after: '', added: ['alert.retracted'], removed: ['alert.created'] },
+      { label: 'Events', before: '', after: '', added: ['Alert retracted'], removed: ['Alert created'] },
     ]);
+    // Event groups in words, never their names ("system.*"), as the webhook form shows them.
+    const plugin = readEntry(
+      entry({
+        type: 'webhook.updated',
+        diff: { events: { before: ['system.*'], after: ['system.*', 'connection.*', 'routes.*'] } },
+      }),
+    );
+    expect(plugin.changes[0]?.added).toEqual(['Connections', 'Routes']);
     const routes = readEntry(
       entry({
         type: 'routes.way_home_changed',
