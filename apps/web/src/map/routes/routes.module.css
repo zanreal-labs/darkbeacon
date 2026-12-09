@@ -14,9 +14,10 @@
   padding: 1px;
 }
 
+/* 5 px a side: the five tabs fit the title bar of a window at its default width. */
 .tabs > * {
   height: 18px;
-  padding: 0 6px;
+  padding: 0 5px;
   font-size: var(--dbk-font-size-xs);
   line-height: 1;
   white-space: nowrap;

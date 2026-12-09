@@ -48,6 +48,15 @@
   border-radius: 0 var(--dbk-radius) var(--dbk-radius) 0;
 }
 
+/* Half a card: less padding and a tighter row of dots, so the preview stays inside its frame. */
+.split .previewBody {
+  padding-inline: 4px;
+}
+
+.split .previewChips {
+  gap: 2px;
+}
+
 .preview {
   display: flex;
   height: 64px;
