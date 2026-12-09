@@ -157,7 +157,7 @@ export function MapOpeningCard({ map }: { map: MapDto }) {
   return (
     <Card>
       <CardHeader
-        title="Characters on this map"
+        title="Who shows as on the map"
         description="What everyone who can open the map must do, and what they see."
       />
       <CardBody>
