@@ -431,8 +431,10 @@
  * selection, when a larger area around each dot grabs it too (`::before`): 26 px wide (about 24 on
  * screen), 40 px under a finger, reaching 6 px into the node (its padding, clear of the text) and
  * the rest outwards. It is not drawn: the dot's own box (and so where connections start) stays.
+ * Inside `.node`, so it wins over React Flow's own `.react-flow__handle` (6 px, grey) whatever order
+ * the stylesheets load in: in production React Flow's comes later, with the map's route.
  */
-.handle {
+.node .handle {
   --dot-hit: 26px;
   --dot-hit-in: 6px;
 
@@ -445,7 +447,7 @@
 }
 
 @media (pointer: coarse) {
-  .handle {
+  .node .handle {
     --dot-hit: calc(40px * var(--map-text-phone-scale, 1));
   }
 }
