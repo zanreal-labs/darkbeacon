@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, type CSSProperties, type MouseEvent } from 'react';
+import { memo, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import {
   WORMHOLE_DESTINATION_LABEL,
@@ -19,7 +19,7 @@ import { cssVar } from '@darkbeacon/theme-sdk';
 import { Layers, Lock, MapPin, MessageSquareText, Pin, Users } from 'lucide-react';
 import { staticFacts, useWormholeTypes } from '../lib/wormholes';
 import { PluginSlot } from '../plugins/PluginSlot';
-import { Tooltip, useToast } from '../ui';
+import { useToast } from '../ui';
 import {
   classPill,
   nearestHubTitle,
@@ -29,7 +29,8 @@ import {
   STATUS_LABEL,
   type NearestHub,
 } from './nodeFacts';
-import { EffectDot, NodeKills, NodeSovereignty, ShatteredMark } from './NodeIntel';
+import { HOVER_DELAY_MS, mapPopups, PEEK_LINGER_MS, peekKey, type PeekPopup } from './mapPopups';
+import { EffectDot, NodeHint, NodeKills, NodePopup, NodeSovereignty, ShatteredMark } from './NodeIntel';
 import { destinationToken } from './WormholeFacts';
 import { lockedText } from './sharing/chain';
 import styles from './SystemNode.module.css';
@@ -120,7 +121,7 @@ function NodePilots({
   );
   if (!pilots?.length) return badge;
   return (
-    <Tooltip
+    <NodePopup
       side="bottom"
       align="end"
       content={
@@ -135,7 +136,32 @@ function NodePilots({
       }
     >
       {badge}
-    </Tooltip>
+    </NodePopup>
+  );
+}
+
+/**
+ * The region of a known-space system on the node: resting the mouse on it opens the stations and
+ * structures peek next to the node (drawn by the map; the pointer may move onto it), after the
+ * usual hover delay. It is a popup of the map like any other: only one shows at a time.
+ */
+function RegionPeek({ solarSystemId, name, label }: { solarSystemId: number; name: string; label: string }) {
+  const key = peekKey(solarSystemId);
+  return (
+    <span
+      className={styles.region}
+      data-popup=""
+      onPointerEnter={(e: PointerEvent<HTMLElement>) => {
+        if (e.pointerType !== 'mouse' || e.buttons !== 0) return;
+        const node = e.currentTarget.closest('.react-flow__node') ?? e.currentTarget;
+        const { left, right, top } = node.getBoundingClientRect();
+        const peek: PeekPopup = { solarSystemId, name, rect: { left, right, top } };
+        mapPopups.openLater(key, HOVER_DELAY_MS, peek);
+      }}
+      onPointerLeave={() => mapPopups.close(key, PEEK_LINGER_MS)}
+    >
+      {label}
+    </span>
   );
 }
 
@@ -156,7 +182,7 @@ export function systemTooltip(
   if (system.temporaryName) lines.push(`Temporary name: ${system.temporaryName}`);
   // A wormhole's region and constellation are codes (C-R00014) that tell a pilot nothing.
   if (info && isKnownSpace(info))
-    lines.push(`${info.regionName} · ${info.constellationName} · security ${info.security.toFixed(2)}`);
+    lines.push(`${info.regionName}, ${info.constellationName}, security ${info.security.toFixed(2)}`);
   lines.push(`Status: ${STATUS_LABEL[system.status]}`);
   if (info?.effect)
     lines.push(`${WORMHOLE_EFFECTS[info.effect].name}: ${WORMHOLE_EFFECTS[info.effect].summary}`);
@@ -225,16 +251,18 @@ function StaticsList({
         const to = wormholeDestination(type);
         const where = to ? WORMHOLE_DESTINATION_LABEL[to] : null;
         return (
-          <li key={type} title={staticFacts(type, types.get(type))}>
-            {/* Only where it leads on the card; the type code is in the tooltip and the details. */}
-            {where ? (
-              <span className={styles.to} style={{ color: cssVar(destinationToken(to)) }}>
-                {where}
-              </span>
-            ) : (
-              <span className={styles.code}>{type}</span>
-            )}
-          </li>
+          <NodeHint key={type} text={staticFacts(type, types.get(type))}>
+            <li>
+              {/* Only where it leads on the card; the type code is in the tooltip and the details. */}
+              {where ? (
+                <span className={styles.to} style={{ color: cssVar(destinationToken(to)) }}>
+                  {where}
+                </span>
+              ) : (
+                <span className={styles.code}>{type}</span>
+              )}
+            </li>
+          </NodeHint>
         );
       })}
     </ul>
@@ -297,7 +325,14 @@ export const SystemNode = memo(function SystemNode({
   };
   const square = hub?.space ? ROUTE_SPACE_COLOR[hub.space] : undefined;
 
-  return (
+  // The node's tooltip: at once while a mouse is on the node, right under it, but not on a part
+  // with a popup of its own (kills, pilots, the holder, the region's stations, a mark); one popup
+  // on the map at a time, closed by a press, a drag, a pan or a zoom (see `mapPopups`).
+  const tooltip =
+    systemTooltip(system, info, intel) +
+    (tint.tone ? `\nTinted by your standing towards the holder: ${STANDING_LABEL[tint.tone]}` : '');
+
+  const box = (
     <div
       className={styles.node}
       data-selected={selected || undefined}
@@ -306,10 +341,6 @@ export const SystemNode = memo(function SystemNode({
       data-standing-tint={tint.tone}
       data-pulse={pulse || undefined}
       style={{ '--node-tint-image': tint.image } as CSSProperties}
-      title={
-        systemTooltip(system, info, intel) +
-        (tint.tone ? `\nTinted by your standing towards the holder: ${STANDING_LABEL[tint.tone]}` : '')
-      }
     >
       {SIDES.map((side) => (
         <Handle
@@ -326,43 +357,38 @@ export const SystemNode = memo(function SystemNode({
         {(systemLabels.length > 0 || system.customLabel) && (
           <ul className={styles.labels} aria-label="Labels">
             {systemLabels.map((l) => (
-              <li
-                key={l.id}
-                className={styles.systemLabel}
-                title={l.description ? `${l.name}: ${l.description}` : `Label ${l.name}`}
-              >
-                {l.name}
-              </li>
+              <NodeHint key={l.id} text={l.description ? `${l.name}: ${l.description}` : `Label ${l.name}`}>
+                <li className={styles.systemLabel}>{l.name}</li>
+              </NodeHint>
             ))}
             {system.customLabel && (
-              <li className={styles.systemLabel} data-custom title={`Custom label ${system.customLabel}`}>
-                {system.customLabel}
-              </li>
+              <NodeHint text={`Custom label ${system.customLabel}`}>
+                <li className={styles.systemLabel} data-custom>
+                  {system.customLabel}
+                </li>
+              </NodeHint>
             )}
           </ul>
         )}
         {bookmark && (
-          <button
-            type="button"
-            className={`${styles.bookmark} nodrag nopan`}
-            title={`Bookmark ${bookmark}: click to copy`}
-            onClick={copyBookmark}
-          >
-            {bookmark}
-          </button>
+          <NodeHint text={`Bookmark ${bookmark}: click to copy`}>
+            <button type="button" className={`${styles.bookmark} nodrag nopan`} onClick={copyBookmark}>
+              {bookmark}
+            </button>
+          </NodeHint>
         )}
         {tags.length > 0 && (
           <ul className={styles.labels} aria-label="Tags">
             {tags.map((t) => (
-              <li
-                key={t.id}
-                className={styles.label}
-                data-home={isHomeTag(t) || undefined}
-                style={{ '--label-color': t.color } as CSSProperties}
-                title={t.description ? `${t.name}: ${t.description}` : t.name}
-              >
-                {t.name}
-              </li>
+              <NodeHint key={t.id} text={t.description ? `${t.name}: ${t.description}` : t.name}>
+                <li
+                  className={styles.label}
+                  data-home={isHomeTag(t) || undefined}
+                  style={{ '--label-color': t.color } as CSSProperties}
+                >
+                  {t.name}
+                </li>
+              </NodeHint>
             ))}
           </ul>
         )}
@@ -380,43 +406,50 @@ export const SystemNode = memo(function SystemNode({
 
       <div className={styles.line}>
         <StaticsText statics={info?.statics ?? []} facts={withAccount !== false} />
-        {info && !system.customName && isKnownSpace(info) && (
-          <span className={styles.region} title={`${info.regionName} › ${info.constellationName}`}>
-            {info.whClass === 25 ? info.constellationName : info.regionName}
-          </span>
-        )}
+        {info &&
+          !system.customName &&
+          isKnownSpace(info) &&
+          (withAccount !== false ? (
+            <RegionPeek
+              solarSystemId={system.solarSystemId}
+              name={info.name}
+              label={info.whClass === 25 ? info.constellationName : info.regionName}
+            />
+          ) : (
+            <NodeHint text={`${info.regionName} › ${info.constellationName}`}>
+              <span className={styles.region}>
+                {info.whClass === 25 ? info.constellationName : info.regionName}
+              </span>
+            </NodeHint>
+          ))}
         <span className={styles.end}>
           {system.description.trim() && (
-            <span
-              className={styles.lock}
-              data-notes
-              title={`Notes: ${system.description.trim().slice(0, 200)}`}
-            >
-              <MessageSquareText aria-label="Has notes" />
-            </span>
+            <NodeHint text={`Notes: ${system.description.trim().slice(0, 200)}`}>
+              <span className={styles.lock} data-notes>
+                <MessageSquareText aria-label="Has notes" />
+              </span>
+            </NodeHint>
           )}
           {elsewhere && elsewhere.length > 0 && (
-            <span className={styles.lock} data-elsewhere title={sharedTitle(elsewhere)}>
-              <Layers aria-label={sharedTitle(elsewhere)} />
-            </span>
+            <NodeHint text={sharedTitle(elsewhere)}>
+              <span className={styles.lock} data-elsewhere>
+                <Layers aria-label={sharedTitle(elsewhere)} />
+              </span>
+            </NodeHint>
           )}
           {routeHub && (
-            <span
-              className={styles.lock}
-              data-hub={routeHub}
-              title={routeHub === 'map' ? "One of the map's route hubs" : 'One of your route hubs'}
-            >
-              <MapPin aria-label="Route hub" />
-            </span>
+            <NodeHint text={routeHub === 'map' ? "One of the map's route hubs" : 'One of your route hubs'}>
+              <span className={styles.lock} data-hub={routeHub}>
+                <MapPin aria-label="Route hub" />
+              </span>
+            </NodeHint>
           )}
           {system.locked && (
-            <span
-              className={styles.lock}
-              title={`${lockedText(system)}: cannot be moved or removed`}
-              data-locked={system.lockedBy ?? 'here'}
-            >
-              <Lock aria-label={lockedText(system)} />
-            </span>
+            <NodeHint text={`${lockedText(system)}: cannot be moved or removed`}>
+              <span className={styles.lock} data-locked={system.lockedBy ?? 'here'}>
+                <Lock aria-label={lockedText(system)} />
+              </span>
+            </NodeHint>
           )}
           {/* The live count sits in a fixed slot, so a count going 3 -> 12 never resizes the node. */}
           {characters > 0 && (
@@ -438,33 +471,35 @@ export const SystemNode = memo(function SystemNode({
             className={styles.hub}
           />
           {hub && (
-            <span className={styles.hub} title={nearestHubTitle(hub, info?.name ?? name)}>
-              {hub.name} {hub.jumps}j
-              {square && (
-                <span
-                  className={styles.square}
-                  data-space={hub.space}
-                  style={{ background: square }}
-                  aria-hidden
-                />
-              )}
-            </span>
+            <NodeHint text={nearestHubTitle(hub, info?.name ?? name)}>
+              <span className={styles.hub}>
+                {hub.name} {hub.jumps}j
+                {square && (
+                  <span
+                    className={styles.square}
+                    data-space={hub.space}
+                    style={{ background: square }}
+                    aria-hidden
+                  />
+                )}
+              </span>
+            </NodeHint>
           )}
           {pinnedWays.map((w) => (
-            <span
+            <NodeHint
               key={w.solarSystemId}
-              className={styles.hub}
-              data-pinned
-              title={
+              text={
                 w.jumps === null
                   ? `Pinned: ${w.name}, no way by stargates from ${info?.name ?? name}`
                   : `Pinned: ${w.name}, ${w.jumps} jump${w.jumps === 1 ? '' : 's'} from ${info?.name ?? name}` +
                     ', by stargates only'
               }
             >
-              <Pin aria-hidden />
-              {w.name} {w.jumps === null ? '–' : `${w.jumps}j`}
-            </span>
+              <span className={styles.hub} data-pinned>
+                <Pin aria-hidden />
+                {w.name} {w.jumps === null ? '–' : `${w.jumps}j`}
+              </span>
+            </NodeHint>
           ))}
           {/* In a long row the holder follows it instead of overlapping it. */}
           {sovInRow && sovereignty}
@@ -473,5 +508,11 @@ export const SystemNode = memo(function SystemNode({
 
       {!sovInRow && sovereignty}
     </div>
+  );
+
+  return (
+    <NodeHint side="bottom" whole text={tooltip}>
+      {box}
+    </NodeHint>
   );
 });

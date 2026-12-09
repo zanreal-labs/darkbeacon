@@ -718,6 +718,33 @@ describe('widget windows', () => {
     expect(windowBox('Local').y).toBe(sigs.y + TITLE + 160 + DOCK_GAP);
   });
 
+  it('keeps System info at its height when another system is picked, until fitted again', () => {
+    const at = (id: number) => (
+      <TooltipProvider>
+        <Widgets state={{}} solarSystemId={id} />
+        <Toaster />
+      </TooltipProvider>
+    );
+    const { rerender } = renderWithProviders(at(WH));
+    // While the first system shows, it follows its content.
+    contentOf.info = 160;
+    remeasure();
+    const info = windowBox('System info');
+    expect(info.h).toBeGreaterThan(TITLE + CONTENT);
+    // Another system, taller or shorter: the same height, the column does not move.
+    const routes = windowBox('Routes');
+    rerender(at(JITA));
+    contentOf.info = 260;
+    remeasure();
+    expect(windowBox('System info').h).toBe(info.h);
+    expect(windowBox('Routes').y).toBe(routes.y);
+    expect(storedLayout()!.caps).toEqual({ info: info.h });
+    // Fit heights (a double-click on a corner): its content again.
+    fireEvent.doubleClick(region('System info').querySelector<HTMLElement>('[data-corner="se"]')!);
+    expect(storedLayout()!.caps).toBeUndefined();
+    expect(windowBox('System info').h).toBeGreaterThan(info.h);
+  });
+
   it('keeps a docked window resized by hand at that height, its content scrolling, until fitted again', async () => {
     wrap(<Widgets state={{}} />);
     const local = windowBox('Local');

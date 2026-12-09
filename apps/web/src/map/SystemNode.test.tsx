@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ReactFlow, ReactFlowProvider } from '@xyflow/react';
 import type { LabelDto, SystemIntelDto, SystemLabelDto, UniverseSystemDto } from '@darkbeacon/shared';
 import { installFlowMocks, renderWithProviders } from '../test/setup';
 import { MAP_ID, systemFixture } from '../test/fixtures';
 import { Toaster, TooltipProvider } from '../ui';
+import { mapPopups } from './mapPopups';
 import { SystemNode, type SystemNodeData, type SystemNodeType } from './SystemNode';
 
 installFlowMocks();
@@ -61,6 +62,25 @@ function renderNode(data: Partial<SystemNodeData>, connectable = true) {
 
 const box = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-status]')!;
 
+/** The node's own tooltip: a mouse on the node shows it at once (there is no native title). */
+const nodeHint = (container: HTMLElement) => {
+  expect(box(container).getAttribute('title')).toBeNull();
+  fireEvent.pointerMove(box(container), { pointerType: 'mouse' });
+  return screen.getByRole('tooltip').textContent ?? '';
+};
+
+/** The hint of a part of the node: a mouse on it, the app's tooltip after its delay, then away. */
+const hintOf = async (el: Element) => {
+  expect(el.getAttribute('title')).toBeNull();
+  fireEvent.pointerEnter(el, { pointerType: 'mouse' });
+  fireEvent.pointerMove(el, { pointerType: 'mouse' });
+  const text = (await screen.findByRole('tooltip', {}, { timeout: 2000 })).textContent ?? '';
+  // Gone as the pointer leaves it: hints on the node never stand two at once.
+  fireEvent.pointerLeave(el, { pointerType: 'mouse' });
+  await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+  return text;
+};
+
 describe('SystemNode', () => {
   it('tints the background with the status, with the rest in the tooltip', () => {
     const { container } = renderNode({
@@ -81,7 +101,7 @@ describe('SystemNode', () => {
     expect(screen.getByText('J100001')).toBeTruthy();
     // Notes and lock are not on the node, only in its tooltip; the old free-text tag is nowhere.
     expect(screen.queryByText('A1')).toBeNull();
-    const title = box(container).title;
+    const title = nodeHint(container);
     expect(title).toContain('Status: Hostile');
     // A wormhole's region and constellation are codes: not shown.
     expect(title).not.toContain('A-R00001');
@@ -106,13 +126,13 @@ describe('SystemNode', () => {
       info: { ...info, id: 30002537, name: 'Amamake', whClass: 8, security: 0.38 },
     });
     expect(screen.getByText('Staging')).toBeTruthy();
-    expect(box(container).title.split('\n')[0]).toBe('Staging (Amamake)');
+    expect(nodeHint(container).split('\n')[0]).toBe('Staging (Amamake)');
     const pill = screen.getByText('0.4');
     expect(pill.dataset.kind).toBe('security');
     expect(pill.style.background).not.toBe('');
   });
 
-  it('shows only where statics lead and puts Labels, custom label, bookmark and Tags above the node', () => {
+  it('shows only where statics lead and puts Labels, custom label, bookmark and Tags above the node', async () => {
     const { container } = renderNode({
       system: systemFixture(31000001, { customLabel: 'bait' }),
       info: { ...info, statics: ['D845', 'U210'] },
@@ -124,7 +144,7 @@ describe('SystemNode', () => {
     // Only where each static leads on the card; its code is in the tooltip.
     const items = [...statics.querySelectorAll('li')];
     expect(items.map((li) => li.textContent)).toEqual(['HS', 'LS']);
-    expect(items[0]!.getAttribute('title')).toContain('D845');
+    expect(await hintOf(items[0]!)).toContain('D845');
     const labels = screen.getByRole('list', { name: 'Labels' });
     expect([...labels.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['WH1', 'bait']);
     const tags = screen.getByRole('list', { name: 'Tags' });
@@ -153,7 +173,7 @@ describe('SystemNode', () => {
     expect(screen.queryByRole('list', { name: 'Tags' })).toBeNull();
   });
 
-  it('shows the nearest hub under an exit, with a square only for one kind of space', () => {
+  it('shows the nearest hub under an exit, with a square only for one kind of space', async () => {
     const { container, unmount } = renderNode({
       hub: { name: 'Jita', jumps: 4, space: 'high', rules: 'viewer' },
     });
@@ -162,7 +182,7 @@ describe('SystemNode', () => {
     expect((container.querySelector('[data-space="high"]') as HTMLElement).style.background).toBe(
       'rgb(77, 203, 245)',
     );
-    expect(screen.getByText('Jita 4j').getAttribute('title')).toMatch(
+    expect(await hintOf(screen.getByText('Jita 4j'))).toMatch(
       /^Nearest hub: Jita, 4 jumps from .+, all in high-sec; by stargates only, the shortest way/,
     );
     unmount();
@@ -233,6 +253,49 @@ describe('SystemNode', () => {
     effect: null,
   };
 
+  it('shows one popup at a time: on the kills badge only the kills, nothing of the node or the region', async () => {
+    renderNode({
+      info: nullSec,
+      system: systemFixture(30004759),
+      characters: 2,
+      pilots: [{ id: 1, name: 'Me Myself', ship: 'Loki', mine: true }],
+      intel: intel({
+        kills1h: 1,
+        podKills1h: 0,
+        sovereignty: {
+          kind: 'alliance',
+          holder: { id: 1354830081, name: 'Goonswarm Federation', ticker: 'CONDI' },
+          corporation: null,
+        },
+      }),
+    });
+    const node = screen.getByText('1DQ1-A').closest<HTMLElement>('[data-status]')!;
+    const badge = screen.getByRole('button', { name: /^1 kill in the last hour/ });
+    // Over the node and the region on the way: the node's tooltip, alone.
+    fireEvent.pointerEnter(node, { pointerType: 'mouse' });
+    fireEvent.pointerMove(node, { pointerType: 'mouse' });
+    expect(screen.getAllByRole('tooltip')).toHaveLength(1);
+    fireEvent.pointerEnter(screen.getByText('Delve'), { pointerType: 'mouse' });
+    fireEvent.pointerMove(screen.getByText('Delve'), { pointerType: 'mouse' });
+    fireEvent.pointerLeave(screen.getByText('Delve'), { pointerType: 'mouse' });
+    // Onto the kills badge: the node's tooltip goes at once, then the kills and nothing else.
+    fireEvent.pointerEnter(badge, { pointerType: 'mouse' });
+    fireEvent.pointerMove(badge, { pointerType: 'mouse' });
+    expect(screen.queryAllByRole('tooltip')).toHaveLength(0);
+    await waitFor(() => expect(screen.getAllByRole('tooltip')).toHaveLength(1));
+    expect(screen.getByRole('tooltip').textContent).toContain('1 kill in the last hour');
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(screen.getAllByRole('tooltip')).toHaveLength(1);
+    expect(mapPopups.current()?.key.startsWith('peek:')).toBe(false);
+    // Back on the node: the kills close, the node's tooltip shows.
+    fireEvent.pointerLeave(badge, { pointerType: 'mouse' });
+    fireEvent.pointerMove(node, { pointerType: 'mouse' });
+    expect(screen.getAllByRole('tooltip')).toHaveLength(1);
+    expect(screen.getByRole('tooltip').textContent).toContain('1DQ1-A');
+    fireEvent.pointerLeave(node, { pointerType: 'mouse' });
+    mapPopups.clear();
+  });
+
   it('tags the kills of the last hour under the node, split into ships and pods, nothing without kills', () => {
     const { container, unmount } = renderNode({
       characters: 2,
@@ -251,15 +314,19 @@ describe('SystemNode', () => {
     // A count whose source has no split says the total alone.
     const busy = renderNode({ intel: intel({ kills1h: 7, podKills1h: null }) });
     expect(screen.getByRole('button', { name: '7 kills in the last hour' }).dataset.heat).toBe('hot');
-    expect(busy.container.querySelector('[data-status]')!.getAttribute('title')).toContain(
-      'Kills in the last hour: 7',
-    );
+    // The node's own tooltip, at once under a mouse; no native title.
+    const node = busy.container.querySelector<HTMLElement>('[data-status]')!;
+    expect(node.getAttribute('title')).toBeNull();
+    fireEvent.pointerMove(node, { pointerType: 'mouse' });
+    expect(screen.getByRole('tooltip').textContent).toContain('Kills in the last hour: 7');
+    fireEvent.pointerLeave(node, { pointerType: 'mouse' });
+    expect(screen.queryByRole('tooltip')).toBeNull();
     busy.unmount();
     renderNode({ intel: intel({ kills1h: 0 }) });
     expect(screen.queryByRole('button', { name: /kills? in the last hour/ })).toBeNull();
   });
 
-  it('hangs the holder below the node on the right, a faction by its short name, nothing in wormholes', () => {
+  it('hangs the holder below the node on the right, a faction by its short name, nothing in wormholes', async () => {
     const { container, unmount } = renderNode({
       info: nullSec,
       system: systemFixture(30004759),
@@ -273,7 +340,7 @@ describe('SystemNode', () => {
       }),
     });
     const ticker = screen.getByText('[CONDI]');
-    expect(ticker.getAttribute('title')).toBe('Sovereignty: Goonswarm Federation [CONDI]');
+    expect(await hintOf(ticker)).toBe('Sovereignty: Goonswarm Federation [CONDI]');
     // Known space without a custom name names its region on the bottom row.
     expect(screen.getByText('Delve')).toBeTruthy();
     // Below the box, not on it: a chip of the node itself, outside both rows.
@@ -291,7 +358,7 @@ describe('SystemNode', () => {
         },
       }),
     });
-    expect(screen.getByText('Sansha').getAttribute('title')).toBe("Faction space: Sansha's Nation");
+    expect(await hintOf(screen.getByText('Sansha'))).toBe("Faction space: Sansha's Nation");
     faction.unmount();
     // Under an exit, the hub chip sits on the left of the same row and the holder on the right.
     const exit = renderNode({
@@ -360,7 +427,7 @@ describe('SystemNode', () => {
         'color-mix(in oklab, var(--dbk-standing-excellent) var(--dbk-node-tint-standing), transparent)',
       );
       expect(tintOf(container)).not.toContain('status-friendly');
-      expect(box(container).title).toContain('Tinted by your standing towards the holder: +10 Excellent');
+      expect(nodeHint(container)).toContain('Tinted by your standing towards the holder: +10 Excellent');
       // The chip below is filled with the game colour itself.
       expect(chip().dataset.standing).toBe('excellent');
       expect(chip().style.getPropertyValue('--sov-color')).toBe('var(--dbk-standing-excellent)');
@@ -421,19 +488,15 @@ describe('SystemNode', () => {
         { id: 2, name: 'Other Pilot', ship: null, mine: false },
       ],
     });
-    expect(container.querySelector('[data-notes]')!.getAttribute('title')).toBe(
-      'Notes: Hostile POS on planet 3',
-    );
-    expect(container.querySelector('[data-hub="map"]')!.getAttribute('title')).toBe(
-      "One of the map's route hubs",
-    );
+    expect(await hintOf(container.querySelector('[data-notes]')!)).toBe('Notes: Hostile POS on planet 3');
+    expect(await hintOf(container.querySelector('[data-hub="map"]')!)).toBe("One of the map's route hubs");
     await user.hover(screen.getByLabelText('2 tracked pilots here, you among them'));
     const list = await screen.findByRole('list', { name: 'Pilots here' });
     expect(list.textContent).toContain('Me MyselfLoki');
     expect(list.textContent).toContain('ship unknown');
   });
 
-  it('marks a system the viewer has on other maps, naming them', () => {
+  it('marks a system the viewer has on other maps, naming them', async () => {
     const { container, unmount } = renderNode({
       system: systemFixture(31000001),
       elsewhere: [
@@ -442,7 +505,7 @@ describe('SystemNode', () => {
       ],
     });
     const mark = container.querySelector('[data-elsewhere]')!;
-    expect(mark.getAttribute('title')).toBe('Also on Thera, Scouts');
+    expect(await hintOf(mark)).toBe('Also on Thera, Scouts');
     expect(screen.getByLabelText('Also on Thera, Scouts')).toBeTruthy();
     unmount();
     // On no other map: no mark.
@@ -453,11 +516,11 @@ describe('SystemNode', () => {
     ).toBeNull();
   });
 
-  it('draws the padlock for a lock of its own and for one a merged map holds, naming that map', () => {
+  it('draws the padlock for a lock of its own and for one a merged map holds, naming that map', async () => {
     const own = renderNode({ system: systemFixture(31000001, { locked: true }) });
     const mine = own.container.querySelector('[data-locked]')!;
     expect(mine.getAttribute('data-locked')).toBe('here');
-    expect(mine.getAttribute('title')).toBe('Locked: cannot be moved or removed');
+    expect(await hintOf(mine)).toBe('Locked: cannot be moved or removed');
     own.unmount();
 
     const { container } = renderNode({
@@ -469,7 +532,7 @@ describe('SystemNode', () => {
     });
     const theirs = container.querySelector('[data-locked]')!;
     expect(theirs.getAttribute('data-locked')).toBe('source');
-    expect(theirs.getAttribute('title')).toBe('Locked on Corp A: cannot be moved or removed');
+    expect(await hintOf(theirs)).toBe('Locked on Corp A: cannot be moved or removed');
     expect(screen.getByLabelText('Locked on Corp A')).toBeTruthy();
   });
 
@@ -478,9 +541,9 @@ describe('SystemNode', () => {
     expect(container.querySelector('[data-locked]')).toBeNull();
   });
 
-  it('marks a shattered system after its name and in its tooltip', () => {
+  it('marks a shattered system after its name and in its tooltip', async () => {
     const { container } = renderNode({ info: { ...info, effect: 'redGiant', shattered: true } });
-    expect(container.querySelector('[data-shattered]')!.getAttribute('title')).toBe('Shattered system');
-    expect(container.querySelector<HTMLElement>('[data-status]')!.title).toContain('Shattered system');
+    expect(await hintOf(container.querySelector('[data-shattered]')!)).toBe('Shattered system');
+    expect(nodeHint(container)).toContain('Shattered system');
   });
 });

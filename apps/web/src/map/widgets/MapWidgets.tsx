@@ -283,6 +283,23 @@ export function MapWidgets(props: Props) {
     return () => measure(null);
   });
 
+  // System info keeps its height when another system is picked, so the column does not jump: the
+  // first pick after it followed its content fixes the height it has, as a resize by hand does
+  // (its content scrolls, its band stays at the bottom). Fit heights lets it follow its content
+  // again; a resize by hand sets another height. Before the new system's content is measured.
+  const shownSystem = useRef(selected);
+  useLayoutEffect(() => {
+    const before = shownSystem.current;
+    if (before === selected) return;
+    shownSystem.current = selected;
+    if (before === null || selected === null || phone || !area || !resolved) return;
+    const box = resolved.boxes.info;
+    if (!box) return;
+    if (resolved.docked.has('info')) {
+      if (controller.layout.caps?.info === undefined) controller.resizeDocked('info', box, area);
+    } else if (!controller.layout.boxes.info?.fixed) controller.place('info', box, area, { resized: true });
+  }, [selected, phone, area, resolved, controller]);
+
   // What the canvas keeps clear: the windows on either side (docked or dragged), the dock on phones.
   const active = shown && visible.length > 0;
   const sides =

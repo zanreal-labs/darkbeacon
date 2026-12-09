@@ -50,6 +50,7 @@ import { homeSystem, type MapState } from './mapState';
 import { exitChips } from './nodeFacts';
 import { useViewerExits } from './routes/api';
 import { StructuresPeek } from './StructuresPeek';
+import { mapPopups, peekKey, useActivePopup, type PeekPopup } from './mapPopups';
 import { usePinnedWays } from './routes/pinnedWays';
 import { SystemNode, systemDisplayName, type PinnedWay, type SystemNodeType } from './SystemNode';
 import { exitSystems, withExit } from './exitTag';
@@ -64,8 +65,6 @@ const edgeTypes = { connection: ConnectionEdge };
 const LONG_PRESS_MS = 500;
 /** How long the pointer rests on a system before its structures are looked up. */
 const HOVER_LOOKUP_MS = 400;
-/** How long the stations peek stays after the pointer leaves its system (time to move onto it). */
-const PEEK_LINGER_MS = 300;
 const NO_WAYS: PinnedWay[] = [];
 /** Systems added at once that are still looked up (more is an import). */
 const ADDED_LOOKUPS = 3;
@@ -331,40 +330,25 @@ export function MapCanvas({
   const queryClient = useQueryClient();
   const signedIn = !readOnly && Boolean(me.data?.account);
   const hoverLookup = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // The stations and structures of the known-space system under the pointer, once it rests there.
-  const [peek, setPeek] = useState<{
-    solarSystemId: number;
-    name: string;
-    rect: { left: number; right: number; top: number };
-  } | null>(null);
-  // Leaving the node keeps the peek a moment, so the pointer can move onto it (and stay there).
-  const peekHide = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const keepPeek = () => {
-    if (peekHide.current) clearTimeout(peekHide.current);
-    peekHide.current = null;
-  };
+  // The stations and structures peek: the map's one popup when it is the one open (its trigger is
+  // the region on a known-space node, see SystemNode). It stays while the pointer is on it.
+  const popup = useActivePopup();
+  const peek = signedIn && popup?.key.startsWith('peek:') ? (popup.payload as PeekPopup) : null;
   const leaveNode = () => {
     if (hoverLookup.current) clearTimeout(hoverLookup.current);
     hoverLookup.current = null;
-    keepPeek();
-    peekHide.current = setTimeout(() => setPeek(null), PEEK_LINGER_MS);
   };
-  const lookUpLater = (target: { solarSystemId: number; name: string; element: Element | null } | null) => {
-    if (hoverLookup.current) clearTimeout(hoverLookup.current);
-    hoverLookup.current = null;
-    keepPeek();
-    setPeek(null);
-    if (!signedIn || !target || !isKnownSpaceSystem(target.solarSystemId)) return;
-    hoverLookup.current = setTimeout(() => {
-      prefetchKnownStructures(queryClient, target.solarSystemId);
-      const box = target.element?.getBoundingClientRect();
-      if (box) setPeek({ solarSystemId: target.solarSystemId, name: target.name, rect: box });
-    }, HOVER_LOOKUP_MS);
+  const lookUpLater = (solarSystemId: number | null) => {
+    leaveNode();
+    if (!signedIn || solarSystemId === null || !isKnownSpaceSystem(solarSystemId)) return;
+    hoverLookup.current = setTimeout(
+      () => prefetchKnownStructures(queryClient, solarSystemId),
+      HOVER_LOOKUP_MS,
+    );
   };
   useEffect(
     () => () => {
       if (hoverLookup.current) clearTimeout(hoverLookup.current);
-      if (peekHide.current) clearTimeout(peekHide.current);
     },
     [],
   );
@@ -985,7 +969,11 @@ export function MapCanvas({
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onSelectionChange={onSelectionChange}
-        onMoveStart={() => lookUpLater(null)}
+        onMoveStart={() => {
+          lookUpLater(null);
+          // A pan or a zoom: the popup would stand where the node was.
+          mapPopups.clear();
+        }}
         onMove={(_, viewport) => {
           // Only once opened: while hidden and shown again React Flow is back at its default view.
           if (opened.current) lastView.current = viewport;
@@ -993,6 +981,7 @@ export function MapCanvas({
         onMoveEnd={(_, viewport) => saveViewport(viewport)}
         onNodeDragStart={(e, node, dragged) => {
           lookUpLater(null);
+          mapPopups.clear();
           presence?.publish.activity.begin('drag', {
             verb: 'moving',
             target: { kind: 'system', id: node.id },
@@ -1036,13 +1025,7 @@ export function MapCanvas({
           flow.setState({ connectionClickStartHandle: null });
           void store.addConnection(Number(from), Number(node.id));
         }}
-        onNodeMouseEnter={(e, node) =>
-          lookUpLater({
-            solarSystemId: Number(node.id),
-            name: node.data.info?.name ?? node.id,
-            element: (e.target as Element).closest('.react-flow__node'),
-          })
-        }
+        onNodeMouseEnter={(_, node) => lookUpLater(Number(node.id))}
         onNodeMouseLeave={leaveNode}
         onNodeDoubleClick={readOnly || !onEditSystem ? undefined : (_, node) => onEditSystem(Number(node.id))}
         onNodeContextMenu={
@@ -1128,7 +1111,12 @@ export function MapCanvas({
         />
       </ReactFlow>
       {peek && (
-        <StructuresPeek key={peek.solarSystemId} {...peek} onEnter={keepPeek} onLeave={() => setPeek(null)} />
+        <StructuresPeek
+          key={peek.solarSystemId}
+          {...peek}
+          onEnter={() => mapPopups.open(peekKey(peek.solarSystemId), peek)}
+          onLeave={() => mapPopups.close(peekKey(peek.solarSystemId))}
+        />
       )}
     </div>
   );

@@ -1,13 +1,121 @@
 'use client';
 
-import type { CSSProperties } from 'react';
+import {
+  cloneElement,
+  useEffect,
+  useId,
+  type CSSProperties,
+  type FocusEvent,
+  type HTMLAttributes,
+  type PointerEvent,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 import { Skull, Sparkle } from 'lucide-react';
 import { killHeat, type StandingTone, type SystemIntelDto, type WormholeEffect } from '@darkbeacon/shared';
 import { cssVar, type TokenName } from '@darkbeacon/theme-sdk';
 import { ago, formatIsk, groupLabel, groupOf, useMapKills } from '../lib/intel';
 import { cx, Tooltip } from '../ui';
+import { HOVER_DELAY_MS, mapPopups, usePopupOpen } from './mapPopups';
 import { STANDING_COLOR, STANDING_LABEL } from './nodeFacts';
 import styles from './NodeIntel.module.css';
+
+/** Focus that came from the keyboard (a click focuses a button too, and shows nothing). */
+function keyboardFocus(el: Element): boolean {
+  try {
+    return el.matches(':focus-visible');
+  } catch {
+    return true;
+  }
+}
+
+type Trigger = ReactElement<HTMLAttributes<HTMLElement> & { 'data-popup'?: string }>;
+
+/**
+ * A popup on the map node or a part of it, in the app's tooltip; only one shows on the map at a
+ * time (`mapPopups`). A part's popup opens after the usual hover delay while a mouse rests on it,
+ * or at once on keyboard focus; touch has no hover. `whole` is the node itself: its popup shows at
+ * once while the mouse is on the node but not on a part with a popup of its own (`data-popup`).
+ */
+export function NodePopup({
+  content,
+  children,
+  side,
+  align,
+  whole = false,
+}: {
+  content: ReactNode;
+  /** One element that takes the pointer (a chip, a mark, the node). */
+  children: Trigger;
+  side?: 'top' | 'bottom';
+  align?: 'start' | 'center' | 'end';
+  whole?: boolean;
+}) {
+  const key = useId();
+  const open = usePopupOpen(key);
+  useEffect(() => () => mapPopups.close(key), [key]);
+  const own = children.props;
+  const mouse = (e: PointerEvent<HTMLElement>) => e.pointerType === 'mouse' && e.buttons === 0;
+  const trigger = cloneElement(children, {
+    'data-popup': '',
+    ...(whole
+      ? {
+          onPointerMove: (e: PointerEvent<HTMLElement>) => {
+            own.onPointerMove?.(e);
+            if (!mouse(e)) return;
+            const part = (e.target as Element).closest('[data-popup]');
+            if (part && part !== e.currentTarget) mapPopups.close(key);
+            else if (!open) mapPopups.open(key);
+          },
+        }
+      : {
+          onPointerEnter: (e: PointerEvent<HTMLElement>) => {
+            own.onPointerEnter?.(e);
+            if (mouse(e)) mapPopups.openLater(key, HOVER_DELAY_MS);
+          },
+        }),
+    onPointerLeave: (e: PointerEvent<HTMLElement>) => {
+      own.onPointerLeave?.(e);
+      mapPopups.close(key);
+    },
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      own.onPointerDown?.(e);
+      mapPopups.clear();
+    },
+    onFocus: (e: FocusEvent<HTMLElement>) => {
+      own.onFocus?.(e);
+      if (e.target === e.currentTarget && keyboardFocus(e.currentTarget)) mapPopups.open(key);
+    },
+    onBlur: (e: FocusEvent<HTMLElement>) => {
+      own.onBlur?.(e);
+      if (e.target === e.currentTarget) mapPopups.close(key);
+    },
+  });
+  return (
+    <Tooltip side={side} align={align} open={open} content={content}>
+      {trigger}
+    </Tooltip>
+  );
+}
+
+/** A hint in words on the node or a part of it, one fact a line (the map shows no native titles). */
+export function NodeHint({
+  text,
+  children,
+  side,
+  whole,
+}: {
+  text: string;
+  children: Trigger;
+  side?: 'top' | 'bottom';
+  whole?: boolean;
+}) {
+  return (
+    <NodePopup side={side} whole={whole} content={<span className={styles.hint}>{text}</span>}>
+      {children}
+    </NodePopup>
+  );
+}
 
 /** "3 kills in the last hour", with ships and pods when the source split them ("2 ships, 1 pod"). */
 export function killsText(kills: number, pods?: number | null): string {
@@ -43,7 +151,7 @@ export function NodeKills({
   if (kills <= 0) return null;
   const text = killsText(kills, pods);
   return (
-    <Tooltip
+    <NodePopup
       side="bottom"
       align="start"
       content={
@@ -60,7 +168,7 @@ export function NodeKills({
         <Skull aria-hidden />
         {kills}
       </button>
-    </Tooltip>
+    </NodePopup>
   );
 }
 
@@ -153,15 +261,16 @@ export function NodeSovereignty({
   const coloured = standing && standing !== 'neutral';
   const style = coloured ? ({ '--sov-color': cssVar(STANDING_COLOR[standing]) } as CSSProperties) : undefined;
   return (
-    <span
-      className={className ? `${styles.sov} ${className}` : styles.sov}
-      data-kind={sov.kind}
-      data-standing={standing}
-      style={style}
-      title={coloured ? `${title}\nYour standing: ${STANDING_LABEL[standing]}` : title}
-    >
-      {label}
-    </span>
+    <NodeHint text={coloured ? `${title}\nYour standing: ${STANDING_LABEL[standing]}` : title}>
+      <span
+        className={className ? `${styles.sov} ${className}` : styles.sov}
+        data-kind={sov.kind}
+        data-standing={standing}
+        style={style}
+      >
+        {label}
+      </span>
+    </NodeHint>
   );
 }
 
@@ -191,8 +300,10 @@ export function EffectDot({ effect }: { effect: WormholeEffect | null | undefine
 export function ShatteredMark({ shattered }: { shattered: boolean | undefined }) {
   if (!shattered) return null;
   return (
-    <span className={styles.shattered} title="Shattered system" data-shattered>
-      <Sparkle aria-label="Shattered" />
-    </span>
+    <NodeHint text="Shattered system">
+      <span className={styles.shattered} data-shattered>
+        <Sparkle aria-label="Shattered" />
+      </span>
+    </NodeHint>
   );
 }
