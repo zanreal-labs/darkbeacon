@@ -119,6 +119,23 @@
   color: var(--dbk-color-danger);
 }
 
+/* The menu's primary action (Ping): filled like the top bar's Ping button (the inverse button). */
+.item[data-primary] {
+  margin-bottom: 2px;
+  background: var(--dbk-color-text);
+  color: var(--dbk-color-bg);
+  font-weight: 600;
+}
+
+.item[data-primary]:focus {
+  background: color-mix(in oklab, var(--dbk-color-text) 86%, var(--dbk-color-bg));
+}
+
+.item[data-primary] .lead,
+.item[data-primary]:focus .lead {
+  color: inherit;
+}
+
 .item[data-danger]:focus {
   background: var(--dbk-color-danger-subtle);
 }

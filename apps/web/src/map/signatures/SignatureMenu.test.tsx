@@ -85,12 +85,12 @@ function context(signature: SignatureDto, over: Partial<SignatureMenuContext> = 
 }
 
 describe('a signature row menu', () => {
-  it('lays out an unscanned signature: group, ping, copy, edit, remove', () => {
+  it('lays out an unscanned signature: ping first, group, copy, edit, remove', () => {
     const ctx = context(signatureFixture('s1', SYSTEM, 'ABC-123'));
     expect(labels(signatureMenu(ctx))).toEqual([
-      'Group',
-      '---',
       'Ping',
+      '---',
+      'Group',
       '---',
       'Copy ID',
       'Edit',

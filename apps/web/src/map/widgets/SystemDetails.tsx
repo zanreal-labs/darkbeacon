@@ -348,7 +348,10 @@ export function SystemInfoWidget({
           <>
             {info && <CopySystemName name={info.name} />}
             {info && <SystemLinks info={info} />}
-            {onPing && <IconButton size="sm" label="Ping" icon={<Megaphone />} onClick={onPing} />}
+            {/* Filled like the top bar's megaphone: the band's one primary action. */}
+            {onPing && (
+              <IconButton size="sm" variant="inverse" label="Ping" icon={<Megaphone />} onClick={onPing} />
+            )}
             {canEdit && onEdit && (
               <IconButton size="sm" label="Edit system" icon={<Pencil />} onClick={onEdit} />
             )}

@@ -132,7 +132,7 @@ export function signatureMenu(ctx: SignatureMenuContext): MenuItem[] {
   }
 
   const ping: MenuItem[] = ctx.canPing
-    ? [{ kind: 'action', label: 'Ping', icon: <Megaphone />, onSelect: ctx.onPing }]
+    ? [{ kind: 'action', label: 'Ping', icon: <Megaphone />, primary: true, onSelect: ctx.onPing }]
     : [];
   const rest: MenuItem[] = [{ kind: 'action', label: 'Copy ID', icon: <Copy />, onSelect: ctx.onCopy }];
   if (ctx.canEdit)
@@ -146,7 +146,8 @@ export function signatureMenu(ctx: SignatureMenuContext): MenuItem[] {
   const remove: MenuItem[] = ctx.canEdit
     ? [{ kind: 'action', label: 'Remove', icon: <Trash2 />, danger: true, onSelect: ctx.onRemove }]
     : [];
-  return groups(set, track, ping, rest, remove);
+  // Ping first, right under the title: the menu's primary action.
+  return groups(ping, set, track, rest, remove);
 }
 
 /** What a group change sends: as the editor saves it (a wormhole's type and link go with it). */

@@ -13,8 +13,11 @@ import {
   type NotificationsDto,
   type SaveAlertPresetInput,
   type SendAlertRequest,
+  type TypedEvent,
 } from '@darkbeacon/shared';
-import { api } from '../../lib/api';
+import { api, ApiError } from '../../lib/api';
+import { useStream } from '../../lib/RealtimeProvider';
+import { useToast } from '../../ui';
 import { useCachedData } from '../../lib/maps';
 import { meKey } from '../../lib/session-keys';
 
@@ -96,6 +99,45 @@ export function forgetAlert(client: QueryClient, notificationId: string): void {
       unread: Math.max(0, data.unread - (gone.unread ? 1 : 0)),
       notifications: data.notifications.filter((n) => n.id !== notificationId),
     };
+  });
+}
+
+/**
+ * Acknowledges a notification (a ping's Acknowledge, the bell's X): out of my bell, off the map
+ * and out of the unread count at once, here and, through the server, on every tab and device.
+ */
+export function useAcknowledge(): (id: string) => void {
+  const client = useQueryClient();
+  const toast = useToast();
+  return (id: string) => {
+    const before = client.getQueryData<NotificationsDto>(notificationsKey);
+    forgetAlert(client, id);
+    api<void>(routes.notifications.dismiss.path, { method: 'POST', json: { ids: [id] } }).catch(
+      (e: unknown) => {
+        if (before) client.setQueryData(notificationsKey, before);
+        toast({
+          title: 'Could not change the list',
+          description: e instanceof ApiError ? e.message : 'Network error',
+          tone: 'danger',
+        });
+      },
+    );
+  };
+}
+
+/**
+ * My bell on my other tabs and devices: what was acknowledged or cleared there leaves here at once
+ * (`bell.changed` on my own `bell:<accountId>` stream); what was put back comes back.
+ */
+export function useBellSync(accountId: string | null | undefined): void {
+  const client = useQueryClient();
+  useStream(accountId ? `bell:${accountId}` : null, (message) => {
+    if (message.op !== 'event') return;
+    const event = message.event as TypedEvent;
+    if (event.type !== 'bell.changed') return;
+    const change = event.data as { dismissed?: string[]; restored?: string[] };
+    for (const id of change.dismissed ?? []) forgetAlert(client, id);
+    if (change.restored?.length) void client.invalidateQueries({ queryKey: notificationsKey });
   });
 }
 

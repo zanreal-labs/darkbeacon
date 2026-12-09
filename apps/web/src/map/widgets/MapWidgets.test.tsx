@@ -358,9 +358,10 @@ describe('the map view', () => {
     view();
     fireEvent.contextMenu(await node(WH));
     const items = await screen.findAllByRole('menuitem');
-    // Edit comes first.
-    expect(items[0]!.textContent).toContain('Edit');
-    await user.click(items[0]!);
+    // Ping comes first (the menu's primary action), then Edit.
+    expect(items[0]!.textContent).toContain('Ping');
+    expect(items[1]!.textContent).toContain('Edit');
+    await user.click(items[1]!);
     const dialog = await screen.findByRole('dialog', { name: /Edit system/ });
     expect(within(dialog).getByRole('textbox', { name: 'Custom name' })).toBeTruthy();
     expect(within(dialog).getByRole('combobox', { name: 'Status' })).toBeTruthy();

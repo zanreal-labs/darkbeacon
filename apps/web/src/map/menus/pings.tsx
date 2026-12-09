@@ -24,7 +24,7 @@ export interface PingMenuContext {
  */
 export function pingMenuItems(ctx: PingMenuContext): MenuItem[] {
   const items: MenuItem[] = ctx.canPing
-    ? [{ kind: 'action', label: 'Ping', icon: <Megaphone />, onSelect: ctx.onPing }]
+    ? [{ kind: 'action', label: 'Ping', icon: <Megaphone />, primary: true, onSelect: ctx.onPing }]
     : [];
   const rally = ctx.rally;
   if (ctx.canEdit && rally && rally.solarSystemId === ctx.solarSystemId && ctx.onCancelRally)

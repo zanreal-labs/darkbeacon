@@ -354,8 +354,8 @@ back to what opened it (the bell's button for the bell, the system for its menu)
 - Keys: A opens it, then 1 to 9 pick the rows in order (Custom message is the number after the
   last preset) exactly as a tap would, so A, 1 and a click on a system send a ping. Never while
   typing in a field.
-- Sent, the dialog closes and a toast says so for 5 seconds with Undo: "Ping sent: <title>", or
-  in red "Strategic ping sent to everyone". Undo takes it back for everyone (the bell, the map);
+- Sent, the dialog closes. A peacetime ping is said in a toast for 5 seconds with Undo ("Ping
+  sent: <title>"); a strategic one has no toast, its card on the map has Undo. Undo takes it back for everyone (the bell, the map);
   only its sender may, for 10 seconds (`PING_UNDO_MS`). Discord does not post it unless it went
   out already; a push already shown on a device stays.
 - Its list is one kind of row (a bordered row: its key as a `Kbd` chip, red for a strategic
@@ -373,8 +373,9 @@ back to what opened it (the bell's button for the bell, the system for its menu)
 - A preset puts the system's real EVE name where its title or message says `{system}`, else after
   the title ("Form up: J123456").
 - Details, all optional, in two columns as a compact form in the review, the custom message and
-  the preset editor: FC (a plain list of names as it is typed, the map's FCs first, then its
-  characters, and "Use "<typed>"" for anyone else), Formup (a system of the map), Comms ("Op 1 or
+  the preset editor: FC (the sender's main filled in unless the preset names one; a plain list of
+  names as it is typed, my main first, the map's FCs, then its characters, and "Use "<typed>""
+  for anyone else), Formup (a system of the map; the picked system until chosen otherwise, never picked twice), Comms ("Op 1 or
   a link") and Doctrine. Not every ping has an FC: left empty it is the sender only when they are one of the
   map's FCs. A preset fills in its own, editable before it goes.
 - Every map starts with three presets (Hostiles in {system}, Form up in {system}, Rolling the
@@ -393,28 +394,32 @@ back to what opened it (the bell's button for the bell, the system for its menu)
   the text colours. A preset keeps its level;
   the review and the custom message switch it (for someone who may not send strategic pings there
   is no choice, and it goes as peacetime).
-- A ping reads simply everywhere, like any bell entry: its title in bold (the level as its dot's
-  colour, strategic red), its message in the text colour, then what is set, one piece to a line in
-  the secondary text colour and never a "·" between pieces: its place (Formup, else the system it
-  is about, a ghost button that centres the map), "FC <name>", doctrine, comms (links open),
-  "Sent by <character>" on every ping (the sender as the server knows it, apart from the FC), and
-  the time in EVE time ("20:03 EVE" today, "yesterday 20:03 EVE", else "8 Dec 20:03 EVE"), with
-  "on <map>" in the bell off that map. A long piece is cut short. The place is written one way
+- A ping is one card everywhere (`PingCard`: the map's strategic banner and the bell): the theme's
+  neutral raised card and border with a 3 px bar in the level's colour (red for strategic,
+  neutral for peacetime), no wash or tint. On top the level in words ("Strategic", "Peacetime",
+  small, in its colour), then the time muted on the right ("09:41" EVE time, "yesterday 09:41",
+  "8 Dec 09:41"; the map's name before it in the bell off that map). Then the title
+  (15 px, strong), the message in the text colour, the place on one line (a ghost button that
+  centres the map, Copy right after it), doctrine and comms, and who in one muted line: "Z4NR34L,
+  FC" when the FC sent it, "FC Ayla Vex, sent by Z4NR34L" when not, "Sent by Z4NR34L" with no FC
+  (the sender as the server knows it), each name after its portrait (CCP's image server, 16 px,
+  round, looked up by name). Last "Acknowledge", the one way to put a ping away: it leaves the map,
+  the bell and the unread count for that account on every tab and device at once (Undo before it
+  while its sender may). Never a "·". The place is written one way
   (`pingPlace`, packages/shared/src/ping-place.ts, also for Discord): home is "Whatever Bay
   (Home)" (its name on the map, else its J-code), a system in the chain out of home is its name
   and the way from home, each hop by its label or else its name, the system itself only when it
   has a label ("J120412 (WH1 > WH2)", "Uedama (WH1)", no parentheses left empty: "Amamake"),
-  anything else its name alone; no class, no other marks. On the map's strategic card Copy system name follows
-  the place; the bell has none. Every action in pings, the bell and the pick bar is a `Button` or
-  `IconButton` the size of its neighbours, never a text link. No chip, no grid, no Type.
-- In the bell every notification has an X: one tap takes it out of my bell on every device;
+  anything else its name alone; no class, no other marks. Every action in pings, the bell and
+  the pick bar is a `Button` or `IconButton` the size of its neighbours, never a text link.
+- In the bell every other notification has an X: one tap takes it out of my bell on every device;
   "Clear all" takes them all, with Undo. Unread ones are tinted and the badge counts them.
-- A strategic ping opens on every viewer's map for 5 minutes, under the top bar between the
-  widgets (on phones under the top bar, full width): the same title, message and line, larger.
-  Newest on top, three at most, then "+N more in the bell". Its X closes it for good in this
-  browser; dismissing it in the bell takes it off the map too. For those 5 minutes it is also
-  first in the bell; then it takes its place by time. Its colour is the danger token as a calm
-  wash and a bar, nothing moves. The app has no sound setting, so pings make none.
+- A strategic ping opens on every viewer's map for 5 minutes as its card, at the top right under
+  the top bar, over the widgets (on phones under the top bar, full width); several stack there,
+  newest on top, three at most, then "+N more in the bell". Acknowledge (on the map or in the bell)
+  puts it away everywhere for that account. For those 5 minutes it is also
+  first in the bell; then it takes its place by time. Its sender gets Undo in the card itself for
+  8 seconds (no toast). Nothing moves; the app has no sound setting, so pings make none.
 - Sending is the map alert the bell always had (`POST /api/maps/:mapId/notifications`): the bell
   and Web Push (strategic as urgent), and everyone on the map hears it at once on the map's
   stream (`alert.sent`). Discord does not post alerts yet; when it does, strategic is its urgent

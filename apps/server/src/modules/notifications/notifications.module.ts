@@ -10,6 +10,8 @@ import {
 import { InstanceSettingsService } from '@darkbeacon/access';
 import {
   actorRef,
+  BELL_STREAM_KIND,
+  bellStream,
   mapStream,
   newEvent,
   personalStream,
@@ -46,6 +48,7 @@ import { AuditDirectoryRegistry } from '../../platform/audit.js';
 import { SecretBox } from '../../adapters/notifications/secret-box.js';
 import type { AppConfig } from '../../config/config.js';
 import { EventConsumers } from '../../platform/event-consumers.js';
+import { RealtimeRegistry } from '../../realtime/realtime.registry.js';
 import { MaintenanceMode } from '../../platform/maintenance.js';
 import {
   APP_CONFIG,
@@ -148,9 +151,14 @@ export class InboxWorker implements OnModuleInit, OnApplicationShutdown {
     @Inject(Inbox) private readonly inbox: Inbox,
     @Inject(NotifierRegistry) private readonly notifiers: NotifierRegistry,
     @Inject(LEADERSHIP) private readonly leadership: Leadership,
+    @Inject(RealtimeRegistry) private readonly realtime: RealtimeRegistry,
   ) {}
 
   onModuleInit(): void {
+    // An account's bell (what it acknowledged or cleared) reaches its own tabs and devices alone.
+    this.realtime.registerStream(BELL_STREAM_KIND, {
+      authorize: (actor, accountId) => actor?.kind === 'account' && actor.id === accountId,
+    });
     // Plugins and the server's own notices reach the bell (and devices) of the map's members.
     const remove = this.notifiers.add(this.inbox);
     const prune = every(
@@ -306,6 +314,19 @@ function every(ms: number, work: () => Promise<unknown>, logger: Logger): () => 
           isFc: (actor, mapId) => fcs.isFc(actor, mapId),
           onPushError: (error) =>
             logger.warn(`push: ${error instanceof Error ? error.message : String(error)}`),
+          announceBell: async (actor, change) => {
+            await uow.transaction(() =>
+              events.append([
+                newEvent({
+                  stream: bellStream(actor.id),
+                  type: 'bell.changed',
+                  actor: actorRef(actor),
+                  data: change,
+                  occurredAt: clock.now(),
+                }),
+              ]),
+            );
+          },
           announceRetracted: async (actor, alert) => {
             await uow.transaction(() =>
               events.append([

@@ -393,8 +393,10 @@ export function systemMenu(ctx: SystemMenuContext): MenuItem[] {
   const linkMenu = links.map((item) =>
     item.kind === 'submenu' ? { ...item, items: groups(item.items, linked) } : item,
   );
+  // Ping first, right under the system's name: the menu's primary action.
+  const primary = ping.filter((item) => item.kind === 'action' && item.primary);
   const go: MenuItem[] = [
-    ...ping,
+    ...ping.filter((item) => !primary.includes(item)),
     ...(routeItems.length > 0
       ? [{ kind: 'submenu' as const, label: 'Route', icon: <Route />, items: routeItems }]
       : []),
@@ -418,7 +420,7 @@ export function systemMenu(ctx: SystemMenuContext): MenuItem[] {
           },
         ]
       : [];
-  return groups(edit, go, remove);
+  return groups(primary, edit, go, remove);
 }
 
 export interface ConnectionMenuContext {

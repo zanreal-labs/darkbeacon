@@ -1,7 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { mapStream, type EventLog } from '@darkbeacon/core';
+import { bellStream, mapStream, type EventLog } from '@darkbeacon/core';
 import { describeEachDialect } from '@darkbeacon/db/testing';
 import {
   DEFAULT_ALERT_PRESETS,
@@ -169,6 +169,35 @@ describeEachDialect('who may ping a map, over HTTP', (t) => {
     const me = (await browser.request('/api/auth/dev', { method: 'POST', json: { name } })).body as MeDto;
     return { browser, id: me.account.id };
   };
+
+  it('acknowledges a ping for the account on every device: gone from its bell, told on its own stream', async () => {
+    const { browser: ada, id: adaId } = await signIn('ada');
+    const { browser: tom, id: tomId } = await signIn('tom');
+    const map = (await ada.request('/api/maps', { method: 'POST', json: { name: 'Chain' } })).body as MapDto;
+    await ada.request(`/api/maps/${map.id}/access-rules`, {
+      method: 'POST',
+      json: { subjectKind: 'account', subjectId: tomId, role: 'member' },
+    });
+    const sent = (
+      await ada.request(`/api/maps/${map.id}/notifications`, {
+        method: 'POST',
+        json: { title: 'Form up', level: 'strategic' },
+      })
+    ).body as { id: string };
+    expect(
+      (await ada.request('/api/notifications/dismiss', { method: 'POST', json: { ids: [sent.id] } })).status,
+    ).toBe(204);
+    // Gone for her on the next load (any device); Tom still has it.
+    const titles = async (b: Browser) =>
+      ((await b.request('/api/notifications')).body as NotificationsDto).notifications.map((n) => n.id);
+    expect(await titles(ada)).not.toContain(sent.id);
+    expect(await titles(tom)).toContain(sent.id);
+    // Her other tabs and devices hear it on her own bell stream, nobody else's.
+    const log = app.get<EventLog>(EVENT_LOG);
+    const told = await log.readSince(bellStream(adaId), 0);
+    expect(told.map((e) => [e.type, e.data])).toEqual([['bell.changed', { dismissed: [sent.id] }]]);
+    expect(await log.readSince(bellStream(tomId), 0)).toEqual([]);
+  });
 
   it('says who sent a ping, from the session and never from the request, apart from its FC', async () => {
     const { browser: ada } = await signIn('ada');

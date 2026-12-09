@@ -421,76 +421,135 @@
  */
 .banners {
   position: absolute;
-  z-index: 6;
+  z-index: 12;
   top: calc(var(--dbk-space-3) + 48px);
-  left: 50%;
+  right: var(--dbk-space-3);
   display: grid;
   gap: var(--dbk-space-2);
-  width: min(400px, calc(100% - 2 * var(--dbk-space-3)));
-  transform: translateX(-50%);
+  width: min(360px, calc(100% - 2 * var(--dbk-space-3)));
   pointer-events: none;
 }
 
 .banner {
-  display: grid;
-  gap: 2px;
-  padding: var(--dbk-space-2) var(--dbk-space-3) var(--dbk-space-2) calc(var(--dbk-space-3) + 3px);
-  border: 1px solid color-mix(in oklab, var(--dbk-ping-strategic) 50%, var(--dbk-color-border));
-  border-radius: var(--dbk-radius-large);
-  background:
-    linear-gradient(var(--dbk-ping-strategic-subtle), var(--dbk-ping-strategic-subtle)),
-    var(--dbk-color-surface-raised);
-  box-shadow:
-    inset 3px 0 0 var(--dbk-ping-strategic),
-    var(--dbk-shadow-medium);
   pointer-events: auto;
 }
 
-.bannerHead {
+.banner > .pingCard {
+  box-shadow: var(--dbk-shadow-medium);
+}
+
+/*
+ * A ping, the same card on the map and in the bell: the theme's raised surface and border, a bar
+ * in the level's colour on its left, words in the text colours.
+ */
+.pingCard {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: var(--dbk-space-2) var(--dbk-space-2) var(--dbk-space-3) calc(var(--dbk-space-3) + 3px);
+  overflow: hidden;
+  border: 1px solid var(--dbk-color-border);
+  border-radius: var(--dbk-radius-large);
+  background: var(--dbk-color-surface-raised);
+  color: var(--dbk-color-text);
+}
+
+.pingCard::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: var(--dbk-color-border-strong);
+}
+
+.pingCard[data-level='strategic']::before {
+  background: var(--dbk-color-danger);
+}
+
+.pingTop {
   display: flex;
   align-items: center;
   gap: var(--dbk-space-2);
-  color: var(--dbk-ping-strategic);
+  min-height: var(--dbk-control-height-small);
+  font-size: var(--dbk-font-size-small);
 }
 
-.bannerHead > svg {
-  flex: none;
-  width: 14px;
-  height: 14px;
+.pingLevel {
+  color: var(--dbk-color-text-muted);
 }
 
-.bannerLevel {
-  font-size: var(--dbk-font-size-xs);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+.pingCard[data-level='strategic'] .pingLevel {
+  color: var(--dbk-color-danger);
 }
 
-.bannerClose {
+.pingWhen {
+  display: inline-flex;
+  gap: var(--dbk-space-2);
   margin-left: auto;
+  color: var(--dbk-color-text-muted);
 }
 
-.bannerTitle {
+.pingTop > button:last-child {
+  margin-right: -2px;
+}
+
+.pingTitle {
   margin: 0;
+  padding-right: var(--dbk-space-1);
   font-size: var(--dbk-font-size-large);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-.bannerBody {
+.pingBody {
   margin: 0;
+  padding-right: var(--dbk-space-1);
   color: var(--dbk-color-text);
+  white-space: pre-line;
   overflow-wrap: anywhere;
 }
 
-.bannerMeta {
+.pingActions {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   gap: var(--dbk-space-2);
-  margin-top: 2px;
+  margin-top: var(--dbk-space-1);
+}
+
+.pingPlace {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.pingMuted {
+  margin: 0;
   color: var(--dbk-color-text-muted);
   font-size: var(--dbk-font-size-small);
+  overflow-wrap: anywhere;
+}
+
+/* A name in the people line, after its portrait (16 px, round). */
+.person {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  vertical-align: middle;
+}
+
+.portrait {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* The card's own buttons and links work above a title stretched into a link (the bell). */
+.pingCard :is(button, a:not([data-stretched])) {
+  position: relative;
+  z-index: 1;
 }
 
 .bannerMore {
@@ -505,24 +564,7 @@
   pointer-events: auto;
 }
 
-/*
- * What is set on a ping (the bell, a strategic ping on the map), one piece to a line: its place
- * as a name that centres the map (with Copy right after it on the map's card), then FC, doctrine,
- * comms and the time. No separators; a long piece is cut short.
- */
-.metaLines {
-  display: grid;
-  min-width: 0;
-}
-
-.metaPart {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
+/* A ping card's place (see .pingCard). */
 .metaSystem {
   padding: 0;
   border: 0;
@@ -619,6 +661,5 @@
     left: var(--dbk-space-3);
     right: var(--dbk-space-3);
     width: auto;
-    transform: none;
   }
 }

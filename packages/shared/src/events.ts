@@ -144,6 +144,11 @@ export interface EventPayloads {
   'notification.raised': NotificationRaisedDto;
   /** Its sender took a ping back within the undo window: it leaves every bell and map. */
   'alert.retracted': { id: string; mapId: string };
+  /**
+   * One account's bell changed: notifications it acknowledged or cleared (`dismissed`), or put
+   * back (`restored`). On that account's own `bell:<accountId>` stream only.
+   */
+  'bell.changed': { dismissed?: string[]; restored?: string[] };
   'ping.created': PingDto;
   'ping.removed': { id: string };
   /**
@@ -272,6 +277,7 @@ export const EVENT_TYPES = [
   'alert.sent',
   'notification.raised',
   'alert.retracted',
+  'bell.changed',
   'ping.created',
   'ping.removed',
   'kill.reported',

@@ -10,6 +10,7 @@ import {
   type AlertPresetDto,
   type SaveAlertPresetInput,
 } from '@darkbeacon/shared';
+import { meKey } from '../../lib/session-keys';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../../test/setup';
 import { Dialog, DialogPanel, Toaster, TooltipProvider } from '../../ui';
 import { AlertComposer, type AlertSystem, type PickRequest } from './AlertComposer';
@@ -142,13 +143,13 @@ function compose(
       </Dialog>
     );
   }
-  renderWithProviders(
+  const view = renderWithProviders(
     <TooltipProvider>
       <Harness />
       <Toaster />
     </TooltipProvider>,
   );
-  return { onDone };
+  return { onDone, queryClient: view.queryClient };
 }
 
 /** A row by its text, after the key chip that numbers it. */
@@ -189,14 +190,31 @@ describe('alerting the map', () => {
     await waitFor(() => expect(sent).toMatchObject([{ title: 'Rolling the static', solarSystemId: null }]));
   });
 
-  it('sends a strategic preset on its tap, and says loud it went to everyone', async () => {
+  it('sends a strategic preset on its tap, with no toast: its card on the map has Undo', async () => {
     const user = userEvent.setup();
     presets = [preset('p1', { level: 'strategic' })];
     compose(31000399);
     await user.click(await pingRow(/^Hostiles in J130256/));
     await waitFor(() => expect(sent).toMatchObject([{ level: 'strategic', severity: 'danger' }]));
-    const toast = (await screen.findByText('Strategic ping sent to everyone')).closest('li')!;
-    expect(toast.getAttribute('data-type')).toBe('error');
+    expect(screen.queryByText(/Ping sent|Strategic ping sent/)).toBeNull();
+  });
+
+  it("fills in the sender's main as FC, and the picked system as Formup", async () => {
+    const user = userEvent.setup();
+    presets = [preset('p1', { title: 'Form up in {system}', message: '' })];
+    const { queryClient } = compose(31000399);
+    queryClient.setQueryData(meKey, {
+      account: { id: 'a1', mainCharacterId: 7 },
+      characters: [{ id: 7, name: 'Z4NR34L' }],
+    });
+    await screen.findByRole('list', { name: 'Presets' });
+    await user.click(screen.getByRole('button', { name: 'Customize' }));
+    await user.click(screen.getByRole('button', { name: 'Ping' }));
+    await waitFor(() =>
+      expect(sent).toMatchObject([
+        { title: 'Form up in J130256', fields: { fc: 'Z4NR34L', formup: 31000399 }, solarSystemId: 31000399 },
+      ]),
+    );
   });
 
   it('says so when the Undo comes too late', async () => {
@@ -559,6 +577,11 @@ describe('alerting the map', () => {
           'Asha Naskingar',
         ]),
       );
+      // With their portraits from CCP's image server.
+      expect(screen.getAllByRole('option').map((o) => o.querySelector('img')?.getAttribute('src'))).toEqual([
+        'https://images.evetech.net/characters/9/portrait?size=64',
+        'https://images.evetech.net/characters/8/portrait?size=64',
+      ]);
       await user.type(screen.getByRole('combobox', { name: 'FC' }), 'ayl');
       await screen.findByRole('option', { name: 'Use "ayl"' });
       await user.keyboard('{Enter}');

@@ -169,14 +169,15 @@ describe('pinging in the fewest clicks', () => {
     expect(screen.queryByText('Click a system on the map')).toBeNull();
   });
 
-  it('a strategic preset still goes in one click from the list, said loud', async () => {
+  it('a strategic preset still goes in one click from the list, its card on the map says so', async () => {
     const user = counting();
     render(31000399);
     await user.click(megaphone());
     await user.click(await row(/^Form up in J130256/));
     await waitFor(() => expect(sent).toMatchObject([{ level: 'strategic' }]));
     expect(user.clicks).toBe(2);
-    expect(await screen.findByText('Strategic ping sent to everyone')).toBeTruthy();
+    // No toast of its own: the ping's card (with Undo) is what opens on the map.
+    expect(screen.queryByText(/Strategic ping sent/)).toBeNull();
   });
 
   it('A system\'s "Ping": the system is known, the preset sends it. 2 clicks from the menu', async () => {

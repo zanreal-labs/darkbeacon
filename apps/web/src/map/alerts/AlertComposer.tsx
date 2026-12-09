@@ -62,6 +62,7 @@ import {
   Field,
   IconButton,
   Input,
+  characterPortraitUrl,
   Kbd,
   SearchPicker,
   Select,
@@ -843,6 +844,14 @@ function LevelChoice({ value, onChange }: { value: AlertLevel; onChange(level: A
   );
 }
 
+/** The sender's main character: a ping's FC unless they name another. */
+function useMain(): { id: number; name: string } | null {
+  const me = useCachedData<MeDto | null>(meKey);
+  return me?.characters.find((c) => c.id === me.account.mainCharacterId) ?? null;
+}
+
+const useMainName = () => useMain()?.name ?? null;
+
 /** The details of a ping as they are typed: text, and the Formup system's id or none. */
 interface Details {
   fc: string;
@@ -886,10 +895,6 @@ function DetailsForm({
   onChange(next: Details): void;
   systems: readonly AlertSystem[];
 }) {
-  const me = useCachedData<MeDto | null>(meKey);
-  // Left empty, an FC's ping is theirs; anyone else's has no FC.
-  const { isFc } = useContext(ComposerContext);
-  const main = isFc ? me?.characters.find((c) => c.id === me.account.mainCharacterId)?.name : undefined;
   const options = useMemo(
     () => [
       { value: NO_FORMUP, label: 'None' },
@@ -903,7 +908,7 @@ function DetailsForm({
   return (
     <div className={styles.details}>
       <Field label="FC">
-        <FcPicker value={value.fc} placeholder={main ?? ''} onChange={(fc) => onChange({ ...value, fc })} />
+        <FcPicker value={value.fc} onChange={(fc) => onChange({ ...value, fc })} />
       </Field>
       <Field label="Formup">
         <Select
@@ -935,19 +940,12 @@ function DetailsForm({
 type FcOption = PickerOption & { typed?: string };
 
 /**
- * The FC as a plain list of names while typing: the map's FCs first, then its characters, and
- * whatever was typed for anyone else. Arrows move, Enter picks.
+ * The FC as a list of names with their portraits while typing: my main first, then the map's FCs,
+ * then its characters, and whatever was typed for anyone else. Arrows move, Enter picks.
  */
-function FcPicker({
-  value,
-  placeholder,
-  onChange,
-}: {
-  value: string;
-  placeholder: string;
-  onChange(fc: string): void;
-}) {
+function FcPicker({ value, onChange }: { value: string; onChange(fc: string): void }) {
   const { mapId } = useContext(ComposerContext);
+  const main = useMain();
   const fcs = useMapFcs(mapId || null);
   const people = useQuery({
     queryKey: ['presence', mapId],
@@ -956,31 +954,44 @@ function FcPicker({
     staleTime: 30_000,
     retry: false,
   });
-  const names = useMemo(
-    () => [...new Set([...(fcs.data ?? []).map((f) => f.name), ...(people.data ?? []).map((c) => c.name)])],
-    [fcs.data, people.data],
-  );
+  // My main first, then the map's FCs, then everyone else on it; with their portraits (CCP's image
+  // server) where a character is known (an FC named as a person has none).
+  const known = useMemo(() => {
+    const list = new Map<string, number | null>();
+    const add = (name: string, id: number | null) => {
+      if (!list.has(name) || (list.get(name) === null && id !== null)) list.set(name, id);
+    };
+    if (main) add(main.name, main.id);
+    for (const f of fcs.data ?? []) add(f.name, f.subjectKind === 'character' ? Number(f.subjectId) : null);
+    for (const c of people.data ?? []) add(c.name, c.characterId);
+    return list;
+  }, [main, fcs.data, people.data]);
+  const names = useMemo(() => [...known.keys()], [known]);
+  const option = (name: string): FcOption => {
+    const id = known.get(name);
+    return { key: name, label: name, imageUrl: id ? characterPortraitUrl(id, 64) : null };
+  };
   const search = async (text: string) => {
     const typed = text.trim().slice(0, PING_FC_MAX);
     const q = typed.toLowerCase();
     const options: FcOption[] = names
       .filter((n) => n.toLowerCase().includes(q))
       .slice(0, 8)
-      .map((n) => ({ key: n, label: n }));
+      .map(option);
     if (typed && !names.some((n) => n.toLowerCase() === q))
       options.push({ key: `typed:${typed}`, label: `Use "${typed}"`, typed });
     return { options };
   };
   return (
     <SearchPicker<FcOption>
-      value={value ? { key: value, label: value } : null}
+      value={value ? (known.has(value) ? option(value) : { key: value, label: value }) : null}
       onChange={(o) => onChange(o ? (o.typed ?? o.label) : '')}
       search={search}
       cacheKey={['ping-fc', mapId, names]}
       minLength={0}
       debounce={0}
-      placeholder={placeholder}
       clearLabel="Another FC"
+      avatarSize={20}
       empty="No one by that name"
       aria-label="FC"
     />
@@ -1028,7 +1039,12 @@ function Confirm({
   onPickOnMap?(level: AlertLevel, fields: PingFields | undefined, text: PingText | null): void;
 }) {
   const [level, setLevel] = useState<AlertLevel>(canStrategic ? preset.level : 'peacetime');
-  const [details, setDetails] = useState(() => detailsOf(preset.fields));
+  const main = useMainName();
+  // The FC is the sender's main unless the preset names one; Formup follows the picked system
+  // until it is chosen here (the same system is never picked twice).
+  const [start] = useState(() => ({ ...detailsOf(preset.fields), fc: preset.fields?.fc ?? main ?? '' }));
+  const [details, setDetails] = useState(start);
+  const [formupSet, setFormupSet] = useState(preset.fields?.formup != null);
   // The title and message as changed for this ping; a field left as it was (null) still follows the
   // preset, so picking the system later still fills it in.
   const [edit, setEdit] = useState<TextEdit>({ title: null, body: null });
@@ -1037,15 +1053,19 @@ function Confirm({
   const [kept, setKept] = useState(() => ({
     edit: { title: null, body: null } as TextEdit,
     level: canStrategic ? preset.level : 'peacetime',
-    details: JSON.stringify(detailsOf(preset.fields)),
+    details: JSON.stringify(start),
   }));
+  // What the preset would keep: Formup only when chosen here.
+  const keep = { ...details, formup: formupSet ? details.formup : (preset.fields?.formup ?? null) };
   const differs =
     edit.title !== kept.edit.title ||
     edit.body !== kept.edit.body ||
     level !== kept.level ||
-    JSON.stringify(details) !== kept.details;
+    JSON.stringify(keep) !== kept.details;
   const [saving, setSaving] = useState<'save' | 'new' | null>(null);
   const chosen = systems.find((s) => s.solarSystemId === system) ?? null;
+  const shown =
+    formupSet || !preset.requiresSystem ? details : { ...details, formup: chosen?.solarSystemId ?? null };
   const alert = renderAlertPreset(preset, preset.requiresSystem ? chosen : null, level);
   const missing = preset.requiresSystem && chosen === null;
   // What goes out: the changed fields, the rest as the preset writes them.
@@ -1069,7 +1089,7 @@ function Confirm({
         : value;
   const save = async (asNew: boolean) => {
     if (!onSave) return;
-    const fields = fieldsOf(details);
+    const fields = fieldsOf(keep);
     setSaving(asNew ? 'new' : 'save');
     const ok = await onSave(
       {
@@ -1082,7 +1102,7 @@ function Confirm({
       asNew,
     );
     setSaving(null);
-    if (ok) setKept({ edit, level, details: JSON.stringify(details) });
+    if (ok) setKept({ edit, level, details: JSON.stringify(keep) });
   };
   return (
     <Panel title="Ping" onBack={onBack}>
@@ -1108,7 +1128,7 @@ function Confirm({
                   onClick={() =>
                     onPickOnMap(
                       level,
-                      fieldsOf(details),
+                      fieldsOf(shown),
                       changed
                         ? { title: edit.title ?? preset.title, body: edit.body ?? preset.message }
                         : null,
@@ -1162,7 +1182,14 @@ function Confirm({
             onChange={(e) => setEdit({ ...edit, body: e.target.value })}
           />
         </Field>
-        <DetailsForm value={details} onChange={setDetails} systems={systems} />
+        <DetailsForm
+          value={shown}
+          onChange={(next) => {
+            if (next.formup !== shown.formup) setFormupSet(true);
+            setDetails(next);
+          }}
+          systems={systems}
+        />
         <SendError error={error} />
       </div>
       <div className={styles.footer}>
@@ -1196,7 +1223,7 @@ function Confirm({
           icon={<Megaphone />}
           disabled={missing || !!commsError(details) || (text !== null && !text.title.trim())}
           loading={busy}
-          onClick={() => onSend(level, fieldsOf(details), text)}
+          onClick={() => onSend(level, fieldsOf(shown), text)}
         >
           Ping
         </Button>
@@ -1230,7 +1257,13 @@ function CustomAlert({
   const [title, setTitle] = useState(initial?.title ?? '');
   const [body, setBody] = useState(initial?.body ?? '');
   const [level, setLevel] = useState<AlertLevel>('peacetime');
-  const [details, setDetails] = useState(() => detailsOf(undefined));
+  const main = useMainName();
+  // The FC is the sender's main; Formup is the system the message is about, both editable.
+  const [details, setDetails] = useState(() => ({
+    ...detailsOf(undefined),
+    fc: main ?? '',
+    formup: solarSystemId ?? null,
+  }));
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim() || commsError(details)) return;

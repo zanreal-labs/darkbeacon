@@ -62,6 +62,8 @@ export interface InboxDeps {
   announce?: (actor: Actor, alert: NotificationDto) => Promise<void>;
   /** Tells everyone on the map an alert was taken back (the map's stream). */
   announceRetracted?: (actor: Actor, alert: { id: string; mapId: string }) => Promise<void>;
+  /** Tells the account's own tabs and devices its bell changed (its `bell:` stream). */
+  announceBell?: (actor: Actor, change: { dismissed?: string[]; restored?: string[] }) => Promise<void>;
   /** Who may ping the map (its `settings.pings`); absent or null: every member. */
   pingRoles?: (mapId: string) => Promise<PingRoles | null | undefined>;
   /**
@@ -201,19 +203,23 @@ export class Inbox implements Notifier {
   }
 
   /**
-   * Takes notifications out of the viewer's bell for good, on every device (its X, Clear all; a
-   * strategic ping goes off their map with it). Only notifications of maps they may see count.
+   * Takes notifications out of the viewer's bell for good, on every device at once (a ping's
+   * Acknowledge, an X, Clear all; a strategic ping goes off their map with it). Only
+   * notifications of maps they may see count.
    */
   async dismiss(actor: Actor | null, ids: readonly string[]): Promise<void> {
     const account = requireAccount(actor);
     const visible = await this.visibleIds(account, ids);
-    if (visible.length > 0) await this.deps.notifications.dismiss(account.id, visible, this.deps.clock.now());
+    if (visible.length === 0) return;
+    await this.deps.notifications.dismiss(account.id, visible, this.deps.clock.now());
+    await this.deps.announceBell?.(account, { dismissed: visible });
   }
 
   /** Puts dismissed notifications back (Clear all's Undo). */
   async restore(actor: Actor | null, ids: readonly string[]): Promise<void> {
     const account = requireAccount(actor);
     await this.deps.notifications.restore(account.id, ids);
+    if (ids.length > 0) await this.deps.announceBell?.(account, { restored: [...ids] });
   }
 
   private async visibleIds(account: Actor, ids: readonly string[]): Promise<string[]> {

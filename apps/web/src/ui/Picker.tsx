@@ -62,6 +62,8 @@ export interface SearchPickerProps<T extends PickerOption> {
    * a picker a dialog focuses first does not cover the dialog with its list.
    */
   openOnFocus?: boolean;
+  /** Pictures at this size in the list and the picked value (24 and 22 px by default). */
+  avatarSize?: number;
   'aria-label'?: string;
 }
 
@@ -83,6 +85,7 @@ export function SearchPicker<T extends PickerOption>({
   bare,
   clearLabel = 'Choose another',
   openOnFocus = true,
+  avatarSize,
   ...aria
 }: SearchPickerProps<T>) {
   const field = useFieldControl();
@@ -136,7 +139,12 @@ export function SearchPicker<T extends PickerOption>({
         data-bare={bare || undefined}
       >
         {value.imageUrl !== undefined && (
-          <Avatar src={value.imageUrl} name={value.label} size={22} shape={value.shape ?? 'circle'} />
+          <Avatar
+            src={value.imageUrl}
+            name={value.label}
+            size={avatarSize ?? 22}
+            shape={value.shape ?? 'circle'}
+          />
         )}
         {value.leading}
         <span className={styles.chosenLabel} id={field?.id}>
@@ -247,7 +255,7 @@ export function SearchPicker<T extends PickerOption>({
               onClick={() => pick(o)}
             >
               {o.imageUrl !== undefined && (
-                <Avatar src={o.imageUrl} name={o.label} size={24} shape={o.shape ?? 'circle'} />
+                <Avatar src={o.imageUrl} name={o.label} size={avatarSize ?? 24} shape={o.shape ?? 'circle'} />
               )}
               {o.leading}
               <span className={styles.optionLabel}>{o.label}</span>

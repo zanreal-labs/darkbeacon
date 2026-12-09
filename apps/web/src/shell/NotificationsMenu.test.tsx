@@ -10,11 +10,13 @@ import {
   type NotificationDto,
   type NotificationsDto,
 } from '@darkbeacon/shared';
-import { mapsKey } from '../lib/session-keys';
-import { installFlowMocks, renderWithProviders, setupMockServer } from '../test/setup';
-import { Toaster, TooltipProvider } from '../ui';
+import { mapsKey, meKey } from "../lib/session-keys";
+import { eventMessage } from "../test/fixtures";
+import { FakeSocket, installFlowMocks, renderWithProviders, setupMockServer } from "../test/setup";
+import { Toaster, TooltipProvider } from "../ui";
 import { AlertButton } from '../map/alerts/AlertComposer';
 import { PingBanners } from '../map/alerts/PingBanners';
+import { rememberSent } from '../map/alerts/usePingNow';
 import { OPEN_ALERT_EVENT } from '../map/alerts/api';
 import { NotificationsMenu } from './NotificationsMenu';
 
@@ -45,9 +47,15 @@ let inbox: NotificationsDto = { notifications: [], unread: 0 };
 let seen = 0;
 let dismissed: string[][] = [];
 let restored: string[][] = [];
+const retracted: string[] = [];
 
 setupMockServer(
-  http.get(routes.notifications.list.path, () => HttpResponse.json(inbox)),
+  // As the server: what this account acknowledged or cleared is left out, on every load.
+  http.get(routes.notifications.list.path, () => {
+    const gone = new Set(dismissed.flat());
+    const notifications = inbox.notifications.filter((n) => !gone.has(n.id));
+    return HttpResponse.json({ notifications, unread: notifications.filter((n) => n.unread).length });
+  }),
   http.post(routes.notifications.seen.path, () => {
     seen += 1;
     return new HttpResponse(null, { status: 204 });
@@ -55,6 +63,10 @@ setupMockServer(
   http.get(routes.notifications.presets.path, () => HttpResponse.json([])),
   http.post(routes.notifications.dismiss.path, async ({ request }) => {
     dismissed.push(((await request.json()) as { ids: string[] }).ids);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.delete(routes.notifications.retract.path, ({ params }) => {
+    retracted.push(String(params.notificationId));
     return new HttpResponse(null, { status: 204 });
   }),
   http.post(routes.notifications.restore.path, async ({ request }) => {
@@ -93,6 +105,7 @@ function open(
   );
   act(() => {
     view.queryClient.setQueryData(mapsKey, [{ ...MAP, role }]);
+    view.queryClient.setQueryData(meKey, { account: { id: 'acc-1', mainCharacterId: 7 }, characters: [] });
     view.queryClient.setQueryData(['map', MAP.slug], {
       ...MAP,
       settings: { scopes: ['wormhole'], ...(pings ? { pings } : {}) },
@@ -237,18 +250,18 @@ describe('the notifications bell', () => {
     open('/');
     await user.click(await screen.findByRole('button', { name: 'Notifications, 2 new' }));
     const [first, second] = screen.getAllByRole('listitem');
-    // No chip, no grid, no dots: the title, the message, and what is set a piece to a line.
+    // The ping card: the level in words, where and when, the title, the message, what is set, who.
     expect(within(first!).queryAllByRole('term')).toEqual([]);
-    expect(first!.textContent).not.toMatch(/Type|Peacetime|·/);
+    expect(first!.textContent).not.toMatch(/Type|·/);
     expect(first!.textContent).toMatch(
-      /^Hostiles in C-J6MTStrategic pingCleanup crew needed\.FC SonreirHarpy fleetOp 1 https:\/\/gnf\.lt\/dYehZh9\.htmlSent by conrad jacobi.*13:01 EVE on Home chain/,
+      /^StrategicHome chain.*13:01Hostiles in C-J6MTCleanup crew needed\.Harpy fleetOp 1 https:\/\/gnf\.lt\/dYehZh9\.htmlFC Sonreir, sent by conrad jacobiAcknowledge$/,
     );
     expect(
       within(first!).getByRole('link', { name: 'https://gnf.lt/dYehZh9.html' }).getAttribute('href'),
     ).toBe('https://gnf.lt/dYehZh9.html');
     // Every ping says who sent it, and nothing it does not have.
     expect(second!.textContent).toMatch(
-      /^Rolling the staticSent by Asha Naskingar.*13:00 EVE on Home chain$/,
+      /^PeacetimeHome chain.*13:00Rolling the staticSent by Asha NaskingarAcknowledge$/,
     );
     // The item still leads to its map.
     expect(screen.getByRole('link', { name: 'Hostiles in C-J6MT' }).getAttribute('href')).toBe(
@@ -290,7 +303,7 @@ describe('the notifications bell', () => {
     await waitFor(() => expect(restored).toEqual([['n1', 'n2']]));
   });
 
-  it('takes a strategic ping off the map too when it is dismissed in the bell', async () => {
+  it('takes a strategic ping off the map too when it is acknowledged in the bell', async () => {
     const user = userEvent.setup();
     inbox = {
       notifications: [
@@ -313,8 +326,93 @@ describe('the notifications bell', () => {
     const row = within(screen.getByRole('dialog', { name: 'Notifications' }))
       .getByText('Hostiles in J130256')
       .closest('li')!;
-    await user.click(within(row).getByRole('button', { name: 'Dismiss' }));
+    await user.click(within(row).getByRole('button', { name: 'Acknowledge' }));
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Strategic pings' })).toBeNull());
     expect(dismissed).toEqual([['p1']]);
+  });
+
+  it('shows a strategic ping as one plain card on the map, with Undo in it for its sender', async () => {
+    const user = userEvent.setup();
+    inbox = {
+      notifications: [
+        notice({
+          id: 'p2',
+          kind: 'alert',
+          severity: 'danger',
+          level: 'strategic',
+          title: 'Form up',
+          body: 'Bring scram.',
+          author: 'Z4NR34L',
+          fields: { fc: 'Z4NR34L' },
+          createdAt: Date.now() - 1000,
+        }),
+      ],
+      unread: 1,
+    };
+    rememberSent('p2');
+    open('/m/home-chain', 'member', { banners: true });
+    const banners = await screen.findByRole('region', { name: 'Strategic pings' });
+    const card = within(banners).getByRole('article');
+    // The level in words, the time, the title, the message and the people, nothing loud.
+    expect(card.textContent).toMatch(/^Strategic\d\d:\d\dForm upBring scram\.Z4NR34L, FCUndoAcknowledge$/);
+    await user.click(within(card).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(retracted).toEqual(['p2']));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Strategic pings' })).toBeNull());
+  });
+
+  describe('Acknowledge', () => {
+    const strategic = () =>
+      notice({
+        id: 'p3',
+        kind: 'alert',
+        severity: 'danger',
+        level: 'strategic',
+        title: 'Lokis on the static',
+        author: 'Z4NR34L',
+        createdAt: Date.now() - 1000,
+      });
+
+    it('on the map takes the ping out of the bell and the unread count', async () => {
+      const user = userEvent.setup();
+      inbox = { notifications: [strategic(), notice({ id: 'n1', title: 'Fuel low' })], unread: 2 };
+      open('/m/home-chain', 'member', { banners: true });
+      const banners = await screen.findByRole('region', { name: 'Strategic pings' });
+      expect(await screen.findByRole('button', { name: 'Notifications, 2 new' })).toBeTruthy();
+      await user.click(within(banners).getByRole('button', { name: 'Acknowledge' }));
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'Strategic pings' })).toBeNull());
+      expect(dismissed).toEqual([['p3']]);
+      await user.click(screen.getByRole('button', { name: 'Notifications, 1 new' }));
+      const bell = screen.getByRole('dialog', { name: 'Notifications' });
+      expect(within(bell).queryByText('Lokis on the static')).toBeNull();
+      expect(within(bell).getByText('Fuel low')).toBeTruthy();
+    });
+
+    it('stays acknowledged after a reload', async () => {
+      const user = userEvent.setup();
+      inbox = { notifications: [strategic()], unread: 1 };
+      const first = open('/m/home-chain', 'member', { banners: true });
+      const banners = await screen.findByRole('region', { name: 'Strategic pings' });
+      await user.click(within(banners).getByRole('button', { name: 'Acknowledge' }));
+      await waitFor(() => expect(dismissed).toEqual([['p3']]));
+      first.unmount();
+      // A new page load asks the server again: it is gone there.
+      open('/m/home-chain', 'member', { banners: true });
+      await screen.findByRole('button', { name: /^Notifications/ });
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(screen.queryByRole('region', { name: 'Strategic pings' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Notifications' })).toBeTruthy();
+    });
+
+    it('on another tab or device leaves this one at once', async () => {
+      inbox = { notifications: [strategic()], unread: 1 };
+      open('/m/home-chain', 'member', { banners: true });
+      await screen.findByRole('region', { name: 'Strategic pings' });
+      const socket = FakeSocket.last!;
+      act(() => socket.open());
+      await waitFor(() => expect(socket.sent).toContainEqual({ op: 'subscribe', stream: 'bell:acc-1' }));
+      act(() => socket.push(eventMessage('bell:acc-1', 'bell.changed', { dismissed: ['p3'] })));
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'Strategic pings' })).toBeNull());
+      expect(screen.getByRole('button', { name: 'Notifications' })).toBeTruthy();
+    });
   });
 });

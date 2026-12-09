@@ -59,6 +59,16 @@ export function personalStream(mapId: string): string {
   return `${PERSONAL_STREAM_KIND}:${mapId}`;
 }
 
+/**
+ * One account's bell: `bell:<accountId>`, followed by that account's own tabs and devices alone,
+ * so a notification it acknowledged or cleared leaves all of them at once.
+ */
+export const BELL_STREAM_KIND = 'bell';
+
+export function bellStream(accountId: string): string {
+  return `${BELL_STREAM_KIND}:${accountId}`;
+}
+
 /** Splits `map:<id>` into kind and id; `instance` has an empty id. */
 export function parseStream(stream: string): { kind: string; id: string } | null {
   if (stream === INSTANCE_STREAM) return { kind: INSTANCE_STREAM, id: '' };

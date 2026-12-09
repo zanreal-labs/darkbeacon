@@ -6,18 +6,18 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, BellOff, BellRing, Megaphone, Smartphone, X } from 'lucide-react';
 import {
-  isPinnedPing,
   mayPing,
   orderNotifications,
   routes,
   type MapDto,
   type MapSummaryDto,
+  type MeDto,
   type NotificationDto,
   type NotificationsDto,
 } from '@darkbeacon/shared';
 import { api, ApiError } from '../lib/api';
 import { useCachedData } from '../lib/maps';
-import { mapsKey } from '../lib/session-keys';
+import { mapsKey, meKey } from '../lib/session-keys';
 import {
   Button,
   IconButton,
@@ -31,8 +31,9 @@ import {
 import shell from './AppShell.module.css';
 import { nativeApp } from '../lib/native';
 import { pushState, turnPushOff, turnPushOn, type PushState } from '../lib/push';
-import { centreSystem, openAlertComposer, useIsFc } from '../map/alerts/api';
-import { PingMeta } from '../map/alerts/PingDetails';
+import { centreSystem, openAlertComposer, useAcknowledge, useBellSync, useIsFc } from '../map/alerts/api';
+import { PingCard } from '../map/alerts/PingDetails';
+import { useCardUndo } from '../map/alerts/usePingNow';
 import styles from './NotificationsMenu.module.css';
 
 export const notificationsKey = ['notifications'] as const;
@@ -77,6 +78,9 @@ export function NotificationsMenu({ placement = 'rail' }: { placement?: 'rail' |
   const handingOver = useRef(false);
   // The bell's own button: where the focus goes back once the ping dialog it opened closes.
   const trigger = useRef<HTMLButtonElement>(null);
+  // What I acknowledge or clear on another tab or device leaves this bell at once.
+  const me = useCachedData<MeDto | null>(meKey);
+  useBellSync(me?.account.id);
   const list = useQuery({
     queryKey: notificationsKey,
     queryFn: () => api<NotificationsDto>(routes.notifications.list.path),
@@ -207,13 +211,14 @@ function useDismiss() {
       tone: 'danger',
     });
   };
+  const acknowledge = useAcknowledge();
   const take = (ids: readonly string[]) => {
     const gone = new Set(ids);
     set((list) => list.filter((n) => !gone.has(n.id)));
     return post(routes.notifications.dismiss.path, ids);
   };
   return {
-    one: (id: string) => void take([id]).catch(failed),
+    one: acknowledge,
     clearAll: (ids: readonly string[]) => {
       const before = client.getQueryData<NotificationsDto>(notificationsKey);
       take(ids).then(
@@ -278,28 +283,8 @@ function NotificationItem({
   onNavigate(): void;
   onDismiss(id: string): void;
 }) {
-  const pathname = usePathname();
-  const router = useRouter();
-  const alert = n.kind === 'alert';
-  // A ping: its title leads to its map, a link stretched over the whole item, and its system and
-  // Comms links work on their own above it.
-  const card = alert && !!n.url;
-  const here = n.url === pathname;
-  const meta = alert ? (
-    <span className={styles.meta}>
-      <PingMeta
-        ping={n}
-        now={now}
-        mapId={n.mapId}
-        onSystem={(id) => {
-          onNavigate();
-          if (here) centreSystem({ mapId: n.mapId, solarSystemId: id });
-          else router.push(n.url!);
-        }}
-        mapName={here ? null : n.mapName}
-      />
-    </span>
-  ) : (
+  if (n.kind === 'alert') return <PingItem n={n} now={now} onNavigate={onNavigate} onDismiss={onDismiss} />;
+  const meta = (
     <span className={styles.meta}>
       <span className={styles.metaLine}>{n.author ? `by ${n.author} on ${n.mapName}` : n.mapName}</span>
       <time
@@ -313,37 +298,17 @@ function NotificationItem({
   );
   const content = (
     <>
-      <span
-        className={styles.dot}
-        data-severity={n.severity}
-        data-level={alert ? (n.level ?? 'peacetime') : undefined}
-        aria-hidden
-      />
+      <span className={styles.dot} data-severity={n.severity} aria-hidden />
       <span className={styles.text}>
-        {card ? (
-          <Link href={n.url!} className={styles.title} data-stretched onClick={onNavigate}>
-            {n.title}
-          </Link>
-        ) : (
-          <span className={styles.title}>{n.title}</span>
-        )}
-        {alert && n.level === 'strategic' && <span className="sr-only">Strategic ping</span>}
+        <span className={styles.title}>{n.title}</span>
         {n.body && <span className={styles.body}>{n.body}</span>}
         {meta}
       </span>
     </>
   );
   return (
-    <li
-      className={styles.item}
-      data-unread={n.unread || undefined}
-      data-pinned={isPinnedPing(n, now) || undefined}
-    >
-      {card ? (
-        <div className={styles.link} data-card>
-          {content}
-        </div>
-      ) : n.url ? (
+    <li className={styles.item} data-unread={n.unread || undefined}>
+      {n.url ? (
         <Link href={n.url} className={styles.link} onClick={onNavigate}>
           {content}
         </Link>
@@ -357,6 +322,52 @@ function NotificationItem({
         icon={<X />}
         className={styles.dismiss}
         onClick={() => onDismiss(n.id)}
+      />
+    </li>
+  );
+}
+
+/**
+ * A ping in the bell: the same card as on the map (`PingCard`), its title the link to its map
+ * stretched over the card; Acknowledge takes it out of the bell and off the map on every device,
+ * Undo while its sender still may.
+ */
+function PingItem({
+  n,
+  now,
+  onNavigate,
+  onDismiss,
+}: {
+  n: NotificationDto;
+  now: number;
+  onNavigate(): void;
+  onDismiss(id: string): void;
+}) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const here = n.url === pathname;
+  const undo = useCardUndo(n.mapId, n);
+  return (
+    <li className={styles.pingItem}>
+      <PingCard
+        ping={n}
+        now={now}
+        mapId={n.mapId}
+        title={
+          n.url ? (
+            <Link href={n.url} className={styles.pingLink} data-stretched onClick={onNavigate}>
+              {n.title}
+            </Link>
+          ) : undefined
+        }
+        onSystem={(id) => {
+          onNavigate();
+          if (here) centreSystem({ mapId: n.mapId, solarSystemId: id });
+          else router.push(n.url!);
+        }}
+        mapName={here ? null : n.mapName}
+        onAcknowledge={() => onDismiss(n.id)}
+        undo={undo}
       />
     </li>
   );

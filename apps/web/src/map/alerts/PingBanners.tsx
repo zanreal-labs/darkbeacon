@@ -2,14 +2,13 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Megaphone, X } from 'lucide-react';
 import { routes, type NotificationDto, type NotificationsDto, type TypedEvent } from '@darkbeacon/shared';
 import { api } from '../../lib/api';
 import { useStream } from '../../lib/RealtimeProvider';
-import { IconButton } from '../../ui';
-import { forgetAlert, notificationsKey } from './api';
-import { PingMeta } from './PingDetails';
-import { dismissPing, nextCollapse, openPings, readDismissed } from './pings';
+import { forgetAlert, notificationsKey, useAcknowledge } from './api';
+import { PingCard } from './PingDetails';
+import { nextCollapse, openPings } from './pings';
+import { useCardUndo } from './usePingNow';
 import styles from './alerts.module.css';
 
 /**
@@ -35,11 +34,10 @@ export function useLiveAlerts(mapId: string) {
 }
 
 /**
- * Strategic pings, open on the map for their first five minutes: under the top bar, in the middle
- * where the widgets do not stand, newest on top, three at most and "+N" for the rest. Each says
- * what (title, message) and what is set, a piece to a line (its place: a click centres the map,
- * Copy after it; FC, doctrine, comms; the time in EVE time); its X closes it for good in this browser.
- * Peacetime pings stay in the bell.
+ * Strategic pings, open on the map for their first five minutes: the same card as in the bell
+ * (`PingCard`), at the top right under the top bar (on phones under it, full width), newest on
+ * top, three at most and "+N" for the rest. Acknowledge takes it off the map and out of the bell
+ * on every device; its sender gets Undo in it for a few seconds. Peacetime pings stay in the bell.
  */
 export function PingBanners({
   mapId,
@@ -55,11 +53,11 @@ export function PingBanners({
     staleTime: 30_000,
     retry: false,
   });
-  const [dismissed, setDismissed] = useState(readDismissed);
+  const acknowledge = useAcknowledge();
   const [now, setNow] = useState(() => Date.now());
   const { shown, more } = useMemo(
-    () => openPings(list.data?.notifications ?? [], mapId, dismissed, now),
-    [list.data, mapId, dismissed, now],
+    () => openPings(list.data?.notifications ?? [], mapId, now),
+    [list.data, mapId, now],
   );
 
   // A ping newer than `now` counts as just sent; the next one to close is waited for exactly.
@@ -73,30 +71,45 @@ export function PingBanners({
   if (shown.length === 0) return null;
   return (
     <section className={styles.banners} aria-label="Strategic pings">
-      {shown.map((ping) => {
-        return (
-          <article key={ping.id} className={styles.banner} role="alert">
-            <header className={styles.bannerHead}>
-              <Megaphone aria-hidden />
-              <span className={styles.bannerLevel}>Strategic ping</span>
-              <IconButton
-                size="sm"
-                label="Close this ping"
-                tooltipSide="left"
-                icon={<X />}
-                className={styles.bannerClose}
-                onClick={() => setDismissed(dismissPing(ping.id, Date.now()))}
-              />
-            </header>
-            <p className={styles.bannerTitle}>{ping.title}</p>
-            {ping.body && <p className={styles.bannerBody}>{ping.body}</p>}
-            <footer className={styles.bannerMeta}>
-              <PingMeta ping={ping} now={now} mapId={mapId} onSystem={onSelectSystem} copy />
-            </footer>
-          </article>
-        );
-      })}
+      {shown.map((ping) => (
+        <BannerCard
+          key={ping.id}
+          mapId={mapId}
+          ping={ping}
+          now={now}
+          onSelectSystem={onSelectSystem}
+          onAcknowledge={() => acknowledge(ping.id)}
+        />
+      ))}
       {more > 0 && <p className={styles.bannerMore}>+{more} more in the bell</p>}
     </section>
+  );
+}
+
+function BannerCard({
+  mapId,
+  ping,
+  now,
+  onSelectSystem,
+  onAcknowledge,
+}: {
+  mapId: string;
+  ping: NotificationDto;
+  now: number;
+  onSelectSystem(solarSystemId: number): void;
+  onAcknowledge(): void;
+}) {
+  const undo = useCardUndo(mapId, ping);
+  return (
+    <div role="alert" className={styles.banner}>
+      <PingCard
+        ping={ping}
+        now={now}
+        mapId={mapId}
+        onSystem={onSelectSystem}
+        onAcknowledge={onAcknowledge}
+        undo={undo}
+      />
+    </div>
   );
 }

@@ -31,6 +31,8 @@ export type MenuItem =
       onSelect(): void;
       icon?: ReactNode;
       danger?: boolean;
+      /** The menu's one primary action (Ping): first, filled like the top bar's Ping button. */
+      primary?: boolean;
       shortcut?: string;
       /** Muted, before the shortcut (where the action applies). */
       hint?: string;
@@ -476,6 +478,7 @@ function Panel(props: PanelProps) {
                 data-index={i}
                 className={styles.item}
                 data-danger={item.danger || undefined}
+                data-primary={item.primary || undefined}
                 data-disabled={item.disabled || undefined}
                 aria-disabled={item.disabled || undefined}
                 title={item.title}

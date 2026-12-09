@@ -276,6 +276,8 @@ export const AUDIT_CATALOGUE: Record<AuditedEventType, AuditDescriptor> = {
     activity: (d) => ({ notification: change(null, str(d.title)) }),
   },
   'alert.retracted': { op: 'delete', entity: byId('alert'), ignore: ['mapId'] },
+  // One account's own bell (never on a map's stream, so in no map's history).
+  'bell.changed': { op: 'activity', entity: () => null },
   'ping.created': { op: 'create', entity: byId('ping'), refs: (d) => ref('system', d.solarSystemId) },
   // Kills in the chain come from zKillboard, not from anyone on the map: activity in the system's history.
   'kill.reported': {
