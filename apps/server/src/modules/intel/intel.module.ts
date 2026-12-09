@@ -59,6 +59,7 @@ import {
   EsiPublicClient,
   EsiSovereigntySource,
 } from '../../adapters/intel/esi-intel-http.js';
+import { KyselyContactListStore } from '../../adapters/intel/kysely-contact-lists.js';
 import { KyselyIntelRepository } from '../../adapters/intel/kysely-intel-repository.js';
 import {
   asIntelChange,
@@ -309,6 +310,39 @@ export class IntelRuntime implements OnModuleInit, OnModuleDestroy {
   }
 }
 
+/** How often stored contact lists nobody may read any more are dropped (affiliation's own pace). */
+const STANDINGS_PRUNE_MS = 10 * 60_000;
+
+/**
+ * On the leader, drops stored contact lists no linked character with a working token and the
+ * scope may read any more: unlinked or revoked characters, members who left a corporation or
+ * alliance. Reads never serve such lists in the meantime; this only clears them from the database.
+ */
+@Injectable()
+export class StandingsRuntime implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger('Intel');
+  private timer: NodeJS.Timeout | undefined;
+
+  constructor(
+    @Inject(Standings) private readonly standings: Standings,
+    @Inject(LEADERSHIP) private readonly leadership: Leadership,
+  ) {}
+
+  onModuleInit(): void {
+    this.timer = setInterval(() => {
+      if (!this.leadership.isLeader()) return;
+      this.standings
+        .prune()
+        .catch((error: unknown) => this.logger.warn(`standings: prune failed: ${String(error)}`));
+    }, STANDINGS_PRUNE_MS);
+    this.timer.unref();
+  }
+
+  onModuleDestroy(): void {
+    clearInterval(this.timer);
+  }
+}
+
 /**
  * System intel: sovereignty and ESI's hourly figures, zKillboard's killmails of systems on maps,
  * names from ESI; `GET /api/maps/:mapId/intel`, `.../intel/systems/:id`, `.../kills`, pushes to
@@ -469,6 +503,7 @@ export class IntelRuntime implements OnModuleInit, OnModuleDestroy {
         client: EsiPublicClient,
         clock: Clock,
         repo: IntelRepository,
+        database: Database,
       ) =>
         new Standings({
           pilots: new IdentityStandingPilots({
@@ -476,15 +511,18 @@ export class IntelRuntime implements OnModuleInit, OnModuleDestroy {
             listForAccount: (accountId) => characters.listForAccount(accountId),
             scopes: (characterId) => characters.scopes(characterId),
             accessToken: (characterId) => characters.accessToken(characterId),
+            withGrants: () => characters.withGrants(),
           }),
           contacts: new EsiContactsSource(client),
           clock,
+          store: new KyselyContactListStore(database),
           overrides: repo,
           onError: (message) => new Logger('Intel').warn(message),
         }),
-      inject: [AccountService, CharacterService, EsiPublicClient, CLOCK, INTEL_REPOSITORY],
+      inject: [AccountService, CharacterService, EsiPublicClient, CLOCK, INTEL_REPOSITORY, Database],
     },
     IntelRuntime,
+    StandingsRuntime,
   ],
   exports: [IntelQueries, IntelJobs, IntelNames],
 })

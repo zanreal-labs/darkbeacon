@@ -157,6 +157,9 @@ export class IdentityStandingPilots implements StandingPilots {
       >;
       scopes(characterId: number): Promise<string[]>;
       accessToken(characterId: number): Promise<string | null>;
+      withGrants(): Promise<
+        Array<{ id: number; corporationId: number; allianceId: number | null; scopes: string[] }>
+      >;
     },
   ) {}
 
@@ -180,5 +183,10 @@ export class IdentityStandingPilots implements StandingPilots {
 
   accessToken(characterId: number): Promise<string | null> {
     return this.identity.accessToken(characterId);
+  }
+
+  /** Every linked character with a working token, for pruning stored contact lists. */
+  everyone() {
+    return this.identity.withGrants();
   }
 }

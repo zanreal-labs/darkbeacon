@@ -194,21 +194,68 @@ export interface IntelRepository {
   setState(key: string, value: unknown): Promise<void>;
 }
 
+/** A linked character as standings see it: its current affiliation and the scopes of a working token. */
+export interface StandingPilot {
+  id: number;
+  corporationId: number;
+  allianceId: number | null;
+  /** Empty when the character has no working token. */
+  scopes: string[];
+}
+
 /** An account's linked characters as identity knows them (main first). */
 export interface StandingPilots {
-  characters(
-    accountId: string,
-  ): Promise<Array<{ id: number; corporationId: number; allianceId: number | null; scopes: string[] }>>;
+  characters(accountId: string): Promise<StandingPilot[]>;
   accessToken(characterId: number): Promise<string | null>;
+  /**
+   * Every linked character of the instance with a working token (any account): whose contact
+   * lists may still be kept. Without it stored lists are never pruned.
+   */
+  everyone?(): Promise<StandingPilot[]>;
+}
+
+export type ContactOwnerKind = 'character' | 'corporation' | 'alliance';
+
+export interface ContactOwner {
+  kind: ContactOwnerKind;
+  id: number;
+}
+
+/** One page of a contact list as ESI sent it, with its ETag (asked again with `If-None-Match`). */
+export interface ContactPage {
+  etag: string | null;
+  contacts: Contact[];
 }
 
 /**
  * ESI contacts (`GET /characters/{id}/contacts`, `/corporations/{id}/contacts`,
- * `/alliances/{id}/contacts`), read with a character's token.
+ * `/alliances/{id}/contacts`), read with a character's token. With `known` pages each page is asked
+ * with its ETag, and a page ESI says is unchanged (304) comes back as it was.
  */
 export interface ContactsSource {
   contacts(
-    owner: { kind: 'character' | 'corporation' | 'alliance'; id: number },
+    owner: ContactOwner,
     accessToken: string,
-  ): Promise<SourceResult<Contact[]>>;
+    known?: readonly ContactPage[],
+  ): Promise<SourceResult<ContactPage[]>>;
+}
+
+/** A contact list as last read from ESI. */
+export interface StoredContactList extends ContactOwner {
+  pages: ContactPage[];
+  /** When ESI last answered for it (200 or 304). */
+  checkedAt: number;
+  /** ESI's `Expires`: the list is never asked for again before it. */
+  expiresAt: number;
+}
+
+/**
+ * Contact lists kept between reads and restarts, one per owner (a character, corporation or
+ * alliance). Who may see a list is decided when it is read, never by the store.
+ */
+export interface ContactListStore {
+  lists(owners: readonly ContactOwner[]): Promise<StoredContactList[]>;
+  save(list: StoredContactList): Promise<void>;
+  owners(): Promise<ContactOwner[]>;
+  remove(owners: readonly ContactOwner[]): Promise<void>;
 }

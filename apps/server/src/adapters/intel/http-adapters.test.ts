@@ -249,11 +249,34 @@ describe('ESI contacts', () => {
     expect(await source.contacts({ kind: 'alliance', id: 99000001 }, 'tok')).toMatchObject({
       ok: true,
       data: [
-        { id: 1354830081, standing: -10 },
-        { id: 98000009, standing: 5 },
+        { contacts: [{ id: 1354830081, standing: -10 }] },
+        { contacts: [{ id: 98000009, standing: 5 }] },
       ],
     });
     expect(fake.requests.map((r) => r.headers.authorization)).toEqual(['Bearer tok', 'Bearer tok']);
+  });
+
+  it('asks again with each page ETag and keeps the pages ESI says are unchanged', async () => {
+    const date = new Date(NOW).toUTCString();
+    const expires = new Date(NOW + 300_000).toUTCString();
+    fake.routes.set('/characters/1/contacts', (req, res) => {
+      const page = new URL(req.url!, fake.base).searchParams.get('page');
+      const etag = `"page-${page}-v1"`;
+      const headers = { 'x-pages': '2', etag, expires, date };
+      if (req.headers['if-none-match'] === etag) return res.writeHead(304, headers).end();
+      json(res, 200, [{ contact_id: page === '1' ? 1354830081 : 98000009, standing: -5 }], headers);
+    });
+    const source = new EsiContactsSource(client());
+    const first = await source.contacts({ kind: 'character', id: 1 }, 'tok');
+    if (!first.ok) throw new Error(first.reason);
+    expect(first.data.map((p) => p.etag)).toEqual(['"page-1-v1"', '"page-2-v1"']);
+    const again = await source.contacts({ kind: 'character', id: 1 }, 'tok', first.data);
+    expect(again).toMatchObject({ ok: true, data: first.data });
+    expect(fake.requests.slice(2).map((r) => r.headers['if-none-match'])).toEqual([
+      '"page-1-v1"',
+      '"page-2-v1"',
+    ]);
+    expect(again.ok && again.nextAt).toBe(NOW + 300_000);
   });
 
   it('gives up on a refused token without throwing', async () => {
