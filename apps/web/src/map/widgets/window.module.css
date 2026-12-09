@@ -65,7 +65,7 @@
   height: 26px;
   padding: 0 2px 0 8px;
   border-bottom: 1px solid var(--dbk-color-border);
-  background: var(--dbk-color-surface-raised, var(--dbk-color-surface));
+  background: var(--dbk-color-surface);
   cursor: move;
   touch-action: none;
   user-select: none;

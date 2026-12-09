@@ -151,7 +151,7 @@ const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
   // pure greys, no hue. Page background-200, panels background-100, menus gray-100, hover
   // gray-200, pressed gray-300, borders gray-400 and -500, text gray-1000, -900 and -700.
   'color-bg': ['#f7f8fa', '#000000'],
-  'color-bg-subtle': ['#f0f2f5', '#0a0a0a'],
+  'color-bg-subtle': ['#f0f2f5', '#000000'],
   'color-surface': ['#ffffff', '#0a0a0a'],
   'color-surface-raised': ['#ffffff', '#1a1a1a'],
   'color-surface-hover': ['#f1f3f6', '#1f1f1f'],
@@ -242,10 +242,10 @@ const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
   // deeper light orange, near-black on the brighter dark one.
   'node-kills': ['#c2410c', '#f0883e'],
   'node-kills-text': ['#ffffff', '#1b0e04'],
-  // The Home tag above a node: the home teal, deeper with white text in light themes (7.2:1),
-  // lighter with near-black text in dark ones (8.7:1), so it reads at a glance (contrast test).
-  'node-home': ['#1d6159', '#66bdb2'],
-  'node-home-text': ['#ffffff', '#04110f'],
+  // The Home tag above a node: the home teal, deeper with white text in light themes (7.2:1); in
+  // the dark a muted teal in the family of the other chips, its pale text at 7.8:1 (contrast test).
+  'node-home': ['#1d6159', '#29504b'],
+  'node-home-text': ['#ffffff', '#e6f2f0'],
   'pill-wormhole': ['#8d9de0', '#8d9de0'],
   'pill-special': ['#b9a3e0', '#b9a3e0'],
   // The scan states' game colours in Signatures keep this much of their saturation: the hues

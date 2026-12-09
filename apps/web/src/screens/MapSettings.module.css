@@ -9,6 +9,8 @@
     'nav panel';
   height: 100%;
   min-height: 0;
+  /* One surface, the page's, for the header, the sections and the cards' ground. */
+  background: var(--dbk-color-bg);
 }
 
 .header {
@@ -57,7 +59,7 @@
   padding: var(--dbk-space-3);
   overflow-y: auto;
   border-right: 1px solid var(--dbk-color-border);
-  background: var(--dbk-color-bg-subtle);
+  background: none;
 }
 
 /* Deleting the map sits apart, at the foot of the list. */

@@ -22,7 +22,10 @@ export interface TokenInfo {
  */
 export const TOKENS = {
   'color-bg': { group: 'color', description: 'App background' },
-  'color-bg-subtle': { group: 'color', description: 'Navigation rail, sunken areas' },
+  'color-bg-subtle': {
+    group: 'color',
+    description: 'Navigation rail, sunken areas (the page background in Vercel-like themes)',
+  },
   'color-surface': { group: 'color', description: 'Panels and cards' },
   'color-surface-raised': { group: 'color', description: 'Menus, popovers, dialogs' },
   'color-surface-hover': { group: 'color', description: 'Hovered rows and quiet buttons' },
