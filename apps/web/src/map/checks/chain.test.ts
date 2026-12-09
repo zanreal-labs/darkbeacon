@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { normalizeSiteCheck, type ConnectionDto, type SiteCheckDto } from '@darkbeacon/shared';
 import { homeSystem } from '../mapState';
 import {
-  CHAIN_LABELS,
   chainConnections,
   chainSignatures,
   chainSystems,
@@ -17,15 +16,7 @@ import {
   STORED_CHECK,
   TYB,
 } from './chainFixture';
-import {
-  breakdownText,
-  connectionExpiry,
-  isClosed,
-  reachFrom,
-  runCheck,
-  validityBasis,
-  validityText,
-} from './compute';
+import { connectionExpiry, isClosed, reachFrom, runCheck } from './compute';
 
 /*
  * Site checks on a real chain (see chainFixture): the report was "no gas site within 3 jumps" with
@@ -35,14 +26,6 @@ import {
 
 const HOUR = 3_600_000;
 const NOW = 1_000 * HOUR;
-
-const labelName = new Map(CHAIN_LABELS.map((l) => [l.id, l.name]));
-/** As the window names a branch out of home: its Labels. */
-const nameOf = (id: number) =>
-  chainSystems
-    .get(id)!
-    .systemLabelIds.flatMap((l) => labelName.get(l) ?? [])
-    .join(' ') || String(id);
 
 const connectionsById = new Map(chainConnections.map((c) => [c.id, c]));
 const home = homeSystem(chainSystems, connectionsById)!.solarSystemId;
@@ -73,7 +56,6 @@ describe('the chain as reported', () => {
     const result = runCheck(normalizeSiteCheck(STORED_CHECK), reach, chainSignatures);
     expect(result.total).toBe(2);
     expect(result.distances).toEqual([{ jumps: 1, count: 2, branches: [{ branch: J154642, count: 2 }] }]);
-    expect(breakdownText(result, nameOf)).toBe('2 at 1 jump via WH3');
     expect(result.systems).toHaveLength(1);
     expect(result.systems[0]).toMatchObject({ solarSystemId: J154642, count: 2 });
     expect([...result.systems[0]!.names].sort()).toEqual([
@@ -94,8 +76,6 @@ describe('the chain as reported', () => {
     expect(count({ group: 'combat' })).toBe(10);
     expect(count({ group: 'ore' })).toBe(0);
     expect(count({ group: 'gas', maxJumps: 0 })).toBe(0);
-    const data = runCheck(check({ group: 'data' }), reach, chainSignatures);
-    expect(breakdownText(data, nameOf)).toBe('1 in home, 4 at 1 jump via WH3');
   });
 });
 
@@ -131,7 +111,6 @@ describe('names', () => {
     expect(gas.systems.find((s) => s.solarSystemId === J132048)!.names).toEqual([
       'Minor Perimeter Reservoir',
     ]);
-    expect(breakdownText(gas, nameOf)).toBe('2 at 1 jump via WH3, 2 at 2 jumps via WH3');
     expect(result({ name: 'Reservoir' }).total).toBe(3);
   });
 
@@ -148,7 +127,6 @@ describe('names', () => {
         ],
       },
     ]);
-    expect(breakdownText(data, nameOf)).toBe('1 in home, 5 at 1 jump (4 via WH3, 1 via WH2)');
   });
 
   it('looks only as far as asked', () => {
@@ -193,23 +171,6 @@ describe('the time each way holds', () => {
     // 4-Hek's own hole lives longer than the EOL one before it.
     expect(timed.get(HEK)!.expiry).toMatchObject({ connectionId: 'wh3-c2' });
   });
-
-  it('reads as the hours left, and counts down to closed', () => {
-    expect(validityText(at(J154642)!.at, NOW)).toBe('~6h');
-    expect(validityText(at(J132048)!.at, NOW)).toBe('~3h');
-    expect(validityText(at(J132048)!.at, NOW + 2.5 * HOUR)).toBe('<1h');
-    expect(validityText(at(J132048)!.at, NOW + 3 * HOUR)).toBe('closed');
-  });
-
-  it('says which hole decides it and why, and a hole at critical mass on the way', () => {
-    expect(validityBasis(at(J154642)!, 'WH3', NOW)).toBe(
-      'At most 6 h left on this way: the hole into WH3 was first seen 10 h ago and a D845 lives 16 h.',
-    );
-    expect(validityBasis(at(J132048)!, 'J132048', NOW, ['J132048'])).toBe(
-      'At most 3 h left on this way: the hole into J132048 was marked EOL 1 h ago (EOL lasts at most 4 h). ' +
-        'Critical mass on the hole into J132048: it may close sooner.',
-    );
-  });
 });
 
 describe('a closed connection on the way', () => {
@@ -234,10 +195,9 @@ describe('a closed connection on the way', () => {
     expect(gas.total).toBe(0);
     expect(gas.distances).toEqual([]);
     expect(gas.systems).toEqual([]);
-    expect(breakdownText(gas, nameOf)).toBe('');
   });
 
-  it('EOL for more than 4 hours, or past its lifetime: closed, the same as the validity mark says', () => {
+  it('EOL for more than 4 hours, or past its lifetime: closed', () => {
     const eol = closing({ timeStatus: 'eol', eolAt: NOW - 4 * HOUR - 1 });
     expect(gasFrom(eol).total).toBe(0);
     const expiry = connectionExpiry(
@@ -245,7 +205,6 @@ describe('a closed connection on the way', () => {
       undefined,
     )!;
     expect(isClosed(expiry.at, NOW)).toBe(true);
-    expect(validityText(expiry.at, NOW)).toBe('closed');
 
     const old = chainConnections.find((c) => c.id === 'home-wh3')!;
     const lifetime = {

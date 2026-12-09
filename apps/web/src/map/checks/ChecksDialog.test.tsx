@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 import { buildPath, routes, type MapPreferencesDto, type SiteCheckDto } from '@darkbeacon/shared';
@@ -9,15 +9,17 @@ import { installFlowMocks, renderWithProviders, setupMockServer } from '../../te
 import { Toaster, TooltipProvider } from '../../ui';
 import { emptyMapState, type MapState } from '../mapState';
 import {
-  CHAIN_LABELS,
   chainConnections,
   chainSignatures,
   chainSystems,
   chainUniverse,
+  HOME,
+  J154642,
   STORED_CHECK,
 } from './chainFixture';
-import { ChecksWidget, parseJumps } from './ChecksWidget';
-import { useSiteChecks } from './useSiteChecks';
+import { ChecksDialog, parseJumps } from './ChecksDialog';
+import { siteMarks, withSites } from './sitesTag';
+import { openSiteChecks, useSiteChecks } from './useSiteChecks';
 
 installFlowMocks();
 Element.prototype.scrollIntoView ??= () => {};
@@ -61,15 +63,22 @@ const state: MapState = {
   signatures: new Map(chainSignatures.map((s) => [s.id, s])),
 };
 
+/** The dialog, opened as the map's menu or a signature's "Tracked" opens it; the Sites tags' text. */
 function Harness({ map = state }: { map?: MapState }) {
   const checks = useSiteChecks({ mapId: MAP_ID, state: map, intel: [] });
   return (
-    <ChecksWidget checks={checks} state={map} universe={chainUniverse} systemLabels={CHAIN_LABELS} loaded />
+    <>
+      <button type="button" onClick={openSiteChecks}>
+        Open site checks
+      </button>
+      <output data-testid="marks">{JSON.stringify([...siteMarks(checks.results)])}</output>
+      <ChecksDialog checks={checks} state={map} universe={chainUniverse} loaded />
+    </>
   );
 }
 
-const renderChecks = (map?: MapState) =>
-  renderWithProviders(
+const renderChecks = async (map?: MapState) => {
+  const view = renderWithProviders(
     <>
       <TooltipProvider>
         <Harness map={map} />
@@ -77,32 +86,28 @@ const renderChecks = (map?: MapState) =>
       <Toaster />
     </>,
   );
-
-/** A result row's text as read: name, sites, then how far. */
-const rowText = (block: HTMLElement, name: RegExp) => {
-  const row = within(block).getByRole('button', { name }).closest('li')!.cloneNode(true) as HTMLElement;
-  return [...row.children]
-    .map((c) => c.textContent!.trim())
-    .filter(Boolean)
-    .join(' ');
+  fireEvent.click(screen.getByRole('button', { name: 'Open site checks' }));
+  await screen.findByRole('dialog', { name: 'Site checks' });
+  return view;
 };
+const marks = () => new Map(JSON.parse(screen.getByTestId('marks').textContent!) as [number, string][]);
 
-describe('Site checks window on the reported chain', () => {
-  it('counts the stored "Gas site" check as gas within 3 jumps: both sites one hole out', async () => {
-    renderChecks();
+describe('Site checks dialog on the reported chain', () => {
+  it('counts the stored "Gas site" check as gas within 3 jumps; the sites show as the Sites tag', async () => {
+    await renderChecks();
     const block = await screen.findByRole('region', { name: 'Gas within 3 jumps' });
-    // One line per check: what, how far, the count; no jumps field on the row.
+    // One line per check: what, how far, the count, the editor; the systems are on the map.
     const head = block.querySelector('header')!;
     expect(head.textContent).toBe('Gas within 3 jumps2');
-    expect(within(head).queryByRole('textbox')).toBeNull();
     expect(within(head).getByRole('button', { name: 'Edit check' })).toBeTruthy();
-    // No breakdown line: the rows say it.
-    expect(within(block).queryByText('2 at 1 jump via WH3')).toBeNull();
-    expect(within(block).getByRole('button', { name: 'J154642', pressed: false })).toBeTruthy();
-    expect(rowText(block, /^J154642$/)).toBe('J154642 2 sites 1 jump via WH3');
-    expect(within(block).getByText('1 jump via WH3')).toBeTruthy();
-    expect(block.textContent).not.toContain('·');
-    expect(within(block).queryByText('None in reach on the map.')).toBeNull();
+    expect(within(block).queryByRole('listitem')).toBeNull();
+    expect([...marks()]).toEqual([
+      [J154642, 'Gas within 3 jumps: 2 sites (Sizeable Perimeter Reservoir, Barren Perimeter Reservoir)'],
+    ]);
+    // On the node: the map's Sites tag, its tooltip saying which check and which sites.
+    const tags = withSites([], marks().get(J154642), []);
+    expect(tags.map((t) => [t.name, t.description])).toEqual([['Sites', marks().get(J154642)]]);
+    expect(withSites([], marks().get(HOME), [])).toEqual([]);
   });
 
   it('never counts or shows sites behind a closed connection', async () => {
@@ -117,17 +122,16 @@ describe('Site checks window on the reported chain', () => {
         ]),
       ),
     };
-    renderChecks(closed);
+    await renderChecks(closed);
     const block = await screen.findByRole('region', { name: 'Gas within 3 jumps' });
     expect(block.querySelector('header')!.textContent).toBe('Gas within 3 jumps0');
     expect(within(block).getByText('None in reach on the map.')).toBeTruthy();
-    expect(within(block).queryByRole('button', { name: 'J154642' })).toBeNull();
-    expect(block.textContent).not.toContain('closed');
+    expect(marks().size).toBe(0);
   });
 
   it('opens a new check with the category chosen and the name empty, and saves it with no name', async () => {
     const user = userEvent.setup();
-    renderChecks();
+    await renderChecks();
     await screen.findByRole('region', { name: 'Gas within 3 jumps' });
     await user.click(screen.getByRole('button', { name: 'Add a check' }));
     const form = screen.getByRole('form', { name: 'New check' });
@@ -142,7 +146,7 @@ describe('Site checks window on the reported chain', () => {
 
   it('takes the jumps typed in the editor, digits only, with the number pad', async () => {
     const user = userEvent.setup();
-    renderChecks();
+    await renderChecks();
     await screen.findByRole('region', { name: 'Gas within 3 jumps' });
     await user.click(screen.getByRole('button', { name: 'Add a check' }));
     const form = screen.getByRole('form', { name: 'New check' });
@@ -159,7 +163,7 @@ describe('Site checks window on the reported chain', () => {
 
   it('says a category typed as the name is one, and saves it as no name', async () => {
     const user = userEvent.setup();
-    renderChecks();
+    await renderChecks();
     await screen.findByRole('region', { name: 'Gas within 3 jumps' });
     await user.click(screen.getByRole('button', { name: 'Add a check' }));
     const form = screen.getByRole('form', { name: 'New check' });
@@ -174,7 +178,7 @@ describe('Site checks window on the reported chain', () => {
 
   it('offers the names on the map, warns of one no site has, and says what the check misses', async () => {
     const user = userEvent.setup();
-    renderChecks();
+    await renderChecks();
     await screen.findByRole('region', { name: 'Gas within 3 jumps' });
     await user.click(screen.getByRole('button', { name: 'Edit check' }));
     const form = screen.getByRole('form', { name: 'Edit check' });
@@ -199,7 +203,7 @@ describe('Site checks in one tap', () => {
   it('adds gas within 3 jumps with one tap from the empty window, and offers it no more', async () => {
     const user = userEvent.setup();
     stored = [];
-    renderChecks();
+    await renderChecks();
     expect(await screen.findByText('No site checks yet.')).toBeTruthy();
     const quick = screen.getByRole('group', { name: 'Quick add' });
     expect(
@@ -220,7 +224,7 @@ describe('Site checks in one tap', () => {
 
   it('does not offer a category already counted, and adds the others next to it', async () => {
     const user = userEvent.setup();
-    renderChecks();
+    await renderChecks();
     await screen.findByRole('region', { name: 'Gas within 3 jumps' });
     const row = screen.getByRole('group', { name: 'Quick add' });
     expect(within(row).queryByRole('button', { name: /gas/i })).toBeNull();
@@ -235,7 +239,7 @@ describe('Site checks in one tap', () => {
 
   it('changes the jumps in the editor, where they are typed under "Jumps"', async () => {
     const user = userEvent.setup();
-    renderChecks();
+    await renderChecks();
     const block = await screen.findByRole('region', { name: 'Gas within 3 jumps' });
     expect(screen.queryByLabelText(/Jumps from home for/)).toBeNull();
     await user.click(within(block).getByRole('button', { name: 'Edit check' }));

@@ -9,57 +9,28 @@ import {
   SITE_CHECKS_MAX,
   SiteCheckGroup,
   normalizeSiteCheck,
-  systemShortLabel,
   type MapSystemDto,
-  type PlaceMap,
   type SignatureDto,
   type SiteCheckDto,
-  type SystemLabelDto,
   type UniverseSystemDto,
 } from '@darkbeacon/shared';
 import {
   Button,
   ConfirmDialog,
+  Dialog,
+  DialogContent,
   Field,
   IconButton,
   Input,
   Select,
   SkeletonRows,
-  Tooltip,
   useToast,
 } from '../../ui';
-import { CopySystemName } from '../copy/CopySystemName';
 import type { MapState } from '../mapState';
 import { systemDisplayName } from '../SystemNode';
-import { useBookmarkLabels } from '../useBookmarkLabels';
-import { useMapPreferences } from '../useMapPreferences';
-import { WidgetWindow } from '../widgets/WidgetWindow';
-import {
-  isClosed,
-  jumpsText,
-  matchesCheck,
-  validityBasis,
-  validityText,
-  type CheckResult,
-  type CheckSystem,
-} from './compute';
+import { checkTitle, matchesCheck, type CheckResult } from './compute';
 import type { SiteChecksState } from './useSiteChecks';
 import styles from './checks.module.css';
-
-/**
- * "Gas within 2 jumps", "Combat named "Rampant" in home", "Sites named "Rampant" within 1 jump": a
- * check as a pilot says it, the name part plainly a filter on the sites' names.
- */
-export function checkTitle(check: SiteCheckDto): string {
-  const where = check.maxJumps === 0 ? 'in home' : `within ${jumpsText(check.maxJumps)}`;
-  return `${checkWhat(check)} ${where}`;
-}
-
-/** What a check counts, without how far: "Gas", "Combat named "Rampant"", "Sites named "Vast"". */
-function checkWhat(check: SiteCheckDto): string {
-  const category = check.group ? SITE_CHECK_GROUP_LABEL[check.group] : 'Sites';
-  return check.name ? `${category} named "${check.name}"` : category;
-}
 
 /** The categories a quick add offers, each within `QUICK_JUMPS` of home: one tap, no form. */
 export const QUICK_GROUPS: readonly SiteCheckGroup[] = ['gas', 'relic', 'data', 'combat'];
@@ -95,142 +66,118 @@ const newId = () =>
 
 interface Props {
   checks: SiteChecksState;
-  state: Pick<MapState, 'map' | 'systems' | 'connections' | 'signatures' | 'sources'>;
+  state: Pick<MapState, 'systems' | 'signatures'>;
   universe: ReadonlyMap<number, UniverseSystemDto>;
-  systemLabels: readonly SystemLabelDto[];
   /** The map's systems and connections arrived. */
   loaded: boolean;
 }
 
 /**
- * Site checks (a map widget): each of the viewer's checks as one line ("Gas within 3 jumps") with
- * how many sites answer it, then the systems themselves: the name and its sites, and under it how
- * far ("1 jump via WH3") and the time its way is likely to stay open when that is known. Nothing behind a closed
- * connection is counted. A click on a system's name shows its way on the map; the copy button
- * after it puts its real name on the clipboard.
+ * Site checks, managed in a dialog (the map's right-click menu, a signature's "Tracked"): where
+ * they count from, each check as one line ("Gas within 3 jumps") with how many sites answer it,
+ * its editor, and one-tap adds. The sites themselves show on the map, as the Sites tag on the
+ * systems that have them.
  */
-export function ChecksWidget({ checks, state, universe, systemLabels, loaded }: Props) {
+export function ChecksDialog({ checks, state, universe, loaded }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
-  const now = checks.now;
-  const total = checks.results.reduce((sum, r) => sum + r.total, 0);
   const full = checks.checks.length >= SITE_CHECKS_MAX;
-
-  // What the map writes above a system: its Labels (WH1), else its custom label, else its
-  // bookmark label (ABC-123), else its name. Branches out of home are named by it.
-  const { preferences } = useMapPreferences(checks.mapId);
-  const bookmarks = useBookmarkLabels({
-    state: state as MapState,
-    universe: universe as Map<number, UniverseSystemDto>,
-    systemLabels,
-    preferences,
-  });
-  const nameOf = useMemo(() => {
-    const place: PlaceMap = {
-      systems: [],
-      connections: [],
-      systemLabels,
-      nameOf: (id) => universe.get(id)?.name,
-      bookmarkOf: (id) => bookmarks.get(id),
-    };
-    return (id: number): string => {
-      const system = state.systems.get(id);
-      return system ? systemShortLabel(system, place) : (universe.get(id)?.name ?? String(id));
-    };
-  }, [systemLabels, state.systems, universe, bookmarks]);
-
   const ready = checks.settled && loaded;
   return (
-    <WidgetWindow
-      id="checks"
-      title="Site checks"
-      count={ready && checks.checks.length > 0 ? total : undefined}
-      actions={
-        !full &&
-        checks.checks.length > 0 && (
-          <IconButton
-            size="sm"
-            label="Add a check"
-            tooltipSide="left"
-            icon={<Plus />}
-            onClick={() => {
-              setEditing(null);
-              checks.add();
-            }}
-          />
-        )
-      }
+    <Dialog
+      open={checks.open}
+      onOpenChange={(open) => {
+        if (!open) setEditing(null);
+        checks.setOpen(open);
+      }}
     >
-      {!ready ? (
-        <SkeletonRows count={3} avatar={false} />
-      ) : checks.checks.length === 0 && !checks.adding ? (
-        <div className={styles.body}>
-          <div className={styles.empty}>
-            <p className={styles.muted}>No site checks yet.</p>
-            <Button size="sm" variant="ghost" icon={<Plus />} onClick={checks.add}>
-              Add a site check
-            </Button>
-          </div>
-          <QuickAdds checks={checks} />
-        </div>
-      ) : (
-        <div className={styles.body}>
-          <HomeLine checks={checks} state={state} universe={universe} />
-          {checks.adding && (
-            <CheckEditor
-              existing={checks.checks}
-              signatures={state.signatures}
-              onCancel={checks.stopAdding}
-              onSave={async (check) => {
-                await checks.save([...checks.checks, check]);
-                checks.stopAdding();
+      <DialogContent
+        title="Site checks"
+        width={420}
+        sheetOnPhone
+        footer={
+          ready &&
+          !full &&
+          checks.checks.length > 0 &&
+          !checks.adding && (
+            <Button
+              size="sm"
+              icon={<Plus />}
+              onClick={() => {
+                setEditing(null);
+                checks.add();
               }}
-            />
-          )}
-          {checks.results.map((result) =>
-            editing === result.check.id ? (
+            >
+              Add a check
+            </Button>
+          )
+        }
+      >
+        {!ready ? (
+          <SkeletonRows count={3} avatar={false} />
+        ) : checks.checks.length === 0 && !checks.adding ? (
+          <div className={styles.body}>
+            <div className={styles.empty}>
+              <p className={styles.muted}>No site checks yet.</p>
+              <Button size="sm" variant="ghost" icon={<Plus />} onClick={checks.add}>
+                Add a site check
+              </Button>
+            </div>
+            <QuickAdds checks={checks} />
+          </div>
+        ) : (
+          <div className={styles.body}>
+            <HomeLine checks={checks} state={state} universe={universe} />
+            {checks.adding && (
               <CheckEditor
-                key={result.check.id}
-                check={result.check}
                 existing={checks.checks}
                 signatures={state.signatures}
-                onCancel={() => setEditing(null)}
+                onCancel={checks.stopAdding}
                 onSave={async (check) => {
-                  await checks.save(checks.checks.map((c) => (c.id === check.id ? check : c)));
-                  setEditing(null);
-                }}
-                onRemove={async () => {
-                  if (checks.picked?.checkId === result.check.id) checks.pick(null);
-                  await checks.save(checks.checks.filter((c) => c.id !== result.check.id));
-                  setEditing(null);
-                }}
-              />
-            ) : (
-              <CheckBlock
-                key={result.check.id}
-                result={result}
-                checks={checks}
-                state={state}
-                universe={universe}
-                nameOf={nameOf}
-                now={now}
-                onEdit={() => {
+                  await checks.save([...checks.checks, check]);
                   checks.stopAdding();
-                  setEditing(result.check.id);
                 }}
               />
-            ),
-          )}
-          {/* Last, so the checks themselves stay in view when the column is short. */}
-          {!checks.adding && <QuickAdds checks={checks} />}
-        </div>
-      )}
-    </WidgetWindow>
+            )}
+            {checks.results.map((result) =>
+              editing === result.check.id ? (
+                <CheckEditor
+                  key={result.check.id}
+                  check={result.check}
+                  existing={checks.checks}
+                  signatures={state.signatures}
+                  onCancel={() => setEditing(null)}
+                  onSave={async (check) => {
+                    await checks.save(checks.checks.map((c) => (c.id === check.id ? check : c)));
+                    setEditing(null);
+                  }}
+                  onRemove={async () => {
+                    await checks.save(checks.checks.filter((c) => c.id !== result.check.id));
+                    setEditing(null);
+                  }}
+                />
+              ) : (
+                <CheckBlock
+                  key={result.check.id}
+                  result={result}
+                  checks={checks}
+                  onEdit={() => {
+                    checks.stopAdding();
+                    setEditing(result.check.id);
+                  }}
+                />
+              ),
+            )}
+            {!checks.adding && <QuickAdds checks={checks} />}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 
 /**
  * One tap adds a check of a category within `QUICK_JUMPS` of home ("+ Gas"), for each category
- * the pilot does not count yet (in the empty window, else after the checks); the jumps can then be
+ * the pilot does not count yet (in the empty dialog, else after the checks); the jumps can then be
  * changed in the check's editor.
  */
 function QuickAdds({ checks }: { checks: SiteChecksState }) {
@@ -332,18 +279,10 @@ function HomeLine({
 function CheckBlock({
   result,
   checks,
-  state,
-  universe,
-  nameOf,
-  now,
   onEdit,
 }: {
   result: CheckResult;
   checks: SiteChecksState;
-  state: Pick<MapState, 'systems' | 'connections'>;
-  universe: ReadonlyMap<number, UniverseSystemDto>;
-  nameOf(id: number): string;
-  now: number;
   onEdit(): void;
 }) {
   const title = checkTitle(result.check);
@@ -356,7 +295,7 @@ function CheckBlock({
         </span>
         <IconButton size="sm" label="Edit check" tooltipSide="left" icon={<Pencil />} onClick={onEdit} />
       </header>
-      {result.total === 0 ? (
+      {result.total === 0 && (
         <p className={styles.muted}>
           {checks.home === null
             ? 'No home to count from.'
@@ -364,101 +303,8 @@ function CheckBlock({
               ? `${result.withoutName} ${sitesWord(result.check.group, result.withoutName)} in reach, none named "${result.check.name}".`
               : 'None in reach on the map.'}
         </p>
-      ) : (
-        <>
-          <ul className={styles.results}>
-            {result.systems.map((s) => (
-              <ResultRow
-                key={s.solarSystemId}
-                system={s}
-                checkId={result.check.id}
-                checks={checks}
-                state={state}
-                universe={universe}
-                nameOf={nameOf}
-                now={now}
-              />
-            ))}
-          </ul>
-        </>
       )}
     </section>
-  );
-}
-
-/**
- * One system that answers a check: its name (a click shows its way on the map) with the copy button
- * right after it and its sites on the right, and under it, muted, how far it is ("1 jump via WH3")
- * and "~3h" while the time the way holds is known.
- */
-function ResultRow({
-  system,
-  checkId,
-  checks,
-  state,
-  universe,
-  nameOf,
-  now,
-}: {
-  system: CheckSystem;
-  checkId: string;
-  checks: SiteChecksState;
-  state: Pick<MapState, 'systems' | 'connections'>;
-  universe: ReadonlyMap<number, UniverseSystemDto>;
-  nameOf(id: number): string;
-  now: number;
-}) {
-  const id = system.solarSystemId;
-  const info = universe.get(id);
-  const onMap = state.systems.get(id);
-  const shown = onMap ? systemDisplayName(onMap, info) : (info?.name ?? String(id));
-  const { reach } = system;
-  const active = checks.picked?.checkId === checkId && checks.picked.solarSystemId === id;
-  const where =
-    reach.jumps === 0
-      ? 'home'
-      : `${jumpsText(reach.jumps)}${reach.branch !== null ? ` via ${nameOf(reach.branch)}` : ''}`;
-
-  // The hole that closes first names its far side; holes at critical mass on the way are said too.
-  const expiry = reach.expiry && !isClosed(reach.expiry.at, now) ? reach.expiry : null;
-  const holeInto = (connectionId: string) => {
-    const at = reach.connections.indexOf(connectionId);
-    return at >= 0 ? nameOf(reach.systems[at + 1]!) : 'the next system';
-  };
-  const critical = reach.connections
-    .filter((c) => state.connections.get(c)?.massStatus === 'critical')
-    .map(holeInto);
-  const sites = system.names.length > 0 ? system.names.join(', ') : undefined;
-
-  return (
-    <li className={styles.result} data-active={active || undefined}>
-      <Button
-        variant="ghost"
-        size="sm"
-        className={styles.resultName}
-        aria-pressed={active}
-        title={sites}
-        onClick={() => checks.pick(active ? null : { checkId, solarSystemId: id })}
-      >
-        {shown}
-      </Button>
-      {info && <CopySystemName name={info.name} tooltipSide="left" />}
-      <span className={styles.resultCount}>
-        {system.count} {system.count === 1 ? 'site' : 'sites'}
-      </span>
-      <span className={styles.resultWhere}>{where}</span>
-      {expiry && (
-        <Tooltip content={validityBasis(expiry, holeInto(expiry.connectionId), now, critical)} side="left">
-          <span
-            className={styles.validity}
-            data-soon={expiry.at - now < 4 * 3_600_000 || undefined}
-            tabIndex={0}
-          >
-            {validityText(expiry.at, now)}
-          </span>
-        </Tooltip>
-      )}
-    </li>
   );
 }
 

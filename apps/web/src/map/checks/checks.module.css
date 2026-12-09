@@ -1,6 +1,6 @@
 /*
- * Site checks: dense like the other widgets, no boxes inside the window. Each check is one line
- * (its title and total), then its systems as rows.
+ * The Site checks dialog: where they count from, each check one line (its title and total), the
+ * editor in place, the one-tap adds.
  */
 
 .body {
@@ -83,87 +83,6 @@
 
 .checkTotal[data-none] {
   color: var(--dbk-color-text-subtle);
-}
-
-.results {
-  display: grid;
-  margin: 2px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-/*
- * One system: its name (shows its way), copy and its sites on the first line; how far and how long
- * the way holds, muted, on the second.
- */
-.result {
-  display: grid;
-  grid-template-columns: fit-content(70%) auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    'name copy . count'
-    'where where where validity';
-  align-items: center;
-  column-gap: 4px;
-  min-width: 0;
-  padding: 2px 4px 2px 0;
-  border-radius: var(--dbk-radius-small);
-}
-
-.result:hover {
-  background: var(--dbk-color-surface-hover);
-}
-
-.result[data-active] {
-  background: var(--dbk-color-accent-subtle);
-  box-shadow: inset 2px 0 0 var(--dbk-color-accent);
-}
-
-/* The name is the app's ghost button, sized like the copy button next to it, in the text colour. */
-.resultName {
-  --button-fg: var(--dbk-color-text);
-  grid-area: name;
-  justify-content: flex-start;
-  min-width: 0;
-  max-width: 100%;
-  padding: 0 6px;
-  font-weight: 600;
-}
-
-.resultName > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.resultCount {
-  grid-area: count;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.resultWhere {
-  grid-area: where;
-  min-width: 0;
-  padding-left: 6px;
-  overflow: hidden;
-  color: var(--dbk-color-text-muted);
-  font-size: var(--dbk-font-size-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.validity {
-  grid-area: validity;
-  color: var(--dbk-color-text-muted);
-  font-family: var(--dbk-font-family-mono);
-  font-size: var(--dbk-font-size-small);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.validity[data-soon] {
-  color: var(--dbk-edge-time-eol);
 }
 
 .editor {

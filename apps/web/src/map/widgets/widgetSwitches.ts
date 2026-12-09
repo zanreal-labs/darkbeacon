@@ -1,6 +1,5 @@
 import type { MenuItem } from '../../components/ContextMenu';
 import type { SlotEntry } from '../../plugins/registry';
-import type { SiteChecksState } from '../checks/useSiteChecks';
 import { pluginWidgetId, SYSTEM_WIDGETS } from './layout';
 import type { MotdState } from './MotdWidget';
 import type { WidgetsController } from './useWidgetsLayout';
@@ -37,7 +36,7 @@ export interface WidgetSwitches {
 /**
  * Every widget's switch, once, for every menu that shows them (the top bar's layout menu, the map's
  * right-click menu, a window's own menu): the message of the day while the map has one (off hides
- * it until it changes), the viewer's site checks, the system widgets and the plugins' widgets.
+ * it until it changes), the system widgets and the plugins' widgets.
  */
 export function widgetSwitches({
   controller,
@@ -45,14 +44,12 @@ export function widgetSwitches({
   shown,
   onShownChange,
   motd,
-  checks,
 }: {
   controller: WidgetsController;
   plugins: readonly SlotEntry<'widget'>[];
   shown: boolean;
   onShownChange(shown: boolean): void;
   motd?: MotdState;
-  checks?: Pick<SiteChecksState, 'hidden' | 'hide' | 'show'>;
 }): WidgetSwitches {
   const items: Array<WidgetSwitch | WidgetWrite> = [];
   if (motd?.text)
@@ -73,15 +70,6 @@ export function widgetSwitches({
         onShownChange(true);
         motd.edit();
       },
-    });
-  if (checks)
-    items.push({
-      kind: 'switch',
-      id: 'checks',
-      title: 'Site checks',
-      checked: !checks.hidden,
-      disabled: !shown,
-      set: (on) => (on ? checks.show() : checks.hide()),
     });
   for (const { id, title } of [
     ...SYSTEM_WIDGETS.map((w) => ({ id: w.id as string, title: w.title as string })),

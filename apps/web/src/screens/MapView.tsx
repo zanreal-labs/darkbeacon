@@ -86,7 +86,8 @@ import { SourceFilter, useHiddenSources } from '../map/sharing/SourceFilter';
 import { useSlot } from '../plugins/PluginSlot';
 import { provideMapCounts } from '../lib/support';
 import { Button, EmptyState, IconButton, Spinner, useToast } from '../ui';
-import { ChecksWidget } from '../map/checks/ChecksWidget';
+import { ChecksDialog } from '../map/checks/ChecksDialog';
+import { siteMarks } from '../map/checks/sitesTag';
 import { useSiteChecks } from '../map/checks/useSiteChecks';
 import { AccessIntro } from '../map/AccessIntro';
 import styles from './MapPage.module.css';
@@ -215,6 +216,8 @@ export function MapView({
   const intel = useMapIntel(map.id);
   // What the viewer looks for here (site checks), counted from their home over the map as shown.
   const siteChecks = useSiteChecks({ mapId: map.id, state, intel: intel.data });
+  // Their results: the Sites tag on the systems that have the sites.
+  const siteTags = useMemo(() => siteMarks(siteChecks.results), [siteChecks.results]);
   const traffic = useMemo(
     () =>
       new Map<string, ConnectionTraffic>(
@@ -276,7 +279,6 @@ export function MapView({
     shown: widgetsShown,
     onShownChange: setWidgetsShown,
     motd,
-    checks: siteChecks,
   });
   const hubMenu = useHubMenu(map.id, can.edit, toast);
   // Pinned systems (Turnur...): chips in the top bar, jumps under every exit.
@@ -744,6 +746,7 @@ export function MapView({
         ...(clipboard.canPaste ? { onPaste: () => void clipboard.pasteFromClipboard(target.flow) } : {}),
         ...(can.manage ? { onTidy: () => setTidying(true) } : {}),
         widgets: widgetMenuItems(switches),
+        onSiteChecks: () => siteChecks.setOpen(true),
       }),
     };
   })();
@@ -829,7 +832,7 @@ export function MapView({
             if (sys && permissionsFor(can, sys.provenance, map.kind === 'composite').edit) setEditing(id);
           }}
           coveredBottom={covered.bottom}
-          path={siteChecks.path}
+          siteMarks={siteTags}
         />
 
         <div className={styles.topbar}>
@@ -973,17 +976,6 @@ export function MapView({
           mapId={map.id}
           system={widgetSystem}
           motd={motd}
-          checks={
-            siteChecks.shown ? (
-              <ChecksWidget
-                checks={siteChecks}
-                state={state}
-                universe={universe}
-                systemLabels={systemLabels}
-                loaded={store.loaded}
-              />
-            ) : null
-          }
           info={widgetSystem ? universe.get(widgetSystem.solarSystemId) : undefined}
           universe={universe}
           labels={labels}
@@ -1072,6 +1064,7 @@ export function MapView({
           />
         )}
 
+        <ChecksDialog checks={siteChecks} state={state} universe={universe} loaded={store.loaded} />
         {tidying && (
           <TidyChainDialog mapId={map.id} open={tidying} onOpenChange={setTidying} nameOf={endName} />
         )}
