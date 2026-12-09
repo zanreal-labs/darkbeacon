@@ -183,8 +183,9 @@ Signatures keep only `signal-strength` of their saturation (light 75 %, dark 60 
 - Above the node, left-aligned with its left edge, in this order: the system's Labels (`WH1`), its
   custom label (`bait`), the bookmark code (`ABC-123`, mono, a click copies it) and its Tags. They
   never widen the node, and they read loudest first: the Home tag filled in `status-home` with the
-  dark pill text (4.5:1 and up, tested), the map's anchor; the signature labels (Labels and the
-  bookmark code) inverted, node text as the fill; the custom label in a neutral frame; then the
+  dark pill text (4.5:1 and up, tested), the map's anchor; the Labels (`WH1`) inverted, node text
+  as the fill; the bookmark code the node's dark chip with its outline, in monospace, so it never
+  reads as a Label; the custom label in a neutral frame; then the
   descriptive Tags (`Exit`, `Sites`, `Staging`) quiet: a hairline frame, secondary text, 13 px, and a
   dot of the tag's colour. System info's chips are the same, the Home tag filled there too, at the
   widget's size.

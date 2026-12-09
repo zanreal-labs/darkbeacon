@@ -247,8 +247,8 @@
 }
 
 /* ---- Above and below the box: chips, big enough to read at a glance. Above, left-aligned, loudest
-   first: the Home tag filled in the home colour (the map's anchor), the signature labels (Labels
-   such as WH1 and the bookmark code) inverted, the custom label in a neutral frame, then the
+   first: the Home tag filled in the home colour (the map's anchor), the Labels (WH1) inverted,
+   the bookmark code dark in monospace, the custom label in a neutral frame, then the
    descriptive Tags (Exit, Sites) quiet: a hairline, secondary text and a dot of their colour.
    Below: the hub on the left, the sovereignty holder on the right. */
 .above {
@@ -348,13 +348,9 @@
   content: none;
 }
 
-/* The bookmark code (KAE-162): a signature label, inverted like WH1. */
+/* The bookmark code (KAE-162): the node's dark chip with its outline, in monospace. */
 .bookmark {
-  border-color: var(--dbk-node-text);
-  background: var(--dbk-node-text);
-  color: var(--dbk-node-bg);
   font-family: var(--dbk-font-family-mono);
-  font-weight: 800;
   cursor: copy;
   pointer-events: auto;
 }
