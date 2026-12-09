@@ -23,6 +23,17 @@ html {
   text-size-adjust: 100%;
 }
 
+/*
+ * Phones: one control size, the map search's touch size (44 px), for every input, select and
+ * combobox and the buttons beside them. Set on body (the theme sets the token on html), so it
+ * reaches dialogs, menus and sheets, which render into body too. Desktop keeps the theme's 32 px.
+ */
+@media (max-width: 760px) {
+  body {
+    --dbk-control-height: 44px;
+  }
+}
+
 body {
   background: var(--dbk-color-bg);
   color: var(--dbk-color-text);

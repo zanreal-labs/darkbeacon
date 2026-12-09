@@ -123,14 +123,6 @@
   line-height: var(--dbk-line-height);
 }
 
-/* Phones: the map search's 16 px text, which also keeps the browser from zooming in on focus. */
-@media (max-width: 760px) {
-  .control,
-  .selectTrigger {
-    font-size: 16px;
-  }
-}
-
 .selectTrigger {
   justify-content: space-between;
   text-align: left;
@@ -138,6 +130,15 @@
   font: inherit;
   /* After `font: inherit`: a button does not take the control's size on its own. */
   font-size: var(--dbk-font-size);
+}
+
+/* Phones: the map search's 16 px text, which also keeps the browser from zooming in on focus.
+   After `.selectTrigger`, whose own size would win otherwise. */
+@media (max-width: 760px) {
+  .control,
+  .selectTrigger {
+    font-size: 16px;
+  }
 }
 
 .selectTrigger[data-placeholder] {
