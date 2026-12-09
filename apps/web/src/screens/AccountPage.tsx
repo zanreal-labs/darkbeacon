@@ -43,6 +43,7 @@ import {
   Tooltip,
   useToast,
 } from '../ui';
+import { AgentsCard } from './AgentsCard';
 import { ApiKeysCard } from './ApiKeysCard';
 import { MyPreferences } from './MyPreferences';
 import { ConnectedAppsCard } from './ConnectedAppsCard';
@@ -109,6 +110,7 @@ export function AccountPage({ authError = null }: { authError?: string | null })
         <Sessions />
 
         <ApiKeysCard />
+        <AgentsCard />
         <ConnectedAppsCard />
       </Stack>
     </Page>

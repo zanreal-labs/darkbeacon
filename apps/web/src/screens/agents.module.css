@@ -1,0 +1,105 @@
+/* Account page, AI agents: the connect button with the apps' marks, and the dialog's list. */
+
+/* The marks sit left of the label; the button keeps its own height, fill, border and radius. */
+.connect {
+  padding-left: 6px;
+}
+
+.marks {
+  display: inline-flex;
+  flex: none;
+}
+
+/* Round chips that overlap, each ringed in the button's fill so the one beneath reads as cut. */
+.mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 2px var(--button-bg, var(--dbk-color-surface));
+}
+
+.mark + .mark {
+  margin-left: -4px;
+}
+
+/* Two classes: the button's own 16 px icon size must not win. */
+.marks .mark svg {
+  width: 12px;
+  height: 12px;
+}
+
+.note {
+  margin: 0;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
+/* The dialog's content, 16 px from its edges as the other panels (Plan a roll). */
+.body {
+  padding: var(--dbk-space-4);
+  overflow-y: auto;
+}
+
+.clients {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Mark, name and the one action; a value to copy takes its own line under them. */
+.client {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--dbk-space-2) var(--dbk-space-3);
+  padding: var(--dbk-space-3) 0;
+  border-top: 1px solid var(--dbk-color-border);
+}
+
+.client:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.client:last-child {
+  padding-bottom: 0;
+}
+
+.clientMarks {
+  display: inline-flex;
+}
+
+.clientMark {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--dbk-color-border);
+  border-radius: 50%;
+  background: #fff;
+}
+
+.clientMark svg {
+  width: 18px;
+  height: 18px;
+}
+
+.clientMarks .clientMark + .clientMark {
+  margin-left: -8px;
+  box-shadow: 0 0 0 2px var(--dbk-color-surface-raised);
+}
+
+.clientName {
+  min-width: 0;
+  font-weight: 500;
+}
+
+.clientWide {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--dbk-space-2);
+}
