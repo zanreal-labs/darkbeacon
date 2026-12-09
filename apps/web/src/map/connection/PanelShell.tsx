@@ -3,12 +3,14 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
+  useRef,
   useState,
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
-import { PanelDrawer, usePhone, type DrawerStop } from '../../ui';
+import { PanelDrawer, usePhone } from '../../ui';
 import { readStored, WIDTH_KEY, writeStored } from '../widgets/storage';
 import styles from './panel.module.css';
 
@@ -43,11 +45,11 @@ interface Props {
   label: string;
   /** Shown, or hidden with the top bar's toggle while the selection stays. */
   open: boolean;
-  /** A new value (another selection) puts a phone sheet back at its peek stop. */
+  /** A new value (another selection) scrolls a phone sheet back to its top. */
   resetKey: string | number;
   /** The header, always in view; on phones `phone` is true and it is the sheet's header. */
   header(phone: boolean): ReactNode;
-  /** Phones: the sheet dragged down past its peek stop or Escape (as the header's X). */
+  /** Phones: the sheet dragged or flicked down, or Escape (as the header's X). */
   onClose(): void;
   /** One quiet line under the header. */
   note?: ReactNode;
@@ -59,20 +61,18 @@ interface Props {
 /**
  * The connection panel's shell, as Wanderer's "Connection Info" sidebar: docked to the right on
  * wide screens (resizable from its left edge, width remembered); on phones the map's panel sheet
- * (ui's PanelDrawer) with peek, half and full stops. The selected system's data lives in the map
- * widgets instead.
+ * (ui's PanelDrawer), as tall as its content. The selected system's data lives in the map widgets
+ * instead.
  */
 export function PanelShell({ label, open, resetKey, header, note, onCover, onClose, children }: Props) {
   const phone = usePhone();
   const [width, setWidth] = usePanelWidth();
-  const [stop, setStop] = useState<DrawerStop>('peek');
+  const scrollRef = useRef<HTMLDivElement>(null);
 
-  // A new selection on a phone starts at the peek stop.
-  const [seen, setSeen] = useState(resetKey);
-  if (seen !== resetKey) {
-    setSeen(resetKey);
-    if (stop !== 'peek') setStop('peek');
-  }
+  // A new selection on a phone starts at the sheet's top.
+  useLayoutEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [resetKey]);
 
   useEffect(() => {
     if (!open) onCover({ right: 0, bottom: 0 });
@@ -117,15 +117,14 @@ export function PanelShell({ label, open, resetKey, header, note, onCover, onClo
         onOpenChange={(next) => {
           if (!next) onClose();
         }}
-        stop={stop}
-        onStopChange={setStop}
         title={label}
+        fit
         aria-label={label}
         onCover={coverSheet}
       >
         {header(true)}
         {note}
-        <div className={styles.scroll} data-sheet-body>
+        <div ref={scrollRef} className={styles.scroll} data-sheet-body>
           {children}
         </div>
       </PanelDrawer>
