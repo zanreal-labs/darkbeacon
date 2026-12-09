@@ -17,85 +17,34 @@
   font-weight: 600;
 }
 
-/* ---- Holder line in the header ---- */
+/* ---- System info's kill intel and facts ---- */
 
-.holder {
+/* Always in view: kills in the last hour and day, the day as bars on the right. */
+.threat {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 12px;
   min-width: 0;
-  margin: 0;
-  font-size: var(--dbk-font-size-small);
-  line-height: 18px;
-}
-
-.holder > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.holder a {
-  color: inherit;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.holder a:hover {
-  text-decoration: underline;
-}
-
-.relink {
-  margin: 0;
-  color: var(--dbk-color-text-muted);
-  font-size: var(--dbk-font-size-small);
-}
-
-.relink a {
-  color: var(--dbk-color-accent-text);
-}
-
-/* ---- Kill intel in System info: a few lines of numbers ---- */
-
-.intel {
-  display: grid;
-  gap: 0;
-  margin-top: 2px;
-}
-
-.intelLine {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 12px;
-  min-width: 0;
+  margin-top: 4px;
   font-size: 12px;
   line-height: 20px;
   font-variant-numeric: tabular-nums;
 }
 
-.figure {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
   min-width: 0;
+}
+
+.figure {
   white-space: nowrap;
 }
 
-.figure b,
-.killers b {
-  font-weight: 700;
-}
-
-.what {
-  color: var(--dbk-color-text-muted);
-}
-
-.unit {
-  margin-left: -2px;
-  color: var(--dbk-color-text-subtle);
-  font-size: 11px;
+.figure b {
+  color: var(--dbk-color-text);
+  font-weight: 600;
 }
 
 .figure[data-heat='hot'] b,
@@ -103,43 +52,106 @@
   color: var(--dbk-status-warning);
 }
 
-.figure .ship {
-  overflow: hidden;
-  color: var(--dbk-color-text);
-  text-overflow: ellipsis;
+.what {
+  color: var(--dbk-color-text-muted);
 }
 
 .spark {
   display: block;
+  flex: none;
   margin-left: auto;
   fill: var(--dbk-color-text-subtle);
 }
 
-.killers {
+/* One fact under More: a quiet label over its value. */
+.fact {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.factLabel {
+  margin: 0;
+  color: var(--dbk-color-text-subtle);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.factValue {
+  min-width: 0;
+  color: var(--dbk-color-text);
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.holder {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 10px;
+  align-items: center;
+  gap: 0 6px;
   min-width: 0;
+  margin: 0;
+}
+
+.holder a,
+.killer a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.holder a:hover,
+.killer a:hover {
+  text-decoration: underline;
+}
+
+.relink {
+  margin: 0;
+  color: var(--dbk-color-text-muted);
+}
+
+.relink a {
+  color: var(--dbk-color-accent-text);
+}
+
+/* The app's tooltip on a standing tag. */
+.mark {
+  display: inline-flex;
+}
+
+/* Who kills here most: a row per group, the ticker left and its kills right. */
+.killers {
+  display: grid;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .killers li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.killer {
   display: inline-flex;
-  gap: 4px;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-family: var(--dbk-font-family-mono);
+}
+
+.count {
+  color: var(--dbk-color-text-muted);
   white-space: nowrap;
 }
 
-.killers a {
+.count b {
   color: var(--dbk-color-text);
-  font-family: var(--dbk-font-family-mono);
   font-weight: 600;
-  text-decoration: none;
-}
-
-.killers a:hover {
-  text-decoration: underline;
 }
 
 .kills {

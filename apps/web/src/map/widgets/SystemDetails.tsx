@@ -1,14 +1,12 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { Lock, Map as MapIcon, Megaphone, Orbit, Pencil, Skull, Telescope } from 'lucide-react';
+import { useContext, useEffect, useId, useState, type ReactNode } from 'react';
+import { ChevronDown, Lock, Map as MapIcon, Megaphone, Orbit, Pencil, Skull, Telescope } from 'lucide-react';
 import {
   WORMHOLE_DESTINATION_LABEL,
   WORMHOLE_EFFECTS,
   wormholeDestination,
-  type LabelDto,
   type MapSystemDto,
-  type SystemLabelDto,
   type SystemStatus,
   type UniverseSystemDto,
   type WormholeEffect,
@@ -20,13 +18,19 @@ import { chainPresenceText, type ChainPresence } from '../../lib/chain-presence'
 import { citadelSummary, structureLabel, useKnownStructures } from '../../lib/known-structures';
 import { IconButton, Tooltip } from '../../ui';
 import { classPill, shownSecurity } from '../nodeFacts';
-import { isHomeTag } from '../SystemNode';
-import node from '../SystemNode.module.css';
 import { destinationToken } from '../WormholeFacts';
-import { SystemIntel } from './ActivitySection';
+import {
+  BusiestFact,
+  Fact,
+  HolderFact,
+  LastHourFact,
+  LastKillFact,
+  ThreatLine,
+  TopKillersFact,
+  useKillIntel,
+} from './ActivitySection';
 import { EffectTable } from './EffectTable';
-import { WidgetWindow } from './WidgetWindow';
-import { withExit } from '../exitTag';
+import { WidgetHostContext, WidgetWindow } from './WidgetWindow';
 import { lockedText } from '../sharing/chain';
 import styles from './widgets.module.css';
 import { CopySystemName } from '../copy/CopySystemName';
@@ -51,10 +55,17 @@ export function spaceText(info: UniverseSystemDto): string {
 }
 
 /**
- * The node's designation pill: class or security, in its EVE colour. The space in words is its
- * tooltip and what screen readers hear; the pill alone says it to the eye.
+ * The node's designation pill: class or security, in its EVE colour. The space in words is what
+ * screen readers hear and its hint: the browser's title by default, the app's tooltip with
+ * `tooltip` (System info, where no browser title is used).
  */
-export function DesignationPill({ info }: { info: UniverseSystemDto | undefined }) {
+export function DesignationPill({
+  info,
+  tooltip = false,
+}: {
+  info: UniverseSystemDto | undefined;
+  tooltip?: boolean;
+}) {
   const pill = classPill(info);
   const style =
     pill.kind === 'security'
@@ -63,11 +74,18 @@ export function DesignationPill({ info }: { info: UniverseSystemDto | undefined 
         ? { background: cssVar(pill.token) }
         : undefined;
   const words = info ? spaceText(info) : undefined;
-  return (
-    <span className={styles.pill} data-kind={pill.kind} style={style} title={words}>
+  const element = (
+    <span className={styles.pill} data-kind={pill.kind} style={style} title={tooltip ? undefined : words}>
       <span aria-hidden={words ? true : undefined}>{pill.label}</span>
       {words && <span className="sr-only">{words}</span>}
     </span>
+  );
+  return tooltip && words ? (
+    <Tooltip content={words} side="bottom" align="start">
+      {element}
+    </Tooltip>
+  ) : (
+    element
   );
 }
 
@@ -80,10 +98,12 @@ export function StaticsLine({ statics }: { statics: readonly string[] }) {
         const to = wormholeDestination(type);
         const where = to ? WORMHOLE_DESTINATION_LABEL[to] : null;
         return (
-          <li key={type} title={where ? `Static ${type} to ${where}` : `Static ${type}`}>
-            <span className={styles.staticCode}>{type}</span>
-            {where && <span style={{ color: cssVar(destinationToken(to)) }}>{where}</span>}
-          </li>
+          <Tooltip key={type} content={where ? `Static ${type} to ${where}` : `Static ${type}`}>
+            <li>
+              <span className={styles.staticCode}>{type}</span>
+              {where && <span style={{ color: cssVar(destinationToken(to)) }}>{where}</span>}
+            </li>
+          </Tooltip>
         );
       })}
     </ul>
@@ -105,134 +125,37 @@ function Effect({ effect, whClass }: { effect: WormholeEffect; whClass: number |
 export const statusColor = (s: SystemStatus) =>
   s === 'unknown' ? 'var(--dbk-color-border-strong)' : cssVar(`status-${s}`);
 
-/** zKillboard, Dotlan and (in wormhole space) Anoikis: in System info's band of buttons. */
+/** Opens a page of another site in a new tab, from a button. */
+const openOut = (href: string) => () => void window.open(href, '_blank', 'noopener,noreferrer');
+
+/** zKillboard, Dotlan and (in wormhole space) Anoikis: buttons in System info's band. */
 export function SystemLinks({ info }: { info: UniverseSystemDto }) {
   const dotlan = `https://evemaps.dotlan.net/system/${encodeURIComponent(info.name.replace(/ /g, '_'))}`;
   return (
     <span className={styles.links}>
-      <IconButton size="sm" asChild label="zKillboard" icon={<Skull />}>
-        <a href={`https://zkillboard.com/system/${info.id}/`} target="_blank" rel="noreferrer" />
-      </IconButton>
-      <IconButton size="sm" asChild label="Dotlan" icon={<MapIcon />}>
-        <a href={dotlan} target="_blank" rel="noreferrer" />
-      </IconButton>
+      <IconButton
+        size="sm"
+        label="zKillboard"
+        icon={<Skull />}
+        onClick={openOut(`https://zkillboard.com/system/${info.id}/`)}
+      />
+      <IconButton size="sm" label="Dotlan" icon={<MapIcon />} onClick={openOut(dotlan)} />
       {isWormholeSpace(info) && (
-        <IconButton size="sm" asChild label="Anoikis" icon={<Telescope />}>
-          <a
-            href={`https://anoik.is/systems/${encodeURIComponent(info.name)}`}
-            target="_blank"
-            rel="noreferrer"
-          />
-        </IconButton>
+        <IconButton
+          size="sm"
+          label="Anoikis"
+          icon={<Telescope />}
+          onClick={openOut(`https://anoik.is/systems/${encodeURIComponent(info.name)}`)}
+        />
       )}
     </span>
   );
 }
 
-/** The system's Labels, custom label and Tags as the map draws them, smaller. */
-export function SystemChips({
-  system,
-  labels,
-  systemLabels,
-  exit = false,
-}: {
-  system: MapSystemDto;
-  labels: readonly LabelDto[];
-  systemLabels: readonly SystemLabelDto[];
-  /** A wormhole on the map leads into it from wormhole space: it shows the Exit tag. */
-  exit?: boolean;
-}) {
-  const own = systemLabels.filter((l) => system.systemLabelIds.includes(l.id));
-  const tags = withExit(
-    labels.filter((t) => system.labelIds.includes(t.id)),
-    exit,
-    labels,
-  );
-  if (own.length === 0 && !system.customLabel && tags.length === 0 && !system.temporaryName) return null;
-  return (
-    <div className={styles.chips}>
-      {(own.length > 0 || system.customLabel) && (
-        <ul className={styles.chipList} aria-label="Labels">
-          {own.map((l) => (
-            <li
-              key={l.id}
-              className={`${node.systemLabel} ${styles.chip}`}
-              title={l.description ? `${l.name}: ${l.description}` : `Label ${l.name}`}
-            >
-              {l.name}
-            </li>
-          ))}
-          {system.customLabel && (
-            <li className={`${node.systemLabel} ${styles.chip}`} data-custom title="Custom label">
-              {system.customLabel}
-            </li>
-          )}
-        </ul>
-      )}
-      {tags.length > 0 && (
-        <ul className={styles.chipList} aria-label="Tags">
-          {tags.map((t) => (
-            <li
-              key={t.id}
-              className={`${node.label} ${styles.chip}`}
-              data-home={isHomeTag(t) || undefined}
-              style={{ '--label-color': t.color } as CSSProperties}
-              title={t.description ? `${t.name}: ${t.description}` : t.name}
-            >
-              {t.name}
-            </li>
-          ))}
-        </ul>
-      )}
-      {system.temporaryName && (
-        <span className={styles.tempName} title="Temporary name">
-          temp <strong>{system.temporaryName}</strong>
-        </span>
-      )}
-    </div>
-  );
-}
-
-/** The notes, two lines of them; a click shows them all (links open). */
-function NotesExcerpt({ text }: { text: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
-  const [long, setLong] = useState(false);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (el && !open) setLong(el.scrollHeight > el.clientHeight + 1);
-  }, [text, open]);
-  return (
-    <div
-      ref={ref}
-      className={styles.notesExcerpt}
-      data-open={open || undefined}
-      data-long={long || undefined}
-      aria-label="Notes"
-      role={long ? 'button' : undefined}
-      tabIndex={long ? 0 : undefined}
-      aria-expanded={long ? open : undefined}
-      title={long && !open ? 'Show all notes' : undefined}
-      onClick={(e) => {
-        if (!long || (e.target as HTMLElement).closest('a')) return;
-        setOpen((o) => !o);
-      }}
-      onKeyDown={(e) => {
-        if (long && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-          e.preventDefault();
-          setOpen((o) => !o);
-        }
-      }}
-    >
-      <Markdown text={text} />
-    </div>
-  );
-}
-
 /**
- * "Last in our chain 3 d ago" (the moment itself on hover) or "Never in our chain": whether the
- * map had a way to the system from home, and when. A system in the chain now says when it was
- * there before this time ("Never in our chain before" when this is its first).
+ * When the map last had a way to the system from home, as one of System info's facts: "Last in
+ * our chain" over "3 d ago" (the moment itself in the tooltip) or "Never". A system in the chain
+ * now says when it was there before this time ("Never before" when this is its first).
  */
 export function ChainPresenceLine({ presence }: { presence: ChainPresence }) {
   const [now, setNow] = useState(() => Date.now());
@@ -241,106 +164,152 @@ export function ChainPresenceLine({ presence }: { presence: ChainPresence }) {
     return () => clearInterval(timer);
   }, []);
   const { text, title } = chainPresenceText(presence, now);
+  const when = text.startsWith('Last in our chain ')
+    ? text.slice('Last in our chain '.length)
+    : text.endsWith(' before')
+      ? 'Never before'
+      : 'Never';
+  const value = (
+    <span className={styles.chainPresence} data-testid="chain-presence" tabIndex={title ? 0 : undefined}>
+      {when}
+    </span>
+  );
   return (
-    <p className={styles.chainPresence} title={title} data-testid="chain-presence">
-      {text}
-    </p>
+    <Fact label="Last in our chain">
+      {title ? (
+        <Tooltip content={title} align="start">
+          {value}
+        </Tooltip>
+      ) : (
+        value
+      )}
+    </Fact>
   );
 }
 
 /**
  * The citadels of a known-space system as EVE lists them (public ones and those my characters may
- * use), biggest first: "Keepstar, 2 Fortizar, Astrahus", names and owners on hover. Without a
- * character that grants the Citadels access EVE tells nothing, and the line grants it ("Grant
- * access" to the main's Access page with it ticked); a system with none says nothing.
+ * use), biggest first: "Keepstar, 2 Fortizar, Astrahus", names and owners in the tooltip. Without
+ * a character that grants the Citadels access EVE tells nothing, and the line grants it ("Grant
+ * access" to the main's Access page with it ticked); a system with none says nothing. `fact`: as
+ * one of System info's facts, labelled Citadels.
  */
-export function CitadelsLine({ solarSystemId, name }: { solarSystemId: number; name: string }) {
+export function CitadelsLine({
+  solarSystemId,
+  name,
+  fact = false,
+}: {
+  solarSystemId: number;
+  name: string;
+  fact?: boolean;
+}) {
   const known = useKnownStructures([solarSystemId]);
   const kinds = citadelSummary(known.bySystem.get(solarSystemId) ?? []);
+  const wrap = (line: ReactNode) => (fact ? <Fact label="Citadels">{line}</Fact> : line);
   if (kinds.length === 0) {
     if (known.access !== 'scope') return null;
-    return (
+    return wrap(
       <AccessPrompt extra="structures" className={styles.citadels}>
         <span data-testid="citadels">Citadels here need Citadels access.</span>
-      </AccessPrompt>
+      </AccessPrompt>,
     );
   }
-  return (
+  return wrap(
     <p className={styles.citadels} data-testid="citadels">
       {kinds.map((k, i) => (
-        <span
-          key={k.kind}
-          title={k.structures
-            .map(
-              (s) =>
-                `${structureLabel(s, name)}${s.owner ? ` [${s.owner.ticker ?? s.owner.name ?? s.owner.id}]` : ''}`,
-            )
-            .join('\n')}
-        >
+        <span key={k.kind}>
           {i > 0 && ', '}
-          {k.count > 1 ? `${k.count} ` : ''}
-          <strong data-kind={k.kind}>{k.kind}</strong>
+          <Tooltip
+            content={
+              <span className={styles.citadelNames}>
+                {k.structures.map((s) => (
+                  <span key={s.id}>
+                    {structureLabel(s, name)}
+                    {s.owner ? ` [${s.owner.ticker ?? s.owner.name ?? s.owner.id}]` : ''}
+                  </span>
+                ))}
+              </span>
+            }
+            align="start"
+          >
+            <span className={styles.citadelKind} tabIndex={0}>
+              {k.count > 1 ? `${k.count} ` : ''}
+              <strong data-kind={k.kind}>{k.kind}</strong>
+            </span>
+          </Tooltip>
         </span>
       ))}
-    </p>
+    </p>,
   );
 }
 
 /**
  * The System info widget: what a pilot reads at a glance, nothing to edit. The title bar is the
- * system (pill, the whole name, the real name under a custom one) and its lock (the status
- * shows on the map's node; its context menu and Edit system change it). Under it where it is with the effect and the statics, the system's Labels and Tags as the map
- * draws them, two lines of notes, and its kill intel in numbers. Under where it is, one line says
- * when the system was last in the chain from home (not on a home system, which is the chain's
- * start). A band at the bottom holds its buttons (copy, the links out, ping, edit). Editing is
- * the Edit system dialog (the pencil, the context menu, a double-click on the system).
+ * system: its pill, the whole name (never cut), and under it the real name of a custom one or
+ * where it is, and its lock. Always in view: the effect and the statics, and the kills of the
+ * last hour and day with the day as bars. One More holds the rest: who holds it, its citadels,
+ * the last kill, the busiest hours, the last hour's jumps and NPC kills, when it was last in the
+ * chain from home (not on a home system, the chain's start), who kills here most and the notes.
+ * The band at the bottom holds its buttons: copy and the links out, then edit and Ping, last.
+ * Editing is the Edit system dialog (the pencil, the context menu, a double-click on the system).
  */
 export function SystemInfoWidget({
   mapId,
   system,
   info,
-  labels,
-  systemLabels,
   canEdit,
   onEdit,
   onPing,
   note,
   chain,
-  exit,
 }: {
   mapId: string;
   system: MapSystemDto;
   info: UniverseSystemDto | undefined;
-  labels: readonly LabelDto[];
-  systemLabels: readonly SystemLabelDto[];
   canEdit: boolean;
   onEdit?(): void;
   /** "Ping": the ping dialog with this system chosen. */
   onPing?(): void;
-  /** One quiet line (where a merged system comes from). */
+  /** One quiet line (where a merged system comes from), under More. */
   note?: ReactNode;
   /** Where the system stands in the chain from home; absent: not shown. */
   chain?: ChainPresence;
-  /** A wormhole on the map leads into it from wormhole space: it shows the Exit tag. */
-  exit?: boolean;
 }) {
   const realName = info?.name ?? 'Unknown system';
   const custom = system.customName;
+  const known = info && !isWormholeSpace(info);
   const band = info || onPing || (canEdit && onEdit);
+  const k = useKillIntel(mapId, system.solarSystemId);
+  // More stays open or closed from one system to the next.
+  const [more, setMore] = useState(false);
+  const moreId = useId();
+  const locked = system.locked ? lockedText(system) : null;
+  const host = useContext(WidgetHostContext);
   return (
     <WidgetWindow
       id="info"
       title="System info"
       heading={
         <span className={styles.heading} data-identity>
-          <span className={styles.identityLine}>
-            <DesignationPill info={info} />
-            <h2 className={styles.systemName} title={custom ? `${custom} (${realName})` : realName}>
-              {custom || realName}
-            </h2>
-          </span>
-          {custom && <span className={styles.realName}>{realName}</span>}
-          {system.locked && <Lock className={styles.lockIcon} aria-label={lockedText(system)} />}
+          <DesignationPill info={info} tooltip />
+          <h2 className={styles.systemName}>{custom || realName}</h2>
+          {(custom || known || locked) && (
+            <span className={styles.subLine}>
+              {custom && <span className={styles.realName}>{realName}</span>}
+              {known && (
+                <span className={styles.place}>
+                  {info.regionName} › {info.constellationName}
+                </span>
+              )}
+              {locked && (
+                <Tooltip content={locked}>
+                  <span className={styles.lockMark} role="img" aria-label={locked} tabIndex={0}>
+                    <Lock aria-hidden />
+                  </span>
+                </Tooltip>
+              )}
+            </span>
+          )}
         </span>
       }
       footer={
@@ -348,37 +317,57 @@ export function SystemInfoWidget({
           <>
             {info && <CopySystemName name={info.name} />}
             {info && <SystemLinks info={info} />}
-            {/* Filled like the top bar's megaphone: the band's one primary action. */}
-            {onPing && (
-              <IconButton size="sm" variant="inverse" label="Ping" icon={<Megaphone />} onClick={onPing} />
-            )}
+            <span className={styles.bandGap} aria-hidden />
             {canEdit && onEdit && (
               <IconButton size="sm" label="Edit system" icon={<Pencil />} onClick={onEdit} />
+            )}
+            {/* Filled like the top bar's Ping: the band's one primary action, always last. */}
+            {onPing && (
+              <IconButton size="sm" variant="inverse" label="Ping" icon={<Megaphone />} onClick={onPing} />
             )}
           </>
         ) : undefined
       }
     >
-      {info && (
+      {info && (info.effect || info.statics.length > 0) && (
         <div className={styles.where}>
-          {/* A wormhole's region and constellation are codes (C-R00014) that tell a pilot nothing. */}
-          {!isWormholeSpace(info) && (
-            <span className={styles.place}>
-              {info.regionName} › {info.constellationName}
-            </span>
-          )}
           {info.effect && <Effect effect={info.effect} whClass={info.whClass} />}
           <StaticsLine statics={info.statics} />
         </div>
       )}
-      {chain && system.status !== 'home' && <ChainPresenceLine presence={chain} />}
-      {info && !isWormholeSpace(info) && (
-        <CitadelsLine solarSystemId={system.solarSystemId} name={realName} />
-      )}
-      <SystemChips system={system} labels={labels} systemLabels={systemLabels} exit={exit} />
-      {system.description && <NotesExcerpt key={system.solarSystemId} text={system.description} />}
-      <SystemIntel mapId={mapId} solarSystemId={system.solarSystemId} />
-      {note}
+      <ThreatLine k={k} />
+      <div className={styles.more} data-open={more || undefined}>
+        <button
+          type="button"
+          className={styles.moreToggle}
+          aria-expanded={more}
+          aria-controls={moreId}
+          onClick={() => {
+            setMore((m) => !m);
+            // Opened or closed, the window follows its content again (as Fit heights does); the
+            // next system keeps that height.
+            if (host?.mode === 'float') host.controller.fit('info');
+          }}
+        >
+          More
+          <ChevronDown aria-hidden />
+        </button>
+        <div id={moreId} className={styles.moreBody} hidden={!more}>
+          <HolderFact k={k} />
+          {known && <CitadelsLine solarSystemId={system.solarSystemId} name={realName} fact />}
+          <LastKillFact k={k} />
+          <BusiestFact k={k} />
+          <LastHourFact k={k} />
+          {chain && system.status !== 'home' && <ChainPresenceLine presence={chain} />}
+          <TopKillersFact k={k} />
+          {system.description && (
+            <Fact label="Notes">
+              <Markdown key={system.solarSystemId} text={system.description} className={styles.infoNotes} />
+            </Fact>
+          )}
+          {note}
+        </div>
+      </div>
     </WidgetWindow>
   );
 }

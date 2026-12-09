@@ -216,7 +216,16 @@ function NodeKillList({
  * minus (-5, -10) or equals sign (neutral), next to a name. The name keeps its own colour, since
  * the game's dark blue and red are not readable as text on a dark panel.
  */
-export function StandingTag({ standing, className }: { standing: StandingTone; className?: string }) {
+export function StandingTag({
+  standing,
+  className,
+  hint = true,
+}: {
+  standing: StandingTone;
+  className?: string;
+  /** False where the app's own tooltip names it (System info): no browser title. */
+  hint?: boolean;
+}) {
   const sign = standing === 'excellent' || standing === 'good' ? '+' : standing === 'neutral' ? '=' : '−';
   return (
     <span
@@ -225,7 +234,7 @@ export function StandingTag({ standing, className }: { standing: StandingTone; c
       style={{ background: cssVar(STANDING_COLOR[standing]) }}
       role="img"
       aria-label={`Standing ${STANDING_LABEL[standing]}`}
-      title={`Your standing: ${STANDING_LABEL[standing]}`}
+      title={hint ? `Your standing: ${STANDING_LABEL[standing]}` : undefined}
     >
       {sign}
     </span>

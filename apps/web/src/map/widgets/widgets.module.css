@@ -91,12 +91,13 @@
   margin: 0 6px;
 }
 
-/* Where it is, the effect and the statics: one line that wraps only when it must. */
+/* The effect and the statics, always in view: one line that wraps only when it must. */
 .where {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 10px;
+  gap: 2px 12px;
+  margin-top: 4px;
   font-size: 12px;
   line-height: 20px;
 }
@@ -106,24 +107,32 @@
   white-space: nowrap;
 }
 
-/* When the system was last in the chain from home: one quiet line. */
+/* When the system was last in the chain from home, under More. */
 .chainPresence {
-  margin: 0;
-  color: var(--dbk-color-text-muted);
-  font-size: 12px;
-  line-height: 20px;
+  cursor: default;
+}
+
+.chainPresence:focus-visible,
+.citadelKind:focus-visible {
+  outline: 2px solid var(--dbk-color-focus);
+  outline-offset: 2px;
+  border-radius: var(--dbk-radius-small);
 }
 
 .space {
   color: var(--dbk-color-text);
 }
 
-/* The citadels of a known-space system, one line under where it is. */
+/* The citadels of a known-space system, biggest first. */
 .citadels {
   margin: 0;
   color: var(--dbk-color-text-muted);
   font-size: 12px;
-  line-height: 20px;
+  line-height: 18px;
+}
+
+.citadelNames {
+  display: grid;
 }
 
 .citadels strong {
@@ -132,24 +141,16 @@
 }
 
 /*
- * System info's title bar: the system itself, pill, name, the real name under a custom one, and
- * the lock. The name is never cut: it wraps, and what follows it goes to the next line when the
- * line is full.
+ * System info's title bar: the system itself. The pill, then the whole name, never cut (it wraps
+ * beside the pill); under the name the real name of a custom one or where it is, and the lock.
  */
 .heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 6px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 2px 8px;
   min-width: 0;
-}
-
-/* The pill and the name stay on one line; a long name wraps beside the pill. */
-.identityLine {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
+  padding-block: 3px;
 }
 
 .heading .pill {
@@ -170,12 +171,46 @@
 :global([data-sheet]) .heading .systemName {
   font-size: var(--dbk-font-size-large);
   font-weight: 600;
+  line-height: 24px;
 }
 
-.heading .lockIcon {
+:global([data-sheet]) .heading .pill {
+  margin-top: 2px;
+}
+
+.subLine {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  min-width: 0;
+  color: var(--dbk-color-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.subLine .realName {
+  font-size: 12px;
+}
+
+.lockMark {
+  display: inline-flex;
+  align-items: center;
+  color: var(--dbk-color-text-subtle);
+  cursor: default;
+}
+
+.lockMark svg {
   width: 12px;
   height: 12px;
-  margin: 0;
+}
+
+.lockMark:focus-visible {
+  outline: 2px solid var(--dbk-color-focus);
+  outline-offset: 2px;
+  border-radius: var(--dbk-radius-small);
 }
 
 /* Where it is, who holds it: the first lines of System info. */
@@ -364,6 +399,105 @@
 
 :global([data-sheet]) .links {
   gap: 0;
+}
+
+/*
+ * System info's band: copy and the links out on the left, edit and Ping (always last) on the
+ * right, the filled Ping clear of the window's edge.
+ */
+.bandGap {
+  flex: 1;
+}
+
+footer:has(> .bandGap) {
+  padding: 4px 6px;
+}
+
+/* On a phone every button of the band is a 44 px square, Ping clear of the sheet's edge. */
+:global([data-sheet]) footer:has(> .bandGap) {
+  padding: 6px 12px;
+}
+
+:global([data-sheet]) footer:has(> .bandGap) :global(button) {
+  width: 44px;
+}
+
+/*
+ * System info's More: one row over the band that opens the rest under it. Hidden when there is
+ * nothing to open.
+ */
+.more {
+  margin: 6px calc(-1 * var(--widget-pad)) -6px;
+  border-top: 1px solid var(--dbk-color-border);
+}
+
+:global([data-sheet]) .more {
+  margin-bottom: -12px;
+}
+
+.more:not(:has(.moreBody > *)) {
+  display: none;
+}
+
+.moreToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 var(--widget-pad);
+  border: 0;
+  background: none;
+  color: var(--dbk-color-text-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.moreToggle:hover {
+  color: var(--dbk-color-text);
+}
+
+.moreToggle:focus-visible {
+  outline: 2px solid var(--dbk-color-focus);
+  outline-offset: -2px;
+}
+
+.moreToggle svg {
+  width: 14px;
+  height: 14px;
+  color: var(--dbk-color-text-subtle);
+  transition: transform 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.more[data-open] .moreToggle svg {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moreToggle svg {
+    transition: none;
+  }
+}
+
+@media (pointer: coarse) {
+  :global([data-sheet]) .moreToggle {
+    min-height: 44px;
+  }
+}
+
+.moreBody:not([hidden]) {
+  display: grid;
+  gap: 10px;
+  padding: 2px var(--widget-pad) 12px;
+}
+
+/* The notes in full under More. */
+.infoNotes {
+  color: var(--dbk-color-text-muted);
+  font-size: 12px;
+  line-height: 18px;
 }
 
 /* ---- Signatures ---- */
@@ -874,109 +1008,4 @@
 .pilotMore {
   width: 20px;
   height: 20px;
-}
-
-/* ---- System info: the system's chips and notes, read only ---- */
-
-/* The map's own Label and Tag chips, at the widget's size. */
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
-  margin: 2px 0;
-}
-
-.chipList {
-  display: contents;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.chips .chip {
-  height: 18px;
-  padding: 0 6px;
-  border-width: 1.5px;
-  border-radius: 4px;
-  font-size: 11px;
-  cursor: default;
-}
-
-/* The Home tag filled as on the node (its fill, text and weight), at the widget's size. */
-.chips .chip[data-home] {
-  height: 18px;
-  padding: 0 6px;
-  border-width: 1.5px;
-  font-size: 11px;
-}
-
-.tempName {
-  color: var(--dbk-color-text-muted);
-  font-size: 11px;
-}
-
-.tempName strong {
-  color: var(--dbk-color-text);
-  font-family: var(--dbk-font-family-mono);
-}
-
-/* Two lines of notes; a click shows the rest. */
-.notesExcerpt {
-  display: -webkit-box;
-  margin: 2px 0;
-  overflow: hidden;
-  color: var(--dbk-color-text-muted);
-  font-size: 12px;
-  line-height: 17px;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-
-.notesExcerpt :is(p, ul, ol) {
-  display: inline;
-  margin: 0;
-  padding: 0;
-}
-
-.notesExcerpt :is(p, li) + :is(p, li)::before {
-  content: ' ';
-}
-
-.notesExcerpt li {
-  display: inline;
-}
-
-.notesExcerpt[data-long] {
-  cursor: pointer;
-}
-
-.notesExcerpt[data-open] {
-  display: block;
-  -webkit-line-clamp: unset;
-  line-clamp: none;
-}
-
-.notesExcerpt[data-open] :is(p, ul, ol) {
-  display: block;
-  margin: 0 0 4px;
-}
-
-.notesExcerpt[data-open] ul,
-.notesExcerpt[data-open] ol {
-  padding-left: 16px;
-}
-
-.notesExcerpt[data-open] li {
-  display: list-item;
-}
-
-.notesExcerpt[data-open] :is(p, li) + :is(p, li)::before {
-  content: none;
-}
-
-.notesExcerpt:focus-visible {
-  outline: 2px solid var(--dbk-color-focus);
-  outline-offset: 1px;
 }

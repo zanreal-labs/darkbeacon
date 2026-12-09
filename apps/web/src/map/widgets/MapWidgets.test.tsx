@@ -55,6 +55,7 @@ import {
 } from './layout';
 import { EditSystemDialog } from './EditSystemDialog';
 import { MapWidgets } from './MapWidgets';
+import { SystemInfoWidget } from './SystemDetails';
 import { useWidgetsLayout } from './useWidgetsLayout';
 import win from './window.module.css';
 
@@ -878,21 +879,76 @@ describe('the widgets', () => {
     expect(
       within(screen.getByRole('list', { name: 'Statics' })).getByText('D845').nextSibling?.textContent,
     ).toBe('HS');
-    expect(screen.getByRole('link', { name: 'zKillboard' }).getAttribute('href')).toBe(
+    // The links out are real buttons in the band, opening the other site in a new tab.
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    expect(within(info).queryAllByRole('link')).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'zKillboard' }));
+    expect(open).toHaveBeenLastCalledWith(
       `https://zkillboard.com/system/${WH}/`,
+      '_blank',
+      'noopener,noreferrer',
     );
-    expect(screen.getByRole('link', { name: 'Anoikis' }).getAttribute('href')).toBe(
+    fireEvent.click(screen.getByRole('button', { name: 'Anoikis' }));
+    expect(open).toHaveBeenLastCalledWith(
       'https://anoik.is/systems/J100001',
+      '_blank',
+      'noopener,noreferrer',
     );
+    open.mockRestore();
+    // The band: copy and the links out, then edit and Ping, Ping always last.
+    const band = [...info.querySelectorAll('footer button')].map((b) => b.getAttribute('aria-label'));
+    expect(band).toEqual(['Copy J100001', 'zKillboard', 'Dotlan', 'Anoikis']);
+    // No browser titles anywhere in it: the app's tooltip names things.
+    expect(info.querySelectorAll('[title]')).toHaveLength(0);
+  });
+
+  it('System info ends its band with edit, then Ping: filled, icon only, last', () => {
+    const onPing = vi.fn();
+    renderWithProviders(
+      <TooltipProvider>
+        <SystemInfoWidget
+          mapId={MAP_ID}
+          system={systemFixture(WH, { locked: true })}
+          info={universe[WH]}
+          canEdit
+          onEdit={() => {}}
+          onPing={onPing}
+        />
+      </TooltipProvider>,
+    );
+    const info = region('System info');
+    const band = [...info.querySelectorAll('footer button')];
+    expect(band.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Copy J100001',
+      'zKillboard',
+      'Dotlan',
+      'Anoikis',
+      'Edit system',
+      'Ping',
+    ]);
+    const ping = band.at(-1)!;
+    expect(ping.textContent).toBe('');
+    fireEvent.click(ping);
+    expect(onPing).toHaveBeenCalledOnce();
+    // The lock stays in the title bar, named by the app's tooltip.
+    expect(within(info.querySelector('header')!).getByRole('img', { name: /lock/i })).toBeTruthy();
+    expect(info.querySelectorAll('[title]')).toHaveLength(0);
   });
 
   it('System info shows known space with its security and no Anoikis link', () => {
     wrap(<Widgets state={{}} solarSystemId={JITA} />);
     expect(region('System info').textContent).toContain('High-sec 0.95');
-    expect(screen.getByRole('link', { name: 'Dotlan' }).getAttribute('href')).toBe(
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    fireEvent.click(screen.getByRole('button', { name: 'Dotlan' }));
+    expect(open).toHaveBeenLastCalledWith(
       'https://evemaps.dotlan.net/system/Jita',
+      '_blank',
+      'noopener,noreferrer',
     );
-    expect(screen.queryByRole('link', { name: 'Anoikis' })).toBeNull();
+    open.mockRestore();
+    expect(screen.queryByRole('button', { name: 'Anoikis' })).toBeNull();
+    // Where it is, under the name.
+    expect(region('System info').querySelector('header')!.textContent).toContain('The Forge › Kimotoro');
   });
 
   it('sums each widget up in its title bar, and nothing appears twice', async () => {
@@ -927,7 +983,8 @@ describe('the widgets', () => {
     expect(within(region('Kills')).queryByRole('group', { name: 'Kill intel' })).toBeNull();
   });
 
-  it('System info shows the system’s Labels, Tags and notes, with nothing to edit and no status chip', () => {
+  it('System info keeps Labels and Tags on the map, its notes under More, nothing to edit and no status chip', async () => {
+    const user = userEvent.setup();
     wrap(
       <Widgets
         state={{}}
@@ -942,33 +999,43 @@ describe('the widgets', () => {
       />,
     );
     const info = region('System info');
-    // The status is on the map's node; the Tags below already say Home.
+    // The status, the Labels and the Tags are on the map's node, not here.
     expect(within(info).queryByRole('img', { name: /^Status/ })).toBeNull();
-    // Only the system's own Labels and Tags, as the map draws them.
+    expect(within(info).queryByRole('list', { name: 'Labels' })).toBeNull();
+    expect(within(info).queryByRole('list', { name: 'Tags' })).toBeNull();
+    expect(info.textContent).not.toContain('bait');
+    // The notes, whole, under More.
     expect(
-      within(within(info).getByRole('list', { name: 'Labels' }))
-        .getAllByRole('listitem')
-        .map((l) => l.textContent),
-    ).toEqual(['WH2', 'bait']);
-    expect(within(within(info).getByRole('list', { name: 'Tags' })).getByText('Staging')).toBeTruthy();
-    expect(info.textContent).toContain('C3a');
-    expect(within(info).getByLabelText('Notes').textContent).toContain('Loki fleet lives here.');
+      within(info)
+        .getByText(/Loki fleet lives here/)
+        .closest('[hidden]'),
+    ).not.toBeNull();
+    await user.click(within(info).getByRole('button', { name: 'More' }));
+    expect(
+      within(info)
+        .getByText(/Loki fleet lives here/)
+        .closest('[hidden]'),
+    ).toBeNull();
+    expect(within(info).getByText(/They log in at 19:00/)).toBeTruthy();
     // Nothing to type into or toggle.
     expect(within(info).queryAllByRole('textbox')).toEqual([]);
     expect(within(info).queryByRole('button', { name: 'WH1' })).toBeNull();
     expect(within(info).queryByRole('button', { name: /Status/ })).toBeNull();
   });
 
-  it('System info sums up the kill intel: kills, the last kill, the busiest hours and who kills here', async () => {
+  it('System info sums up the kill intel: kills in view, the last kill and who kills here under More', async () => {
+    const user = userEvent.setup();
     wrap(<Widgets state={{}} />);
-    const intel = await within(region('System info')).findByRole('group', { name: 'Kill intel' });
-    await waitFor(() => expect(intel.textContent).toContain('Kills61h624h'));
+    const info = region('System info');
+    const intel = await within(info).findByRole('group', { name: 'Kill intel' });
+    await waitFor(() => expect(intel.textContent).toBe('6 kills last hour6 last 24h'));
     expect(within(intel).getByRole('img', { name: 'Kills per hour, last 24 hours' })).toBeTruthy();
-    expect(intel.textContent).toContain('Last kill');
-    expect(intel.textContent).toContain('Guardian');
-    const killers = within(intel).getByRole('list', { name: 'Most kills here, last 7 days' });
-    expect(killers.textContent).toBe('[HPTY]9');
-    expect(within(killers).getByRole('link', { name: '[HPTY]' }).getAttribute('href')).toBe(
+    await user.click(within(info).getByRole('button', { name: 'More' }));
+    expect(info.textContent).toContain('Last killJust now, Guardian');
+    expect(within(info).getByText('Top killers, last 7 days')).toBeTruthy();
+    const killers = within(info).getByRole('list', { name: 'Most kills here, last 7 days' });
+    expect(killers.textContent).toBe('HPTY9 kills');
+    expect(within(killers).getByRole('link', { name: 'HPTY' }).getAttribute('href')).toBe(
       'https://zkillboard.com/alliance/99000002/',
     );
   });
@@ -1183,17 +1250,21 @@ describe('the widgets', () => {
         HttpResponse.json({ standings: [], missingScopes: true, overrides: [] }),
       ),
     );
+    const user = userEvent.setup();
     wrap(<Widgets state={{}} />);
     const info = region('System info');
+    await user.click(within(info).getByRole('button', { name: 'More' }));
     const holder = await within(info).findByRole('link', { name: /Goonswarm Federation/ });
-    // One short line: the ticker and name; who claimed it is in the tooltip.
-    expect(holder.textContent).toBe('[CONDI] Goonswarm Federation');
+    // One short line: the name and ticker; who claimed it is in the tooltip.
+    expect(holder.textContent).toBe('Goonswarm Federation CONDI');
     expect(info.textContent).not.toContain('claimed by');
-    expect(holder.closest('p')!.getAttribute('title')).toContain('claimed by KarmaFleet [KARMA]');
+    expect(holder.closest('p')!.querySelector('[title]')).toBeNull();
+    act(() => holder.focus());
+    expect((await screen.findByRole('tooltip')).textContent).toContain('claimed by KarmaFleet [KARMA]');
     const relink = await within(info).findByRole('link', { name: 'Link your characters again' });
     expect(relink.getAttribute('href')).toContain('/api/auth/eve/login');
     // A neutral holder has no tag.
-    expect(within(holder).queryByRole('img')).toBeNull();
+    expect(within(holder.closest('p')!).queryByRole('img', { name: /^Standing/ })).toBeNull();
   });
 
   it("System info tags one's own alliance +10 dark blue with no contacts loaded", async () => {
@@ -1211,10 +1282,12 @@ describe('the widgets', () => {
       // The contacts read never answers: one's own alliance comes from one's own characters.
       http.get(routes.intel.standings.path, () => new Promise<never>(() => {})),
     );
+    const user = userEvent.setup();
     wrap(<Widgets state={{}} />);
     const info = region('System info');
+    await user.click(within(info).getByRole('button', { name: 'More' }));
     const holder = await within(info).findByRole('link', { name: /Goonswarm Federation/ });
-    const tag = await within(holder).findByRole('img', { name: 'Standing +10 Excellent' });
+    const tag = await within(holder.closest('p')!).findByRole('img', { name: 'Standing +10 Excellent' });
     expect(tag.textContent).toBe('+');
     expect(tag.style.background).toBe('var(--dbk-standing-excellent)');
   });
