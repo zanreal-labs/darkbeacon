@@ -148,6 +148,16 @@
   cursor: default;
 }
 
+/* The widget's own buttons (not the sheet's close): what its menu lists. Laid out as before. */
+.ownActions {
+  display: contents;
+}
+
+/* A title bar button's icon, copied into the window's menu. */
+.menuIcon {
+  display: inline-flex;
+}
+
 .body {
   flex: 1;
   min-height: 0;

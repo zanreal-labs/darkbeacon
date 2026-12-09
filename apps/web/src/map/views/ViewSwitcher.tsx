@@ -102,14 +102,15 @@ export function QuickViewButtons({ views, className }: { views: ViewsController;
 }
 
 /**
- * The map's saved views, as a section of the top bar's one layout menu (with the widgets): quick
- * slots 1, 2 and 3 (Alt+1/2/3, the one on screen marked) to put a view on the screen, All views ▸
- * to apply, pin to a slot, rename, overwrite, delete, publish to the map (managers) and back to the
- * map's defaults, and Save the screen as a view. `items` go into the menu, `dialogs` next to it
- * (they outlive the menu, which closes when one opens).
+ * The map's saved views, in the top bar's one layout menu (with the widgets): `quick` is the quick
+ * slots 1, 2 and 3 as rows (Alt+1/2/3, the one on screen ticked) that put a view on the screen;
+ * `manage` goes in its Views submenu: All views (apply, pin to a slot, rename, overwrite, delete,
+ * publish to the map for managers), Save the screen as a view and back to the map's defaults.
+ * `dialogs` go next to the menu (they outlive it, as it closes when one opens).
  */
 export function useViewMenu(views: ViewsController): {
-  items: ReactNode;
+  quick: ReactNode;
+  manage: ReactNode;
   dialogs: ReactNode;
   active: { slot: ViewSlot; name: string; modified: boolean } | null;
 } {
@@ -234,36 +235,40 @@ export function useViewMenu(views: ViewsController): {
   };
 
   const active = views.slots.find((s) => s.slot === views.active);
-  const items = (
+  const quick = (
     <>
       {views.modified && active && (
-        <>
-          <MenuItem
-            icon={<Save />}
-            onSelect={() => run(views.saveActive(), `${active.view.name} saved`, 'The view did not change')}
-          >
-            Save changes to {active.view.name}
-            {active.view.source === 'builtin' && <span className={styles.slotSource}> as your view</span>}
-          </MenuItem>
-          <MenuSeparator />
-        </>
+        <MenuItem
+          icon={<Save />}
+          onSelect={() => run(views.saveActive(), `${active.view.name} saved`, 'The view did not change')}
+        >
+          Save changes to {active.view.name}
+          {active.view.source === 'builtin' && <span className={styles.slotSource}> as your view</span>}
+        </MenuItem>
       )}
-      <MenuLabel>Views</MenuLabel>
-      <div className={styles.slotRow} role="group" aria-label="Quick views">
-        {views.slots.map((s) => (
+      {views.slots.map((s) => {
+        const on = s.slot === views.active;
+        return (
           <MenuItem
             key={s.slot}
-            className={styles.slotItem}
-            aria-label={`View ${s.slot}: ${s.view.name}${s.slot === views.active && views.modified ? ', changed since' : ''}`}
-            data-active={s.slot === views.active || undefined}
-            data-modified={(s.slot === views.active && views.modified) || undefined}
+            role="menuitemradio"
+            aria-checked={on}
+            aria-label={`View ${s.slot}: ${s.view.name}${on && views.modified ? ', changed since' : ''}`}
+            data-active={on || undefined}
+            data-modified={(on && views.modified) || undefined}
+            className={styles.viewRow}
+            icon={on ? <Check /> : <span className={styles.noIcon} aria-hidden />}
+            shortcut={String(s.slot)}
             onSelect={() => views.applySlot(s.slot)}
           >
-            <span className={styles.slotNumber}>{s.slot}</span>
-            <span className={styles.slotName}>{s.view.name}</span>
+            <span className={styles.viewName}>{s.view.name}</span>
           </MenuItem>
-        ))}
-      </div>
+        );
+      })}
+    </>
+  );
+  const manage = (
+    <>
       <MenuSub>
         <MenuSubTrigger icon={<LayoutTemplate />}>All views</MenuSubTrigger>
         <MenuSubContent className={styles.menu}>
@@ -305,7 +310,7 @@ export function useViewMenu(views: ViewsController): {
         </MenuSubContent>
       </MenuSub>
       <MenuItem icon={<Plus />} onSelect={() => setNaming({ kind: 'save' })}>
-        Save the screen as a view…
+        Save the screen as a view
       </MenuItem>
       {views.hasPins && (
         <MenuItem
@@ -358,7 +363,8 @@ export function useViewMenu(views: ViewsController): {
     </>
   );
   return {
-    items,
+    quick,
+    manage,
     dialogs,
     active: active ? { slot: active.slot, name: active.view.name, modified: views.modified } : null,
   };

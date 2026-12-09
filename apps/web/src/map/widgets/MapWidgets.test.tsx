@@ -380,8 +380,10 @@ describe('the map view', () => {
     fireEvent.click(await node(WH));
     await screen.findByRole('region', { name: 'System info' });
     await user.click(screen.getByRole('button', { name: /^Widgets and views/ }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Structures' }));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Kills' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Widgets' }));
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Structures' }));
+    // The submenu stays open for the next switch.
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Kills' }));
     await user.keyboard('{Escape}');
     expect(region('Structures')).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Kills' })).toBeNull();
@@ -393,7 +395,8 @@ describe('the map view', () => {
 
     // All of them away for a moment, and back.
     await user.click(screen.getByRole('button', { name: /^Widgets and views/ }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Show widgets' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Widgets' }));
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Show widgets' }));
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('region', { name: 'Signatures' })).toBeNull();
 
@@ -405,6 +408,121 @@ describe('the map view', () => {
     expect(screen.queryByRole('region', { name: 'Local' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Structures' })).toBeNull();
     expect(storedLayout()).toEqual(EMPTY_LAYOUT);
+  });
+
+  /** The layout menu's switch for a widget, read with its Widgets submenu open; the menu closed again. */
+  const layoutSwitch = async (name: string) => {
+    await userEvent.click(screen.getByRole('button', { name: /^Widgets and views/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Widgets' }));
+    const checked = (await screen.findByRole('menuitemcheckbox', { name })).getAttribute('aria-checked');
+    await userEvent.keyboard('{Escape}');
+    await userEvent.keyboard('{Escape}');
+    return checked;
+  };
+
+  it('hides a widget from its title bar’s menu (right click), as its switch in the layout menu does', async () => {
+    view();
+    fireEvent.click(await node(WH));
+    const signatures = await screen.findByRole('region', { name: 'Signatures' });
+    fireEvent.contextMenu(signatures.querySelector('header')!, { clientX: 1100, clientY: 260 });
+    const menu = await screen.findByRole('menu');
+    const items = within(menu)
+      .getAllByRole('menuitem')
+      .map((i) => i.textContent);
+    // Hide first, then what the title bar's own buttons do, without ellipses.
+    expect(items[0]).toBe('Hide Signatures');
+    expect(items.every((t) => !t!.includes('…'))).toBe(true);
+    // The title bar's checkbox too, done as a press on it.
+    const box = () =>
+      within(signatures.querySelector('header')!).getByRole('checkbox').getAttribute('aria-checked');
+    const was = box();
+    const removeMissing = within(menu).getByRole('menuitemcheckbox', { name: 'Remove missing' });
+    expect(removeMissing.getAttribute('aria-checked')).toBe(was);
+    fireEvent.click(removeMissing);
+    const now = was === 'true' ? 'false' : 'true';
+    await waitFor(() => expect(box()).toBe(now));
+    fireEvent.contextMenu(signatures.querySelector('header')!, { clientX: 1100, clientY: 260 });
+    const again = within(await screen.findByRole('menu')).getByRole('menuitemcheckbox', {
+      name: 'Remove missing',
+    });
+    expect(again.getAttribute('aria-checked')).toBe(now);
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Hide Signatures' }));
+    expect(screen.queryByRole('region', { name: 'Signatures' })).toBeNull();
+    expect(storedLayout()!.visible).not.toContain('signatures');
+    expect(await layoutSwitch('Signatures')).toBe('false');
+    expect(await layoutSwitch('Local')).toBe('true');
+  });
+
+  it('opens a window’s menu with Shift+F10 or the menu key on its focused title bar', async () => {
+    view();
+    fireEvent.click(await node(WH));
+    const local = await screen.findByRole('region', { name: 'Local' });
+    act(() => local.focus());
+    fireEvent.keyDown(local, { key: 'F10', shiftKey: true });
+    expect(
+      within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Hide Local' }),
+    ).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    fireEvent.keyDown(local, { key: 'ContextMenu' });
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Hide Local' }));
+    expect(screen.queryByRole('region', { name: 'Local' })).toBeNull();
+  });
+
+  it('shows and hides widgets from the map’s right-click menu, in step with the layout menu', async () => {
+    view();
+    fireEvent.click(await node(WH));
+    await screen.findByRole('region', { name: 'Kills' });
+    const pane = () => document.querySelector<HTMLElement>('.react-flow__pane')!;
+    const widgetsSub = async () => {
+      fireEvent.contextMenu(pane(), { clientX: 300, clientY: 300 });
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Widgets' }));
+      return screen.findByRole('menu', { name: 'Widgets' });
+    };
+    // The same switches as the layout menu, in the same order.
+    let sub = await widgetsSub();
+    const names = within(sub)
+      .getAllByRole('menuitemcheckbox')
+      .map((i) => i.textContent);
+    expect(names).toEqual([
+      'Show widgets',
+      'Site checks',
+      'System info',
+      'Signatures',
+      'Local',
+      'Routes',
+      'Kills',
+      'Structures',
+      'Comments',
+      'Connections',
+      'History',
+    ]);
+    expect(within(sub).getByRole('menuitemcheckbox', { name: 'Kills' }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
+    // Off: the window goes, and the layout menu says so.
+    fireEvent.click(within(sub).getByRole('menuitemcheckbox', { name: 'Kills' }));
+    expect(screen.queryByRole('region', { name: 'Kills' })).toBeNull();
+    // A submenu stays open for the next switch: on, the window comes.
+    fireEvent.click(within(sub).getByRole('menuitemcheckbox', { name: 'Structures' }));
+    expect(await screen.findByRole('region', { name: 'Structures' })).toBeTruthy();
+    fireEvent.keyDown(sub, { key: 'Escape' });
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(await layoutSwitch('Kills')).toBe('false');
+    expect(await layoutSwitch('Structures')).toBe('true');
+
+    // And back: a change in the layout menu shows in the map's menu.
+    await userEvent.click(screen.getByRole('button', { name: /^Widgets and views/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Widgets' }));
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Kills' }));
+    await userEvent.keyboard('{Escape}');
+    await userEvent.keyboard('{Escape}');
+    expect(await screen.findByRole('region', { name: 'Kills' })).toBeTruthy();
+    sub = await widgetsSub();
+    expect(within(sub).getByRole('menuitemcheckbox', { name: 'Kills' }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
   });
 });
 

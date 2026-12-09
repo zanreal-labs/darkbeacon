@@ -66,6 +66,7 @@ import { usePhone } from '../map/widgets/storage';
 import { useWidgetsLayout } from '../map/widgets/useWidgetsLayout';
 import { useMotd } from '../map/widgets/MotdWidget';
 import { WidgetsMenu } from '../map/widgets/WidgetsMenu';
+import { widgetMenuItems, widgetSwitches } from '../map/widgets/widgetSwitches';
 import { useViews } from '../map/views/useViews';
 import { QuickViewButtons, useViewMenu } from '../map/views/ViewSwitcher';
 import { SignatureLayer } from '../map/signatures/SignatureLayer';
@@ -264,6 +265,15 @@ export function MapView({
   const systemPlugins = useSlot('systemContextMenu', map.id);
   const connectionPlugins = useSlot('connectionContextMenu', map.id);
   const widgetPlugins = useSlot('widget', map.id);
+  // Every widget's switch, for the layout menu, the map's right-click menu and each window's menu.
+  const switches = widgetSwitches({
+    controller: widgets,
+    plugins: widgetPlugins,
+    shown: widgetsShown,
+    onShownChange: setWidgetsShown,
+    motd,
+    checks: siteChecks,
+  });
   const hubMenu = useHubMenu(map.id, can.edit, toast);
   // Pinned systems (Turnur...): chips in the top bar, jumps under every exit.
   const systemMarks = useSystemMarks();
@@ -709,6 +719,7 @@ export function MapView({
         onUndo: undo,
         ...(clipboard.canPaste ? { onPaste: () => void clipboard.pasteFromClipboard(target.flow) } : {}),
         ...(can.manage ? { onTidy: () => setTidying(true) } : {}),
+        widgets: widgetMenuItems(switches),
       }),
     };
   })();
@@ -850,12 +861,8 @@ export function MapView({
           {!phone && <QuickViewButtons views={views} className={styles.toolButton} />}
           <WidgetsMenu
             controller={widgets}
-            plugins={widgetPlugins}
-            shown={widgetsShown}
-            onShownChange={setWidgetsShown}
+            switches={switches}
             save={activeViewSave}
-            motd={motd}
-            checks={siteChecks}
             viewMenu={viewMenu}
             className={styles.toolButton}
           />
@@ -973,6 +980,7 @@ export function MapView({
           plugins={widgetPlugins}
           controller={widgets}
           shown={widgetsOn}
+          hider={switches.hider}
           onEdit={setEditing}
           {...(canPing ? { onPing: (id: number) => openAlertComposer({ solarSystemId: id }) } : {})}
           onSelectSystem={(id) => select(id, true)}

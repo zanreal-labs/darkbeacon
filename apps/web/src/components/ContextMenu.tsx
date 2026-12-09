@@ -46,6 +46,8 @@ export type MenuItem =
       icon?: ReactNode;
       swatch?: MenuSwatch;
       title?: string;
+      /** Shown but not switched (as an action's `disabled`). */
+      disabled?: boolean;
     }
   | {
       /** One of several; selecting it closes the menu. */
@@ -500,9 +502,12 @@ function Panel(props: PanelProps) {
                 data-row
                 data-index={i}
                 className={styles.item}
+                data-disabled={(item.kind === 'check' && item.disabled) || undefined}
+                aria-disabled={(item.kind === 'check' && item.disabled) || undefined}
                 onPointerEnter={(e) => onRowEnter(e, i, false)}
                 onPointerLeave={onRowLeave}
                 onClick={() => {
+                  if (item.kind === 'check' && item.disabled) return;
                   if (item.kind === 'radio' || level === 0) close();
                   item.onSelect();
                 }}

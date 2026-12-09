@@ -187,6 +187,8 @@ interface Props {
   controller: WidgetsController;
   /** All windows shown, or all hidden for a moment (the widgets menu). */
   shown: boolean;
+  /** What hides a widget as its switch in the widgets menu does (`widgetSwitches`), for its own menu. */
+  hider?(id: string): (() => void) | undefined;
   onSelectSystem(solarSystemId: number): void;
   /** Opens Edit system for the selected system (System info's pencil). */
   onEdit?(solarSystemId: number): void;
@@ -337,6 +339,7 @@ export function MapWidgets(props: Props) {
     report: reportBadge,
     reportHeight,
     resetKey: selected,
+    hider: props.hider,
   };
 
   if (!shown) return null;

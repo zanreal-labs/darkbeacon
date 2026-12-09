@@ -179,46 +179,28 @@
   gap: var(--dbk-space-3);
 }
 
-/* The layout menu's quick views: three tiles in a row, the one on screen in the accent. */
-.slotRow {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-  padding: 2px 4px 4px;
+/* The layout menu's quick views: one row each, the one on screen ticked, its slot on the right. */
+.noIcon {
+  flex: none;
+  width: 15px;
+  height: 15px;
 }
 
-.slotItem {
-  display: grid !important;
-  justify-items: center;
-  gap: 0;
-  min-height: 44px;
-  padding: 4px !important;
-  border: 1px solid var(--dbk-color-border);
-  border-radius: var(--dbk-radius);
-  text-align: center;
-}
-
-.slotItem[data-active] {
-  border-color: transparent;
-  background: var(--dbk-color-accent);
-  color: var(--dbk-color-accent-contrast);
-}
-
-.slotNumber {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.slotName {
-  max-width: 100%;
+.viewName {
   overflow: hidden;
-  font-size: var(--dbk-font-size-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.slotItem[data-modified] .slotNumber::after {
+/* The tick in the accent, as the menus' checkbox items have it. */
+.viewRow[data-active] svg {
+  color: var(--dbk-color-accent-text);
+}
+
+/* Changed since it was put on the screen. */
+.viewRow[data-modified] .viewName::after {
   content: ' •';
+  color: var(--dbk-color-accent-text);
 }
 
 /* A quick view's number in its top bar button, the size of the bar's icons. */

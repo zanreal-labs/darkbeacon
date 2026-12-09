@@ -1,69 +1,56 @@
 'use client';
 
 import { useRef, type ReactNode } from 'react';
-import { FoldVertical, LayoutGrid, RotateCcw, Save } from 'lucide-react';
-import type { SlotEntry } from '../../plugins/registry';
+import { FoldVertical, Layers, LayoutGrid, RotateCcw, Save } from 'lucide-react';
 import {
   IconButton,
   Menu,
   MenuCheckboxItem,
   MenuContent,
   MenuItem,
-  MenuLabel,
   MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
   MenuTrigger,
 } from '../../ui';
-import { pluginWidgetId, SYSTEM_WIDGETS } from './layout';
-import type { SiteChecksState } from '../checks/useSiteChecks';
-import type { MotdState } from './MotdWidget';
 import type { WidgetsController } from './useWidgetsLayout';
+import type { WidgetSwitches } from './widgetSwitches';
 
 /**
- * The top bar's widgets menu (Wanderer's Widgets settings): a switch per widget, plugin widgets
- * after the core ones, all of them hidden for a moment, windows sized by hand back to their
- * content, and Reset layout. The message of the day comes first: a switch while the map has one
- * (off hides it until it changes), or for its managers a way to write one while it has none. The
- * viewer's site checks follow it: a switch (on unless the viewer turned it off).
+ * The top bar's layout menu: the quick views as rows (the one on screen ticked, its slot on the
+ * right), then Views (all of them, save the screen as one, the map's defaults) and Widgets (Show
+ * widgets, then a switch per widget in the order the windows stand, the same switches as the map's
+ * right-click menu), and last the layout's own actions: fit the heights, reset.
  */
 export function WidgetsMenu({
   controller,
-  plugins,
-  shown,
-  onShownChange,
+  switches,
   save,
-  motd,
-  checks,
   viewMenu,
   className,
 }: {
   controller: WidgetsController;
-  plugins: readonly SlotEntry<'widget'>[];
-  /** All windows shown, or all hidden for a moment. */
-  shown: boolean;
-  onShownChange(shown: boolean): void;
+  /** Every widget's switch and "Show widgets" (`widgetSwitches`). */
+  switches: WidgetSwitches;
   /**
    * Keeps the widgets as they are now in the view in use (quick slot 1, 2 or 3): right where the
    * widgets are changed, without going through the Views menu.
    */
   save?: { view: string; changed: boolean; onSave(): void };
-  /** The map's message of the day. */
-  motd?: MotdState;
   /**
-   * The map's saved views (`useViewMenu`): with them this is the one layout control, views on
-   * top (picking one sets which widgets show), the widgets' own switches below.
+   * The map's saved views (`useViewMenu`): the quick views on top, the rest in the Views submenu.
    */
-  viewMenu?: { items: ReactNode; active: { slot: number; name: string; modified: boolean } | null };
-  /** The viewer's site checks window: a switch. */
-  checks?: Pick<SiteChecksState, 'hidden' | 'hide' | 'show'>;
+  viewMenu?: {
+    quick: ReactNode;
+    manage: ReactNode;
+    active: { slot: number; name: string; modified: boolean } | null;
+  };
   className?: string;
 }) {
   const keepOpen = (e: Event) => e.preventDefault();
   // Writing a message of the day: the focus goes to its text field, not back to the menu's button.
   const writing = useRef(false);
-  const items = [
-    ...SYSTEM_WIDGETS.map((w) => ({ id: w.id as string, title: w.title as string })),
-    ...plugins.map((p) => ({ id: pluginWidgetId(p), title: p.title })),
-  ];
   return (
     <Menu>
       <MenuTrigger asChild>
@@ -77,7 +64,7 @@ export function WidgetsMenu({
                 ? `Widgets: unsaved changes to ${save.view}`
                 : 'Widgets'
           }
-          data-off={shown ? undefined : true}
+          data-off={switches.shown ? undefined : true}
           data-changed={save?.changed || undefined}
           icon={<LayoutGrid />}
         />
@@ -91,73 +78,56 @@ export function WidgetsMenu({
           document.querySelector<HTMLElement>('[data-widget="motd"] textarea')?.focus();
         }}
       >
-        {viewMenu ? (
-          <>
-            {viewMenu.items}
-            <MenuSeparator />
-          </>
-        ) : (
-          save?.changed && (
-            <>
+        {viewMenu
+          ? viewMenu.quick
+          : save?.changed && (
               <MenuItem icon={<Save />} onSelect={save.onSave}>
                 Save
               </MenuItem>
-              <MenuSeparator />
-            </>
-          )
+            )}
+        {(viewMenu || save?.changed) && <MenuSeparator />}
+        {viewMenu && (
+          <MenuSub>
+            <MenuSubTrigger icon={<Layers />}>Views</MenuSubTrigger>
+            <MenuSubContent>{viewMenu.manage}</MenuSubContent>
+          </MenuSub>
         )}
-        <MenuCheckboxItem
-          checked={shown}
-          onCheckedChange={(on) => onShownChange(on === true)}
-          onSelect={keepOpen}
-        >
-          Show widgets
-        </MenuCheckboxItem>
-        <MenuSeparator />
-        <MenuLabel>Widgets</MenuLabel>
-        {motd?.text ? (
-          <MenuCheckboxItem
-            checked={!motd.hidden}
-            disabled={!shown}
-            onCheckedChange={(on) => (on === true ? motd.show() : motd.hide())}
-            onSelect={keepOpen}
-          >
-            Message of the day
-          </MenuCheckboxItem>
-        ) : (
-          motd?.canEdit && (
-            <MenuItem
-              onSelect={() => {
-                writing.current = true;
-                onShownChange(true);
-                motd.edit();
-              }}
+        <MenuSub>
+          <MenuSubTrigger icon={<LayoutGrid />}>Widgets</MenuSubTrigger>
+          <MenuSubContent>
+            <MenuCheckboxItem
+              checked={switches.shown}
+              onCheckedChange={(on) => switches.setShown(on === true)}
+              onSelect={keepOpen}
             >
-              Write a message of the day…
-            </MenuItem>
-          )
-        )}
-        {checks && (
-          <MenuCheckboxItem
-            checked={!checks.hidden}
-            disabled={!shown}
-            onCheckedChange={(on) => (on === true ? checks.show() : checks.hide())}
-            onSelect={keepOpen}
-          >
-            Site checks
-          </MenuCheckboxItem>
-        )}
-        {items.map((item) => (
-          <MenuCheckboxItem
-            key={item.id}
-            checked={controller.isVisible(item.id)}
-            disabled={!shown}
-            onCheckedChange={(on) => controller.setShown(item.id, on === true)}
-            onSelect={keepOpen}
-          >
-            {item.title}
-          </MenuCheckboxItem>
-        ))}
+              Show widgets
+            </MenuCheckboxItem>
+            <MenuSeparator />
+            {switches.items.map((item) =>
+              item.kind === 'write' ? (
+                <MenuItem
+                  key={item.id}
+                  onSelect={() => {
+                    writing.current = true;
+                    item.run();
+                  }}
+                >
+                  {item.title}
+                </MenuItem>
+              ) : (
+                <MenuCheckboxItem
+                  key={item.id}
+                  checked={item.checked}
+                  disabled={item.disabled}
+                  onCheckedChange={(on) => item.set(on === true)}
+                  onSelect={keepOpen}
+                >
+                  {item.title}
+                </MenuCheckboxItem>
+              ),
+            )}
+          </MenuSubContent>
+        </MenuSub>
         <MenuSeparator />
         <MenuItem icon={<FoldVertical />} onSelect={() => controller.fit()}>
           Fit heights to content
@@ -166,7 +136,7 @@ export function WidgetsMenu({
           icon={<RotateCcw />}
           onSelect={() => {
             controller.reset();
-            onShownChange(true);
+            switches.setShown(true);
           }}
         >
           Reset layout

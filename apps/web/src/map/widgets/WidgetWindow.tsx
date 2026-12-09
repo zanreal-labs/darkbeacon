@@ -9,11 +9,15 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
-import { X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { EyeOff, X } from 'lucide-react';
+import { ContextMenu, type MenuItem } from '../../components/ContextMenu';
 import { IconButton } from '../../ui';
+import { useLongPress } from '../signatures/longPress';
 import {
   clampBox,
   minSize,
@@ -50,6 +54,8 @@ export interface WidgetHost {
   reportHeight(id: string, height: number): void;
   /** Changes with the selected system: every window scrolls back to its top. */
   resetKey: unknown;
+  /** What hides a widget as its switch in the widgets menu does; none for one without a switch. */
+  hider?(id: string): (() => void) | undefined;
 }
 
 export const WidgetHostContext = createContext<WidgetHost | null>(null);
@@ -85,6 +91,73 @@ interface Props {
   children: ReactNode;
 }
 
+/** A header button's name as a menu item: no trailing ellipsis or shortcut, any ping just "Ping". */
+export function menuLabel(label: string): string {
+  const plain = label
+    .replace(/\s*\([^)]*\)\s*$/, '')
+    .replace(/(…|\.\.\.)$/, '')
+    .trim();
+  return /^ping\b/i.test(plain) ? 'Ping' : plain;
+}
+
+/** A header button's own icon, copied into its menu item. */
+function CopiedIcon({ from }: { from: SVGElement }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    ref.current?.replaceChildren(from.cloneNode(true));
+  }, [from]);
+  return <span ref={ref} className={styles.menuIcon} aria-hidden />;
+}
+
+/**
+ * Presses a header button for its menu item, once the menu is gone: a click, or for a button that
+ * opens a dropdown menu (which opens on a press, not a click) Enter with the focus on it.
+ */
+function press(el: HTMLElement) {
+  setTimeout(() => {
+    if (!el.isConnected) return;
+    if (el.getAttribute('aria-haspopup') === 'menu') {
+      el.focus();
+      el.dispatchEvent(
+        new globalThis.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      );
+    } else el.click();
+  });
+}
+
+/** The buttons a window's title bar has, as menu items in the same order, each doing what it does. */
+export function headerItems(actions: HTMLElement | null): MenuItem[] {
+  if (!actions) return [];
+  return [...actions.querySelectorAll<HTMLElement>('button, a[href]')].flatMap((el): MenuItem[] => {
+    // Its name as a reader hears it: its aria-label, a <label> for it (a checkbox), or its text.
+    const labelled =
+      el instanceof HTMLButtonElement ? [...el.labels].map((l) => l.textContent).join(' ') : '';
+    const label = menuLabel(el.getAttribute('aria-label') || labelled || el.textContent || '');
+    if (!label) return [];
+    const role = el.getAttribute('role');
+    if (role === 'checkbox' || role === 'switch')
+      return [
+        {
+          kind: 'check',
+          label,
+          checked: el.getAttribute('aria-checked') === 'true',
+          onSelect: () => press(el),
+        },
+      ];
+    const svg = el.querySelector('svg');
+    const disabled = el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true';
+    return [
+      {
+        kind: 'action',
+        label,
+        ...(svg ? { icon: <CopiedIcon from={svg} /> } : {}),
+        ...(disabled ? { disabled } : {}),
+        onSelect: () => press(el),
+      },
+    ];
+  });
+}
+
 /** The window's height its content asks for: title bar, content, the body's padding, the border. */
 function measure(section: HTMLElement, header: HTMLElement, content: HTMLElement): number {
   const body = content.parentElement!;
@@ -109,6 +182,70 @@ export function WidgetWindow({ id, title, count, summary, alert, actions, headin
   const headerRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const actionsRef = useRef<HTMLSpanElement>(null);
+
+  // The window's own menu (right click or a long press on its title bar, Shift+F10 or the menu
+  // key): Hide it, as its switch in the widgets menu does, and what its title bar's buttons do.
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const hide = host?.hider?.(id);
+  const openMenu = (x: number, y: number) => {
+    // A button of its own that hides it ("Hide until it changes") is the Hide item already.
+    const own = headerItems(actionsRef.current).filter(
+      (i) => !(hide && i.kind !== 'separator' && 'label' in i && /^Hide\b/.test(i.label)),
+    );
+    const items: MenuItem[] = [
+      ...(hide
+        ? [{ kind: 'action', label: `Hide ${title}`, icon: <EyeOff />, onSelect: hide } as const]
+        : []),
+      ...(hide && own.length > 0 ? [{ kind: 'separator' } as const] : []),
+      ...own,
+    ];
+    if (items.length === 0) return false;
+    returnFocus.current = document.activeElement as HTMLElement | null;
+    setMenu({ x, y, items });
+    return true;
+  };
+  const closeMenu = () => {
+    setMenu(null);
+    // Back where the keyboard was, unless something else took the focus.
+    const back = returnFocus.current;
+    returnFocus.current = null;
+    requestAnimationFrame(() => {
+      if (back?.isConnected && (document.activeElement === document.body || !document.activeElement))
+        back.focus();
+    });
+  };
+  const longPress = useLongPress((_, x, y) => void openMenu(x, y));
+  const onHeaderContextMenu = (e: ReactMouseEvent) => {
+    // React passes events up through portals: only the title bar's own.
+    if (!e.currentTarget.contains(e.target as Node)) return;
+    e.preventDefault();
+    // A long press already opened it (Android also fires contextmenu for one).
+    if (longPress.fired() && menu) return;
+    longPress.cancel();
+    if (e.clientX === 0 && e.clientY === 0) {
+      const r = e.currentTarget.getBoundingClientRect();
+      openMenu(r.left + 8, r.bottom);
+    } else openMenu(e.clientX, e.clientY);
+  };
+  /** Shift+F10 or the menu key on the window or in its title bar: the menu under the title bar. */
+  const onMenuKey = (e: KeyboardEvent) => {
+    if (!((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') || e.defaultPrevented) return false;
+    const header = headerRef.current;
+    if (!header) return false;
+    e.preventDefault();
+    const r = header.getBoundingClientRect();
+    openMenu(r.left + 8, r.bottom);
+    return true;
+  };
+  const headerHandlers = {
+    onContextMenu: onHeaderContextMenu,
+    onKeyDown: (e: KeyboardEvent) => void onMenuKey(e),
+  };
+  const contextMenu =
+    menu &&
+    createPortal(<ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={closeMenu} />, document.body);
 
   const report = host?.report;
   useEffect(() => {
@@ -160,7 +297,9 @@ export function WidgetWindow({ id, title, count, summary, alert, actions, headin
       </div>
       {(actions || extra) && (
         <div className={styles.actions} data-no-drag>
-          {actions}
+          <span ref={actionsRef} className={styles.ownActions}>
+            {actions}
+          </span>
           {extra}
         </div>
       )}
@@ -179,8 +318,11 @@ export function WidgetWindow({ id, title, count, summary, alert, actions, headin
   if (!host)
     return (
       <section className={styles.plain} aria-label={title} data-widget={id}>
-        <header className={styles.titleBar}>{titleBar()}</header>
+        <header ref={headerRef} className={styles.titleBar} {...headerHandlers} {...longPress.handlers(id)}>
+          {titleBar()}
+        </header>
         {body}
+        {contextMenu}
       </section>
     );
 
@@ -188,7 +330,7 @@ export function WidgetWindow({ id, title, count, summary, alert, actions, headin
     if (host.open !== id) return null;
     return (
       <section className={styles.sheet} aria-label={title} data-widget={id} data-sheet>
-        <header className={styles.titleBar}>
+        <header ref={headerRef} className={styles.titleBar} {...headerHandlers} {...longPress.handlers(id)}>
           {titleBar(
             <IconButton
               size="sm"
@@ -200,6 +342,7 @@ export function WidgetWindow({ id, title, count, summary, alert, actions, headin
           )}
         </header>
         {body}
+        {contextMenu}
       </section>
     );
   }
@@ -275,6 +418,7 @@ export function WidgetWindow({ id, title, count, summary, alert, actions, headin
   // snapping, or a window by an edge could never leave it).
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.target !== e.currentTarget) return;
+    if (onMenuKey(e)) return;
     const step = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[e.key];
     if (!step) return;
     e.preventDefault();
@@ -301,10 +445,22 @@ export function WidgetWindow({ id, title, count, summary, alert, actions, headin
       onFocus={() => controller.raise(id)}
       onKeyDown={onKeyDown}
     >
-      <header ref={headerRef} className={styles.titleBar} onPointerDown={startDrag}>
+      <header
+        ref={headerRef}
+        className={styles.titleBar}
+        {...headerHandlers}
+        onPointerDown={(e) => {
+          longPress.handlers(id).onPointerDown(e);
+          startDrag(e);
+        }}
+        onPointerMove={longPress.handlers(id).onPointerMove}
+        onPointerUp={longPress.handlers(id).onPointerUp}
+        onPointerCancel={longPress.handlers(id).onPointerCancel}
+      >
         {titleBar()}
       </header>
       {body}
+      {contextMenu}
       <span id={hintId} className="sr-only">
         Arrow keys move the window, Shift and the arrow keys resize it. Double-click a corner to fit it to its
         content again.

@@ -13,6 +13,7 @@ import { useWidgetsLayout } from '../widgets/useWidgetsLayout';
 import { toMapView, VIEWS_AREA } from './format';
 import { useViews } from './useViews';
 import { WidgetsMenu } from '../widgets/WidgetsMenu';
+import { widgetSwitches } from '../widgets/widgetSwitches';
 import { QuickViewButtons, slotKey, useViewMenu } from './ViewSwitcher';
 
 // Radix measures, scrolls and captures the pointer in menus and selects, which jsdom cannot.
@@ -64,7 +65,11 @@ function Harness({
   return (
     <>
       {quick && <QuickViewButtons views={controller} />}
-      <WidgetsMenu controller={widgets} plugins={[]} shown onShownChange={() => {}} viewMenu={viewMenu} />
+      <WidgetsMenu
+        controller={widgets}
+        switches={widgetSwitches({ controller: widgets, plugins: [], shown: true, onShownChange: () => {} })}
+        viewMenu={viewMenu}
+      />
       {viewMenu.dialogs}
       <output data-testid="visible">{widgets.visible.join(',')}</output>
       <input aria-label="Notes" />
@@ -91,15 +96,20 @@ const openLayout = async () => {
 /** A quick slot in the open layout menu (opened first). */
 const slot = async (n: number) => {
   await openLayout();
-  return screen.findByRole('menuitem', { name: new RegExp(`^View ${n}:`) });
+  return screen.findByRole('menuitemradio', { name: new RegExp(`^View ${n}:`) });
 };
 const label = async (n: number) => (await slot(n)).getAttribute('aria-label');
 const pick = async (n: number) => fireEvent.click(await slot(n));
-/** All views ▸, opened with the keyboard as the menu allows. */
+/** A submenu (Views, Widgets, All views), opened with the keyboard as the menu allows. */
+const openSub = async (name: string) => {
+  const trigger = await screen.findByRole('menuitem', { name });
+  act(() => trigger.focus());
+  fireEvent.keyDown(trigger, { key: 'ArrowRight' });
+};
+/** Views ▸ All views ▸. */
 const openAllViews = async () => {
-  const all = await screen.findByRole('menuitem', { name: 'All views' });
-  act(() => all.focus());
-  fireEvent.keyDown(all, { key: 'ArrowRight' });
+  await openSub('Views');
+  await openSub('All views');
 };
 const closeMenu = async () => {
   if (screen.queryByRole('menu')) await userEvent.keyboard('{Escape}');
@@ -152,8 +162,13 @@ describe('views in the layout menu', () => {
     expect(visible()).toBe('info,signatures,structures,routes');
     expect((await slot(1)).hasAttribute('data-active')).toBe(true);
     expect((await slot(3)).hasAttribute('data-active')).toBe(false);
-    // The same menu switches single widgets.
-    expect(screen.getByRole('menuitemcheckbox', { name: 'Kills' })).toBeTruthy();
+    // Rows: the name, the slot on the right, the one on screen ticked.
+    expect((await slot(1)).getAttribute('aria-checked')).toBe('true');
+    expect((await slot(2)).getAttribute('aria-checked')).toBe('false');
+    expect((await slot(1)).textContent).toBe('Scan1');
+    // The same menu switches single widgets, in its Widgets submenu.
+    await openSub('Widgets');
+    expect(await screen.findByRole('menuitemcheckbox', { name: 'Kills' })).toBeTruthy();
   });
 
   it('answer Alt+1, Alt+2, Alt+3 by the key’s place, but not while typing or with other modifiers', () => {
@@ -223,7 +238,7 @@ describe('views in the layout menu', () => {
 
     // Back to the map's defaults, from All views.
     await openLayout();
-    await openAllViews();
+    await openSub('Views');
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Reset slots to the map’s defaults' }));
     await waitFor(async () => expect(await label(2)).toMatch(/^View 2: PvP/));
     expect(puts.preferences.at(-1)).toEqual({ [VIEWS_AREA]: expect.objectContaining({ pins: {} }) });
@@ -234,7 +249,8 @@ describe('views in the layout menu', () => {
     render();
     await pick(2);
     await openLayout();
-    await user.click(await screen.findByRole('menuitem', { name: 'Save the screen as a view…' }));
+    await openSub('Views');
+    await user.click(await screen.findByRole('menuitem', { name: 'Save the screen as a view' }));
     // Members do not publish.
     expect(screen.queryByRole('checkbox', { name: /Publish/ })).toBeNull();
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Hunting');
@@ -288,7 +304,8 @@ describe('views in the layout menu', () => {
     render(<Harness canPublish views={[]} />);
     await pick(1);
     await openLayout();
-    await user.click(await screen.findByRole('menuitem', { name: 'Save the screen as a view…' }));
+    await openSub('Views');
+    await user.click(await screen.findByRole('menuitem', { name: 'Save the screen as a view' }));
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Fleet scan');
     await user.click(screen.getByRole('checkbox', { name: /Publish to the map/ }));
     await user.click(screen.getByRole('combobox', { name: /quick slot/ }));

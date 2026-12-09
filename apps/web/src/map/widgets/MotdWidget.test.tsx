@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 import { buildPath, routes } from '@darkbeacon/shared';
@@ -16,6 +16,7 @@ import { MapWidgets } from './MapWidgets';
 import { MOTD_HIDDEN_KEY, motdFingerprint, useMotd } from './MotdWidget';
 import { useWidgetsLayout } from './useWidgetsLayout';
 import { WidgetsMenu } from './WidgetsMenu';
+import { widgetSwitches } from './widgetSwitches';
 
 // Radix measures, scrolls and captures the pointer in menus, which jsdom cannot.
 installFlowMocks();
@@ -69,7 +70,16 @@ function Harness({ initial, role = 'member' }: { initial?: string; role?: 'membe
   const state = useMotd(MAP_ID, motd, can.manage);
   return (
     <div style={{ position: 'relative', height: 900 }}>
-      <WidgetsMenu controller={controller} plugins={[]} shown onShownChange={() => {}} motd={state} />
+      <WidgetsMenu
+        controller={controller}
+        switches={widgetSwitches({
+          controller,
+          plugins: [],
+          shown: true,
+          onShownChange: () => {},
+          motd: state,
+        })}
+      />
       {/* The map's stream bringing someone else's message. */}
       <button type="button" onClick={() => setMotd('Moved to **Ops 2**')}>
         Someone changes it
@@ -105,6 +115,12 @@ const view = (props: Parameters<typeof Harness>[0]) =>
   );
 
 const motdWindow = () => screen.queryByRole('region', { name: 'Message of the day' });
+/** The layout menu's Widgets submenu, opened with the keyboard as the menu allows. */
+const openWidgets = async () => {
+  const trigger = await screen.findByRole('menuitem', { name: 'Widgets' });
+  act(() => trigger.focus());
+  fireEvent.keyDown(trigger, { key: 'ArrowRight' });
+};
 
 describe('the message of the day', () => {
   it('shows on entering the map with nothing selected, as Markdown with links opening in a new tab', async () => {
@@ -136,6 +152,7 @@ describe('the message of the day', () => {
     view({});
     expect(motdWindow()).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Widgets' }));
+    await openWidgets();
     await screen.findByRole('menuitemcheckbox', { name: 'Signatures' });
     expect(screen.queryByRole('menuitemcheckbox', { name: 'Message of the day' })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: /Write a message of the day/ })).toBeNull();
@@ -157,10 +174,12 @@ describe('the message of the day', () => {
 
     // Off and on again in the menu.
     await user.click(screen.getByRole('button', { name: 'Widgets' }));
+    await openWidgets();
     await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Message of the day' }));
     await user.keyboard('{Escape}');
     expect(motdWindow()).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Widgets' }));
+    await openWidgets();
     const item = await screen.findByRole('menuitemcheckbox', { name: 'Message of the day' });
     expect(item.getAttribute('aria-checked')).toBe('false');
     await user.click(item);
@@ -198,6 +217,7 @@ describe('the message of the day', () => {
     view({ role: 'manager' });
     expect(motdWindow()).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Widgets' }));
+    await openWidgets();
     await user.click(await screen.findByRole('menuitem', { name: /Write a message of the day/ }));
     const field = await within(motdWindow()!).findByRole('textbox', { name: 'Message of the day' });
     await user.type(field, '   ');

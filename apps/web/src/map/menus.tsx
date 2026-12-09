@@ -30,6 +30,7 @@ import {
   Copy,
   EyeOff,
   Hourglass,
+  LayoutGrid,
   LocateFixed,
   Lock,
   LockOpen,
@@ -596,6 +597,8 @@ export interface PaneMenuContext {
   onPaste?(): void;
   /** Opens "Tidy the chain"; absent when the viewer may not (map managers, own maps). */
   onTidy?(): void;
+  /** The widgets' switches, as the top bar's layout menu has them (`widgetMenuItems`). */
+  widgets?: MenuItem[];
 }
 
 export function paneMenu(ctx: PaneMenuContext): MenuItem[] {
@@ -642,6 +645,7 @@ export function paneMenu(ctx: PaneMenuContext): MenuItem[] {
         onSelect: ctx.onCenterOnMe,
       },
     ],
+    ctx.widgets ? [{ kind: 'submenu', label: 'Widgets', icon: <LayoutGrid />, items: ctx.widgets }] : [],
     paneSignatureItems(),
   );
 }
