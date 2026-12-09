@@ -1,16 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ConnectionDto, SiteCheckDto } from '@darkbeacon/shared';
 import { connectionFixture, signatureFixture, systemFixture } from '../../test/fixtures';
-import {
-  breakdownText,
-  connectionExpiry,
-  matchesCheck,
-  reachFrom,
-  runCheck,
-  validityBasis,
-  validityText,
-  type Expiry,
-} from './compute';
+import { connectionExpiry, matchesCheck, reachFrom, runCheck, type Expiry } from './compute';
 
 const HOUR = 3_600_000;
 const NOW = 100 * HOUR;
@@ -35,7 +26,6 @@ const connections: ConnectionDto[] = [
   connectionFixture('2-g', WH2, GATED, { type: 'gate' }),
   connectionFixture('8-x', WH8, HIDDEN),
 ];
-const names: Record<number, string> = { [WH1]: 'WH1', [WH2]: 'WH2', [WH8]: 'WH8' };
 
 /** Intel as the server gives it: first seen at `seen`, living `hours`. */
 const intel = (seen: number, hours: number, type: string | null = null) => ({
@@ -146,9 +136,6 @@ describe('site checks', () => {
         ],
       },
     ]);
-    expect(breakdownText(result, (b) => names[b]!)).toBe(
-      '3 in home, 8 at 1 jump (4 via WH1, 3 via WH2, 1 via WH8)',
-    );
     // Nearest first, then most sites; names as scanned.
     expect(result.systems.map((s) => [s.solarSystemId, s.count])).toEqual([
       [HOME, 3],
@@ -159,16 +146,12 @@ describe('site checks', () => {
     expect(result.systems[0]!.names).toHaveLength(2);
   });
 
-  it('looks only as far as the check says, and names a lone branch once', () => {
+  it('looks only as far as the check says', () => {
     expect(runCheck(check({ maxJumps: 0 }), reach, signatures).total).toBe(3);
     const far = runCheck(check({ maxJumps: 2 }), reach, signatures);
     expect(far.total).toBe(12);
-    expect(breakdownText(far, (b) => names[b]!)).toBe(
-      '3 in home, 8 at 1 jump (4 via WH1, 3 via WH2, 1 via WH8), 1 at 2 jumps via WH1',
-    );
     const none = runCheck(check({ group: 'relic' }), reach, signatures);
     expect(none).toMatchObject({ total: 0, distances: [], systems: [] });
-    expect(breakdownText(none, String)).toBe('');
   });
 });
 
@@ -208,24 +191,5 @@ describe('validity of a way', () => {
   it('says nothing without data, and nothing of stargates', () => {
     expect(connectionExpiry(hole(), undefined)).toBeNull();
     expect(connectionExpiry(hole({ type: 'gate' }), intel(NOW, 16))).toBeUndefined();
-  });
-
-  it('reads as hours with what it is based on', () => {
-    expect(validityText(NOW + 6.7 * HOUR, NOW)).toBe('~6h');
-    expect(validityText(NOW + 20 * 60_000, NOW)).toBe('<1h');
-    expect(validityText(NOW - 1, NOW)).toBe('closed');
-    const lifetime = connectionExpiry(hole(), intel(NOW - 10 * HOUR, 16, 'D845'))!;
-    expect(validityBasis(lifetime, 'WH1', NOW)).toBe(
-      'At most 6 h left on this way: the hole into WH1 was first seen 10 h ago and a D845 lives 16 h.',
-    );
-    expect(
-      validityBasis({ basis: 'eol', at: NOW + 3 * HOUR, markedAt: NOW - HOUR }, 'WH2', NOW, ['WH2']),
-    ).toBe(
-      'At most 3 h left on this way: the hole into WH2 was marked EOL 1 h ago (EOL lasts at most 4 h). ' +
-        'Critical mass on the hole into WH2: it may close sooner.',
-    );
-    expect(validityBasis(connectionExpiry(hole(), intel(NOW, 24))!, 'WH8', NOW)).toMatch(
-      /a hole between these classes lives 24 h/,
-    );
   });
 });

@@ -53,6 +53,7 @@ import { StructuresPeek } from './StructuresPeek';
 import { usePinnedWays } from './routes/pinnedWays';
 import { SystemNode, systemDisplayName, type PinnedWay, type SystemNodeType } from './SystemNode';
 import { exitSystems, withExit } from './exitTag';
+import { withSites } from './checks/sitesTag';
 import { useBookmarkLabels } from './useBookmarkLabels';
 import { useMapPreferences } from './useMapPreferences';
 import type { MapStore } from './useMapStore';
@@ -188,18 +189,8 @@ interface Props {
   highlight?: { systems: ReadonlySet<number>; connections: ReadonlySet<string> };
   /** Read-only previews: the system the view opens on, instead of the whole chain. */
   openOn?: number;
-  /**
-   * A way to show (a site check's result): its systems and connections stand out, everything
-   * else fades, and the view fits it once each time `key` changes.
-   */
-  path?: MapPath | null;
-}
-
-/** A way across the map to show, home first. */
-export interface MapPath {
-  key: string;
-  systems: ReadonlySet<number>;
-  connections: ReadonlySet<string>;
+  /** The viewer's site checks: per system that answers one, what its Sites tag says (`siteMarks`). */
+  siteMarks?: ReadonlyMap<number, string>;
 }
 
 /**
@@ -265,7 +256,7 @@ export function MapCanvas({
   presence,
   highlight,
   openOn,
-  path = null,
+  siteMarks,
 }: Props) {
   const { theme } = useTheme();
   const demo = useProviders({ enabled: !readOnly }).data?.demo ?? false;
@@ -422,8 +413,6 @@ export function MapCanvas({
           type: 'system',
           position: old?.dragging ? old.position : system.position,
           draggable: editable && !system.locked,
-          className:
-            (path && (path.systems.has(system.solarSystemId) ? styles.onPath : styles.offPath)) || undefined,
           ...(highlight ? { selected: highlight.systems.has(system.solarSystemId) } : {}),
           data: {
             mapId,
@@ -432,7 +421,11 @@ export function MapCanvas({
             // Labels in the map's order; Tags in the order they were set.
             systemLabels: systemLabels.filter((l) => system.systemLabelIds.includes(l.id)),
             tags: withExit(
-              system.labelIds.flatMap((l) => tagById.get(l) ?? []),
+              withSites(
+                system.labelIds.flatMap((l) => tagById.get(l) ?? []),
+                siteMarks?.get(system.solarSystemId),
+                labels,
+              ),
               exits.has(system.solarSystemId),
               labels,
             ),
@@ -477,7 +470,7 @@ export function MapCanvas({
     bookmarks,
     myLocation,
     highlight,
-    path,
+    siteMarks,
   ]);
 
   const holes = useMemo(
@@ -500,7 +493,6 @@ export function MapCanvas({
           source: String(c.source),
           target: String(c.target),
           selected: highlight ? highlight.connections.has(c.id) : selected.has(c.id),
-          className: path ? (path.connections.has(c.id) ? styles.onPath : styles.offPath) : undefined,
           data: {
             mapId,
             connection: c,
@@ -511,7 +503,7 @@ export function MapCanvas({
           },
         }));
     });
-  }, [state.connections, state.systems, universe, mapId, setEdges, traffic, highlight, holes, path]);
+  }, [state.connections, state.systems, universe, mapId, setEdges, traffic, highlight, holes]);
 
   /** Rectangles of the given nodes (all when omitted), as React Flow measured them. */
   const rectsOf = useCallback(
@@ -717,33 +709,6 @@ export function MapCanvas({
     if (at) centerOn(at, DEFAULT_ZOOM, false);
     else fitChain();
   }, [readOnly, loaded, nodes, fitChain, openOn, centerOfSystem, centerOn, highlight, rectsOf, rf, reopen]);
-
-  // A way someone asked to see (a site check's result): fitted once per way, kept clear of the
-  // widgets, never closer than the opening zoom.
-  const fittedPath = useRef<string | null>(null);
-  useEffect(() => {
-    if (!path) {
-      fittedPath.current = null;
-      return;
-    }
-    if (fittedPath.current === path.key || !loaded) return;
-    const bounds = boundsOf(rectsOf(new Set([...path.systems].map(String))));
-    const box = canvasRef.current?.getBoundingClientRect();
-    if (!bounds || !box) return;
-    fittedPath.current = path.key;
-    const phone = box.width < PHONE_WIDTH;
-    void rf.setViewport(
-      fitViewport(
-        bounds,
-        box,
-        phone
-          ? phonePadding(coveredBottom)
-          : { top: 80, right: coveredRight + 48, bottom: 56, left: Math.max(72, coveredLeft + 24) },
-        { minZoom: FIT_MIN_ZOOM, maxZoom: DEFAULT_ZOOM },
-      ),
-      { duration: 250 },
-    );
-  }, [path, loaded, rectsOf, rf, coveredLeft, coveredRight, coveredBottom]);
 
   const centerOnMe = useCallback(() => {
     const at = myLocation ? centerOfSystem(myLocation.solarSystemId) : null;

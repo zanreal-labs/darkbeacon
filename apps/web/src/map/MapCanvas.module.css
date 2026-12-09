@@ -23,25 +23,6 @@
   --xy-background-pattern-color: color-mix(in oklab, var(--dbk-color-canvas-grid) 55%, transparent);
 }
 
-/*
- * A way shown from a site check: its systems ringed in the accent and its connections as they
- * are; everything else fades back, so the way reads at a glance.
- */
-.canvas :global(.react-flow__node).offPath,
-.canvas :global(.react-flow__edge).offPath {
-  opacity: 0.32;
-  transition: opacity var(--dbk-motion-normal) var(--dbk-motion-easing);
-}
-
-.canvas :global(.react-flow__node).onPath::after {
-  content: '';
-  position: absolute;
-  inset: -4px;
-  border: 2px solid var(--dbk-color-accent);
-  border-radius: calc(var(--dbk-node-radius) + 3px);
-  pointer-events: none;
-}
-
 /* The node component draws its own box. */
 .canvas :global(.react-flow__node-system) {
   padding: 0;

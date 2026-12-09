@@ -1,5 +1,6 @@
 import {
   LIFETIME_MARK_HOURS,
+  SITE_CHECK_GROUP_LABEL,
   type ConnectionDto,
   type ConnectionIntelDto,
   type LifetimeMark,
@@ -287,80 +288,21 @@ export function runCheck(
 export const jumpsText = (jumps: number) => `${jumps} jump${jumps === 1 ? '' : 's'}`;
 
 /**
- * The breakdown in one line, as a pilot says it: "3 in home, 8 at 1 jump (4 via WH1, 3 via WH2,
- * 1 via WH8)". A distance reached through one branch only names it once ("2 at 2 jumps via WH1").
+ * "Gas within 2 jumps", "Combat named "Rampant" in home", "Sites named "Rampant" within 1 jump": a
+ * check as a pilot says it, the name part plainly a filter on the sites' names.
  */
-export function breakdownText(result: CheckResult, branchName: (branch: number) => string): string {
-  return result.distances
-    .map((d) => {
-      const head = d.jumps === 0 ? `${d.count} in home` : `${d.count} at ${jumpsText(d.jumps)}`;
-      if (d.branches.length === 0) return head;
-      if (d.branches.length === 1) return `${head} via ${branchName(d.branches[0]!.branch)}`;
-      return `${head} (${d.branches.map((b) => `${b.count} via ${branchName(b.branch)}`).join(', ')})`;
-    })
-    .join(', ');
+export function checkTitle(check: SiteCheckDto): string {
+  const where = check.maxJumps === 0 ? 'in home' : `within ${jumpsText(check.maxJumps)}`;
+  return `${checkWhat(check)} ${where}`;
+}
+
+/** What a check counts, without how far: "Gas", "Combat named "Rampant"", "Sites named "Vast"". */
+function checkWhat(check: SiteCheckDto): string {
+  const category = check.group ? SITE_CHECK_GROUP_LABEL[check.group] : 'Sites';
+  return check.name ? `${category} named "${check.name}"` : category;
 }
 
 /** Whether a hole (or a way) that can last until `expiresAt` is closed at `now`: its latest moment passed. */
 export function isClosed(expiresAt: number, now: number): boolean {
   return expiresAt - now <= 0;
-}
-
-/** The time left as a short mark: "~6h", "<1h", or "closed" once the latest moment has passed. */
-export function validityText(expiresAt: number, now: number): string {
-  const left = expiresAt - now;
-  if (isClosed(expiresAt, now)) return 'closed';
-  if (left < HOUR) return '<1h';
-  return `~${Math.floor(left / HOUR)}h`;
-}
-
-/** "45 min", "3 h", "1 d 2 h": how long ago or how long, roughly. */
-export function durationText(ms: number): string {
-  const minutes = Math.max(0, Math.round(ms / 60_000));
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h`;
-  const rest = hours % 24;
-  return `${Math.floor(hours / 24)} d${rest ? ` ${rest} h` : ''}`;
-}
-
-/**
- * What the validity mark is based on, in one or two sentences: the hole that closes first on the
- * way and why it closes then, and a hole at critical mass on the way, which may close sooner.
- */
-export function validityBasis(
-  expiry: Expiry,
-  hole: string,
-  now: number,
-  critical: readonly string[] = [],
-): string {
-  const lines: string[] = [];
-  const upTo = `At most ${durationText(expiry.at - now)} left on this way`;
-  switch (expiry.basis) {
-    case 'lifetime': {
-      const kind =
-        expiry.lifetimeFrom === 'type' && expiry.wormholeType
-          ? `a ${expiry.wormholeType} lives ${expiry.lifetimeHours} h`
-          : `a hole between these classes lives ${expiry.lifetimeHours} h`;
-      lines.push(
-        `${upTo}: the hole into ${hole} was first seen ${durationText(now - expiry.firstSeenAt)} ago and ${kind}.`,
-      );
-      break;
-    }
-    case 'eol':
-      lines.push(
-        `${upTo}: the hole into ${hole} was marked EOL ${durationText(now - expiry.markedAt)} ago (EOL lasts at most 4 h).`,
-      );
-      break;
-    case 'mark':
-      lines.push(
-        expiry.mark === 'expired'
-          ? `The hole into ${hole} was marked as closing ${durationText(now - expiry.markedAt)} ago.`
-          : `${upTo}: the hole into ${hole} was marked less than ${LIFETIME_MARK_HOURS[expiry.mark]} h left ${durationText(now - expiry.markedAt)} ago.`,
-      );
-      break;
-  }
-  if (critical.length > 0)
-    lines.push(`Critical mass on the hole into ${critical.join(', ')}: it may close sooner.`);
-  return lines.join(' ');
 }

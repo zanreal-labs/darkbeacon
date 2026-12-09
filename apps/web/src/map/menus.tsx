@@ -41,6 +41,7 @@ import {
   Plus,
   Puzzle,
   Route,
+  ScanSearch,
   Ship,
   Sparkles,
   Tags,
@@ -599,6 +600,8 @@ export interface PaneMenuContext {
   onTidy?(): void;
   /** The widgets' switches, as the top bar's layout menu has them (`widgetMenuItems`). */
   widgets?: MenuItem[];
+  /** Opens the viewer's site checks. */
+  onSiteChecks?(): void;
 }
 
 export function paneMenu(ctx: PaneMenuContext): MenuItem[] {
@@ -645,7 +648,21 @@ export function paneMenu(ctx: PaneMenuContext): MenuItem[] {
         onSelect: ctx.onCenterOnMe,
       },
     ],
-    ctx.widgets ? [{ kind: 'submenu', label: 'Widgets', icon: <LayoutGrid />, items: ctx.widgets }] : [],
+    [
+      ...(ctx.widgets
+        ? [{ kind: 'submenu', label: 'Widgets', icon: <LayoutGrid />, items: ctx.widgets } as const]
+        : []),
+      ...(ctx.onSiteChecks
+        ? [
+            {
+              kind: 'action',
+              label: 'Site checks',
+              icon: <ScanSearch />,
+              onSelect: ctx.onSiteChecks,
+            } as const,
+          ]
+        : []),
+    ],
     paneSignatureItems(),
   );
 }

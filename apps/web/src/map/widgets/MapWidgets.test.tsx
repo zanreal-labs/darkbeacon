@@ -472,6 +472,32 @@ describe('the map view', () => {
     expect(screen.queryByRole('region', { name: 'Routes' })).toBeNull();
   });
 
+  it('keeps site checks out of the widgets: no window, no switch, a dialog from the map’s menu', async () => {
+    view();
+    fireEvent.click(await node(WH));
+    await screen.findByRole('region', { name: 'Kills' });
+    expect(screen.queryByRole('region', { name: 'Site checks' })).toBeNull();
+    fireEvent.contextMenu(document.querySelector<HTMLElement>('.react-flow__pane')!, {
+      clientX: 300,
+      clientY: 300,
+    });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Widgets' }));
+    const sub = await screen.findByRole('menu', { name: 'Widgets' });
+    expect(within(sub).queryByRole('menuitemcheckbox', { name: 'Site checks' })).toBeNull();
+    fireEvent.click(screen.getAllByRole('menuitem', { name: 'Site checks' })[0]!);
+    expect(await screen.findByRole('dialog', { name: 'Site checks' })).toBeTruthy();
+    // A layout kept with the old window drops it.
+    expect(
+      parseLayout({
+        version: 2,
+        visible: null,
+        boxes: { checks: { x: 1, y: 1, w: 300, h: 200 } },
+        order: ['checks'],
+        caps: { checks: 300 },
+      }),
+    ).toEqual({ version: 2, visible: null, boxes: {}, order: [], caps: {} });
+  });
+
   it('shows and hides widgets from the map’s right-click menu, in step with the layout menu', async () => {
     view();
     fireEvent.click(await node(WH));
@@ -489,7 +515,6 @@ describe('the map view', () => {
       .map((i) => i.textContent);
     expect(names).toEqual([
       'Show widgets',
-      'Site checks',
       'System info',
       'Signatures',
       'Local',

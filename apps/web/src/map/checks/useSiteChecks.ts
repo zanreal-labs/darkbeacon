@@ -3,24 +3,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { normalizeSiteCheck, type ConnectionIntelDto, type SiteCheckDto } from '@darkbeacon/shared';
 import { homeSystem, type MapState } from '../mapState';
-import type { MapPath } from '../MapCanvas';
 import { useMapPreferences } from '../useMapPreferences';
-import { readStored, writeStored } from '../widgets/storage';
-import { connectionExpiry, reachFrom, runCheck, type CheckResult, type Reach } from './compute';
+import { connectionExpiry, reachFrom, runCheck, type CheckResult } from './compute';
 
-/** Opens the Site checks window from elsewhere (a signature's "Tracked"), shown again if hidden. */
+/** Opens the Site checks dialog from elsewhere (a signature's "Tracked"). */
 export const OPEN_SITE_CHECKS_EVENT = 'dbk:open-site-checks';
 
 export function openSiteChecks(): void {
   window.dispatchEvent(new CustomEvent(OPEN_SITE_CHECKS_EVENT));
 }
-
-/** Maps whose site checks window the viewer hid from the widgets menu (the checks stay saved). */
-export const CHECKS_HIDDEN_KEY = 'dbk-checks-hidden';
-
-const isIdList = (v: unknown): v is string[] => Array.isArray(v) && v.every((id) => typeof id === 'string');
-const readHidden = (): string[] =>
-  (typeof window === 'undefined' ? null : readStored(CHECKS_HIDDEN_KEY, isIdList)) ?? [];
 
 /** The time, once a minute: the ways' hours count down, and a hole that closes drops out of reach. */
 function useMinute(): number {
@@ -30,12 +21,6 @@ function useMinute(): number {
     return () => clearInterval(timer);
   }, []);
   return now;
-}
-
-/** One result the viewer picked: its way is shown on the map. */
-export interface CheckPick {
-  checkId: string;
-  solarSystemId: number;
 }
 
 export interface SiteChecksState {
@@ -49,35 +34,22 @@ export interface SiteChecksState {
   /** The viewer's own choice, null when following the map's home. */
   ownHome: number | null;
   mapHome: number | null;
-  reach: ReadonlyMap<number, Reach>;
-  /** When the checks were counted (once a minute): connections closed by then are left out. */
-  now: number;
-  /** Connection intel arrived (without it no way has a time). */
-  timed: boolean;
-  /**
-   * Whether the window shows: on for everyone (with no checks yet it invites the first one) until
-   * the viewer hides it from the widgets menu; always while writing one.
-   */
-  shown: boolean;
-  hidden: boolean;
+  /** The Site checks dialog (the map's right-click menu, a signature's "Tracked") is open. */
+  open: boolean;
+  setOpen(open: boolean): void;
   /** The editor for a new check is open. */
   adding: boolean;
   add(): void;
   stopAdding(): void;
-  hide(): void;
-  show(): void;
   save(checks: SiteCheckDto[]): Promise<void>;
   setHome(solarSystemId: number | null): Promise<void>;
-  picked: CheckPick | null;
-  pick(pick: CheckPick | null): void;
-  /** The picked result's way, for the canvas; null when nothing is picked or it is out of reach. */
-  path: MapPath | null;
 }
 
 /**
  * The viewer's site checks on a map: kept with their map preferences on the server, counted here
- * from the map as it is (systems, connections, signatures) and the connections' intel (for how long
- * each way stays open). `enabled: false` (public views) asks nothing and shows nothing.
+ * from the map as it is (systems, connections, signatures) and the connections' intel (a closed
+ * way reaches nothing). None until the viewer adds one; the results show on the map's systems, the
+ * checks are managed in a dialog. `enabled: false` (public views) asks nothing and shows nothing.
  */
 export function useSiteChecks({
   mapId,
@@ -123,38 +95,18 @@ export function useSiteChecks({
     [checks, reach, state.signatures],
   );
 
-  const [hiddenMaps, setHiddenMaps] = useState(readHidden);
+  // The dialog belongs to the map it was opened on.
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const open = enabled && openOn === mapId;
   useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === CHECKS_HIDDEN_KEY || e.key === null) setHiddenMaps(readHidden());
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
-  const hidden = hiddenMaps.includes(mapId);
-  useEffect(() => {
-    const onOpen = () => {
-      const next = readHidden().filter((id) => id !== mapId);
-      writeStored(CHECKS_HIDDEN_KEY, next);
-      setHiddenMaps(next);
-    };
+    const onOpen = () => setOpenOn(mapId);
     window.addEventListener(OPEN_SITE_CHECKS_EVENT, onOpen);
     return () => window.removeEventListener(OPEN_SITE_CHECKS_EVENT, onOpen);
   }, [mapId]);
-  const setHidden = useCallback(
-    (on: boolean) => {
-      const next = readHidden().filter((id) => id !== mapId);
-      if (on) next.push(mapId);
-      writeStored(CHECKS_HIDDEN_KEY, next);
-      setHiddenMaps(next);
-    },
-    [mapId],
-  );
 
   // The editor belongs to the map it was opened on.
   const [addingOn, setAddingOn] = useState<string | null>(null);
   const adding = enabled && addingOn === mapId;
-  const [picked, setPicked] = useState<CheckPick | null>(null);
 
   const save = useCallback(
     async (next: SiteCheckDto[]) => {
@@ -169,25 +121,6 @@ export function useSiteChecks({
     [update],
   );
 
-  // The picked way while its system still answers its check.
-  const pickedResult = picked
-    ? results
-        .find((r) => r.check.id === picked.checkId)
-        ?.systems.find((s) => s.solarSystemId === picked.solarSystemId)
-    : undefined;
-  const pickedReach = pickedResult?.reach;
-  const path = useMemo<MapPath | null>(
-    () =>
-      pickedReach
-        ? {
-            key: `${pickedReach.systems.join('>')}`,
-            systems: new Set(pickedReach.systems),
-            connections: new Set(pickedReach.connections),
-          }
-        : null,
-    [pickedReach],
-  );
-
   return {
     mapId,
     settled,
@@ -196,27 +129,18 @@ export function useSiteChecks({
     home,
     ownHome,
     mapHome,
-    reach,
-    now,
-    timed: intel !== undefined,
-    shown: enabled && (adding || !hidden),
-    hidden,
+    open,
+    setOpen: (on) => {
+      setOpenOn(on ? mapId : null);
+      if (!on) setAddingOn(null);
+    },
     adding,
     add: () => {
-      setHidden(false);
+      setOpenOn(mapId);
       setAddingOn(mapId);
     },
     stopAdding: () => setAddingOn(null),
-    hide: () => {
-      setAddingOn(null);
-      setPicked(null);
-      setHidden(true);
-    },
-    show: () => setHidden(false),
     save,
     setHome,
-    picked: pickedResult ? picked : null,
-    pick: setPicked,
-    path,
   };
 }
