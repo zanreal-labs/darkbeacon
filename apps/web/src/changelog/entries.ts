@@ -98,7 +98,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         items: [
           'Search in map settings.',
           'The Access tab lists roles first and the access rules last, with a filter.',
-          'Personal settings left map settings: Your theme on its own, Map view in the layout menu and Tracking from the character bar.',
+          'Your own settings moved out of map settings: Map view is in the layout menu and Tracking opens from the character bar.',
         ],
       },
       {
