@@ -62,6 +62,7 @@ import {
   type WebhookDto,
 } from '@darkbeacon/shared';
 import { api, ApiError } from '../lib/api';
+import { EVENT_GROUPS, eventsLabel } from '../lib/events';
 import {
   isPersonalSection,
   mapSettingsHref,
@@ -1062,24 +1063,6 @@ function TagSettings({ map }: { map: MapDto }) {
 }
 
 // ---- Webhooks ---------------------------------------------------------------------------------
-
-const EVENT_GROUPS = [
-  { value: 'system.*', label: 'Systems', hint: 'Added, changed, removed' },
-  { value: 'connection.*', label: 'Connections', hint: 'Added, changed, removed, passages' },
-  { value: 'signature.*', label: 'Signatures', hint: 'Added, changed, removed' },
-  { value: 'character.*', label: 'Characters', hint: 'Jumps, ships, online' },
-  { value: 'system_labels.changed', label: 'Labels', hint: 'The list of labels changed' },
-  { value: 'labels.changed', label: 'Tags', hint: 'The list of tags changed' },
-  { value: 'map.*', label: 'Map', hint: 'Settings changed' },
-  { value: 'access.*', label: 'Access', hint: 'Rules and roles' },
-  { value: 'ping.*', label: 'Pings', hint: 'Created and removed' },
-  { value: 'kill.*', label: 'Kills', hint: 'Ships and pods destroyed in the chain' },
-] as const;
-
-function eventsLabel(events: readonly string[]): string[] {
-  if (events.includes('*')) return ['All events'];
-  return events.map((e) => EVENT_GROUPS.find((g) => g.value === e)?.label ?? e);
-}
 
 function Webhooks({ map }: { map: MapDto }) {
   const queryClient = useQueryClient();

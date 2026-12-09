@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Copy } from 'lucide-react';
 import {
   routes,
   TELEMETRY_DOCS_URL,
@@ -10,6 +10,7 @@ import {
   type TelemetryStatusDto,
 } from '@darkbeacon/shared';
 import { api, ApiError } from '../lib/api';
+import { copyText } from '../lib/clipboard';
 import { relativeTime } from '../lib/time';
 import { telemetryClientKey } from '../shell/Telemetry';
 import { Badge, Button, Card, CardBody, CardHeader, ErrorState, Skeleton, Switch, useToast } from '../ui';
@@ -124,9 +125,24 @@ export function TelemetryCard() {
                 </dd>
               </div>
               <div className={settings.fact}>
-                <dt>Instance id</dt>
-                <dd className="mono" title={data.instanceId}>
-                  {data.instanceId}
+                <dt>Instance ID</dt>
+                <dd>
+                  <Button
+                    size="sm"
+                    icon={<Copy />}
+                    aria-label="Copy the instance ID"
+                    onClick={() =>
+                      void copyText(data.instanceId).then((ok) =>
+                        toast(
+                          ok
+                            ? { title: 'Instance ID copied', tone: 'success' }
+                            : { title: 'Could not copy', tone: 'danger' },
+                        ),
+                      )
+                    }
+                  >
+                    Copy
+                  </Button>
                 </dd>
               </div>
               <div className={settings.fact}>
@@ -160,7 +176,7 @@ export function TelemetryCard() {
                 </pre>
                 <p className={styles.label}>
                   Last {data.recent.length} sent
-                  {data.dropped > 0 ? ` (${data.dropped} dropped by the rate cap)` : ''}
+                  {data.dropped > 0 ? `, ${data.dropped} dropped by the rate cap` : ''}
                 </p>
                 {data.recent.length === 0 ? (
                   <p className={settings.rowMeta}>Nothing sent since the server started.</p>

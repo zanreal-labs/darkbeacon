@@ -43,6 +43,7 @@ import {
 import { discordKeys, GuildSelect, RoleSelect, useDiscordRoles } from '../components/pickers';
 import { accountImageOf } from '../lib/account';
 import { api, ApiError } from '../lib/api';
+import { eventsLabel } from '../lib/events';
 import { useInstance, useMaps } from '../lib/maps';
 import { instanceKey } from '../lib/session-keys';
 import { meKey, providersKey, useMe, useProviders } from '../lib/session';
@@ -302,8 +303,8 @@ function InstanceTab() {
 
 const SIGNAL_NAMES = { traces: 'Traces', metrics: 'Metrics', logs: 'Logs' } as const;
 const PROTOCOL_NAMES = {
-  'http/protobuf': 'HTTP (protobuf)',
-  'http/json': 'HTTP (JSON)',
+  'http/protobuf': 'Protobuf',
+  'http/json': 'JSON',
   grpc: 'gRPC',
 } as const;
 
@@ -1059,7 +1060,7 @@ function PluginsTab() {
                         </Badge>
                       ))}
                       {p.events.length > 0 && (
-                        <Badge variant="outline" title={p.events.join(', ')}>
+                        <Badge variant="outline" title={eventsLabel(p.events).join(', ')}>
                           {p.events.length} event{p.events.length === 1 ? '' : 's'}
                         </Badge>
                       )}
