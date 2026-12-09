@@ -810,7 +810,7 @@ export function MapView({
             chainHint={chainHint}
             canAdd={can.edit}
             focusToken={focus.search}
-            placeholder={addAt ? 'Add a system at the pointer…' : phone ? 'Find or add…' : undefined}
+            placeholder={addAt ? 'Add a system at the pointer…' : phone ? 'Search' : undefined}
             pins={{ has: systemMarks.isRoutePinned, toggle: systemMarks.togglePinnedRoute }}
           />
           <PinnedSystemsBar
