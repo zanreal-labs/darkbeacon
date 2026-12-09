@@ -450,23 +450,23 @@ describe('the map view', () => {
     expect(screen.queryByRole('region', { name: 'Signatures' })).toBeNull();
     expect(storedLayout()!.visible).not.toContain('signatures');
     expect(await layoutSwitch('Signatures')).toBe('false');
-    expect(await layoutSwitch('Local')).toBe('true');
+    expect(await layoutSwitch('Routes')).toBe('true');
   });
 
   it('opens a window’s menu with Shift+F10 or the menu key on its focused title bar', async () => {
     view();
     fireEvent.click(await node(WH));
-    const local = await screen.findByRole('region', { name: 'Local' });
-    act(() => local.focus());
-    fireEvent.keyDown(local, { key: 'F10', shiftKey: true });
+    const routes = await screen.findByRole('region', { name: 'Routes' });
+    act(() => routes.focus());
+    fireEvent.keyDown(routes, { key: 'F10', shiftKey: true });
     expect(
-      within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Hide Local' }),
+      within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Hide Routes' }),
     ).toBeTruthy();
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
-    fireEvent.keyDown(local, { key: 'ContextMenu' });
-    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Hide Local' }));
-    expect(screen.queryByRole('region', { name: 'Local' })).toBeNull();
+    fireEvent.keyDown(routes, { key: 'ContextMenu' });
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Hide Routes' }));
+    expect(screen.queryByRole('region', { name: 'Routes' })).toBeNull();
   });
 
   it('shows and hides widgets from the map’s right-click menu, in step with the layout menu', async () => {
