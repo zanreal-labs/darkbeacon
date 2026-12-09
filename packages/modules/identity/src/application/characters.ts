@@ -355,6 +355,23 @@ export class CharacterService {
       .map((c) => c.id);
   }
 
+  /**
+   * Every linked character of the instance with a working token: its affiliation and the scopes
+   * its grant holds (in one read, no secrets), for data kept per character, corporation or alliance.
+   */
+  async withGrants(): Promise<
+    Array<{ id: number; corporationId: number; allianceId: number | null; scopes: string[] }>
+  > {
+    const characters = (await this.deps.characters.listAll()).filter((c) => c.tokenValid);
+    const granted = await this.deps.characters.scopesOf(characters.map((c) => c.id));
+    return characters.map((c) => ({
+      id: c.id,
+      corporationId: c.corporationId,
+      allianceId: c.allianceId,
+      scopes: granted.get(c.id) ?? [],
+    }));
+  }
+
   /** ESI scopes the character's stored grant holds; empty without a working token. */
   async scopes(characterId: number): Promise<string[]> {
     const character = await this.deps.characters.findById(characterId);

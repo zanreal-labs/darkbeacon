@@ -3,6 +3,8 @@ import {
   esiHour,
   type ActivitySource,
   type Contact,
+  type ContactOwner,
+  type ContactPage,
   type ContactsSource,
   type NameResolver,
   type ResolvedName,
@@ -57,13 +59,20 @@ export class EsiPublicClient {
   async request(
     key: string,
     path: string,
-    init: { method?: 'GET' | 'POST'; body?: unknown; etag?: boolean; token?: string } = {},
+    init: {
+      method?: 'GET' | 'POST';
+      body?: unknown;
+      etag?: boolean;
+      token?: string;
+      /** An ETag the caller kept itself (sent as `If-None-Match`). */
+      ifNoneMatch?: string;
+    } = {},
   ): Promise<Answer> {
     const now = this.options.clock.now();
     const group = this.groups.get(key);
     const waitUntil = Math.max(this.blockedUntil, group ? (this.buckets.get(group) ?? 0) : 0);
     if (waitUntil > now) return { ok: false, retryAt: waitUntil, reason: 'rate limited' };
-    const etag = init.etag ? this.etags.get(path) : undefined;
+    const etag = init.ifNoneMatch ?? (init.etag ? this.etags.get(path) : undefined);
     let response: Response;
     try {
       response = await this.fetchFn(`${this.baseUrl}${path}`, {
@@ -299,37 +308,51 @@ export class EsiNameResolver implements NameResolver {
  * Contacts with standings: `GET /characters/{id}/contacts`, `/corporations/{id}/contacts` and
  * `/alliances/{id}/contacts` (scopes `esi-characters.read_contacts.v1`,
  * `esi-corporations.read_contacts.v1`, `esi-alliances.read_contacts.v1`; paged by `X-Pages`;
- * `[{contact_id, contact_type, standing}]`).
+ * `[{contact_id, contact_type, standing}]`; cached five minutes, with an ETag per page). Pages
+ * read before are asked with `If-None-Match`, and a 304 keeps the page as it was.
  */
 export class EsiContactsSource implements ContactsSource {
   constructor(private readonly client: EsiPublicClient) {}
 
   async contacts(
-    owner: { kind: 'character' | 'corporation' | 'alliance'; id: number },
+    owner: ContactOwner,
     accessToken: string,
-  ): Promise<SourceResult<Contact[]>> {
+    known: readonly ContactPage[] = [],
+  ): Promise<SourceResult<ContactPage[]>> {
     const plural = `${owner.kind === 'corporation' ? 'corporations' : owner.kind === 'alliance' ? 'alliances' : 'characters'}`;
     const key = `/${plural}/{id}/contacts`;
-    const result: Contact[] = [];
+    const result: ContactPage[] = [];
     let pages = 1;
     let nextAt = 0;
     for (let page = 1; page <= Math.min(pages, 20); page++) {
+      const before = known[page - 1];
       const answer = await this.client.request(key, `/${plural}/${owner.id}/contacts?page=${page}`, {
         token: accessToken,
+        ...(before?.etag ? { ifNoneMatch: before.etag } : {}),
       });
       if (!answer.ok) return answer;
-      if (answer.response.status === 404 || !answer.response.ok) {
-        await answer.response.body?.cancel();
-        return { ok: false, retryAt: answer.nextAt, reason: `HTTP ${answer.response.status}` };
+      const { response } = answer;
+      if (response.status === 304 && before) {
+        await response.body?.cancel();
+        pages = integer(response.headers.get('x-pages')) ?? (page === 1 ? known.length : pages);
+        nextAt = answer.nextAt;
+        result.push(before);
+        continue;
       }
-      pages = integer(answer.response.headers.get('x-pages')) ?? 1;
+      if (response.status === 404 || !response.ok) {
+        await response.body?.cancel();
+        return { ok: false, retryAt: answer.nextAt, reason: `HTTP ${response.status}` };
+      }
+      pages = integer(response.headers.get('x-pages')) ?? 1;
       nextAt = answer.nextAt;
-      const body = (await answer.response.json()) as unknown;
+      const body = (await response.json()) as unknown;
+      const contacts: Contact[] = [];
       for (const row of (Array.isArray(body) ? body : []).filter(isRecord)) {
         const contactId = id(row.contact_id);
         if (contactId !== null && typeof row.standing === 'number')
-          result.push({ id: contactId, standing: Math.max(-10, Math.min(10, row.standing)) });
+          contacts.push({ id: contactId, standing: Math.max(-10, Math.min(10, row.standing)) });
       }
+      result.push({ etag: response.headers.get('etag'), contacts });
     }
     return { ok: true, data: result, nextAt };
   }
