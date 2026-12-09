@@ -124,6 +124,13 @@
   animation: fade var(--dbk-motion-fast) var(--dbk-motion-easing);
 }
 
+/* A label and its shortcut's key chips, on one line. */
+.tooltipKeys {
+  display: inline-flex;
+  gap: var(--dbk-space-2);
+  align-items: center;
+}
+
 /* Hints for a pointer: a touch screen never shows them (a tap or the focus a closing menu gives back
    left one standing over the bar). The button's accessible name says the same. */
 @media (hover: none), (pointer: coarse) {

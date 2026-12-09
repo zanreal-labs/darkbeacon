@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
-import { routes, type AlertPresetDto } from '@darkbeacon/shared';
+import { routes, type AlertPresetDto, type UniverseSystemDto } from '@darkbeacon/shared';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../../test/setup';
 import { ToastProvider, TooltipProvider } from '../../ui';
 import { AlertButton, type AlertSystem } from './AlertComposer';
@@ -38,6 +38,17 @@ const preset = (id: string, over: Partial<AlertPresetDto>): AlertPresetDto => ({
   ...over,
 });
 
+const JITA: UniverseSystemDto = {
+  id: 30000142,
+  name: 'Jita',
+  regionName: 'The Forge',
+  constellationName: 'Kimotoro',
+  security: 0.95,
+  whClass: null,
+  statics: [],
+  effect: null,
+};
+
 let sent: Array<{ title: string; solarSystemId?: number | null; level?: string }> = [];
 setupMockServer(
   http.get(routes.notifications.presets.path, () =>
@@ -47,6 +58,8 @@ setupMockServer(
       preset('p3', { title: 'Form up in {system}', level: 'strategic' }),
     ]),
   ),
+  // The top bar's system search, which the pick bar shares: a system not on the map.
+  http.get(routes.universe.searchSystems.path, () => HttpResponse.json([JITA])),
   http.post(routes.notifications.send.path, async ({ request }) => {
     const body = (await request.json()) as { title: string };
     sent.push(body);
@@ -114,8 +127,10 @@ function counting() {
   };
 }
 
-const megaphone = () => screen.getByRole('button', { name: 'Alert the map (A)' });
-const row = (name: RegExp) => screen.findByRole('button', { name });
+const megaphone = () => screen.getByRole('button', { name: 'Ping' });
+/** A preset's row by its text, after the key chip that numbers it. */
+const row = (name: RegExp) =>
+  screen.findByRole('button', { name: (text) => name.test(text.replace(/^\d\s*/, '')) });
 
 describe('pinging in the fewest clicks', () => {
   it('a preset that needs no system: megaphone, preset. 2 clicks', async () => {
@@ -143,7 +158,7 @@ describe('pinging in the fewest clicks', () => {
     const user = counting();
     render();
     await user.click(megaphone());
-    await user.click(await row(/^Hostiles in \{system\}/));
+    await user.click(await row(/^Hostiles in system/));
     // The dialog stepped aside: a bar says what to do, the map is free.
     expect(await screen.findByText('Click a system on the map')).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -165,7 +180,7 @@ describe('pinging in the fewest clicks', () => {
     expect(await screen.findByText('Strategic ping sent to everyone')).toBeTruthy();
   });
 
-  it('"Ping about this system…": the system is known, the preset sends it. 2 clicks from the menu', async () => {
+  it('A system\'s "Ping": the system is known, the preset sends it. 2 clicks from the menu', async () => {
     const user = counting();
     render();
     // The menu's item (the first click) opens the dialog with the system asked about.
@@ -176,11 +191,40 @@ describe('pinging in the fewest clicks', () => {
   });
 });
 
+describe('pinging from the keyboard', () => {
+  it('A, 1, the system on the map: sent, with Undo', async () => {
+    const user = userEvent.setup();
+    render();
+    await user.keyboard('a');
+    await screen.findByRole('list', { name: 'Presets' });
+    await user.keyboard('1');
+    await screen.findByText('Click a system on the map');
+    await user.click(screen.getByText('Farm'));
+    await waitFor(() =>
+      expect(sent).toMatchObject([{ title: 'Hostiles in J130256', solarSystemId: 31000399 }]),
+    );
+    expect(await screen.findByRole('button', { name: 'Undo' })).toBeTruthy();
+  });
+
+  it('A, 1, Escape: nothing sent, back to the presets', async () => {
+    const user = userEvent.setup();
+    render();
+    await user.keyboard('a');
+    await screen.findByRole('list', { name: 'Presets' });
+    await user.keyboard('1');
+    await screen.findByText('Click a system on the map');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByText('Click a system on the map')).toBeNull();
+    expect(await screen.findByRole('dialog', { name: 'Ping' })).toBeTruthy();
+    expect(sent).toEqual([]);
+  });
+});
+
 describe('pinging about a signature', () => {
   it('opens "Custom message" written and about its system: the menu item, then Enter. 2 clicks', async () => {
     const user = userEvent.setup();
     render();
-    // The signature menu's "Ping about this signature…".
+    // The signature menu's "Ping".
     openAlertComposer({ solarSystemId: 31000399, message: { title: 'Gas site in Farm', body: 'GHZ-417' } });
     const title = await screen.findByRole('textbox', { name: 'What' });
     expect((title as HTMLInputElement).value).toBe('Gas site in Farm');
@@ -197,7 +241,7 @@ describe('picking a system on the map', () => {
     const user = userEvent.setup();
     render();
     await user.click(megaphone());
-    await user.click(await row(/^Hostiles in \{system\}/));
+    await user.click(await row(/^Hostiles in system/));
     await screen.findByText('Click a system on the map');
     // A press on a system starts nothing (no drag, no selection); a right click opens no menu.
     fireEvent.pointerDown(screen.getByText('Amamake'));
@@ -212,15 +256,15 @@ describe('picking a system on the map', () => {
     const user = userEvent.setup();
     render();
     await user.click(megaphone());
-    await user.click(await row(/^Hostiles in \{system\}/));
+    await user.click(await row(/^Hostiles in system/));
     await screen.findByText('Click a system on the map');
     await user.keyboard('{Escape}');
     expect(screen.queryByText('Click a system on the map')).toBeNull();
-    expect(await screen.findByRole('dialog', { name: 'Ping Home chain' })).toBeTruthy();
-    await user.click(await row(/^Hostiles in \{system\}/));
+    expect(await screen.findByRole('dialog', { name: 'Ping' })).toBeTruthy();
+    await user.click(await row(/^Hostiles in system/));
     await user.click(await screen.findByRole('button', { name: 'Cancel' }));
     expect(screen.queryByText('Click a system on the map')).toBeNull();
-    expect(await screen.findByRole('dialog', { name: 'Ping Home chain' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Ping' })).toBeTruthy();
     expect(sent).toEqual([]);
   });
 
@@ -234,6 +278,46 @@ describe('picking a system on the map', () => {
     await user.click(await screen.findByText('Amamake'));
     const dialog = await screen.findByRole('dialog', { name: 'Send this alert?' });
     expect(dialog.textContent).toContain('Hostiles in Amamake');
+    expect(sent).toEqual([]);
+  });
+
+  it('picks by searching, a system not on the map too, and never adds it', async () => {
+    const user = userEvent.setup();
+    render();
+    await user.click(megaphone());
+    await user.click(await row(/^Hostiles in system/));
+    const search = await screen.findByRole('combobox', { name: 'Search for a system to ping' });
+    expect((search as HTMLInputElement).placeholder).toBe('or search');
+    await user.type(search, 'Jit');
+    await user.click(await screen.findByRole('option', { name: /Jita/ }));
+    await waitFor(() => expect(sent).toMatchObject([{ title: 'Hostiles in Jita', solarSystemId: 30000142 }]));
+    expect(screen.queryByText('Click a system on the map')).toBeNull();
+  });
+
+  it('puts a searched system into a review', async () => {
+    const user = userEvent.setup();
+    render();
+    await user.click(megaphone());
+    await screen.findByRole('list', { name: 'Presets' });
+    await user.click(screen.getAllByRole('button', { name: 'Edit before sending' })[0]!);
+    await user.click(screen.getByRole('button', { name: 'Pick on map' }));
+    await user.type(await screen.findByRole('combobox', { name: 'Search for a system to ping' }), 'Jita');
+    await screen.findByRole('option', { name: /Jita/ });
+    await user.keyboard('{Enter}');
+    const dialog = await screen.findByRole('dialog', { name: 'Send this alert?' });
+    expect(dialog.textContent).toContain('Hostiles in Jita');
+    expect(sent).toEqual([]);
+  });
+
+  it('gives up on Escape while the search has the keyboard', async () => {
+    const user = userEvent.setup();
+    render();
+    await user.click(megaphone());
+    await user.click(await row(/^Hostiles in system/));
+    await user.type(await screen.findByRole('combobox', { name: 'Search for a system to ping' }), 'Am');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByText('Click a system on the map')).toBeNull();
+    expect(await screen.findByRole('dialog', { name: 'Ping' })).toBeTruthy();
     expect(sent).toEqual([]);
   });
 });

@@ -2,8 +2,11 @@
 
 import {
   createContext,
+  Fragment,
   useContext,
   useEffect,
+  useEffectEvent,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -12,11 +15,11 @@ import {
 } from 'react';
 import {
   ArrowLeft,
+  Check,
   Crosshair,
   MapPin,
   Megaphone,
   Pencil,
-  PencilLine,
   Plus,
   Settings2,
   Trash2,
@@ -24,6 +27,8 @@ import {
 } from 'lucide-react';
 import {
   ALERT_LEVEL_SEVERITY,
+  buildPath,
+  routes,
   ALERT_PRESET_SYSTEM,
   ALERT_PRESET_TITLE_MAX,
   DEFAULT_ALERT_PRESETS,
@@ -35,12 +40,14 @@ import {
   renderAlertPreset,
   type AlertLevel,
   type AlertPresetDto,
+  type CharacterPresenceDto,
   type MeDto,
   type PingFields,
   type SaveAlertPresetInput,
   type SendAlertRequest,
 } from '@darkbeacon/shared';
-import { ApiError } from '../../lib/api';
+import { useQuery } from '@tanstack/react-query';
+import { api, ApiError } from '../../lib/api';
 import { useCachedData } from '../../lib/maps';
 import { meKey } from '../../lib/session-keys';
 import { CopySystemName } from '../copy/CopySystemName';
@@ -55,16 +62,19 @@ import {
   Field,
   IconButton,
   Input,
-  Segmented,
+  Kbd,
+  SearchPicker,
   Select,
   SkeletonRows,
   Textarea,
   useToast,
+  type PickerOption,
 } from '../../ui';
 import {
   OPEN_ALERT_EVENT,
   useAlertPresetCommands,
   useAlertPresets,
+  useMapFcs,
   type AlertComposerRequest,
   type OpenAlertDetail,
 } from './api';
@@ -78,17 +88,11 @@ export interface AlertSystem {
   name: string;
 }
 
-/** The two levels, peacetime first: the quiet one is the default. */
-export const LEVEL_OPTIONS: Array<{ value: AlertLevel; label: string }> = [
-  { value: 'peacetime', label: 'Peacetime' },
-  { value: 'strategic', label: 'Strategic' },
+/** The two levels, peacetime first (the quiet one is the default), and what each does. */
+const LEVELS: Array<{ value: AlertLevel; label: string; line: string }> = [
+  { value: 'peacetime', label: 'Peacetime', line: 'In the bell and as a push' },
+  { value: 'strategic', label: 'Strategic', line: "On everyone's map for 5 minutes" },
 ];
-
-/** What each level does, in one line under the choice. */
-export const LEVEL_TEXT: Record<AlertLevel, string> = {
-  peacetime: 'In the bell and as a push, like any notification.',
-  strategic: "Opens on every viewer's map for 5 minutes and stays first in the bell.",
-};
 
 export type PresetShape = Pick<AlertPresetDto, 'title' | 'message' | 'level' | 'requiresSystem'> & {
   fields?: PingFields | undefined;
@@ -133,7 +137,7 @@ if (typeof window !== 'undefined') {
  * Doctrine) and who it reaches at which level; a preset that needs a system starts with the
  * selected one (or the one whose menu asked) and puts its real name in. A custom message is the
  * list's last row, and the presets are kept from the same place. The bell's "Ping" and a system's
- * "Ping about this system" open it too: always the same modal, centred on wider screens and a
+ * or a signature's "Ping" open it too: always the same modal, centred on wider screens and a
  * bottom sheet on phones, the focus inside it while it is open and back where it came from after.
  */
 export function AlertButton({
@@ -150,8 +154,17 @@ export function AlertButton({
   const [asked, setAsked] = useState<number | null>(null);
   // Back from picking a system for a preset's review: that review, with the system picked.
   const [resume, setResume] = useState<PresetShape | null>(null);
-  // A message to start from (a signature's "Ping about this signature…"): Custom message, filled in.
+  // A message to start from (a signature's "Ping"): Custom message, filled in.
   const [message, setMessage] = useState<AlertComposerRequest['message'] | null>(null);
+  // A system picked through the pick bar's search that is not on the map: offered with the others.
+  const [offMap, setOffMap] = useState<AlertSystem | null>(null);
+  const choices = useMemo(
+    () =>
+      offMap && !systems.some((s) => s.solarSystemId === offMap.solarSystemId)
+        ? [offMap, ...systems]
+        : systems,
+    [offMap, systems],
+  );
   const toast = useToast();
   const pingNow = usePingNow(mapId);
   const pick = (request: PickRequest) => {
@@ -167,6 +180,7 @@ export function AlertButton({
           });
           return;
         }
+        setOffMap(system);
         setAsked(system.solarSystemId);
         setResume(request.preset);
         setOpen(true);
@@ -204,6 +218,7 @@ export function AlertButton({
       setAsked(detail.solarSystemId ?? null);
       setMessage(detail.message ?? null);
       setResume(null);
+      setOffMap(null);
       setOpen(true);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -248,7 +263,8 @@ export function AlertButton({
         ref={button}
         variant="inverse"
         className={className}
-        label="Alert the map (A)"
+        label="Ping"
+        shortcut="A"
         tooltipSide="bottom"
         icon={<Megaphone />}
         aria-haspopup="dialog"
@@ -256,6 +272,7 @@ export function AlertButton({
           opener.current = { from: button.current, returnFocus: null, system: null };
           setAsked(null);
           setMessage(null);
+          setOffMap(null);
           setOpen(true);
         }}
       />
@@ -289,7 +306,7 @@ export function AlertButton({
             <AlertComposer
               mapId={mapId}
               mapName={mapName}
-              systems={systems}
+              systems={choices}
               initialSystem={asked ?? selected}
               canStrategic={canStrategic}
               isFc={isFc}
@@ -317,8 +334,8 @@ export interface PickRequest {
   then: 'send' | 'confirm';
 }
 
-/** For whom an empty FC field is the sender: an FC of the map. */
-const FcContext = createContext(false);
+/** The map the composer pings, and whether the sender is one of its FCs (an empty FC is them). */
+const ComposerContext = createContext<{ mapId: string; isFc: boolean }>({ mapId: '', isFc: false });
 
 /**
  * The composer, with as few taps as can be: a preset goes out on its tap (the system selected on
@@ -328,9 +345,9 @@ const FcContext = createContext(false);
  */
 export function AlertComposer(props: ComposerProps) {
   return (
-    <FcContext.Provider value={props.isFc ?? false}>
+    <ComposerContext.Provider value={{ mapId: props.mapId, isFc: props.isFc ?? false }}>
       <ComposerSteps {...props} />
-    </FcContext.Provider>
+    </ComposerContext.Provider>
   );
 }
 
@@ -353,7 +370,6 @@ type ComposerProps = {
 
 function ComposerSteps({
   mapId,
-  mapName,
   systems,
   initialSystem,
   canStrategic = true,
@@ -404,6 +420,32 @@ function ComposerSteps({
       onClick={() => go({ kind: 'confirm', preset })}
     />
   );
+  // Keys 1 to 9 pick the rows in their order (Custom message after the presets), as a tap would;
+  // never while typing.
+  const numbered: Array<() => void> =
+    step.kind === 'pick' && !presets.isPending && !presets.isError
+      ? [
+          ...(presets.isSuccess && (presets.data ?? []).length === 0
+            ? DEFAULT_ALERT_PRESETS
+            : (presets.data ?? [])
+          ).map((p) => () => choose(p)),
+          () => go({ kind: 'custom' }),
+        ].slice(0, 9)
+      : [];
+  const onNumber = useEffectEvent((e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || !/^[1-9]$/.test(e.key)) return;
+    const el = e.target as HTMLElement | null;
+    if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return;
+    const run = numbered[Number(e.key) - 1];
+    if (!run) return;
+    e.preventDefault();
+    run();
+  });
+  // Captured: the dialog keeps its keys from the map below it.
+  useEffect(() => {
+    window.addEventListener('keydown', onNumber, true);
+    return () => window.removeEventListener('keydown', onNumber, true);
+  }, []);
   const failed = (what: string) => (e: unknown) =>
     toast({
       title: what,
@@ -415,7 +457,6 @@ function ComposerSteps({
     case 'confirm':
       return (
         <Confirm
-          mapName={mapName}
           preset={step.preset}
           systems={systems}
           system={system}
@@ -440,7 +481,6 @@ function ComposerSteps({
     case 'custom':
       return (
         <CustomAlert
-          mapName={mapName}
           systems={systems}
           initial={initialMessage}
           solarSystemId={initialMessage ? (chosen?.solarSystemId ?? null) : null}
@@ -506,7 +546,7 @@ function ComposerSteps({
       // Every map starts with the defaults; once all are removed they come back as examples.
       const examples = presets.isSuccess && list.length === 0;
       return (
-        <Panel title={`Ping ${mapName}`}>
+        <Panel title="Ping">
           {presets.isPending ? (
             <SkeletonRows count={3} avatar={false} />
           ) : (
@@ -527,7 +567,7 @@ function ComposerSteps({
                 {presets.isError
                   ? null
                   : examples
-                    ? DEFAULT_ALERT_PRESETS.map((example) => (
+                    ? DEFAULT_ALERT_PRESETS.map((example, i) => (
                         <Row key={example.title} level={example.level}>
                           <button
                             type="button"
@@ -535,7 +575,11 @@ function ComposerSteps({
                             disabled={send.pending}
                             onClick={() => choose(example)}
                           >
-                            <RowBody preset={example} system={example.requiresSystem ? chosen : null} />
+                            <RowBody
+                              preset={example}
+                              system={example.requiresSystem ? chosen : null}
+                              number={i + 1}
+                            />
                           </button>
                           <span className={styles.rowActions}>
                             {review(example)}
@@ -549,7 +593,7 @@ function ComposerSteps({
                           </span>
                         </Row>
                       ))
-                    : list.map((p) => (
+                    : list.map((p, i) => (
                         <Row key={p.id} level={p.level}>
                           <button
                             type="button"
@@ -557,14 +601,20 @@ function ComposerSteps({
                             disabled={send.pending}
                             onClick={() => choose(p)}
                           >
-                            <RowBody preset={p} system={p.requiresSystem ? chosen : null} />
+                            <RowBody preset={p} system={p.requiresSystem ? chosen : null} number={i + 1} />
                           </button>
                           <span className={styles.rowActions}>{review(p)}</span>
                         </Row>
                       ))}
                 <Row>
                   <button type="button" className={styles.rowMain} onClick={() => go({ kind: 'custom' })}>
-                    <RowText icon={<PencilLine />} title="Custom message" body="Write your own" />
+                    <RowText
+                      icon={
+                        <RowNumber number={(examples ? DEFAULT_ALERT_PRESETS.length : list.length) + 1} />
+                      }
+                      title="Custom message"
+                      body="Write your own"
+                    />
                   </button>
                 </Row>
               </ul>
@@ -621,8 +671,8 @@ function RowText({
   marks,
 }: {
   icon: ReactNode;
-  title: string;
-  body?: string | undefined;
+  title: ReactNode;
+  body?: ReactNode;
   marks?: ReactNode;
 }) {
   return (
@@ -639,14 +689,45 @@ function RowText({
   );
 }
 
-/** A preset as a row: its title (with the system filled in when there is one) and its message. */
-function RowBody({ preset, system }: { preset: PresetShape; system: AlertSystem | null }) {
+/** A row's key (1 to 9) as a chip, in the level's colour; past 9 a dot of that colour. */
+function RowNumber({ number, level }: { number: number | undefined; level?: AlertLevel }) {
+  return number !== undefined && number <= 9 ? (
+    <Kbd>{number}</Kbd>
+  ) : (
+    <span className={styles.dot} data-level={level} />
+  );
+}
+
+/** A title with "{system}" still in it: the place shown as a muted "system", never the braces. */
+function WithPlace({ title }: { title: string }) {
+  const parts = title.split(ALERT_PRESET_SYSTEM);
+  return parts.map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 && <span className={styles.placeholder}>system</span>}
+      {part}
+    </Fragment>
+  ));
+}
+
+/**
+ * A preset as a row: its number (the key that picks it), its title (with the system filled in when
+ * there is one) and its message.
+ */
+function RowBody({
+  preset,
+  system,
+  number,
+}: {
+  preset: PresetShape;
+  system: AlertSystem | null;
+  number?: number;
+}) {
   const shown = system ? renderAlertPreset(preset, system) : { title: preset.title, body: preset.message };
   return (
     <RowText
-      icon={<span className={styles.dot} data-level={preset.level} />}
-      title={shown.title}
-      body={shown.body}
+      icon={<RowNumber number={number} level={preset.level} />}
+      title={<WithPlace title={shown.title} />}
+      body={shown.body ? <WithPlace title={shown.body} /> : undefined}
       marks={
         <>
           {preset.level === 'strategic' && <span className={styles.strategicTag}>Strategic</span>}
@@ -674,30 +755,33 @@ function AddExample({ onAdd }: { onAdd(): Promise<void> }) {
   );
 }
 
-/** Peacetime or strategic, with what the chosen one does. */
+/** Peacetime or strategic: two cards, the chosen one filled (red for strategic) with a check. */
 function LevelChoice({ value, onChange }: { value: AlertLevel; onChange(level: AlertLevel): void }) {
+  const id = useId();
   return (
-    <div className={styles.level} data-level={value}>
-      <Segmented
-        aria-label="Level"
-        value={value}
-        onValueChange={(v) => onChange(v as AlertLevel)}
-        options={LEVEL_OPTIONS}
-      />
-      <span className={styles.levelText}>{LEVEL_TEXT[value]}</span>
+    <div className={styles.levels} role="radiogroup" aria-label="Level">
+      {LEVELS.map((l) => (
+        <button
+          key={l.value}
+          type="button"
+          role="radio"
+          aria-checked={value === l.value}
+          aria-label={l.label}
+          aria-describedby={`${id}-${l.value}`}
+          className={styles.levelCard}
+          data-level={l.value}
+          onClick={() => onChange(l.value)}
+        >
+          <span className={styles.levelName}>
+            {l.label}
+            {value === l.value && <Check aria-hidden />}
+          </span>
+          <span id={`${id}-${l.value}`} className={styles.levelLine}>
+            {l.line}
+          </span>
+        </button>
+      ))}
     </div>
-  );
-}
-
-/** Who gets an alert, said where it is sent. */
-function Reach({ mapName, level }: { mapName: string; level: AlertLevel }) {
-  return (
-    <p className={styles.reach}>
-      <Megaphone aria-hidden />
-      {level === 'strategic'
-        ? `Everyone who can open ${mapName}: it appears on every viewer's map, and in the bell and on their devices.`
-        : `Everyone who can open ${mapName} gets it in the bell, and as a push on devices with notifications on.`}
-    </p>
   );
 }
 
@@ -746,8 +830,8 @@ function DetailsForm({
 }) {
   const me = useCachedData<MeDto | null>(meKey);
   // Left empty, an FC's ping is theirs; anyone else's has no FC.
-  const fc = useContext(FcContext);
-  const main = fc ? me?.characters.find((c) => c.id === me.account.mainCharacterId)?.name : undefined;
+  const { isFc } = useContext(ComposerContext);
+  const main = isFc ? me?.characters.find((c) => c.id === me.account.mainCharacterId)?.name : undefined;
   const options = useMemo(
     () => [
       { value: NO_FORMUP, label: 'None' },
@@ -761,13 +845,7 @@ function DetailsForm({
   return (
     <div className={styles.details}>
       <Field label="FC">
-        <Input
-          size="sm"
-          value={value.fc}
-          maxLength={PING_FC_MAX}
-          placeholder={main ?? ''}
-          onChange={(e) => onChange({ ...value, fc: e.target.value })}
-        />
+        <FcPicker value={value.fc} placeholder={main ?? ''} onChange={(fc) => onChange({ ...value, fc })} />
       </Field>
       <Field label="Formup">
         <Select
@@ -782,7 +860,7 @@ function DetailsForm({
           size="sm"
           value={value.comms}
           maxLength={PING_COMMS_MAX}
-          placeholder="Op 1, https://…"
+          placeholder="Op 1 or a link"
           onChange={(e) => onChange({ ...value, comms: e.target.value })}
         />
       </Field>
@@ -795,6 +873,62 @@ function DetailsForm({
         />
       </Field>
     </div>
+  );
+}
+
+/** A name the FC picker offers; `typed` is free text as written ("Use ..."). */
+type FcOption = PickerOption & { typed?: string };
+
+/**
+ * The FC as a plain list of names while typing: the map's FCs first, then its characters, and
+ * whatever was typed for anyone else. Arrows move, Enter picks.
+ */
+function FcPicker({
+  value,
+  placeholder,
+  onChange,
+}: {
+  value: string;
+  placeholder: string;
+  onChange(fc: string): void;
+}) {
+  const { mapId } = useContext(ComposerContext);
+  const fcs = useMapFcs(mapId || null);
+  const people = useQuery({
+    queryKey: ['presence', mapId],
+    queryFn: () => api<CharacterPresenceDto[]>(buildPath(routes.tracking.characters.path, { mapId })),
+    enabled: !!mapId,
+    staleTime: 30_000,
+    retry: false,
+  });
+  const names = useMemo(
+    () => [...new Set([...(fcs.data ?? []).map((f) => f.name), ...(people.data ?? []).map((c) => c.name)])],
+    [fcs.data, people.data],
+  );
+  const search = async (text: string) => {
+    const typed = text.trim().slice(0, PING_FC_MAX);
+    const q = typed.toLowerCase();
+    const options: FcOption[] = names
+      .filter((n) => n.toLowerCase().includes(q))
+      .slice(0, 8)
+      .map((n) => ({ key: n, label: n }));
+    if (typed && !names.some((n) => n.toLowerCase() === q))
+      options.push({ key: `typed:${typed}`, label: `Use "${typed}"`, typed });
+    return { options };
+  };
+  return (
+    <SearchPicker<FcOption>
+      value={value ? { key: value, label: value } : null}
+      onChange={(o) => onChange(o ? (o.typed ?? o.label) : '')}
+      search={search}
+      cacheKey={['ping-fc', mapId, names]}
+      minLength={0}
+      debounce={0}
+      placeholder={placeholder}
+      clearLabel="Another FC"
+      empty="No one by that name"
+      aria-label="FC"
+    />
   );
 }
 
@@ -812,7 +946,6 @@ function SendError({ error }: { error: string | null }) {
  * level (the preset's own first), and who gets it.
  */
 function Confirm({
-  mapName,
   preset,
   systems,
   system,
@@ -824,7 +957,6 @@ function Confirm({
   onSend,
   onPickOnMap,
 }: {
-  mapName: string;
   preset: PresetShape;
   systems: readonly AlertSystem[];
   system: number | null;
@@ -853,6 +985,7 @@ function Confirm({
   return (
     <Panel title="Send this alert?" onBack={onBack}>
       <div className={styles.body}>
+        {canStrategic && <LevelChoice value={level} onChange={setLevel} />}
         {preset.requiresSystem && (
           <div className={styles.systemField}>
             <div className={styles.systemChosen}>
@@ -884,27 +1017,28 @@ function Confirm({
           </div>
         )}
         <div className={styles.preview} data-level={level}>
-          <span className={styles.previewTitle}>{missing ? preset.title : alert.title}</span>
-          {alert.body && <span className={styles.previewBody}>{alert.body}</span>}
+          <span className={styles.previewTitle}>
+            {missing ? <WithPlace title={preset.title} /> : alert.title}
+          </span>
+          {alert.body && (
+            <span className={styles.previewBody}>
+              <WithPlace title={alert.body} />
+            </span>
+          )}
         </div>
         <DetailsForm value={details} onChange={setDetails} systems={systems} />
-        {canStrategic && <LevelChoice value={level} onChange={setLevel} />}
-        <Reach mapName={mapName} level={level} />
         <SendError error={error} />
       </div>
       <div className={styles.footer}>
-        <Button size="sm" variant="ghost" onClick={onBack}>
-          Back
-        </Button>
         <Button
           size="sm"
-          variant={level === 'strategic' ? 'danger' : 'primary'}
+          variant="primary"
           icon={<Megaphone />}
           disabled={missing || !!commsError(details)}
           loading={busy}
           onClick={() => onSend(level, fieldsOf(details))}
         >
-          {level === 'strategic' ? 'Send strategic ping' : 'Send alert'}
+          Ping
         </Button>
       </div>
     </Panel>
@@ -913,7 +1047,6 @@ function Confirm({
 
 /** A message of one's own, at either level, with the same details as a preset. */
 function CustomAlert({
-  mapName,
   systems,
   initial,
   solarSystemId = null,
@@ -923,7 +1056,6 @@ function CustomAlert({
   onBack,
   onSend,
 }: {
-  mapName: string;
   systems: readonly AlertSystem[];
   /** Written already (a signature's ping); still the pilot's to change. */
   initial?: AlertComposerRequest['message'] | undefined;
@@ -955,6 +1087,7 @@ function CustomAlert({
   return (
     <Panel title="Custom message" onBack={onBack}>
       <form className={styles.body} onSubmit={submit}>
+        {canStrategic && <LevelChoice value={level} onChange={setLevel} />}
         <Field label="What">
           <Input
             value={title}
@@ -968,22 +1101,17 @@ function CustomAlert({
           <Textarea value={body} maxLength={500} rows={3} onChange={(e) => setBody(e.target.value)} />
         </Field>
         <DetailsForm value={details} onChange={setDetails} systems={systems} />
-        {canStrategic && <LevelChoice value={level} onChange={setLevel} />}
-        <Reach mapName={mapName} level={level} />
         <SendError error={error} />
         <div className={styles.footer}>
-          <Button type="button" size="sm" variant="ghost" onClick={onBack}>
-            Back
-          </Button>
           <Button
             type="submit"
             size="sm"
-            variant={level === 'strategic' ? 'danger' : 'primary'}
+            variant="primary"
             icon={<Megaphone />}
             disabled={!title.trim() || !!commsError(details)}
             loading={busy}
           >
-            {level === 'strategic' ? 'Send strategic ping' : 'Send alert'}
+            Ping
           </Button>
         </div>
       </form>
@@ -1028,6 +1156,7 @@ function PresetEditor({
   return (
     <Panel title={preset ? 'Edit preset' : 'New preset'} onBack={onCancel}>
       <form className={styles.body} onSubmit={(e) => void submit(e)}>
+        <LevelChoice value={level} onChange={setLevel} />
         <Field label="Title" hint={`${ALERT_PRESET_SYSTEM} puts in the system's name`}>
           <Input
             value={title}
@@ -1041,7 +1170,6 @@ function PresetEditor({
           <Textarea value={message} maxLength={400} rows={3} onChange={(e) => setMessage(e.target.value)} />
         </Field>
         <DetailsForm value={details} onChange={setDetails} systems={systems} />
-        <LevelChoice value={level} onChange={setLevel} />
         <Checkbox
           checked={requiresSystem}
           onCheckedChange={(on) => setRequiresSystem(on === true)}
@@ -1072,7 +1200,7 @@ function RemovePreset({ preset, onRemove }: { preset: AlertPresetDto; onRemove()
     <>
       <IconButton
         size="sm"
-        label="Remove preset…"
+        label="Remove preset"
         tooltipSide="left"
         icon={<Trash2 />}
         onClick={() => setConfirming(true)}

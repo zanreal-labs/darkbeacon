@@ -37,18 +37,15 @@ export function useLiveAlerts(mapId: string) {
 /**
  * Strategic pings, open on the map for their first five minutes: under the top bar, in the middle
  * where the widgets do not stand, newest on top, three at most and "+N" for the rest. Each says
- * what (title, message) and one line of what is set (its system: a click centres the map, Copy on
- * hover; FC, doctrine, comms; the time in EVE time); its X closes it for good in this browser.
+ * what (title, message) and what is set, a piece to a line (its place: a click centres the map,
+ * Copy after it; FC, doctrine, comms; the time in EVE time); its X closes it for good in this browser.
  * Peacetime pings stay in the bell.
  */
 export function PingBanners({
   mapId,
-  systemName,
   onSelectSystem,
 }: {
   mapId: string;
-  /** How the map names a system, and its real name; null when it is not on the map. */
-  systemName(solarSystemId: number): { shown: string; name: string } | null;
   onSelectSystem(solarSystemId: number): void;
 }) {
   useLiveAlerts(mapId);
@@ -94,7 +91,7 @@ export function PingBanners({
             <p className={styles.bannerTitle}>{ping.title}</p>
             {ping.body && <p className={styles.bannerBody}>{ping.body}</p>}
             <footer className={styles.bannerMeta}>
-              <PingMeta ping={ping} now={now} systemName={systemName} onSystem={onSelectSystem} copy />
+              <PingMeta ping={ping} now={now} mapId={mapId} onSystem={onSelectSystem} copy />
             </footer>
           </article>
         );

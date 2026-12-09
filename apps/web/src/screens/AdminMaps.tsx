@@ -167,7 +167,7 @@ export function AdminMapsTab() {
                     </MenuTrigger>
                     <MenuContent>
                       <MenuItem icon={<UserRound />} onSelect={() => setHandover(m)}>
-                        Hand over…
+                        Hand over
                       </MenuItem>
                       {m.deletedAt === null ? (
                         <MenuItem icon={<Trash2 />} tone="danger" onSelect={() => setTrashing(m)}>
@@ -180,7 +180,7 @@ export function AdminMapsTab() {
                           </MenuItem>
                           <MenuSeparator />
                           <MenuItem icon={<Trash2 />} tone="danger" onSelect={() => setPurging(m)}>
-                            Delete for good…
+                            Delete for good
                           </MenuItem>
                         </>
                       )}

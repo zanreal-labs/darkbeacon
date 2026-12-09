@@ -14,7 +14,7 @@ export function linkedMapItems(
     return [
       {
         kind: 'action',
-        label: `Also on ${maps[0]!.name}…`,
+        label: `Also on ${maps[0]!.name}`,
         icon: <MapIcon />,
         onSelect: () => open(maps[0]!),
       },
@@ -25,7 +25,7 @@ export function linkedMapItems(
       label: 'Also on',
       icon: <MapIcon />,
       hint: String(maps.length),
-      items: maps.map((m) => ({ kind: 'action', label: `${m.name}…`, onSelect: () => open(m) })),
+      items: maps.map((m) => ({ kind: 'action', label: m.name, onSelect: () => open(m) })),
     },
   ];
 }

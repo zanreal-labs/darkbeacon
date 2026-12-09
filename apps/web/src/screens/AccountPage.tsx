@@ -403,7 +403,7 @@ function Sessions() {
           Sign out here
         </Button>
         <Button variant="danger" onClick={() => setConfirmAll(true)}>
-          Sign out everywhere…
+          Sign out everywhere
         </Button>
       </CardFooter>
       <ConfirmDialog

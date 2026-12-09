@@ -10,6 +10,7 @@ import {
   type LinkedMapDto,
   type MapDto,
   type MapSummaryDto,
+  type PlaceMap,
   type StreamSnapshotDto,
   type UniverseSystemDto,
 } from '@darkbeacon/shared';
@@ -46,6 +47,8 @@ import { RollingCalculator } from '../map/connection/RollingCalculator';
 import type { ConnectionTraffic } from '../map/ConnectionEdge';
 import { systemDisplayName } from '../map/SystemNode';
 import { homeSystem } from '../map/mapState';
+import { useBookmarkLabels } from '../map/useBookmarkLabels';
+import { useMapPreferences } from '../map/useMapPreferences';
 import { useMapStore } from '../map/useMapStore';
 import { useUndoShortcut } from '../map/undo/useUndoShortcut';
 import { useSignatureUndoBridge } from '../map/undo/signatureBridge';
@@ -57,6 +60,7 @@ import { LinkedMapPreview } from '../map/linked/LinkedMapPreview';
 import { usePingCommands, usePings } from '../map/pings/api';
 import { AlertButton, type AlertSystem } from '../map/alerts/AlertComposer';
 import { usePickSystem } from '../map/alerts/PickSystem';
+import { useShowPlaceMap } from '../map/alerts/pingPlaces';
 import { PingBanners } from '../map/alerts/PingBanners';
 import { CENTRE_SYSTEM_EVENT, openAlertComposer, useIsFc } from '../map/alerts/api';
 import { EditSystemDialog } from '../map/widgets/EditSystemDialog';
@@ -478,8 +482,28 @@ export function MapView({
     return () => window.removeEventListener(CENTRE_SYSTEM_EVENT, onCentre);
   }, []);
 
+  // Pings name their place with the way from home, in the labels the map shows (the bell too).
+  const { preferences: mapPreferences } = useMapPreferences(map.id);
+  const bookmarkLabels = useBookmarkLabels({ state, universe, systemLabels, preferences: mapPreferences });
+  const placeMap = useMemo(
+    (): PlaceMap => ({
+      systems: [...state.systems.values()],
+      connections: [...state.connections.values()],
+      systemLabels,
+      nameOf: (id) => universe.get(id)?.name,
+      bookmarkOf: (id) => bookmarkLabels.get(id),
+    }),
+    [state.systems, state.connections, systemLabels, universe, bookmarkLabels],
+  );
+  useShowPlaceMap(map.id, placeMap);
+
   // A ping's system picked with a click on the map (the composer steps aside meanwhile).
-  const { start: startPick, picking, attach: attachPick, bar: pickBar } = usePickSystem(alertSystems);
+  const {
+    start: startPick,
+    picking,
+    attach: attachPick,
+    bar: pickBar,
+  } = usePickSystem(alertSystems, searchEntries);
 
   // "Select the system you jump into": a jump of one of the viewer's characters selects where it lands.
   const lastSeen = useRef(new Map<number, number | null>());
@@ -943,13 +967,7 @@ export function MapView({
 
         {pickBar}
 
-        <PingBanners
-          mapId={map.id}
-          systemName={(id) =>
-            state.systems.has(id) ? { shown: endName(id), name: universe.get(id)?.name ?? endName(id) } : null
-          }
-          onSelectSystem={(id) => select(id, true)}
-        />
+        <PingBanners mapId={map.id} onSelectSystem={(id) => select(id, true)} />
 
         <MapWidgets
           mapId={map.id}

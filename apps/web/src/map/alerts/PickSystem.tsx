@@ -1,8 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { UniverseSystemDto } from '@darkbeacon/shared';
 import { Crosshair } from 'lucide-react';
 import { Button } from '../../ui';
+import { AddSystemSearch, type OnMapEntry } from '../AddSystemSearch';
 import type { AlertSystem } from './AlertComposer';
 import styles from './alerts.module.css';
 
@@ -17,9 +19,14 @@ const NODE = '.react-flow__node';
  * Picking a ping's system with a click on the map: while it lasts a slim bar under the top bar
  * says so with Cancel, a system under the pointer or finger is outlined, and a click or tap on one
  * picks it. Panning and zooming the map still work; nothing else on it does (no selecting, no
- * dragging, no context menu). Escape or Cancel gives up. `attach` is the map page's ref.
+ * dragging, no context menu). The bar also searches, with the top bar's search (`entries` are the
+ * map's systems as it finds them): a result picks that system, on the map or not, and never adds
+ * it. Escape or Cancel gives up. `attach` is the map page's ref.
  */
-export function usePickSystem(systems: readonly AlertSystem[]): {
+export function usePickSystem(
+  systems: readonly AlertSystem[],
+  entries: readonly OnMapEntry[] = [],
+): {
   start(handlers: PickHandlers): void;
   picking: boolean;
   attach(page: HTMLDivElement | null): void;
@@ -32,6 +39,20 @@ export function usePickSystem(systems: readonly AlertSystem[]): {
     setHandlers(null);
     handlers?.onCancel();
   };
+  const choose = (system: AlertSystem) => {
+    setHandlers(null);
+    handlers?.onPick(system);
+  };
+  const onMap = useMemo(() => new Set(systems.map((s) => s.solarSystemId)), [systems]);
+  // A system off the map goes by its real name.
+  const found = (system: UniverseSystemDto) =>
+    choose(
+      systems.find((s) => s.solarSystemId === system.id) ?? {
+        solarSystemId: system.id,
+        label: system.name,
+        name: system.name,
+      },
+    );
 
   useEffect(() => {
     if (!handlers || !page) return;
@@ -79,9 +100,22 @@ export function usePickSystem(systems: readonly AlertSystem[]): {
   }, [handlers, page, systems]);
 
   const bar = handlers ? (
-    <div className={styles.pickBar} role="status">
+    <div className={styles.pickBar} role="group" aria-label="Pick the ping's system">
       <Crosshair aria-hidden />
-      <span>Click a system on the map</span>
+      <span role="status">Click a system on the map</span>
+      <AddSystemSearch
+        compact
+        className={styles.pickSearch}
+        label="Search for a system to ping"
+        placeholder="or search"
+        onMap={onMap}
+        entries={entries}
+        onPick={found}
+        onFind={(id) => {
+          const system = systems.find((s) => s.solarSystemId === id);
+          if (system) choose(system);
+        }}
+      />
       <Button size="sm" variant="ghost" onClick={cancel}>
         Cancel
       </Button>

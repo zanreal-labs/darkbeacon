@@ -168,12 +168,12 @@ export function SignatureSettingsMenu({ can }: { can: { edit: boolean } }) {
           )}
           {can.edit && (
             <MenuItem icon={<Link2 />} onSelect={() => setOnLink(true)}>
-              When you link a signature…
+              When you link a signature
             </MenuItem>
           )}
           <MenuSeparator />
           <MenuItem icon={<BookOpen />} onSelect={() => openWormholeReference()}>
-            Wormhole types…
+            Wormhole types
           </MenuItem>
         </MenuContent>
       </Menu>

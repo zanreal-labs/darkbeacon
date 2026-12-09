@@ -865,7 +865,7 @@ function SystemRouteMenu({
   if (canEdit && target.known)
     items.push(
       { kind: 'separator' },
-      { kind: 'action', label: 'Alert me when a route opens to here…', icon: <Bell />, onSelect: onWatch },
+      { kind: 'action', label: 'Alert me when a route opens to here', icon: <Bell />, onSelect: onWatch },
     );
   if (onMap)
     items.push({ kind: 'separator' }, { kind: 'action', label: 'Show on the map', onSelect: onShow });

@@ -49,7 +49,7 @@ describe('ContextMenu', () => {
       within(root)
         .getAllByRole('menuitem')
         .map((b) => b.textContent),
-    ).toEqual(['StatusUnknown', 'Labels', 'Rename…', 'Copy name', 'Remove from map']);
+    ).toEqual(['StatusUnknown', 'Labels', 'Rename', 'Copy name', 'Remove from map']);
     expect(
       within(root)
         .getByRole('menuitem', { name: /Status/ })
@@ -128,12 +128,12 @@ describe('ContextMenu', () => {
 
   it('edits a name inline: Enter saves, Escape goes back to the row', async () => {
     const { spy, onClose } = open();
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Rename…' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
 
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Rename…' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Rename' }), ' Home {Enter}');
     expect(spy).toHaveBeenCalledWith('rename:Home');
     expect(onClose).toHaveBeenCalledOnce();
@@ -143,7 +143,7 @@ describe('ContextMenu', () => {
     const { spy, onClose } = open();
     await userEvent.click(screen.getByRole('menuitem', { name: 'Labels' }));
     const labels = screen.getByRole('menu', { name: 'Labels' });
-    await userEvent.click(within(labels).getByRole('menuitem', { name: 'Custom label…' }));
+    await userEvent.click(within(labels).getByRole('menuitem', { name: 'Custom label' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Custom label' }), 'bait{Enter}');
     expect(spy).toHaveBeenCalledWith('custom:bait');
     expect(onClose).toHaveBeenCalledOnce();

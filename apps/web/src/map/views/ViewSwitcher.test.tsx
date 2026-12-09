@@ -125,7 +125,7 @@ describe('quick views in the top bar on a desktop', () => {
   it("are buttons like the bar's others, the view on screen pressed, and the layout button has no badge", async () => {
     render(<Harness quick />);
     const quick = (n: number) => screen.getByRole('button', { name: new RegExp(`^View ${n}:`) });
-    expect(quick(1).getAttribute('aria-label')).toBe('View 1: Scan (Alt+1)');
+    expect(quick(1).getAttribute('aria-label')).toBe('View 1: Scan');
     await userEvent.click(quick(3));
     expect(visible()).toBe('info,connections,local');
     expect([1, 2, 3].map((n) => quick(n).getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);

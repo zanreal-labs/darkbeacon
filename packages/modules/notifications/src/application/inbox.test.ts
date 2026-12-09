@@ -297,6 +297,8 @@ describe('the bell', () => {
     clock.advance(1_000);
     const named = await inbox.alert(account('alice'), 'A', { title: 'Form up', fields: { fc: 'Sonreir' } });
     expect(named.fields).toEqual({ fc: 'Sonreir' });
+    // Who sent it is the sender, whoever leads.
+    expect(named.author).toBe('Pilot alice');
     const none = await inbox.alert(account('mia'), 'A', { title: 'Hostiles' });
     expect(none.fields).toEqual({ fc: 'Pilot mia' });
     const nobody = await inbox.alert(account('alice'), 'A', { title: 'Hostiles' });

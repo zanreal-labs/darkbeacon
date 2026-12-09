@@ -454,7 +454,7 @@ function ValueMappings({
   return (
     <details className={styles.mappings}>
       <summary>
-        Write values as… {Object.keys(values).length > 0 && `(${Object.keys(values).length} changed)`}
+        Write values as {Object.keys(values).length > 0 && `(${Object.keys(values).length} changed)`}
       </summary>
       <div className={styles.mappingGrid}>
         {(Object.entries(BOOKMARK_MAPPABLE_VALUES) as [string, readonly string[]][]).map(

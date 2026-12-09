@@ -330,7 +330,7 @@ describe('routes section', () => {
     expect(screen.queryByRole('list', { name: 'Route alerts' })).toBeNull();
     await userEvent.click(within(list).getAllByRole('button', { name: 'Route actions' })[0]!);
     await userEvent.click(
-      await screen.findByRole('menuitem', { name: 'Alert me when a route opens to here…' }),
+      await screen.findByRole('menuitem', { name: 'Alert me when a route opens to here' }),
     );
 
     // The Alerts tab, with the form for Jita.

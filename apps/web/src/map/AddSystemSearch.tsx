@@ -7,7 +7,7 @@ import { cssVar } from '@darkbeacon/theme-sdk';
 import { Pin, Search } from 'lucide-react';
 import { api } from '../lib/api';
 import { systemClass } from '../lib/universe';
-import { Kbd } from '../ui';
+import { cx, Kbd, Tooltip } from '../ui';
 import styles from './AddSystemSearch.module.css';
 
 /**
@@ -46,6 +46,14 @@ interface Props {
   placeholder?: string;
   /** Pinned systems (their jumps show in the top bar): a pin on each row toggles it. */
   pins?: { has(id: number): boolean; toggle(id: number): void };
+  /** The input's accessible name, when it is not the top bar's search. */
+  label?: string;
+  /**
+   * A small search inside another bar (picking a ping's system): no `/` key, which stays the top
+   * bar's, and a shorter list, clear of a phone's keyboard.
+   */
+  compact?: boolean;
+  className?: string;
 }
 
 type Row =
@@ -100,6 +108,9 @@ export function AddSystemSearch({
   focusToken = 0,
   placeholder,
   pins,
+  label,
+  compact = false,
+  className,
 }: Props) {
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
@@ -118,6 +129,7 @@ export function AddSystemSearch({
 
   // `/` focuses the search from anywhere on the map, like most dense tools.
   useEffect(() => {
+    if (compact) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
@@ -127,7 +139,7 @@ export function AddSystemSearch({
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, []);
+  }, [compact]);
 
   const results = useQuery({
     queryKey: ['universe-search', query],
@@ -179,7 +191,7 @@ export function AddSystemSearch({
 
   const searching = results.isFetching || query !== text.trim();
   return (
-    <div className={styles.search}>
+    <div className={cx(styles.search, className)} data-compact={compact || undefined}>
       <Search className={styles.icon} aria-hidden />
       <input
         ref={inputRef}
@@ -189,7 +201,7 @@ export function AddSystemSearch({
         aria-expanded={showList}
         aria-controls={listId}
         aria-activedescendant={rows[active] ? `${listId}-${rows[active].key}` : undefined}
-        aria-label={canAdd ? 'Search systems to add' : 'Find a system on the map'}
+        aria-label={label ?? (canAdd ? 'Search systems to add' : 'Find a system on the map')}
         placeholder={placeholder ?? (canAdd ? 'Find or add a system…' : 'Find a system…')}
         value={text}
         onChange={(e) => {
@@ -198,7 +210,7 @@ export function AddSystemSearch({
         }}
         onKeyDown={onKeyDown}
       />
-      {!text && (
+      {!text && !compact && (
         <span className={styles.hint} aria-hidden>
           <Kbd>/</Kbd>
         </span>
@@ -256,17 +268,19 @@ export function AddSystemSearch({
                   </button>
                 )}
                 {onPickHere && row.kind === 'universe' && !onMap.has(id) && (
-                  <button
-                    type="button"
-                    className={styles.here}
-                    title={`${hereLabel} (Shift+Enter)`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      pick(row, true);
-                    }}
-                  >
-                    {hereLabel}
-                  </button>
+                  <Tooltip content={hereLabel} shortcut="Shift+Enter">
+                    <button
+                      type="button"
+                      className={styles.here}
+                      aria-keyshortcuts="Shift+Enter"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        pick(row, true);
+                      }}
+                    >
+                      {hereLabel}
+                    </button>
+                  </Tooltip>
                 )}
               </li>
             );

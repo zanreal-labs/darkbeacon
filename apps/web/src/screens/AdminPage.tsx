@@ -856,12 +856,12 @@ function PeopleTab() {
                           </MenuItem>
                         ) : (
                           <MenuItem icon={<Ban />} tone="danger" onSelect={() => setDisabling(a)}>
-                            Disable…
+                            Disable
                           </MenuItem>
                         )}
                         {isOwner && (
                           <MenuItem icon={<Crown />} onSelect={() => setHandover(a)}>
-                            Make owner…
+                            Make owner
                           </MenuItem>
                         )}
                       </MenuContent>

@@ -3,6 +3,7 @@
 import { useCallback, useState, type ComponentProps, type ReactNode } from 'react';
 import { DropdownMenu as D } from 'radix-ui';
 import { Check, ChevronRight } from 'lucide-react';
+import { KbdGroup } from './Badge';
 import { cx } from './cx';
 import { DismissContext, mergeRefs, useDismissOnOutsidePress } from './dismiss';
 import styles from './overlay.module.css';
@@ -77,7 +78,7 @@ export function MenuItem({
     <>
       {icon}
       <span>{children}</span>
-      {shortcut && <kbd className={styles.shortcut}>{shortcut}</kbd>}
+      {shortcut && <KbdGroup className={styles.shortcut} keys={shortcut} />}
     </>
   );
   // A plain link (full page navigation, e.g. OAuth); for app routes use onSelect + navigate.

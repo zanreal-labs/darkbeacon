@@ -141,7 +141,7 @@ describe('system menu', () => {
     expect(rows(sub(items, 'Tags'))).toEqual(['Scouted', 'Rolling']);
   });
 
-  it('gives managers Lock, "Manage labels…" and "Manage tags…" at the bottom of their submenus', () => {
+  it('gives managers Lock, "Manage labels" and "Manage tags" at the bottom of their submenus', () => {
     const { items } = system('manager');
     expect(rows(items)).toContain('Lock');
     expect(rows(sub(items, 'Labels'))).toEqual([
@@ -150,9 +150,9 @@ describe('system menu', () => {
       'WH1',
       'WH2 — Static to high-sec',
       '—',
-      'Manage labels…',
+      'Manage labels',
     ]);
-    expect(rows(sub(items, 'Tags'))).toEqual(['Scouted', 'Rolling', '—', 'Manage tags…']);
+    expect(rows(sub(items, 'Tags'))).toEqual(['Scouted', 'Rolling', '—', 'Manage tags']);
   });
 
   it('labels: the custom label first, toggles, Clear and Remove only when there is something', () => {
@@ -331,7 +331,7 @@ describe('connection menu', () => {
       '—',
       'Dangerous',
       'Mass saved',
-      'Link signatures…',
+      'Link signatures',
       '—',
       'Remove connection',
     ]);
@@ -460,16 +460,16 @@ describe('pane menu', () => {
       'Fit chain',
       'Center on me',
       '—',
-      'Wormhole types…',
+      'Wormhole types',
     ]);
     const member = paneMenu({ ...ctx, can: mapPermissions('member') });
     expect(rows(member)).toEqual([
-      'Add system here…',
+      'Add system here',
       '—',
       'Fit chain',
       'Center on me',
       '—',
-      'Wormhole types…',
+      'Wormhole types',
     ]);
     pick(member, 'Fit chain');
     expect(ctx.onFitChain).toHaveBeenCalledOnce();
@@ -488,13 +488,13 @@ describe('pane menu', () => {
     expect(rows(items)).toEqual([
       'Undo removed J123456',
       '—',
-      'Add system here…',
+      'Add system here',
       'Paste systems here',
       '—',
       'Fit chain',
       'Center on me',
       '—',
-      'Wormhole types…',
+      'Wormhole types',
     ]);
     pick(items, 'Undo removed J123456');
     expect(onUndo).toHaveBeenCalledOnce();
@@ -558,16 +558,14 @@ describe('system menu links and pings', () => {
     const onPing = vi.fn();
     const onCancelRally = vi.fn();
     const plain = system('member', {}, { ping: { onPing, onCancelRally } }).items;
-    expect(rows(plain)).toContain('Ping about this system…');
+    expect(rows(plain)).toContain('Ping');
     expect(rows(plain)).not.toContain('Call a rally here');
-    pick(plain, 'Ping about this system…');
+    pick(plain, 'Ping');
     expect(onPing).toHaveBeenCalledOnce();
     // Viewers cannot alert the map.
-    expect(rows(system('viewer', {}, { ping: { onPing } }).items)).not.toContain('Ping about this system…');
+    expect(rows(system('viewer', {}, { ping: { onPing } }).items)).not.toContain('Ping');
     // Nor members, on a map whose admins keep pings for managers.
-    expect(rows(system('member', {}, { ping: { onPing, canPing: false } }).items)).not.toContain(
-      'Ping about this system…',
-    );
+    expect(rows(system('member', {}, { ping: { onPing, canPing: false } }).items)).not.toContain('Ping');
 
     const rally = {
       id: 'p1',

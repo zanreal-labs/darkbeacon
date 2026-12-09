@@ -104,7 +104,7 @@ export const OPEN_ALERT_EVENT = 'dbk:alert-map';
 
 /** What opens the composer: the system it is about, and a message of one's own to start from. */
 export interface AlertComposerRequest {
-  /** The system it is about (a system's or a signature's "Ping about this…"). */
+  /** The system it is about (a system's or a signature's "Ping"). */
   solarSystemId?: number;
   /** Opens "Custom message" with these filled in (a signature's ping). */
   message?: { title: string; body?: string };

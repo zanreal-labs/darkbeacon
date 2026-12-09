@@ -1729,7 +1729,7 @@ function ShareButton({
         <MenuTrigger asChild>{trigger()}</MenuTrigger>
         <MenuContent align="end">
           <MenuItem onSelect={() => void share()}>Route for pilots</MenuItem>
-          <MenuItem onSelect={() => setQuoting(true)}>Freight quote for a client…</MenuItem>
+          <MenuItem onSelect={() => setQuoting(true)}>Freight quote for a client</MenuItem>
         </MenuContent>
       </Menu>
       <FreightShareDialog

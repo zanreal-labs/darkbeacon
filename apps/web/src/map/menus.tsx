@@ -260,7 +260,7 @@ function labelsMenu(
             ]
           : []),
         ...(manage
-          ? [{ kind: 'action', label: 'Manage labels…', onSelect: ctx.onManageLabels! } satisfies MenuItem]
+          ? [{ kind: 'action', label: 'Manage labels', onSelect: ctx.onManageLabels! } satisfies MenuItem]
           : []),
       ],
     ),
@@ -277,7 +277,7 @@ export function systemMenu(ctx: SystemMenuContext): MenuItem[] {
   if (can.edit && ctx.onEdit)
     edit.push({
       kind: 'action',
-      label: 'Edit…',
+      label: 'Edit',
       icon: <Pencil />,
       shortcut: 'Double-click',
       onSelect: ctx.onEdit,
@@ -321,7 +321,7 @@ export function systemMenu(ctx: SystemMenuContext): MenuItem[] {
                   : [...system.labelIds, t.id],
               }),
           })),
-          manageTags ? [{ kind: 'action', label: 'Manage tags…', onSelect: ctx.onManageTags! }] : [],
+          manageTags ? [{ kind: 'action', label: 'Manage tags', onSelect: ctx.onManageTags! }] : [],
         ),
       });
     }
@@ -618,7 +618,7 @@ export function paneMenu(ctx: PaneMenuContext): MenuItem[] {
     undo,
     [
       ...(ctx.can.edit
-        ? [{ kind: 'action', label: 'Add system here…', icon: <Plus />, onSelect: ctx.onAddSystem } as const]
+        ? [{ kind: 'action', label: 'Add system here', icon: <Plus />, onSelect: ctx.onAddSystem } as const]
         : []),
       ...(ctx.onPaste
         ? [
@@ -635,7 +635,7 @@ export function paneMenu(ctx: PaneMenuContext): MenuItem[] {
     [
       { kind: 'action', label: 'Fit chain', icon: <Maximize />, shortcut: 'F', onSelect: ctx.onFitChain },
       ...(ctx.onTidy
-        ? [{ kind: 'action', label: 'Tidy the chain…', icon: <Sparkles />, onSelect: ctx.onTidy } as const]
+        ? [{ kind: 'action', label: 'Tidy the chain', icon: <Sparkles />, onSelect: ctx.onTidy } as const]
         : []),
       {
         kind: 'action',

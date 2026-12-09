@@ -139,7 +139,7 @@ export function MyPreferences() {
           Export
         </Button>
         <Button icon={<Upload />} onClick={() => file.current?.click()}>
-          Import…
+          Import
         </Button>
         <input
           ref={file}
@@ -150,7 +150,7 @@ export function MyPreferences() {
         />
         <span className={styles.spacer} />
         <Button variant="danger-ghost" icon={<RotateCcw />} onClick={() => setResetting(true)}>
-          Reset…
+          Reset
         </Button>
       </CardFooter>
       <ConfirmDialog

@@ -117,12 +117,20 @@ export function MapControls({
           onClick={() => void rf.zoomOut({ duration: 150 })}
         />
         <span className={styles.divider} aria-hidden />
-        <IconButton tooltipSide="right" size="sm" label="Fit chain (F)" icon={<Maximize />} onClick={onFit} />
+        <IconButton
+          tooltipSide="right"
+          size="sm"
+          label="Fit chain"
+          shortcut="F"
+          icon={<Maximize />}
+          onClick={onFit}
+        />
         {!readOnly && (
           <IconButton
             tooltipSide="right"
             size="sm"
-            label="Center on me (C)"
+            label="Center on me"
+            shortcut="C"
             icon={<LocateFixed />}
             data-muted={!located || undefined}
             onClick={onCenterMe}
@@ -155,7 +163,8 @@ export function MapControls({
         <IconButton
           tooltipSide="right"
           size="sm"
-          label={legend ? 'Hide the legend (L)' : 'Show the legend (L)'}
+          label={legend ? 'Hide the legend' : 'Show the legend'}
+          shortcut="L"
           icon={<Info />}
           aria-expanded={legend}
           aria-controls={legend ? legendId : undefined}

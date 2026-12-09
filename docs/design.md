@@ -35,7 +35,13 @@ locking targets and calling jumps. Everything follows from that:
 - **No placeholder sections.** A card is there because it does something now. If a feature needs
   setup first (a bot, a plugin), the card says what to do and links there.
 - **English, plain.** Sentences, not labels with colons. Buttons say what they do ("Connect bot",
-  "Sign out everywhere…"); an ellipsis means a confirmation follows.
+  "Sign out everywhere"). No action label ends with an ellipsis, even when a dialog or a
+  confirmation follows; an ellipsis only means something is under way ("Saving…") or text was
+  cut.
+- **Shortcuts are key chips.** A shortcut is never text in parentheses ("Ping (A)"): the label,
+  then its keys as `Kbd` chips (`KbdGroup`, ui/Badge.tsx), in tooltips (`shortcut` on `Tooltip`
+  and `IconButton`, also `aria-keyshortcuts`) and menus alike. Mouse gestures ("Double-click")
+  stay text, and menus hide both on touch screens.
 
 ## Layout
 
@@ -70,7 +76,7 @@ left of the footer (`margin-right: auto`), muted.
 - **Ghost**: Cancel and Discard, and toolbar buttons.
 - **Danger** (`variant="danger"`): destructive actions (delete the map, sign out everywhere). A
   danger button never acts at once: it opens a `ConfirmDialog`, whose confirm button is danger
-  too, and its label ends with an ellipsis when it opens one ("Sign out everywhere…").
+  too ("Sign out everywhere").
 - **Never a bare red text button** (no red ghost buttons). Remove buttons in lists are neutral icon
   buttons (`Trash2`) that open a `ConfirmDialog` with a danger confirm.
 - Heights: 32 px (`md`, default), 26 px (`sm`) inside rows and card headers, 40 px (`lg`) only on
@@ -253,7 +259,7 @@ unless the template places `{tempName}` itself. The chain is walked from the hom
   place (saved on Enter or
   leaving the field) and links out to zKillboard, Dotlan and Anoikis; Set destination is its
   action.
-- Edit system (double-click, the context menu's Edit…, System info's pencil) is one calm form, titles
+- Edit system (double-click, the context menu's Edit, System info's pencil) is one calm form, titles
   above controls, in this order: names (custom and temporary side by side), status (one select whose
   list says what each status means), Labels as toggle chips with the custom label field under them and
   a preview of the chips above the node in map order, Tags as toggle chips, notes (Markdown), and the
@@ -281,8 +287,8 @@ unless the template places `{tempName}` itself. The chain is walked from the hom
   wormhole Type ▸ (the class's statics, Wandering ▸, not known), Leads to ▸ (the connections it
   fits, Unlink), End of life and Mass stability ▸. Then "Track <Gas> within 3 jumps" and, with a
   site name, "Track <name> within 3 jumps": one Site check each, or "Tracked: …" with its jumps,
-  which opens the Site checks. Then "Ping about this signature…" (the composer's custom message,
-  "ABC-123 in J014348" and what it is, about that system), Copy ID, Edit… and Remove, undone from
+  which opens the Site checks. Then "Ping" (the composer's custom message,
+  "ABC-123 in J014348" and what it is, about that system), Copy ID, Edit and Remove, undone from
   the removal bar like Delete. The app has no static list of site names, so the names come from
   the map's own scans.
 - Local lists the tracked characters in the system (portrait, name, ship), yours first and
@@ -296,9 +302,9 @@ unless the template places `{tempName}` itself. The chain is walked from the hom
   one of them is the same button (`IconButton` secondary, `toolButton`): one size, radius, border,
   icon size and the same hover, open and pressed states; the view on screen is the pressed quick
   view, never a badge. The layout menu puts a saved view on the screen (quick slots 1, 2, 3 as
-  tiles, All views ▸, Save the screen as a view…) and switches single widgets below; on phones it
+  tiles, All views ▸, Save the screen as a view) and switches single widgets below; on phones it
   is the only place of the views. My characters and everyone tracked on the map are also in the
-  avatar menu's "Characters on this map…". On phones every bar button is 44 px and the theme switch is in
+  avatar menu's "Characters on this map". On phones every bar button is 44 px and the theme switch is in
   the avatar menu.
 - Popovers and menus close on Escape and on any press or tap outside, the map included.
 - Context menus are short lists (at most about eight items, one line each with an icon and a key
@@ -318,34 +324,42 @@ unless the template places `{tempName}` itself. The chain is walked from the hom
 
 One action tells everyone on the map: the top bar's megaphone (A on the map), the bell's "Ping"
 (a large button at the bottom of the bell, filled like the megaphone: the `inverse` button) and a
-system's "Ping about this system…" all open the same modal, titled "Ping <map>": centred on wider
+system's or a signature's "Ping" all open the same modal, titled "Ping": centred on wider
 screens, a bottom sheet on phones (`DialogPanel`). Its steps stay inside it, each with its title,
 Back where there is a way back, and Close; Escape and a press outside close it, and the focus goes
 back to what opened it (the bell's button for the bell, the system for its menu).
 
 - As few clicks as can be. A preset goes out on its tap: megaphone, preset (2 clicks). A preset
-  that needs a system uses the one selected on the map (or the one whose menu asked: "Ping about
-  this system…" in the context menu or System info, then the preset, 2 clicks from the menu);
-  with none, the dialog steps aside for a slim bar "Click a system on the map" with Cancel (the
-  map pans and zooms, nothing else on it answers, a system under the pointer is outlined) and the
-  click on a system sends it (3 clicks). Escape or Cancel goes back to the presets. A strategic
-  preset goes in one click too. A signature's "Ping about this signature…" opens the same dialog
+  that needs a system uses the one selected on the map (or the one whose menu asked: "Ping" in
+  the context menu or System info, then the preset, 2 clicks from the menu);
+  with none, the dialog steps aside for a slim bar "Click a system on the map" with a small
+  search ("or search", the top bar's system search, picking only, never adding, so a system off
+  the map can be pinged too; on phones on a row of its own with its results above the keyboard)
+  and Cancel (the map pans and zooms, nothing else on it answers, a system under the pointer is
+  outlined) and the click on a system or a result sends it (3 clicks). Escape or Cancel goes back to the presets. A strategic
+  preset goes in one click too. A signature's "Ping" opens the same dialog
   on Custom message, written and about its system: Enter sends it (2 clicks from the menu).
+- Keys: A opens it, then 1 to 9 pick the rows in order (Custom message is the number after the
+  last preset) exactly as a tap would, so A, 1 and a click on a system send a ping. Never while
+  typing in a field.
 - Sent, the dialog closes and a toast says so for 5 seconds with Undo: "Ping sent: <title>", or
   in red "Strategic ping sent to everyone". Undo takes it back for everyone (the bell, the map);
   only its sender may, for 10 seconds (`PING_UNDO_MS`). Discord does not post it unless it went
   out already; a push already shown on a device stays.
-- Its list is one kind of row (a bordered row: a marker or icon, a title, a line under it): the
-  map's presets (title, message, urgency as a dot, a pin when it needs a system), each with a
+- Its list is one kind of row (a bordered row: its key as a `Kbd` chip, red for a strategic
+  preset, a title, a line under it): the map's presets (title, message, a pin when it needs a
+  system; a `{system}` not filled in yet reads as a muted "system", never the braces), each with a
   pencil, "Edit before sending", then "Custom message" ("Write your own", a short form sent with
-  Enter) last. "Edit presets" sits alone under the list. The review behind the pencil has the
-  system (as the map names it, its EVE name, Copy; Pick on map, or the list for systems off
-  screen), the details, the level and who gets it.
+  Enter) last. "Edit presets", a ghost button, sits alone under the list. The review behind the
+  pencil has the level, the system (as the map names it, its EVE name, Copy; Pick on map, or the
+  list for systems off screen) and the details, and one primary "Ping" button (the header's arrow
+  is the way back).
 - A preset puts the system's real EVE name where its title or message says `{system}`, else after
   the title ("Form up: J123456").
 - Details, all optional, in two columns as a compact form in the review, the custom message and
-  the preset editor: FC, Formup (a system of the map), Comms (text, an https link or both) and
-  Doctrine. Not every ping has an FC: left empty it is the sender only when they are one of the
+  the preset editor: FC (a plain list of names as it is typed, the map's FCs first, then its
+  characters, and "Use "<typed>"" for anyone else), Formup (a system of the map), Comms ("Op 1 or
+  a link") and Doctrine. Not every ping has an FC: left empty it is the sender only when they are one of the
   map's FCs. A preset fills in its own, editable before it goes.
 - Every map starts with three presets (Hostiles in {system}, Form up in {system}, Rolling the
   static), added the first time its presets are read; removed ones stay removed. A map whose
@@ -354,19 +368,28 @@ back to what opened it (the bell's button for the bell, the system for its menu)
 - Who may ping is the map's: every member unless its admins chose managers, "FCs and admins" or
   admins (Map settings, Access, Pings), with a stricter choice for strategic pings if they like.
   The map's FCs (named there by character or person) ping whatever their role, unless pings are
-  for admins only. Those who may not see no megaphone, no bell "Ping" and no "Ping about this
-  system…"; presets are kept by the same people who may ping. One account pings one map at most 5
+  for admins only. Those who may not see no megaphone, no bell "Ping" and no "Ping" in the
+  menus; presets are kept by the same people who may ping. One account pings one map at most 5
   times a minute, 2 of them strategic; a refusal is said in the dialog.
-- Two levels, peacetime first. A preset keeps its level; the review and the custom message switch
-  it (for someone who may not send strategic pings there is no choice, and it goes as peacetime).
+- Two levels, peacetime first, chosen first in every form: two cards side by side (stacked when
+  they do not fit), each a name and one line ("In the bell and as a push", "On everyone's map for
+  5 minutes"); the chosen one is filled with a check, strategic in red. A preset keeps its level;
+  the review and the custom message switch it (for someone who may not send strategic pings there
+  is no choice, and it goes as peacetime).
 - A ping reads simply everywhere, like any bell entry: its title in bold (the level as its dot's
-  colour, strategic red), its message in the text colour, and one line of only what is set in the
-  secondary text colour: its system (Formup, else the system it is about; a click centres the
-  map), "FC <name>" (or "by <sender>" without one), doctrine, comms (links open) and the time in
-  EVE time ("20:03 EVE" today, "yesterday 20:03 EVE", else "8 Dec 20:03 EVE"); in the bell the
-  map's name ends it off that map. The line breaks only between its parts, never inside one. On
-  the map's strategic card Copy system name follows the system inline; the bell has none (the
-  system there is the way to the map). No chip, no grid, no Type.
+  colour, strategic red), its message in the text colour, then what is set, one piece to a line in
+  the secondary text colour and never a "·" between pieces: its place (Formup, else the system it
+  is about, a ghost button that centres the map), "FC <name>", doctrine, comms (links open),
+  "Sent by <character>" on every ping (the sender as the server knows it, apart from the FC), and
+  the time in EVE time ("20:03 EVE" today, "yesterday 20:03 EVE", else "8 Dec 20:03 EVE"), with
+  "on <map>" in the bell off that map. A long piece is cut short. The place is written one way
+  (`pingPlace`, packages/shared/src/ping-place.ts, also for Discord): home is "Whatever Bay
+  (Home)" (its name on the map, else its J-code), a system in the chain out of home is its name
+  and the way from home, each hop by its label or else its name, the system itself only when it
+  has a label ("J120412 (WH1 > WH2)", "Uedama (WH1)", no parentheses left empty: "Amamake"),
+  anything else its name alone; no class, no other marks. On the map's strategic card Copy system name follows
+  the place; the bell has none. Every action in pings, the bell and the pick bar is a `Button` or
+  `IconButton` the size of its neighbours, never a text link. No chip, no grid, no Type.
 - In the bell every notification has an X: one tap takes it out of my bell on every device;
   "Clear all" takes them all, with Undo. Unread ones are tinted and the badge counts them.
 - A strategic ping opens on every viewer's map for 5 minutes, under the top bar between the
@@ -435,7 +458,7 @@ for them every time they open the map.
 ### Route alerts
 
 "Tell me when there is a way to Amarr under 10 jumps, high-sec only." In the Routes window's Alerts
-tab (its count in the tab), set from a route's menu too ("Alert me when a route opens to here…").
+tab (its count in the tab), set from a route's menu too ("Alert me when a route opens to here").
 
 - An alert: where to (the trade hubs as one-click buttons, or any known-space system), at most how
   many jumps, the rule (high-sec only, no null-sec, any route), whether the jumps count from any

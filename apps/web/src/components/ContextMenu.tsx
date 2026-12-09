@@ -13,6 +13,7 @@ import {
   type RefObject,
 } from 'react';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { cx, KbdGroup } from '../ui';
 import styles from './ContextMenu.module.css';
 
 /** A colour mark before the label: a dot (statuses), a square (labels) or a line (connection states). */
@@ -487,7 +488,9 @@ function Panel(props: PanelProps) {
                 {lead(item.icon)}
                 <span className={styles.label}>{item.label}</span>
                 {item.hint && <span className={styles.trail}>{item.hint}</span>}
-                {item.shortcut && <kbd className={styles.trail}>{item.shortcut}</kbd>}
+                {item.shortcut && (
+                  <KbdGroup className={cx(styles.trail, styles.shortcut)} keys={item.shortcut} />
+                )}
               </button>
             );
           case 'check':
@@ -605,7 +608,7 @@ function Panel(props: PanelProps) {
                 }}
               >
                 {lead(item.icon)}
-                <span className={styles.label}>{item.label}…</span>
+                <span className={styles.label}>{item.label}</span>
                 {item.hint && <span className={styles.trail}>{item.hint}</span>}
               </button>
             );

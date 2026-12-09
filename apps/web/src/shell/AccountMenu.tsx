@@ -105,7 +105,7 @@ export function AccountMenu({ me: rendered }: { me: MeDto }) {
               icon={<UsersRound />}
               onSelect={() => window.dispatchEvent(new CustomEvent(MAP_CHARACTERS_EVENT))}
             >
-              Characters on this map…
+              Characters on this map
             </MenuItem>
           )}
         </MenuGroup>

@@ -131,13 +131,13 @@ export function signatureMenu(ctx: SignatureMenuContext): MenuItem[] {
   }
 
   const ping: MenuItem[] = ctx.canPing
-    ? [{ kind: 'action', label: 'Ping about this signature…', icon: <Megaphone />, onSelect: ctx.onPing }]
+    ? [{ kind: 'action', label: 'Ping', icon: <Megaphone />, onSelect: ctx.onPing }]
     : [];
   const rest: MenuItem[] = [{ kind: 'action', label: 'Copy ID', icon: <Copy />, onSelect: ctx.onCopy }];
   if (ctx.canEdit)
     rest.push({
       kind: 'action',
-      label: 'Edit…',
+      label: 'Edit',
       icon: <Pencil />,
       shortcut: 'Double-click',
       onSelect: ctx.onEdit,

@@ -331,7 +331,7 @@ export function SystemInfoWidget({
   systemLabels: readonly SystemLabelDto[];
   canEdit: boolean;
   onEdit?(): void;
-  /** Ping about the system: the ping dialog with it chosen. */
+  /** "Ping": the ping dialog with this system chosen. */
   onPing?(): void;
   /** One quiet line (where a merged system comes from). */
   note?: ReactNode;
@@ -362,13 +362,7 @@ export function SystemInfoWidget({
           {info && <CopySystemName name={info.name} tooltipSide="left" />}
           {info && <SystemLinks info={info} />}
           {onPing && (
-            <IconButton
-              size="sm"
-              label="Ping about this system…"
-              tooltipSide="left"
-              icon={<Megaphone />}
-              onClick={onPing}
-            />
+            <IconButton size="sm" label="Ping" tooltipSide="left" icon={<Megaphone />} onClick={onPing} />
           )}
           {canEdit && onEdit && (
             <IconButton size="sm" label="Edit system" tooltipSide="left" icon={<Pencil />} onClick={onEdit} />

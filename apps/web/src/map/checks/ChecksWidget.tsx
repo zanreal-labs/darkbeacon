@@ -9,7 +9,9 @@ import {
   SITE_CHECKS_MAX,
   SiteCheckGroup,
   normalizeSiteCheck,
+  systemShortLabel,
   type MapSystemDto,
+  type PlaceMap,
   type SignatureDto,
   type SiteCheckDto,
   type SystemLabelDto,
@@ -123,13 +125,16 @@ export function ChecksWidget({ checks, state, universe, systemLabels, loaded }: 
     preferences,
   });
   const nameOf = useMemo(() => {
-    const labelName = new Map(systemLabels.map((l) => [l.id, l.name]));
+    const place: PlaceMap = {
+      systems: [],
+      connections: [],
+      systemLabels,
+      nameOf: (id) => universe.get(id)?.name,
+      bookmarkOf: (id) => bookmarks.get(id),
+    };
     return (id: number): string => {
       const system = state.systems.get(id);
-      if (!system) return universe.get(id)?.name ?? String(id);
-      const labels = system.systemLabelIds.flatMap((l) => labelName.get(l) ?? []);
-      if (labels.length > 0) return labels.join(' ');
-      return system.customLabel || bookmarks.get(id) || systemDisplayName(system, universe.get(id));
+      return system ? systemShortLabel(system, place) : (universe.get(id)?.name ?? String(id));
     };
   }, [systemLabels, state.systems, universe, bookmarks]);
 
@@ -583,7 +588,7 @@ function CheckEditor({
           <>
             <IconButton
               size="sm"
-              label="Remove check…"
+              label="Remove check"
               icon={<Trash2 />}
               className={styles.remove}
               onClick={() => setConfirming(true)}

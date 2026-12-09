@@ -111,7 +111,7 @@ function Gallery({ scheme }: { scheme: string }) {
             <Button>Secondary</Button>
             <Button variant="ghost">Ghost</Button>
             <Button variant="danger" onClick={() => setConfirm(true)}>
-              Delete…
+              Delete
             </Button>
             <Button loading>Saving</Button>
             <Button disabled>Disabled</Button>
@@ -250,7 +250,7 @@ function Gallery({ scheme }: { scheme: string }) {
                 <MenuItem icon={<Star />}>Open this map first</MenuItem>
                 <MenuSeparator />
                 <MenuItem icon={<Trash2 />} tone="danger">
-                  Delete…
+                  Delete
                 </MenuItem>
               </MenuContent>
             </Menu>

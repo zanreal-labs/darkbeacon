@@ -42,8 +42,8 @@ describe('MapControls', () => {
     const onFit = vi.fn();
     const onCenterMe = vi.fn();
     renderWithProviders(<Harness onFit={onFit} onCenterMe={onCenterMe} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Fit chain (F)' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Center on me (C)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Fit chain' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Center on me' }));
     expect(onFit).toHaveBeenCalledOnce();
     expect(onCenterMe).toHaveBeenCalledOnce();
   });
@@ -52,7 +52,7 @@ describe('MapControls', () => {
     renderWithProviders(<Harness onFit={() => {}} onCenterMe={() => {}} />);
     expect(screen.queryByRole('region', { name: 'Map legend' })).toBeNull();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Show the legend (L)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Show the legend' }));
     const legend = screen.getByRole('region', { name: 'Map legend' });
     expect(legend.textContent).toContain('less than 4 hours remaining');
     expect(legend.textContent).toContain('less than 1 hour remaining, or expired');

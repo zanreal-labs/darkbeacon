@@ -477,6 +477,14 @@
 }
 
 /* ---- Kbd ---- */
+.kbdGroup {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  vertical-align: middle;
+}
+
 .kbd {
   display: inline-flex;
   align-items: center;

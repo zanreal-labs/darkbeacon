@@ -241,7 +241,7 @@ interface Props {
   pasteField?: 'always' | 'empty';
   /** Every signature on the map: a row's menu offers the site names seen on it. */
   mapSignatures?: ReadonlyMap<string, SignatureDto>;
-  /** May ping the map ("Ping about this signature…"). */
+  /** May ping the map (a signature's "Ping"). */
   canPing?: boolean;
 }
 

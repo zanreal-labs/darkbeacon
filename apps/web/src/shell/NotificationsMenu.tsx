@@ -289,20 +289,23 @@ function NotificationItem({
       <PingMeta
         ping={n}
         now={now}
+        mapId={n.mapId}
         onSystem={(id) => {
           onNavigate();
           if (here) centreSystem({ mapId: n.mapId, solarSystemId: id });
           else router.push(n.url!);
         }}
-        after={here ? null : n.mapName}
+        mapName={here ? null : n.mapName}
       />
     </span>
   ) : (
     <span className={styles.meta}>
-      {n.mapName}
-      {' · '}
-      {n.author && `${n.author} · `}
-      <time dateTime={new Date(n.createdAt).toISOString()} title={new Date(n.createdAt).toLocaleString()}>
+      <span className={styles.metaLine}>{n.author ? `by ${n.author} on ${n.mapName}` : n.mapName}</span>
+      <time
+        className={styles.metaLine}
+        dateTime={new Date(n.createdAt).toISOString()}
+        title={new Date(n.createdAt).toLocaleString()}
+      >
         {ago(n.createdAt, now)}
       </time>
     </span>
@@ -423,18 +426,17 @@ function PushSwitch() {
   const can = state === 'on' || state === 'off';
   return (
     <Tooltip content={PUSH_TEXT[state]} side="bottom">
-      <button
-        type="button"
-        className={styles.push}
-        data-on={state === 'on' || undefined}
+      <Button
+        size="sm"
+        variant={state === 'on' ? 'secondary' : 'ghost'}
+        icon={state === 'on' ? <Smartphone /> : <BellOff />}
         aria-pressed={state === 'on'}
         aria-label={PUSH_TEXT[state]}
         disabled={!can || busy}
         onClick={() => void toggle()}
       >
-        {state === 'on' ? <Smartphone aria-hidden /> : <BellOff aria-hidden />}
         {state === 'on' ? 'On this device' : can ? 'Turn on for this device' : 'Not on this device'}
-      </button>
+      </Button>
     </Tooltip>
   );
 }

@@ -66,7 +66,7 @@ export function WormholeReferenceHost() {
 export function WormholeReferenceRailButton() {
   const { open } = useWormholeReference();
   return (
-    <Tooltip content={`Wormhole types (${REFERENCE_KEY})`} side="right">
+    <Tooltip content="Wormhole types" shortcut={REFERENCE_KEY} side="right">
       <button
         type="button"
         className={shellStyles.railLink}

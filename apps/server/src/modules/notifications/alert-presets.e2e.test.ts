@@ -170,6 +170,23 @@ describeEachDialect('who may ping a map, over HTTP', (t) => {
     return { browser, id: me.account.id };
   };
 
+  it('says who sent a ping, from the session and never from the request, apart from its FC', async () => {
+    const { browser: ada } = await signIn('ada');
+    const map = (await ada.request('/api/maps', { method: 'POST', json: { name: 'Chain' } })).body as MapDto;
+    const sent = await ada.request(`/api/maps/${map.id}/notifications`, {
+      method: 'POST',
+      json: { title: 'Form up', fields: { fc: 'Ayla Vex' }, author: 'Someone else' },
+    });
+    expect(sent.status).toBe(201);
+    expect(sent.body).toMatchObject({ author: 'ada', fields: { fc: 'Ayla Vex' } });
+    const bell = (await ada.request('/api/notifications')).body as NotificationsDto;
+    expect(bell.notifications[0]).toMatchObject({
+      title: 'Form up',
+      author: 'ada',
+      fields: { fc: 'Ayla Vex' },
+    });
+  });
+
   it('is a setting of the map its admins change, held to on every ping, five a minute at most', async () => {
     const { browser: ada } = await signIn('ada');
     const { browser: mia, id: miaId } = await signIn('mia');

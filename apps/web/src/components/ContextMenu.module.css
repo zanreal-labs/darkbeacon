@@ -185,9 +185,9 @@
   text-overflow: ellipsis;
 }
 
-kbd.trail {
-  font-family: var(--dbk-font-family-mono);
-  font-size: var(--dbk-font-size-xs);
+/* A shortcut's key chips (ui KbdGroup) sit closer together than a hint's parts. */
+.shortcut {
+  gap: 2px;
 }
 
 .chevron {
@@ -325,7 +325,7 @@ kbd.trail {
 
 /* Keyboard and mouse shortcuts ("Double-click", "F") mean nothing to a finger. */
 @media (hover: none) {
-  kbd.trail {
+  .shortcut {
     display: none;
   }
 }

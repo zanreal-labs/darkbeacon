@@ -143,7 +143,7 @@ function SettingsFileCard({ map, can }: { map: MapDto; can: MapPermissions }) {
               }}
             />
             <Button icon={<Upload />} loading={apply.isPending} onClick={() => input.current?.click()}>
-              Apply a settings file…
+              Apply a settings file
             </Button>
           </>
         )}
@@ -244,7 +244,7 @@ function OwnerCard({ map }: { map: MapDto }) {
       </CardBody>
       <CardFooter>
         <Button icon={<Crown />} disabled={!picked} onClick={() => setConfirming(true)}>
-          Hand over…
+          Hand over
         </Button>
       </CardFooter>
       <ConfirmDialog

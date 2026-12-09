@@ -1,5 +1,5 @@
 /*
- * Alert the map: a popover under the top bar's megaphone. One step at a time, each with its title,
+ * Ping: the modal the megaphone, the bell and the menus open. One step at a time, each with its title,
  * its content and its buttons at the bottom; no boxes inside it but the alert's preview.
  */
 
@@ -144,14 +144,29 @@
   min-width: 0;
 }
 
-/* The row's marker (a preset's level) or icon, in a column of the same width on every row. */
+/* The row's key chip (or a preset's level dot) or icon, in a column of the same width on every row. */
 .rowIcon {
   display: grid;
   flex: none;
   place-items: center;
-  width: 16px;
+  width: 20px;
   height: 20px;
   color: var(--dbk-color-text-muted);
+}
+
+/* A strategic preset's key in the level's colour. */
+.row[data-level='strategic'] .rowIcon kbd {
+  border-color: color-mix(in oklab, var(--dbk-color-danger) 60%, var(--dbk-color-border));
+  color: var(--dbk-color-danger);
+}
+
+/* "{system}" in a title not filled in yet: a muted word, never the braces. */
+.placeholder {
+  padding: 0 4px;
+  border-radius: var(--dbk-radius-small);
+  background: var(--dbk-color-surface-hover);
+  color: var(--dbk-color-text-muted);
+  font-weight: 500;
 }
 
 .rowIcon svg {
@@ -285,18 +300,67 @@
   box-shadow: inset 3px 0 0 var(--dbk-color-danger);
 }
 
-.level {
+/* Peacetime or strategic: two cards side by side (stacked when they do not fit), first in the form. */
+.levels {
   display: grid;
-  gap: 4px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--dbk-space-2);
 }
 
-.levelText {
+.levelCard {
+  display: grid;
+  gap: 2px;
+  padding: var(--dbk-space-2) var(--dbk-space-3);
+  border: 1px solid var(--dbk-color-border);
+  border-radius: var(--dbk-radius);
+  background: var(--dbk-color-surface);
+  color: var(--dbk-color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.levelCard:hover {
+  border-color: var(--dbk-color-border-strong);
+}
+
+.levelCard:focus-visible {
+  outline: 2px solid var(--dbk-color-focus);
+  outline-offset: 1px;
+}
+
+.levelCard[aria-checked='true'] {
+  border-color: var(--dbk-color-text);
+  background: var(--dbk-color-surface-hover);
+  box-shadow: inset 0 0 0 1px var(--dbk-color-text);
+}
+
+.levelCard[data-level='strategic'][aria-checked='true'] {
+  border-color: var(--dbk-color-danger);
+  background: var(--dbk-color-danger-subtle);
+  box-shadow: inset 0 0 0 1px var(--dbk-color-danger);
+}
+
+.levelName {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dbk-space-2);
+  font-weight: 600;
+}
+
+.levelCard[data-level='strategic'][aria-checked='true'] .levelName {
+  color: var(--dbk-color-danger);
+}
+
+.levelName svg {
+  width: 16px;
+  height: 16px;
+}
+
+.levelLine {
   color: var(--dbk-color-text-muted);
   font-size: var(--dbk-font-size-small);
-}
-
-.level[data-level='strategic'] .levelText {
-  color: var(--dbk-color-danger);
 }
 
 .previewTitle {
@@ -307,21 +371,6 @@
 .previewBody {
   color: var(--dbk-color-text-muted);
   overflow-wrap: anywhere;
-}
-
-.reach {
-  display: flex;
-  gap: var(--dbk-space-2);
-  margin: 0;
-  color: var(--dbk-color-text-muted);
-  font-size: var(--dbk-font-size-small);
-}
-
-.reach svg {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  margin-top: 2px;
 }
 
 .footer,
@@ -433,17 +482,21 @@
 }
 
 /*
- * A ping's one line of what is set (the bell, a strategic ping on the map): its system as a name
- * that centres the map (with Copy right after it on the map's card), then FC, doctrine, comms and
- * the time, separated by dots. A part never breaks inside; a long doctrine or comms is cut short.
+ * What is set on a ping (the bell, a strategic ping on the map), one piece to a line: its place
+ * as a name that centres the map (with Copy right after it on the map's card), then FC, doctrine,
+ * comms and the time. No separators; a long piece is cut short.
  */
+.metaLines {
+  display: grid;
+  min-width: 0;
+}
+
 .metaPart {
-  display: inline-block;
-  max-width: 100%;
+  display: block;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  vertical-align: bottom;
 }
 
 .metaSystem {
@@ -455,24 +508,19 @@
   font-weight: 600;
 }
 
-button.metaSystem {
-  cursor: pointer;
-}
-
-button.metaSystem:hover {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-/* Copy, inline after the system name, the size of the line. */
-.metaCopy {
-  margin-left: 2px;
+/* The place as a button that centres the map, its text in line with the lines under it. */
+.metaPlace {
+  --button-fg: var(--dbk-color-text);
+  max-width: 100%;
+  margin-left: calc(-1 * var(--dbk-space-2));
+  font-weight: 600;
   vertical-align: middle;
 }
 
-.metaPart .metaCopy button {
-  width: 20px;
-  height: 20px;
+/* Copy, right after the place, the same size of button. */
+.metaCopy {
+  margin-left: 2px;
+  vertical-align: middle;
 }
 
 .metaLink {
@@ -507,6 +555,11 @@ button.metaSystem:hover {
   color: var(--dbk-color-accent);
 }
 
+.pickBar .pickSearch {
+  flex: none;
+  width: 180px;
+}
+
 @media (max-width: 760px) {
   .pickBar {
     top: calc(var(--dbk-space-3) + 52px);
@@ -515,8 +568,25 @@ button.metaSystem:hover {
     transform: none;
   }
 
+  .pickBar {
+    flex-wrap: wrap;
+    padding-bottom: var(--dbk-space-2);
+  }
+
   .pickBar > span {
     flex: 1;
+  }
+
+  /* A row of its own under the words and Cancel, its results below it, above the keyboard. */
+  .pickBar .pickSearch {
+    order: 1;
+    flex: 1 1 100%;
+    width: auto;
+    margin-right: var(--dbk-space-1);
+  }
+
+  .pickBar .pickSearch [role='listbox'] {
+    width: 100%;
   }
 
   .banners {

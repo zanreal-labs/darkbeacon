@@ -175,7 +175,7 @@ interface Props {
   state: Pick<MapState, 'signatures' | 'connections' | 'characters' | 'has'> &
     Partial<Pick<MapState, 'systems'>>;
   can: MapPermissions;
-  /** May ping the map (a signature's "Ping about this signature…"). */
+  /** May ping the map (a signature's "Ping"). */
   canPing?: boolean;
   /** On a merged map: what the viewer may do with one connection (it may come from elsewhere). */
   connectionCan?(connection: ConnectionDto): MapPermissions;

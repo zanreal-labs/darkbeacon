@@ -34,6 +34,7 @@ import {
   MenuSub,
   MenuSubContent,
   MenuSubTrigger,
+  KbdGroup,
   Select,
   useToast,
 } from '../../ui';
@@ -91,7 +92,8 @@ export function QuickViewButtons({ views, className }: { views: ViewsController;
         variant="secondary"
         className={className}
         tooltipSide="bottom"
-        label={`View ${s.slot}: ${s.view.name} (Alt+${s.slot})${active && views.modified ? ', changed since' : ''}`}
+        label={`View ${s.slot}: ${s.view.name}${active && views.modified ? ', changed since' : ''}`}
+        shortcut={`Alt+${s.slot}`}
         aria-pressed={active}
         data-changed={(active && views.modified) || undefined}
         icon={<span className={styles.slotDigit}>{s.slot}</span>}
@@ -177,7 +179,7 @@ export function useViewMenu(views: ViewsController): {
                 Save the screen into it
               </MenuItem>
               <MenuItem icon={<Pencil />} onSelect={() => setNaming({ kind: 'rename', ref, name: v.name })}>
-                Rename…
+                Rename
               </MenuItem>
             </>
           )}
@@ -186,7 +188,7 @@ export function useViewMenu(views: ViewsController): {
               icon={<Upload />}
               onSelect={() => setNaming({ kind: 'publish', name: v.name, view: v.view })}
             >
-              Publish to the map…
+              Publish to the map
             </MenuItem>
           )}
           {managed && (
@@ -225,7 +227,7 @@ export function useViewMenu(views: ViewsController): {
                     : run(views.remove(ref), `${v.name} deleted`, 'Not deleted')
                 }
               >
-                {v.source === 'map' ? 'Delete from the map…' : 'Delete'}
+                {v.source === 'map' ? 'Delete from the map' : 'Delete'}
               </MenuItem>
             </>
           )}
@@ -372,7 +374,14 @@ export function useViewMenu(views: ViewsController): {
 
 const SLOT_OPTIONS = [
   { value: 'none', label: 'No slot' },
-  ...VIEW_SLOTS.map((s) => ({ value: String(s), label: `Slot ${s} (Alt+${s})` })),
+  ...VIEW_SLOTS.map((s) => ({
+    value: String(s),
+    label: (
+      <>
+        Slot {s} <KbdGroup keys={`Alt+${s}`} />
+      </>
+    ),
+  })),
 ];
 
 /** Names a view: save the screen as one, rename one, publish one to the map with its slot. */

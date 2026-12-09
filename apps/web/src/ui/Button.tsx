@@ -102,6 +102,8 @@ export interface IconButtonProps extends Omit<ButtonProps, 'icon' | 'trailingIco
   tooltip?: boolean;
   /** Where the tooltip opens (above by default). */
   tooltipSide?: 'top' | 'right' | 'bottom' | 'left';
+  /** Its keyboard shortcut ("A"): key chips in the tooltip and `aria-keyshortcuts`, never in the label. */
+  shortcut?: string;
 }
 
 /** A square button with only an icon; `label` is its accessible name and tooltip. */
@@ -111,6 +113,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
     icon,
     tooltip = true,
     tooltipSide,
+    shortcut,
     variant = 'ghost',
     size = 'md',
     className,
@@ -130,7 +133,13 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
         children,
         // The ref is only passed on to the element, never read here.
         // eslint-disable-next-line react-hooks/refs
-        { ...rest, ref, 'aria-label': label, className: cx(classes, children.props.className) } as object,
+        {
+          ...rest,
+          ref,
+          'aria-label': label,
+          'aria-keyshortcuts': shortcut,
+          className: cx(classes, children.props.className),
+        } as object,
         icon,
         children.props.children,
       )
@@ -140,13 +149,14 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
         variant={variant}
         size={size}
         aria-label={label}
+        aria-keyshortcuts={shortcut}
         className={cx(styles.icon, className)}
         icon={icon}
         {...rest}
       />
     );
   return tooltip ? (
-    <Tooltip content={label} side={tooltipSide}>
+    <Tooltip content={label} side={tooltipSide} shortcut={shortcut}>
       {button}
     </Tooltip>
   ) : (

@@ -13,7 +13,7 @@ export function connectionSignatureItems(connection: ConnectionDto, can: MapPerm
   return [
     {
       kind: 'action',
-      label: 'Link signatures…',
+      label: 'Link signatures',
       icon: <Link2 />,
       onSelect: () => openLinkConnection(connection.id),
     },
@@ -23,6 +23,6 @@ export function connectionSignatureItems(connection: ConnectionDto, can: MapPerm
 /** Signature items of the canvas menu: the wormhole types reference. */
 export function paneSignatureItems(): MenuItem[] {
   return [
-    { kind: 'action', label: 'Wormhole types…', icon: <BookOpen />, onSelect: () => openWormholeReference() },
+    { kind: 'action', label: 'Wormhole types', icon: <BookOpen />, onSelect: () => openWormholeReference() },
   ];
 }

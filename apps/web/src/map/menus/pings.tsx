@@ -18,13 +18,13 @@ export interface PingMenuContext {
 }
 
 /**
- * Pinging from a system's menu: "Ping about this system" opens the alert composer with it chosen
+ * Pinging from a system's menu: "Ping" opens the alert composer with it chosen
  * (a preset that needs a system, or a message of one's own). A rally kept from before pings
  * replaced rallies can still be cancelled on its system, which it otherwise keeps on the map.
  */
 export function pingMenuItems(ctx: PingMenuContext): MenuItem[] {
   const items: MenuItem[] = ctx.canPing
-    ? [{ kind: 'action', label: 'Ping about this system…', icon: <Megaphone />, onSelect: ctx.onPing }]
+    ? [{ kind: 'action', label: 'Ping', icon: <Megaphone />, onSelect: ctx.onPing }]
     : [];
   const rally = ctx.rally;
   if (ctx.canEdit && rally && rally.solarSystemId === ctx.solarSystemId && ctx.onCancelRally)

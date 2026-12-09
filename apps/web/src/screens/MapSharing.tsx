@@ -456,7 +456,7 @@ function OfferShare({ map, onOffered }: { map: MapDto; onOffered(): void }) {
                       value: m.id,
                       label: m.kind === 'composite' ? `${m.name} (composite)` : m.name,
                     })),
-                    { value: OTHER, label: 'Another map, by its address…' },
+                    { value: OTHER, label: 'Another map, by its address' },
                   ]}
                   onValueChange={setTarget}
                 />

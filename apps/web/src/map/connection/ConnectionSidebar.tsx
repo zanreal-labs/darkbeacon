@@ -483,10 +483,10 @@ function PassageRow({
               <MenuItem disabled={p.shipTypeId === null} onSelect={() => onMode('hot')}>
                 Hot: prop module running
               </MenuItem>
-              <MenuItem onSelect={onCustom}>Custom mass…</MenuItem>
+              <MenuItem onSelect={onCustom}>Custom mass</MenuItem>
               <MenuSeparator />
               <MenuItem tone="danger" onSelect={onRemove}>
-                Delete…
+                Delete
               </MenuItem>
             </MenuContent>
           </Menu>

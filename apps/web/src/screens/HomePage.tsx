@@ -590,10 +590,10 @@ function ImportMenu() {
         </MenuTrigger>
         <MenuContent align="end">
           <MenuItem icon={<Import />} onSelect={() => router.push('/import')}>
-            From Wanderer…
+            From Wanderer
           </MenuItem>
           <MenuItem icon={<FileUp />} onSelect={() => input.current?.click()}>
-            Darkbeacon map file…
+            Darkbeacon map file
           </MenuItem>
         </MenuContent>
       </Menu>

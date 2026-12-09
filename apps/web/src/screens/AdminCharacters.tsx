@@ -152,7 +152,7 @@ export function AdminCharactersCard() {
                   </div>
                   <div className={styles.rowActions}>
                     <Button size="sm" onClick={() => setUnlinking(c)}>
-                      Unlink…
+                      Unlink
                     </Button>
                   </div>
                 </li>

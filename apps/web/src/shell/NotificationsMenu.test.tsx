@@ -63,6 +63,15 @@ setupMockServer(
   }),
 );
 
+/** The top bar's megaphone: "Ping", with A as its shortcut. */
+const findMegaphone = async () =>
+  (await screen.findAllByRole('button', { name: 'Ping' })).find(
+    (b) => b.getAttribute('aria-keyshortcuts') === 'A',
+  )!;
+/** The bell's own "Ping", inside the open bell. */
+const bellPing = async () =>
+  within(await screen.findByRole('dialog', { name: 'Notifications' })).findByRole('button', { name: 'Ping' });
+
 function open(
   path: string,
   role: MapSummaryDto['role'] = 'member',
@@ -79,7 +88,7 @@ function open(
         <NotificationsMenu />
         {/* The map's top bar, with the composer the bell opens. */}
         {composer && <AlertButton mapId={MAP.id} mapName={MAP.name} systems={[]} selected={null} />}
-        {banners && <PingBanners mapId={MAP.id} systemName={() => null} onSelectSystem={() => {}} />}
+        {banners && <PingBanners mapId={MAP.id} onSelectSystem={() => {}} />}
       </ToastProvider>
     </TooltipProvider>,
   );
@@ -122,7 +131,7 @@ describe('the notifications bell', () => {
     open('/');
     await user.click(await screen.findByRole('button', { name: 'Notifications' }));
     expect(await screen.findByText(/Nothing yet/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Alert everyone/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ping' })).toBeNull();
   });
 
   it('lets a member open the map alert from a clear action, and closes the bell for it', async () => {
@@ -143,7 +152,7 @@ describe('the notifications bell', () => {
     open('/m/home-chain', 'viewer');
     await user.click(await screen.findByRole('button', { name: 'Notifications' }));
     await screen.findByText(/Nothing yet/);
-    expect(screen.queryByRole('button', { name: /Alert everyone/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ping' })).toBeNull();
   });
 
   it('opens the ping dialog from "Ping", keeps it open as the bell closes, and gives the focus back to the bell', async () => {
@@ -151,17 +160,17 @@ describe('the notifications bell', () => {
     open('/m/home-chain', 'member', { composer: true });
     const bell = await screen.findByRole('button', { name: 'Notifications' });
     await user.click(bell);
-    await user.click(await screen.findByRole('button', { name: 'Ping' }));
-    const composer = await screen.findByRole('dialog', { name: 'Ping Home chain' });
+    await user.click(await bellPing());
+    const composer = await screen.findByRole('dialog', { name: 'Ping' });
     // The bell gave the focus back to nobody: the dialog keeps it, and stays.
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(composer.isConnected).toBe(true);
-    expect(screen.getByRole('dialog', { name: 'Ping Home chain' })).toBe(composer);
+    expect(screen.getByRole('dialog', { name: 'Ping' })).toBe(composer);
     expect(composer.contains(document.activeElement)).toBe(true);
     expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull();
     // Closed, the focus is back on the bell, which opened it.
     await user.click(screen.getByRole('button', { name: 'Close' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ping Home chain' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ping' })).toBeNull());
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Notifications' })),
     );
@@ -170,20 +179,20 @@ describe('the notifications bell', () => {
   it("opens the same dialog from the top bar's megaphone and gives the focus back to it", async () => {
     const user = userEvent.setup();
     open('/m/home-chain', 'member', { composer: true });
-    const megaphone = await screen.findByRole('button', { name: 'Alert the map (A)' });
+    const megaphone = await findMegaphone();
     await user.click(megaphone);
-    expect(await screen.findByRole('dialog', { name: 'Ping Home chain' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Ping' })).toBeTruthy();
     await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ping Home chain' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ping' })).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(megaphone));
   });
 
   it('shares one filled look between the bell\'s "Ping" and the megaphone', async () => {
     const user = userEvent.setup();
     open('/m/home-chain', 'member', { composer: true });
-    const megaphone = await screen.findByRole('button', { name: 'Alert the map (A)' });
+    const megaphone = await findMegaphone();
     await user.click(screen.getByRole('button', { name: 'Notifications' }));
-    const ping = await screen.findByRole('button', { name: 'Ping' });
+    const ping = await bellPing();
     const inverse = [...megaphone.classList].filter((c) => /inverse/.test(c));
     expect(inverse).toHaveLength(1);
     expect(ping.classList.contains(inverse[0]!)).toBe(true);
@@ -197,7 +206,7 @@ describe('the notifications bell', () => {
     expect(screen.queryByRole('button', { name: 'Ping' })).toBeNull();
   });
 
-  it('shows a ping simply: its title, its message, one line of only what is set', async () => {
+  it('shows a ping simply: its title, its message, only what is set a piece to a line, and who sent it', async () => {
     const user = userEvent.setup();
     const at = Date.UTC(2026, 11, 8, 13, 1);
     inbox = {
@@ -229,17 +238,19 @@ describe('the notifications bell', () => {
     open('/');
     await user.click(await screen.findByRole('button', { name: 'Notifications, 2 new' }));
     const [first, second] = screen.getAllByRole('listitem');
-    // No chip, no grid: the title, the message, and one line.
+    // No chip, no grid, no dots: the title, the message, and what is set a piece to a line.
     expect(within(first!).queryAllByRole('term')).toEqual([]);
-    expect(first!.textContent).not.toMatch(/Type|Peacetime/);
+    expect(first!.textContent).not.toMatch(/Type|Peacetime|·/);
     expect(first!.textContent).toMatch(
-      /^Hostiles in C-J6MTStrategic pingCleanup crew needed\.FC Sonreir · Harpy fleet · Op 1 https:\/\/gnf\.lt\/dYehZh9\.html · .*13:01 EVE · Home chain/,
+      /^Hostiles in C-J6MTStrategic pingCleanup crew needed\.FC SonreirHarpy fleetOp 1 https:\/\/gnf\.lt\/dYehZh9\.htmlSent by conrad jacobi.*13:01 EVE on Home chain/,
     );
     expect(
       within(first!).getByRole('link', { name: 'https://gnf.lt/dYehZh9.html' }).getAttribute('href'),
     ).toBe('https://gnf.lt/dYehZh9.html');
-    // A ping without an FC says who sent it, and nothing it does not have.
-    expect(second!.textContent).toMatch(/^Rolling the staticby Asha Naskingar · .*13:00 EVE · Home chain$/);
+    // Every ping says who sent it, and nothing it does not have.
+    expect(second!.textContent).toMatch(
+      /^Rolling the staticSent by Asha Naskingar.*13:00 EVE on Home chain$/,
+    );
     // The item still leads to its map.
     expect(screen.getByRole('link', { name: 'Hostiles in C-J6MT' }).getAttribute('href')).toBe(
       '/m/home-chain',

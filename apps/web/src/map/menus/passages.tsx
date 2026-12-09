@@ -19,8 +19,8 @@ export function passageMenuItems(ctx: PassageMenuContext): MenuItem[] {
   if (ctx.connection.type !== 'wormhole') return [];
   const items: MenuItem[] = [];
   if (ctx.can.edit && ctx.onLogJump)
-    items.push({ kind: 'action', label: 'Log a jump…', icon: <Footprints />, onSelect: ctx.onLogJump });
+    items.push({ kind: 'action', label: 'Log a jump', icon: <Footprints />, onSelect: ctx.onLogJump });
   if (ctx.onPlanRoll)
-    items.push({ kind: 'action', label: 'Plan a roll…', icon: <Calculator />, onSelect: ctx.onPlanRoll });
+    items.push({ kind: 'action', label: 'Plan a roll', icon: <Calculator />, onSelect: ctx.onPlanRoll });
   return items;
 }

@@ -2,6 +2,8 @@ export * from './context.js';
 export * from './manifest.js';
 export * from './settings.js';
 export * from './web.js';
+// How a ping writes its place, the same in the app and in what plugins post (Discord).
+export { pingPlace, systemLabel, systemShortLabel, type PlaceMap } from '@darkbeacon/shared';
 // Event and DTO types, so plugins depend on the SDK alone.
 export type { DomainEvent } from '@darkbeacon/core';
 export type {

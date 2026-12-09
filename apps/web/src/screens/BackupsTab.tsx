@@ -309,7 +309,7 @@ function BackupList({ status }: { status: BackupStatusDto }) {
                     disabled={!!status.running}
                     onClick={() => setRestoring(b)}
                   >
-                    Restore…
+                    Restore
                   </Button>
                   <IconButton
                     size="sm"
@@ -662,7 +662,7 @@ function RestoreFromFile({ maxBytes }: { maxBytes: number }) {
       </CardBody>
       <CardFooter>
         <Button variant="danger" disabled={!file || tooBig} onClick={() => setConfirming(true)}>
-          Restore from file…
+          Restore from file
         </Button>
       </CardFooter>
       <RestoreDialog

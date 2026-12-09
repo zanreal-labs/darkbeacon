@@ -8,6 +8,7 @@ export * from './scopes.js';
 export * from './share-scope.js';
 export * from './cidr.js';
 export * from './tokens.js';
+export * from './ping-place.js';
 export * from './openapi.js';
 export * from './telemetry.js';
 export * from './support.js';

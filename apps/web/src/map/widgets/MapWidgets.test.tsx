@@ -350,13 +350,13 @@ describe('the map view', () => {
     expect(screen.queryByRole('tablist')).toBeNull();
   });
 
-  it('opens Edit system from the context menu’s Edit… and from a double-click on the system', async () => {
+  it('opens Edit system from the context menu’s Edit and from a double-click on the system', async () => {
     const user = userEvent.setup();
     view();
     fireEvent.contextMenu(await node(WH));
     const items = await screen.findAllByRole('menuitem');
-    // Edit… comes first.
-    expect(items[0]!.textContent).toContain('Edit…');
+    // Edit comes first.
+    expect(items[0]!.textContent).toContain('Edit');
     await user.click(items[0]!);
     const dialog = await screen.findByRole('dialog', { name: /Edit system/ });
     expect(within(dialog).getByRole('textbox', { name: 'Custom name' })).toBeTruthy();

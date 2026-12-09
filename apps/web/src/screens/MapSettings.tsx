@@ -566,7 +566,7 @@ function DeleteMap({ map }: { map: MapDto }) {
         description="Closes the map for everyone at once. An instance admin can still bring it back, with everything on it, from Admin, Maps."
         actions={
           <Button variant="danger" icon={<Trash2 />} onClick={() => setOpen(true)}>
-            Delete map…
+            Delete map
           </Button>
         }
       />

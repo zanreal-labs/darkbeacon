@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 import { routes, type UniverseSystemDto } from '@darkbeacon/shared';
 import { renderWithProviders, setupMockServer } from '../test/setup';
+import { TooltipProvider } from '../ui';
 import { AddSystemSearch } from './AddSystemSearch';
 
 const info = (id: number): UniverseSystemDto => ({
@@ -28,12 +29,14 @@ describe('AddSystemSearch with a second way to add (a composite)', () => {
     const onPick = vi.fn();
     const onPickHere = vi.fn();
     renderWithProviders(
-      <AddSystemSearch
-        onMap={new Set([31000002])}
-        onPick={onPick}
-        onPickHere={onPickHere}
-        hereLabel="Only on this map"
-      />,
+      <TooltipProvider>
+        <AddSystemSearch
+          onMap={new Set([31000002])}
+          onPick={onPick}
+          onPickHere={onPickHere}
+          hereLabel="Only on this map"
+        />
+      </TooltipProvider>,
     );
     await user.type(screen.getByRole('combobox'), 'J31');
     const fresh = await screen.findByRole('option', { name: /J31000001/ });

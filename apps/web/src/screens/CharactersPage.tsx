@@ -344,13 +344,13 @@ function CharactersCard({ me, tracking }: { me: MeDto; tracking: MyTrackingDto |
                                 Link again
                               </MenuItem>
                               <MenuItem icon={<KeyRound />} href={accessHref(c.id)}>
-                                Access…
+                                Access
                               </MenuItem>
                             </>
                           )}
                           <MenuSeparator />
                           <MenuItem icon={<Unlink />} tone="danger" onSelect={() => setUnlinking(c)}>
-                            Unlink…
+                            Unlink
                           </MenuItem>
                         </MenuContent>
                       </Menu>

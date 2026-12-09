@@ -273,7 +273,7 @@ function CharacterAccess({
             <p>Signs {character.name} in again with only what every link asks for.</p>
           </div>
           <Button variant="danger" icon={<ShieldOff />} onClick={() => setRevoking(true)}>
-            Revoke optional access…
+            Revoke optional access
           </Button>
           <ConfirmDialog
             open={revoking}

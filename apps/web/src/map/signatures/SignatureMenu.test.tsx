@@ -90,10 +90,10 @@ describe('a signature row menu', () => {
     expect(labels(signatureMenu(ctx))).toEqual([
       'Group',
       '---',
-      'Ping about this signature…',
+      'Ping',
       '---',
       'Copy ID',
-      'Edit…',
+      'Edit',
       '---',
       'Remove',
     ]);
@@ -359,7 +359,7 @@ describe('the menu on a signature row', () => {
     render(<Section signatures={[GAS]} />);
     await user.click(row('DEF-456').cells[0]!);
     await user.keyboard('{Shift>}{F10}{/Shift}');
-    await user.click(await screen.findByRole('menuitem', { name: 'Ping about this signature…' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Ping' }));
     expect(asked).toHaveBeenCalledWith({
       solarSystemId: SYSTEM,
       message: { title: 'DEF-456 in J014348', body: 'Gas: Barren Perimeter Reservoir' },

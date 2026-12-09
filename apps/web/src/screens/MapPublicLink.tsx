@@ -246,7 +246,7 @@ function PublicLink({
         {share.enabled && (
           <CardFooter>
             <Button icon={<RefreshCw />} onClick={() => setRenewing(true)}>
-              New link…
+              New link
             </Button>
             {dirty && (
               <Button variant="ghost" onClick={() => setSlug(null)}>

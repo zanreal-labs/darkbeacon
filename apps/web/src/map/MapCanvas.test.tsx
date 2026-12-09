@@ -91,9 +91,9 @@ describe('MapCanvas read-only (public view)', () => {
 
     await waitFor(() => expect(container.querySelectorAll('.react-flow__node')).toHaveLength(2));
     // Viewing tools stay; what needs an account goes.
-    expect(screen.getByRole('button', { name: 'Fit chain (F)' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Show the legend (L)' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Center on me (C)' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Fit chain' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Show the legend' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Center on me' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Bookmark labels' })).toBeNull();
     // Nothing drags or connects, and right-clicks open nothing.
     const nodes = [...container.querySelectorAll('.react-flow__node')];

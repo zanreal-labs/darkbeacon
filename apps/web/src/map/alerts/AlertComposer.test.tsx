@@ -74,6 +74,25 @@ setupMockServer(
     sent.push(body);
     return HttpResponse.json({ id: `n${sent.length}`, title: body.title }, { status: 201 });
   }),
+  http.get(routes.notifications.fcs.path, () =>
+    HttpResponse.json([
+      { mapId: MAP_ID, subjectKind: 'character', subjectId: '9', name: 'Ayla Vex', addedAt: 1 },
+    ]),
+  ),
+  http.get(routes.tracking.characters.path, () =>
+    HttpResponse.json([
+      {
+        characterId: 8,
+        accountId: 'a8',
+        name: 'Asha Naskingar',
+        solarSystemId: null,
+        shipTypeId: null,
+        shipName: null,
+        online: true,
+        updatedAt: 1,
+      },
+    ]),
+  ),
   http.delete(routes.notifications.retract.path, ({ params }) => {
     if (retractRefusal)
       return HttpResponse.json(
@@ -133,7 +152,9 @@ function compose(
   return { onDone };
 }
 
-const pingRow = (name: RegExp) => screen.findByRole('button', { name });
+/** A row by its text, after the key chip that numbers it. */
+const pingRow = (name: RegExp) =>
+  screen.findByRole('button', { name: (text) => name.test(text.replace(/^\d\s*/, '')) });
 
 describe('alerting the map', () => {
   it('sends a preset on its tap with the selected system by its real name, and offers Undo', async () => {
@@ -197,9 +218,11 @@ describe('alerting the map', () => {
     compose(31000399);
     await screen.findByRole('list', { name: 'Presets' });
     await user.click(screen.getByRole('button', { name: 'Edit before sending' }));
-    expect(screen.getByText(/appears on every viewer's map/)).toBeTruthy();
+    // The level comes first, the preset's own chosen.
+    expect(screen.getByRole('radio', { name: 'Strategic' }).getAttribute('aria-checked')).toBe('true');
     await user.click(screen.getByRole('radio', { name: 'Peacetime' }));
-    await user.click(screen.getByRole('button', { name: 'Send alert' }));
+    expect(screen.getByRole('radio', { name: 'Peacetime' }).getAttribute('aria-checked')).toBe('true');
+    await user.click(screen.getByRole('button', { name: 'Ping' }));
     await waitFor(() => expect(sent).toMatchObject([{ level: 'peacetime', severity: 'info' }]));
   });
 
@@ -220,7 +243,7 @@ describe('alerting the map', () => {
     compose(null, true, (request) => picks.push(request));
     await screen.findByRole('list', { name: 'Presets' });
     await user.click(screen.getByRole('button', { name: 'Edit before sending' }));
-    expect((screen.getByRole('button', { name: 'Send alert' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Ping' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('or choose from list')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Pick on map' }));
     expect(picks).toMatchObject([{ preset: { title: 'Form up' }, then: 'confirm' }]);
@@ -230,7 +253,7 @@ describe('alerting the map', () => {
     const user = userEvent.setup();
     presets = [preset('p1')];
     compose();
-    await user.click(await screen.findByRole('button', { name: /^Custom message/ }));
+    await user.click(await screen.findByRole('button', { name: /Custom message/ }));
     await user.type(screen.getByPlaceholderText('Hostiles in home, Loki fleet'), 'Lokis in home');
     // Enter sends it.
     await user.keyboard('{Enter}');
@@ -242,11 +265,14 @@ describe('alerting the map', () => {
   it('lists the presets, then Custom message as the last row of the same list', async () => {
     presets = [preset('p1'), preset('p2', { title: 'Rolling the static', requiresSystem: false })];
     compose();
-    expect(await screen.findByRole('heading', { name: 'Ping Home chain' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Ping' })).toBeTruthy();
     const list = await screen.findByRole('list', { name: 'Presets' });
     const rows = within(list).getAllByRole('listitem');
     expect(rows).toHaveLength(3);
-    expect(rows[2]!.textContent).toBe('Custom messageWrite your own');
+    // Numbered like the presets, by the key that picks it.
+    expect(rows[2]!.textContent).toBe('3Custom messageWrite your own');
+    // A title still waiting for its system says so in words, never with the braces.
+    expect(rows[0]!.textContent).toBe('1Hostiles in systemDock up');
     // One kind of row: the custom one is a preset row like the others.
     expect(rows.map((r) => r.className)).toEqual([
       rows[0]!.className,
@@ -274,7 +300,7 @@ describe('alerting the map', () => {
     compose();
     expect((await screen.findByRole('alert')).textContent).toBe('The presets did not load');
     expect(screen.queryByRole('list', { name: 'Examples' })).toBeNull();
-    expect(screen.getByRole('button', { name: /^Custom message/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Custom message/ })).toBeTruthy();
   });
 
   it("fills in a preset's details, editable before it goes, and sends only those set", async () => {
@@ -294,8 +320,10 @@ describe('alerting the map', () => {
     const doctrine = screen.getByRole('textbox', { name: /Doctrine/ });
     expect((doctrine as HTMLInputElement).value).toBe('Harpy fleet');
     await user.clear(doctrine);
-    await user.type(screen.getByRole('textbox', { name: /^FC/ }), 'Sonreir');
-    await user.click(screen.getByRole('button', { name: 'Send strategic ping' }));
+    // Someone not in the list: what was typed.
+    await user.type(screen.getByRole('combobox', { name: 'FC' }), 'Sonreir');
+    await user.click(await screen.findByRole('option', { name: 'Use "Sonreir"' }));
+    await user.click(screen.getByRole('button', { name: 'Ping' }));
     await waitFor(() =>
       expect(sent).toEqual([
         {
@@ -318,7 +346,7 @@ describe('alerting the map', () => {
     await user.click(screen.getByRole('button', { name: 'Edit before sending' }));
     await user.type(screen.getByRole('textbox', { name: /Comms/ }), 'Op 1 http://gnf.lt/x');
     expect(screen.getByText('Links must start with https://')).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Send alert' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Ping' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('says in the composer why a ping was refused, too many at once', async () => {
@@ -364,5 +392,75 @@ describe('alerting the map', () => {
         { title: 'Bubbles on {system}', message: '', level: 'peacetime', requiresSystem: true },
       ]),
     );
+  });
+
+  describe('keys', () => {
+    it('sends the preset its number picks, and opens Custom message after the presets', async () => {
+      const user = userEvent.setup();
+      presets = [
+        preset('p1'),
+        preset('p2', { title: 'Rolling the static', message: '', requiresSystem: false }),
+      ];
+      compose();
+      await screen.findByRole('list', { name: 'Presets' });
+      await user.keyboard('3');
+      expect(await screen.findByRole('heading', { name: 'Custom message' })).toBeTruthy();
+    });
+
+    it('sends a preset with no system at once on its number', async () => {
+      const user = userEvent.setup();
+      presets = [
+        preset('p1'),
+        preset('p2', { title: 'Rolling the static', message: '', requiresSystem: false }),
+      ];
+      compose();
+      await screen.findByRole('list', { name: 'Presets' });
+      await user.keyboard('2');
+      await waitFor(() => expect(sent).toMatchObject([{ title: 'Rolling the static' }]));
+    });
+
+    it('goes to pick on the map for a preset that needs a system', async () => {
+      const user = userEvent.setup();
+      presets = [preset('p1', { title: 'Form up in {system}', message: '' })];
+      const picks: PickRequest[] = [];
+      compose(null, true, (request) => picks.push(request));
+      await screen.findByRole('list', { name: 'Presets' });
+      await user.keyboard('1');
+      expect(picks).toMatchObject([{ preset: { title: 'Form up in {system}' }, then: 'send' }]);
+      expect(sent).toEqual([]);
+    });
+
+    it('does nothing while typing in a field', async () => {
+      const user = userEvent.setup();
+      presets = [preset('p1', { requiresSystem: false })];
+      compose();
+      await user.click(await screen.findByRole('button', { name: /Custom message/ }));
+      await user.type(screen.getByPlaceholderText('Hostiles in home, Loki fleet'), '1 Loki');
+      expect((screen.getByPlaceholderText('Hostiles in home, Loki fleet') as HTMLInputElement).value).toBe(
+        '1 Loki',
+      );
+      expect(sent).toEqual([]);
+    });
+  });
+
+  describe('the FC', () => {
+    it("suggests the map's FCs first, then its characters, and takes one", async () => {
+      const user = userEvent.setup();
+      presets = [preset('p1', { requiresSystem: false })];
+      compose();
+      await user.click(await screen.findByRole('button', { name: /Custom message/ }));
+      await user.click(screen.getByRole('combobox', { name: 'FC' }));
+      await waitFor(() =>
+        expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+          'Ayla Vex',
+          'Asha Naskingar',
+        ]),
+      );
+      await user.type(screen.getByRole('combobox', { name: 'FC' }), 'ayl');
+      await screen.findByRole('option', { name: 'Use "ayl"' });
+      await user.keyboard('{Enter}');
+      await user.type(screen.getByPlaceholderText('Hostiles in home, Loki fleet'), 'Form up{Enter}');
+      await waitFor(() => expect(sent).toMatchObject([{ title: 'Form up', fields: { fc: 'Ayla Vex' } }]));
+    });
   });
 });

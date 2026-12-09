@@ -60,6 +60,25 @@ export function StatusDot({ color, pulse, label }: { color: string; pulse?: bool
   );
 }
 
+/** One key, as a chip. */
 export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className={styles.kbd}>{children}</kbd>;
+}
+
+/** Mouse and touch gestures ("Double-click") are not keys: they stay text. */
+const GESTURE = /click|drag|press|tap/i;
+
+/**
+ * A shortcut: the keys pressed together ("A", "Alt+1", "Ctrl+Z") as one `Kbd` chip each. Every
+ * shortcut the app shows goes through here, never as text in parentheses after a label.
+ */
+export function KbdGroup({ keys, className }: { keys: string; className?: string }) {
+  if (GESTURE.test(keys)) return <span className={className}>{keys}</span>;
+  return (
+    <span className={cx(styles.kbdGroup, className)}>
+      {keys.split('+').map((key, i) => (
+        <Kbd key={i}>{key}</Kbd>
+      ))}
+    </span>
+  );
 }
