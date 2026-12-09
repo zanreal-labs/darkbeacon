@@ -1,11 +1,11 @@
 // Runs from DATA_DIR/plugins, where no packages are installed: SDK imports are types only, and
 // requests are checked by hand here (the shared zod schemas describe the same shapes).
 import type {
+  DiscordDestinationInput,
+  DiscordDestinationKind,
   DiscordMention,
   DiscordMentionSet,
   DiscordNotifyKind,
-  DiscordNotifySettings,
-  DiscordNotifyTargetInput,
   DiscordPingKind,
   DiscordPingMentions,
   QuietHours,
@@ -51,31 +51,73 @@ export const URGENT_KINDS: readonly DiscordNotifyKind[] = [
  */
 export const QUIET_HOURS_KINDS: readonly DiscordNotifyKind[] = [...URGENT_KINDS, 'routes'];
 
-export const NO_MENTIONS: DiscordMentionSet = { here: false, everyone: false, roles: [] };
+/** The kinds a notification offers (`DISCORD_DESTINATION_KINDS`), pings first. */
+export const DESTINATION_KINDS: readonly DiscordDestinationKind[] = [
+  'strategic',
+  'peacetime',
+  'kills',
+  'wayHome',
+  'eol',
+  'danger',
+  'arrivals',
+  'structures',
+  'routes',
+  'connections',
+];
+/** Most notifications per map (`DISCORD_DESTINATIONS_MAX`). */
+export const DESTINATIONS_MAX = 20;
 
-/** What a newly connected channel starts with: the pings, and nothing else until chosen. */
-export const DEFAULT_SETTINGS: DiscordNotifySettings = {
+export const NO_MENTIONS: DiscordMentionSet = { here: false, everyone: false, roles: [] };
+export const NO_PING_MENTIONS: DiscordPingMentions = { strategic: NO_MENTIONS, peacetime: NO_MENTIONS };
+
+/** Where one notification posts: a channel through the bot, or a webhook kept from before. */
+export type DestinationTarget =
+  | { kind: 'channel'; guildId: string; channelId: string }
+  /** The webhook URL carries a secret: kept sealed, opened only to post. */
+  | { kind: 'webhook'; sealed: string };
+
+/** One notification of a map: a channel and what goes there. */
+export interface Destination {
+  id: string;
+  target: DestinationTarget;
+  /** "#kills on Hard Knocks", or the webhook's name. */
+  label: string;
+  /** The account that added the channel; its Discord user is checked again now and then. */
+  boundBy: string | null;
+  kinds: DiscordNotifyKind[];
+  mentions: DiscordPingMentions;
+}
+
+/** A map's Discord settings as kept. */
+export interface StoredSettings {
+  enabled: boolean;
+  quietHours: QuietHours;
+  destinations: Destination[];
+  /**
+   * Who each ping level mentioned before notifications: what a new notification's ping levels
+   * start with, so mentions chosen then are not lost with the channel that held them.
+   */
+  mentions?: DiscordPingMentions;
+}
+
+/** A map without settings yet: switched on, no notification. */
+export const DEFAULT_SETTINGS: StoredSettings = {
   enabled: true,
-  kinds: {
-    strategic: true,
-    peacetime: true,
-    connections: false,
-    eol: false,
-    danger: false,
-    kills: false,
-    structures: false,
-    wayHome: false,
-    routes: false,
-    arrivals: false,
-    // Settings saved before pings (rally pings, alerts) and route alerts through the bell; unused.
-    pings: false,
-    alerts: false,
-    routeWatches: false,
-  },
-  mentions: { strategic: NO_MENTIONS, peacetime: NO_MENTIONS },
   quietHours: { enabled: false, start: '23:00', end: '07:00', timeZone: 'UTC' },
-  channels: {},
+  destinations: [],
 };
+
+/** Whether a notification takes a kind. */
+export const takes = (destination: Destination, kind: DiscordNotifyKind): boolean =>
+  destination.kinds.includes(kind);
+
+/** Whether any notification of the map takes a kind. */
+export const wants = (settings: StoredSettings, kind: DiscordNotifyKind): boolean =>
+  settings.destinations.some((d) => takes(d, kind));
+
+/** What dedupes messages: one channel takes the same news once. */
+export const channelKey = (destination: Destination): string =>
+  destination.target.kind === 'channel' ? destination.target.channelId : `webhook:${destination.id}`;
 
 export class RequestError extends Error {
   constructor(message: string) {
@@ -86,68 +128,56 @@ export class RequestError extends Error {
 
 const SNOWFLAKE = /^\d{1,20}$/;
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
-const WEBHOOK =
-  /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d{1,20}\/[\w-]{20,200}$/;
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
+/** Fields of the settings from before notifications; a page that still sends them is stale. */
+const OUTDATED = ['kinds', 'channels', 'mentions', 'mention', 'target'];
+
 /** Checks a PUT body (the shape of `UpdateDiscordNotifyRequest`); throws RequestError. */
 export function parseUpdate(body: unknown): UpdateDiscordNotifyRequest {
   if (!isObject(body)) throw new RequestError('Expected a JSON object');
+  if (OUTDATED.some((field) => body[field] !== undefined))
+    throw new RequestError('This page is out of date. Reload it.');
   const update: UpdateDiscordNotifyRequest = {};
   if (body.enabled !== undefined) {
     if (typeof body.enabled !== 'boolean') throw new RequestError('enabled must be true or false');
     update.enabled = body.enabled;
   }
-  if (body.kinds !== undefined) {
-    if (!isObject(body.kinds)) throw new RequestError('kinds must be an object');
-    // Kinds left out keep what they were (a page from before a kind was added).
-    const kinds = {} as Record<DiscordNotifyKind, boolean>;
-    for (const [kind, on] of Object.entries(body.kinds)) {
-      if (!KINDS.includes(kind as DiscordNotifyKind)) throw new RequestError(`kinds.${kind} is not a kind`);
-      if (typeof on !== 'boolean') throw new RequestError(`kinds.${kind} must be true or false`);
-      kinds[kind as DiscordNotifyKind] = on;
-    }
-    update.kinds = kinds;
-  }
-  if (body.channels !== undefined) {
-    if (!isObject(body.channels)) throw new RequestError('channels must be an object');
-    const channels: Partial<Record<DiscordNotifyKind, string | null>> = {};
-    for (const [kind, channelId] of Object.entries(body.channels)) {
-      if (!KINDS.includes(kind as DiscordNotifyKind))
-        throw new RequestError(`channels.${kind} is not a kind`);
-      if (channelId !== null && (typeof channelId !== 'string' || !SNOWFLAKE.test(channelId)))
-        throw new RequestError(`channels.${kind} must be a Discord channel`);
-      channels[kind as DiscordNotifyKind] = channelId;
-    }
-    update.channels = channels;
-  }
-  if (body.mentions !== undefined) update.mentions = parseMentions(body.mentions);
-  // A page from before mentions per level: its one mention becomes the strategic set.
-  else if (body.mention !== undefined) update.mentions = legacyMentions(parseMention(body.mention));
   if (body.quietHours !== undefined) update.quietHours = parseQuietHours(body.quietHours);
-  if (body.target !== undefined) update.target = body.target === null ? null : parseTarget(body.target);
+  if (body.destinations !== undefined) {
+    if (!Array.isArray(body.destinations)) throw new RequestError('destinations must be a list');
+    if (body.destinations.length > DESTINATIONS_MAX)
+      throw new RequestError(`At most ${DESTINATIONS_MAX} notifications per map`);
+    update.destinations = body.destinations.map((d, i) => parseDestination(d, i));
+  }
   return update;
 }
 
-function parseMention(value: unknown): DiscordMention {
-  if (!isObject(value)) throw new RequestError('mention must be an object');
-  const kind = value.kind;
-  if (kind !== 'none' && kind !== 'here' && kind !== 'role')
-    throw new RequestError('mention.kind is invalid');
-  const roleId = value.roleId ?? null;
-  if (roleId !== null && (typeof roleId !== 'string' || !SNOWFLAKE.test(roleId))) {
-    throw new RequestError('mention.roleId must be a Discord role');
-  }
-  if (kind === 'role' && roleId === null) throw new RequestError('Pick the role to mention');
-  if (
-    !Array.isArray(value.kinds) ||
-    value.kinds.some((k) => !URGENT_KINDS.includes(k as DiscordNotifyKind))
-  ) {
-    throw new RequestError('mention.kinds lists what may mention');
-  }
-  return { kind, roleId, kinds: [...new Set(value.kinds)] as DiscordMention['kinds'] };
+const DESTINATION_ID = /^[\w-]{1,64}$/;
+
+function parseDestination(value: unknown, index: number): DiscordDestinationInput {
+  const at = `destinations[${index}]`;
+  if (!isObject(value)) throw new RequestError(`${at} must be an object`);
+  const { id, guildId, channelId, kinds, mentions } = value;
+  if (id !== undefined && (typeof id !== 'string' || !DESTINATION_ID.test(id)))
+    throw new RequestError(`${at}.id is not a notification`);
+  if (guildId !== undefined && (typeof guildId !== 'string' || !SNOWFLAKE.test(guildId)))
+    throw new RequestError('Pick a server');
+  if (channelId !== undefined && (typeof channelId !== 'string' || !SNOWFLAKE.test(channelId)))
+    throw new RequestError('Pick a channel');
+  if ((guildId === undefined) !== (channelId === undefined))
+    throw new RequestError('Pick a server and a channel');
+  if (id === undefined && channelId === undefined) throw new RequestError('Pick a server and a channel');
+  if (!Array.isArray(kinds) || kinds.some((k) => !DESTINATION_KINDS.includes(k as DiscordDestinationKind)))
+    throw new RequestError(`${at}.kinds lists what goes there`);
+  return {
+    ...(id !== undefined ? { id } : {}),
+    ...(guildId !== undefined ? { guildId, channelId: channelId as string } : {}),
+    kinds: [...new Set(kinds as DiscordDestinationKind[])],
+    ...(mentions !== undefined ? { mentions: parseMentions(mentions) } : {}),
+  };
 }
 
 function parseMentions(value: unknown): DiscordPingMentions {
@@ -213,24 +243,6 @@ function parseQuietHours(value: unknown): QuietHours {
   return { enabled, start, end, timeZone };
 }
 
-function parseTarget(value: unknown): DiscordNotifyTargetInput {
-  if (!isObject(value)) throw new RequestError('target must be an object');
-  if (value.kind === 'webhook') {
-    const url = typeof value.url === 'string' ? value.url.trim() : '';
-    if (!WEBHOOK.test(url)) {
-      throw new RequestError('Paste the webhook URL from the channel settings (Integrations, Webhooks)');
-    }
-    return { kind: 'webhook', url };
-  }
-  if (value.kind === 'channel') {
-    const { guildId, channelId } = value;
-    if (typeof guildId !== 'string' || !SNOWFLAKE.test(guildId)) throw new RequestError('Pick a server');
-    if (typeof channelId !== 'string' || !SNOWFLAKE.test(channelId)) throw new RequestError('Pick a channel');
-    return { kind: 'channel', guildId, channelId };
-  }
-  throw new RequestError('target.kind must be webhook or channel');
-}
-
 export function validTimeZone(timeZone: string): boolean {
   try {
     new Intl.DateTimeFormat('en-GB', { timeZone });
@@ -265,31 +277,133 @@ export function inQuietHours(quiet: QuietHours, at: number): boolean {
   return start < end ? now >= start && now < end : now >= start || now < end;
 }
 
+/** A channel's label when it was not remembered (Discord is asked for it when the map moves). */
+export const UNKNOWN_CHANNEL = 'Discord channel';
+
+/** Settings saved before notifications had channels of their own. */
+export interface LegacySettings {
+  enabled?: boolean;
+  kinds?: Partial<Record<DiscordNotifyKind, boolean>>;
+  mentions?: Partial<DiscordPingMentions>;
+  mention?: DiscordMention;
+  quietHours?: Partial<QuietHours>;
+  channels?: Partial<Record<DiscordNotifyKind, string>>;
+}
+
+/** The one channel a map posted to before, as the store opened it; null once disconnected. */
+export interface LegacyTarget {
+  target: DestinationTarget | null;
+  label: string | null;
+  boundBy: string | null;
+  /** The server of the channels kinds had of their own, when the connected one was dropped. */
+  guildId?: string | null;
+}
+
 /**
- * Stored settings over the defaults. Settings saved before pings had levels read as they meant:
- * the rally pings switch (else the alerts one) is both ping switches, the one mention is the
- * strategic set when it was on for pings or alerts, and kinds added since start off.
+ * Settings as kept, over the defaults. Settings saved before notifications become notifications:
+ * the connected channel with the kinds that were on, and one more per channel that some kinds had
+ * of their own, each with the mentions of the ping levels it holds. `enabled` stays as it was.
+ * Before pings had levels, the rally pings switch (else the alerts one) was both ping switches
+ * and the one mention the strategic set when it was on for pings or alerts.
  */
-export function withDefaults(stored: Partial<DiscordNotifySettings> | null): DiscordNotifySettings {
+export function readSettings(
+  stored: (Partial<StoredSettings> & LegacySettings) | null,
+  legacy: LegacyTarget | null,
+  labelOf: (channelId: string) => string | null,
+): StoredSettings {
   if (!stored) return DEFAULT_SETTINGS;
-  const saved: Partial<Record<DiscordNotifyKind, boolean>> = { ...stored.kinds };
-  const legacy = saved.pings ?? saved.alerts;
-  const kinds = { ...DEFAULT_SETTINGS.kinds, ...saved };
-  if (saved.strategic === undefined && legacy !== undefined) kinds.strategic = legacy;
-  if (saved.peacetime === undefined && legacy !== undefined) kinds.peacetime = legacy;
-  const { mention, ...rest } = stored;
-  const mentions = stored.mentions ?? legacyMentions(mention);
-  return {
-    ...DEFAULT_SETTINGS,
-    ...rest,
-    kinds,
-    mentions: {
-      strategic: { ...NO_MENTIONS, ...mentions.strategic },
-      peacetime: { ...NO_MENTIONS, ...mentions.peacetime },
-    },
+  const base = {
+    enabled: stored.enabled ?? DEFAULT_SETTINGS.enabled,
     quietHours: { ...DEFAULT_SETTINGS.quietHours, ...stored.quietHours },
-    channels: { ...stored.channels },
   };
+  if (Array.isArray(stored.destinations))
+    return {
+      ...base,
+      destinations: stored.destinations.map(normalizeDestination),
+      ...(stored.mentions ? { mentions: pingMentions(stored.mentions) } : {}),
+    };
+  const levels = pingMentions(stored.mentions ?? legacyMentions(stored.mention));
+  return {
+    ...base,
+    destinations: legacy ? legacyDestinations(stored, legacy, labelOf) : [],
+    // Kept for the ping notifications still to be added.
+    ...(mentionsNobody(levels.strategic) && mentionsNobody(levels.peacetime) ? {} : { mentions: levels }),
+  };
+}
+
+const pingMentions = (m: Partial<DiscordPingMentions>): DiscordPingMentions => ({
+  strategic: { ...NO_MENTIONS, ...m.strategic },
+  peacetime: { ...NO_MENTIONS, ...m.peacetime },
+});
+
+function normalizeDestination(d: Destination): Destination {
+  return {
+    id: d.id,
+    target: d.target,
+    label: d.label,
+    boundBy: d.boundBy ?? null,
+    kinds: [...new Set(d.kinds ?? [])],
+    mentions: {
+      strategic: { ...NO_MENTIONS, ...d.mentions?.strategic },
+      peacetime: { ...NO_MENTIONS, ...d.mentions?.peacetime },
+    },
+  };
+}
+
+function legacyDestinations(
+  stored: LegacySettings,
+  legacy: LegacyTarget,
+  labelOf: (channelId: string) => string | null,
+): Destination[] {
+  const saved = stored.kinds ?? {};
+  const old = saved.pings ?? saved.alerts;
+  // Pings were on by default; the rest off until chosen.
+  const on = (kind: DiscordNotifyKind): boolean =>
+    saved[kind] ?? ((kind === 'strategic' || kind === 'peacetime') && (old ?? true));
+  const levels = stored.mentions ?? legacyMentions(stored.mention);
+  const mentionsOf = (kinds: readonly DiscordNotifyKind[]): DiscordPingMentions => ({
+    strategic: kinds.includes('strategic') ? { ...NO_MENTIONS, ...levels.strategic } : NO_MENTIONS,
+    peacetime: kinds.includes('peacetime') ? { ...NO_MENTIONS, ...levels.peacetime } : NO_MENTIONS,
+  });
+  const main = legacy.target;
+  // A channel of its own is on the connected server; with none connected any more, on the server
+  // those channels were picked on.
+  const guildId = main ? (main.kind === 'channel' ? main.guildId : null) : (legacy.guildId ?? null);
+  const own = (kind: DiscordNotifyKind): string | null => {
+    const channelId = guildId ? stored.channels?.[kind] : undefined;
+    return channelId && (main?.kind !== 'channel' || channelId !== main.channelId) ? channelId : null;
+  };
+  const kinds = DESTINATION_KINDS.filter(on);
+  const mainKinds = kinds.filter((k) => own(k) === null);
+  // Kinds without a channel of their own went to the connected one: none, no notification.
+  const destinations: Destination[] = main
+    ? [
+        {
+          id: 'legacy',
+          target: main,
+          label: legacy.label ?? (main.kind === 'webhook' ? 'Webhook' : UNKNOWN_CHANNEL),
+          boundBy: main.kind === 'channel' ? legacy.boundBy : null,
+          kinds: mainKinds,
+          mentions: mentionsOf(mainKinds),
+        },
+      ]
+    : [];
+  if (!guildId) return destinations;
+  const byChannel = new Map<string, DiscordNotifyKind[]>();
+  for (const kind of kinds) {
+    const channelId = own(kind);
+    if (channelId) byChannel.set(channelId, [...(byChannel.get(channelId) ?? []), kind]);
+  }
+  for (const [channelId, list] of byChannel)
+    destinations.push({
+      id: `legacy-${channelId}`,
+      target: { kind: 'channel', guildId, channelId },
+      label: labelOf(channelId) ?? UNKNOWN_CHANNEL,
+      boundBy: legacy.boundBy,
+      kinds: list,
+      mentions: mentionsOf(list),
+    });
+  return destinations;
 }
 
 /** Whether a note goes out in quiet hours (without mentions): an urgent kind, and urgent itself. */

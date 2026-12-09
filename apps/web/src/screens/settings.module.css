@@ -389,12 +389,6 @@
   flex: 1;
 }
 
-.eventPicker {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: var(--dbk-space-2);
-}
-
 .deliveries {
   margin: var(--dbk-space-2) 0 0;
   padding: 0;
@@ -486,7 +480,17 @@ ul.chips {
   font-size: var(--dbk-font-size-small);
 }
 
-/* Discord: a ping level's switch, with who it mentions under it. */
+/* Discord: what goes to a notification, as badges in a row. */
+.kindBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dbk-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Discord: a kind's tick, with who it mentions under it (ping levels). */
 .pingLevel {
   display: grid;
   gap: var(--dbk-space-2);
@@ -500,38 +504,6 @@ ul.chips {
   border-radius: 50%;
 }
 
-/* Discord: a channel per kind, the kind on the left and its channel on the right. */
-.kindChannels {
-  display: grid;
-  gap: var(--dbk-space-2);
-}
-
-.kindChannel {
-  display: grid;
-  grid-template-columns: minmax(140px, 1fr) minmax(0, 2fr);
-  align-items: center;
-  gap: var(--dbk-space-3);
-}
-
-.kindChannelLabel {
-  font-size: var(--dbk-font-size-small);
-}
-
-@media (max-width: 560px) {
-  .kindChannel {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--dbk-space-1);
-  }
-}
-
-/* Discord: adding the bot to a server, with what it needs beside it. */
-.installRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--dbk-space-2) var(--dbk-space-3);
-}
-
 .actionsRow {
   display: flex;
   flex-wrap: wrap;
@@ -540,11 +512,4 @@ ul.chips {
 
 .calloutText {
   margin: 0 0 var(--dbk-space-2);
-}
-
-.guildIcon {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
 }

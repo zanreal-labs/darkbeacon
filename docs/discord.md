@@ -66,9 +66,14 @@ In a map's settings, under **Discord**, a map admin picks **A channel, through t
 
 ## What is posted
 
-A newly connected channel posts **pings** only: Strategic and Peacetime, each with its own switch. Everything
-else is under **More events**, off until chosen: Chain (new connections, end of life or critical, danger,
-structures), Kills, Routes (route alerts, the way home from the hubs) and Pilots (arrivals).
+Each **notification** is a channel and what goes there; a map has as many as it needs, one per channel.
+**Add notification** asks one thing a step: which server (skipped when there is one; its last option adds
+Darkbeacon to another server), which channel (only channels your own Discord user may configure, checked again
+on Save), and what should go there (a map's first notification starts with the pings; a ping level ticked
+shows who it mentions). A map with none shows that first step right in its Discord settings. Each notification
+is a card to edit (the same steps) or remove (with Undo). One switch turns all of the map's posting on or off,
+and quiet hours apply to all of them. A channel webhook connected before notifications keeps working as a card
+that can be edited or removed; new ones go through the bot.
 
 Every message puts its information one line under another, never side by side, and never splits it with dots.
 A system is named where it is: home by its map name ("Whatever Bay (Home)", its J-code when it has none), a

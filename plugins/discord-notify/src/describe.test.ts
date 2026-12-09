@@ -14,7 +14,7 @@ import {
   wayHomeNote,
   type MapView,
 } from './describe.js';
-import { DEFAULT_SETTINGS, inQuietHours, parseUpdate, unionMentions, withDefaults } from './settings.js';
+import { DEFAULT_SETTINGS, inQuietHours, parseUpdate, readSettings, unionMentions } from './settings.js';
 
 const UNIVERSE: Record<number, Partial<UniverseSystemDto>> = {
   31000001: { name: 'J100001', whClass: 3 },
@@ -496,109 +496,192 @@ describe('what notifications say', () => {
 
 describe('settings', () => {
   it('checks updates by hand', () => {
-    expect(() => parseUpdate({ target: { kind: 'webhook', url: 'https://example.com/x' } })).toThrow(
-      /webhook URL/,
+    // Settings from before notifications: a page that still sends them is stale.
+    expect(() => parseUpdate({ target: { kind: 'channel', guildId: '1', channelId: '2' } })).toThrow(
+      /Reload/,
     );
-    expect(() => parseUpdate({ mention: { kind: 'role', roleId: null, kinds: [] } })).toThrow(/role/);
-    expect(() =>
-      parseUpdate({ mentions: { strategic: { here: true, everyone: false, roles: ['x'] } } }),
-    ).toThrow(/roles/);
+    expect(() => parseUpdate({ kinds: { kills: true } })).toThrow(/Reload/);
+    expect(() => parseUpdate({ destinations: [{ guildId: '1', kinds: [] }] })).toThrow(
+      /server and a channel/,
+    );
+    expect(() => parseUpdate({ destinations: [{ kinds: ['kills'] }] })).toThrow(/server and a channel/);
+    expect(() => parseUpdate({ destinations: [{ guildId: 'x', channelId: '2', kinds: [] }] })).toThrow(
+      /Pick a server/,
+    );
+    expect(() => parseUpdate({ destinations: [{ guildId: '1', channelId: '2', kinds: ['pings'] }] })).toThrow(
+      /kinds/,
+    );
     expect(() =>
       parseUpdate({
-        mentions: {
-          strategic: { here: false, everyone: false, roles: Array.from({ length: 11 }, (_, i) => `${i}`) },
-        },
+        destinations: [
+          {
+            guildId: '1',
+            channelId: '2',
+            kinds: ['strategic'],
+            mentions: { strategic: { here: true, everyone: false, roles: ['x'] } },
+          },
+        ],
       }),
-    ).toThrow(/At most 10/);
+    ).toThrow(/roles/);
     expect(
-      parseUpdate({ mentions: { strategic: { here: true, everyone: false, roles: ['42', '42'] } } }),
-    ).toEqual({
-      mentions: {
-        strategic: { here: true, everyone: false, roles: ['42'] },
-        peacetime: { here: false, everyone: false, roles: [] },
-      },
-    });
-    // A page from before levels: its one mention is the strategic set.
-    expect(parseUpdate({ mention: { kind: 'role', roleId: '42', kinds: ['pings'] } })).toEqual({
-      mentions: {
-        strategic: { here: false, everyone: false, roles: ['42'] },
-        peacetime: { here: false, everyone: false, roles: [] },
-      },
-    });
+      parseUpdate({
+        destinations: [{ id: 'd1', guildId: '1', channelId: '2', kinds: ['kills', 'kills', 'strategic'] }],
+      }),
+    ).toEqual({ destinations: [{ id: 'd1', guildId: '1', channelId: '2', kinds: ['kills', 'strategic'] }] });
     expect(() =>
-      parseUpdate({ quietHours: { enabled: true, start: '23:00', end: '07:00', timeZone: 'Mars/Olympus' } }),
+      parseUpdate({
+        quietHours: { enabled: true, start: '23:00', end: '07:00', timeZone: 'Mars/Olympus' },
+      }),
     ).toThrow(/time zone/);
-    expect(parseUpdate({ enabled: false, target: null })).toEqual({ enabled: false, target: null });
+    expect(parseUpdate({ enabled: false })).toEqual({ enabled: false });
   });
 
-  it('starts a new channel with the pings only', () => {
-    expect(withDefaults(null)).toBe(DEFAULT_SETTINGS);
-    const on = Object.entries(DEFAULT_SETTINGS.kinds)
-      .filter(([, v]) => v)
-      .map(([k]) => k);
-    expect(on.sort()).toEqual(['peacetime', 'strategic']);
-    expect(DEFAULT_SETTINGS.mentions).toEqual({
-      strategic: { here: false, everyone: false, roles: [] },
-      peacetime: { here: false, everyone: false, roles: [] },
-    });
+  it('starts a map with no notification', () => {
+    expect(readSettings(null, null, () => null)).toBe(DEFAULT_SETTINGS);
+    expect(DEFAULT_SETTINGS.destinations).toEqual([]);
   });
 
-  it('reads settings saved before ping levels: rally pings become the ping switches', () => {
-    // As discord-notify 2.2 saved them (main): rally pings off, a role for pings.
+  it("moves production's settings into exactly two notifications, posting still on", () => {
+    // As discord-notify 2.4 saved Dziurawce's map: pings to the connected channel with their
+    // mentions, kills to a channel of their own; the old `pings` and `alerts` switches too.
+    const stored = {
+      enabled: true,
+      kinds: {
+        strategic: true,
+        peacetime: true,
+        kills: true,
+        pings: true,
+        alerts: true,
+        connections: false,
+        eol: false,
+        danger: false,
+        wayHome: false,
+        arrivals: false,
+        routeWatches: false,
+        structures: false,
+        routes: false,
+      },
+      mentions: {
+        strategic: { here: false, everyone: true, roles: [] },
+        peacetime: { here: true, everyone: false, roles: [] },
+      },
+      quietHours: { enabled: false, start: '23:00', end: '07:00', timeZone: 'UTC' },
+      channels: { kills: '1516742505746661496' },
+    };
+    const read = readSettings(
+      stored as never,
+      {
+        target: { kind: 'channel', guildId: '1300000000000000001', channelId: '1516742505746661400' },
+        label: '#❗-ping-❗ on Dziurawce',
+        boundBy: 'owner',
+      },
+      (id) => (id === '1516742505746661496' ? '#💣-kille-w-dziurze on Dziurawce' : null),
+    );
+    expect(read.enabled).toBe(true);
+    expect(read.destinations).toEqual([
+      {
+        id: 'legacy',
+        target: { kind: 'channel', guildId: '1300000000000000001', channelId: '1516742505746661400' },
+        label: '#❗-ping-❗ on Dziurawce',
+        boundBy: 'owner',
+        kinds: ['strategic', 'peacetime'],
+        mentions: {
+          strategic: { here: false, everyone: true, roles: [] },
+          peacetime: { here: true, everyone: false, roles: [] },
+        },
+      },
+      {
+        id: 'legacy-1516742505746661496',
+        target: { kind: 'channel', guildId: '1300000000000000001', channelId: '1516742505746661496' },
+        label: '#💣-kille-w-dziurze on Dziurawce',
+        boundBy: 'owner',
+        kinds: ['kills'],
+        mentions: {
+          strategic: { here: false, everyone: false, roles: [] },
+          peacetime: { here: false, everyone: false, roles: [] },
+        },
+      },
+    ]);
+    // Switched off stays off; saved again in the new shape, it reads the same.
+    expect(readSettings({ ...stored, enabled: false } as never, null, () => null).enabled).toBe(false);
+    expect(readSettings(JSON.parse(JSON.stringify(read)) as never, null, () => null)).toEqual(read);
+  });
+
+  it("moves production's settings after the connected channel was dropped: kills alone, mentions kept", () => {
+    // Saved at 09:02 by a form from before: no connected channel any more, kills still with its own.
+    const stored = {
+      enabled: true,
+      kinds: { strategic: true, peacetime: true, kills: true, pings: true, alerts: true },
+      mentions: {
+        strategic: { here: false, everyone: true, roles: [] },
+        peacetime: { here: true, everyone: false, roles: [] },
+      },
+      quietHours: { enabled: false, start: '23:00', end: '07:00', timeZone: 'UTC' },
+      channels: { kills: '1516742505746661496' },
+    };
+    const read = readSettings(
+      stored as never,
+      { target: null, label: null, boundBy: null, guildId: '1516503434298130592' },
+      (id) => (id === '1516742505746661496' ? '#💣-kille-w-dziurze on Dziurawce' : null),
+    );
+    expect(read.enabled).toBe(true);
+    // The pings went to the dropped channel: no notification for them.
+    expect(read.destinations).toEqual([
+      {
+        id: 'legacy-1516742505746661496',
+        target: { kind: 'channel', guildId: '1516503434298130592', channelId: '1516742505746661496' },
+        label: '#💣-kille-w-dziurze on Dziurawce',
+        boundBy: null,
+        kinds: ['kills'],
+        mentions: {
+          strategic: { here: false, everyone: false, roles: [] },
+          peacetime: { here: false, everyone: false, roles: [] },
+        },
+      },
+    ]);
+    // Who the pings mentioned is kept for the ping notification still to be added.
+    expect(read.mentions).toEqual(stored.mentions);
+    // Without the server known, nothing can be posted: no notification.
+    expect(
+      readSettings(stored as never, { target: null, label: null, boundBy: null }, () => null).destinations,
+    ).toEqual([]);
+  });
+
+  it('reads settings saved before ping levels: rally pings become the ping kinds', () => {
+    // As discord-notify 2.2 saved them: rally pings off, a role for pings, a webhook.
     const saved = {
       enabled: false,
-      kinds: {
-        connections: true,
-        eol: true,
-        danger: true,
-        kills: false,
-        pings: false,
-        wayHome: true,
-        arrivals: false,
-        routeWatches: true,
-      },
+      kinds: { connections: true, eol: true, pings: false, wayHome: true, routeWatches: true },
       mention: { kind: 'role' as const, roleId: '42', kinds: ['pings' as const, 'eol' as const] },
       quietHours: { enabled: true, start: '23:00', end: '07:00', timeZone: 'Europe/Warsaw' },
     };
-    const read = withDefaults(saved as never);
+    const hook = {
+      target: { kind: 'webhook' as const, sealed: 'sealed:x' },
+      label: 'Webhook “Alerts”',
+      boundBy: null,
+    };
+    const read = readSettings(saved as never, hook, () => null);
     expect(read.enabled).toBe(false);
-    expect(read.kinds).toMatchObject({
-      strategic: false,
-      peacetime: false,
-      connections: true,
-      eol: true,
-      wayHome: true,
-      structures: false,
-      routes: false,
-    });
-    expect(read.mentions).toEqual({
-      strategic: { here: false, everyone: false, roles: ['42'] },
-      peacetime: { here: false, everyone: false, roles: [] },
-    });
-    expect(read).not.toHaveProperty('mention');
     expect(read.quietHours.timeZone).toBe('Europe/Warsaw');
-
-    // Rally pings on and @here for them: both levels on, @here for strategic only.
-    const here = withDefaults({
-      ...saved,
-      kinds: { ...saved.kinds, pings: true },
-      mention: { kind: 'here', roleId: null, kinds: ['pings'] },
-    } as never);
-    expect([here.kinds.strategic, here.kinds.peacetime]).toEqual([true, true]);
-    expect(here.mentions.strategic).toEqual({ here: true, everyone: false, roles: [] });
-    // A mention only for other kinds is not a ping mention; branch settings with only `alerts`.
-    expect(
-      withDefaults({ ...saved, mention: { kind: 'here', roleId: null, kinds: ['eol'] } } as never).mentions
-        .strategic,
-    ).toEqual({ here: false, everyone: false, roles: [] });
-    expect(withDefaults({ ...saved, kinds: { alerts: true } } as never).kinds.strategic).toBe(true);
-    // Once saved with levels, those win.
-    expect(
-      withDefaults({ ...saved, kinds: { ...saved.kinds, strategic: true } } as never).kinds,
-    ).toMatchObject({
-      strategic: true,
-      peacetime: false,
+    expect(read.destinations).toHaveLength(1);
+    expect(read.destinations[0]).toMatchObject({
+      kinds: ['wayHome', 'eol', 'connections'],
+      label: 'Webhook “Alerts”',
     });
+    // Rally pings on and a role for them: both ping kinds, the role for strategic only.
+    const pings = readSettings(
+      { ...saved, kinds: { ...saved.kinds, pings: true } } as never,
+      hook,
+      () => null,
+    );
+    expect(pings.destinations[0]!.kinds.slice(0, 2)).toEqual(['strategic', 'peacetime']);
+    expect(pings.destinations[0]!.mentions.strategic).toEqual({
+      here: false,
+      everyone: false,
+      roles: ['42'],
+    });
+    // Never connected: no notification, nothing else lost.
+    expect(readSettings(saved as never, null, () => null).destinations).toEqual([]);
   });
 
   it('knows quiet hours over midnight, in the chosen time zone', () => {

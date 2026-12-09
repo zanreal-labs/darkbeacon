@@ -12,6 +12,7 @@ import type {
 } from '@darkbeacon/shared';
 import { Inbox } from '@darkbeacon/notifications';
 import { DISCORD_CLIENT, FakeNetwork } from '../../adapters/identity/fake-network.js';
+import { SecretBox } from '../../adapters/identity/secret-box.js';
 import { createApp } from '../../app.js';
 import { parseEnv } from '../../config/config.js';
 import { EventConsumers } from '../../platform/event-consumers.js';
@@ -19,6 +20,7 @@ import { tempDir } from '../../plugins/packages.test-support.js';
 import { Browser } from '../../test-support/browser.js';
 
 const HOOK = 'https://discord.com/api/webhooks/42/abcdefghijklmnopqrstuvwxyz';
+const SECRET_KEY = 'x'.repeat(32);
 
 /**
  * The bundled discord-notify plugin through the real app: installed from the catalogue (its
@@ -32,6 +34,37 @@ describeEachDialect('Discord notifications of a map', (t) => {
     vi.unstubAllGlobals();
     await app?.close();
   });
+
+  /**
+   * A map's Discord settings as discord-notify 2.4 saved them: one channel webhook, sealed the
+   * way the host seals the plugin's secrets. Webhooks are no longer added; these keep working.
+   */
+  const webhookFromBefore = (mapId: string, settings: Record<string, unknown>) =>
+    t.db
+      .db<{
+        discord_notify_config: {
+          map_id: string;
+          settings: string;
+          target: string | null;
+          target_label: string | null;
+          updated_at: number;
+          guild_id: string | null;
+          bound_by: string | null;
+        };
+      }>()
+      .insertInto('discord_notify_config')
+      .values({
+        map_id: mapId,
+        settings: JSON.stringify({ enabled: true, ...settings }),
+        target: new SecretBox(SECRET_KEY, 'plugin:discord-notify').seal(
+          JSON.stringify({ kind: 'webhook', url: HOOK }),
+        ),
+        target_label: 'Webhook “Alerts”',
+        updated_at: Date.now(),
+        guild_id: null,
+        bound_by: null,
+      })
+      .execute();
 
   it('posts a map change to the map webhook, batched, through the plugin', async () => {
     const posted: Array<Record<string, unknown>> = [];
@@ -54,7 +87,7 @@ describeEachDialect('Discord notifications of a map', (t) => {
         DEMO_MODE: 'true',
         PUBLIC_URL: 'https://beacon.example',
       }),
-      secretKey: 'x'.repeat(32),
+      secretKey: SECRET_KEY,
     };
     app = await createApp(config, { database: t.db, logger: false });
     await app.listen({ port: 0, host: '127.0.0.1' });
@@ -70,11 +103,10 @@ describeEachDialect('Discord notifications of a map', (t) => {
 
     const map = await owner.json<MapDto>('/api/maps', { method: 'POST', json: { name: 'Home chain' } });
     const path = `/api/plugins/discord-notify/maps/${map.id}`;
-    const saved = await owner.json<DiscordNotifyStateDto>(path, {
-      method: 'PUT',
-      json: { target: { kind: 'webhook', url: HOOK }, kinds: { connections: true } },
-    });
-    expect(saved.target).toMatchObject({ kind: 'webhook', label: 'Webhook “Alerts”' });
+    await webhookFromBefore(map.id, { kinds: { connections: true } });
+    const saved = await owner.json<DiscordNotifyStateDto>(path);
+    expect(saved.destinations).toMatchObject([{ kind: 'webhook', label: 'Webhook “Alerts”' }]);
+    expect(JSON.stringify(saved)).not.toContain('abcdefghijklmnop');
 
     // Two systems and a connection between them: the connection is a notification.
     await owner.json<MapSystemDto>(`/api/maps/${map.id}/systems`, {
@@ -124,7 +156,7 @@ describeEachDialect('Discord notifications of a map', (t) => {
         DEMO_MODE: 'true',
         PUBLIC_URL: 'https://beacon.example',
       }),
-      secretKey: 'x'.repeat(32),
+      secretKey: SECRET_KEY,
     };
     app = await createApp(config, { database: t.db, logger: false });
     await app.listen({ port: 0, host: '127.0.0.1' });
@@ -134,23 +166,15 @@ describeEachDialect('Discord notifications of a map', (t) => {
     await owner.json(`/api/admin/plugins/discord-notify/enabled`, { method: 'PUT', json: { enabled: true } });
     const map = await owner.json<MapDto>('/api/maps', { method: 'POST', json: { name: 'Home chain' } });
     const path = `/api/plugins/discord-notify/maps/${map.id}`;
-    const saved = await owner.json<DiscordNotifyStateDto>(path, {
-      method: 'PUT',
-      json: {
-        target: { kind: 'webhook', url: HOOK },
-        mentions: {
-          strategic: { here: true, everyone: false, roles: [] },
-          peacetime: { here: false, everyone: false, roles: [] },
-        },
+    await webhookFromBefore(map.id, {
+      mentions: {
+        strategic: { here: true, everyone: false, roles: [] },
+        peacetime: { here: false, everyone: false, roles: [] },
       },
     });
-    // A new channel posts pings and nothing else until chosen.
-    expect(
-      Object.entries(saved.kinds)
-        .filter(([, on]) => on)
-        .map(([k]) => k)
-        .sort(),
-    ).toEqual(['peacetime', 'strategic']);
+    const saved = await owner.json<DiscordNotifyStateDto>(path);
+    // Settings from before with nothing chosen posted pings and nothing else.
+    expect(saved.destinations.map((d) => d.kinds)).toEqual([['strategic', 'peacetime']]);
     await owner.json<MapSystemDto>(`/api/maps/${map.id}/systems`, {
       method: 'POST',
       json: { solarSystemId: 31002238 },
@@ -215,7 +239,7 @@ describeEachDialect('Discord notifications of a map', (t) => {
         DISCORD_CLIENT_ID: DISCORD_CLIENT.clientId,
         DISCORD_CLIENT_SECRET: DISCORD_CLIENT.clientSecret,
       }),
-      secretKey: 'x'.repeat(32),
+      secretKey: SECRET_KEY,
     };
     app = await createApp(config, { database: t.db, logger: false, fetch: network.fetch });
     await app.listen({ port: 0, host: '127.0.0.1' });
@@ -257,7 +281,7 @@ describeEachDialect('Discord notifications of a map', (t) => {
     const map = await owner.json<MapDto>('/api/maps', { method: 'POST', json: { name: 'Home chain' } });
     const path = `/api/plugins/discord-notify/maps/${map.id}`;
     const bind = (guildId: string, channelId: string) =>
-      owner.request(path, { method: 'PUT', json: { target: { kind: 'channel', guildId, channelId } } });
+      owner.request(path, { method: 'PUT', json: { destinations: [{ guildId, channelId, kinds: [] }] } });
 
     // Without a Discord account connected, nothing is offered and nothing binds.
     expect(await owner.json<DiscordNotifyGuildsDto>(`${path}/guilds`)).toEqual({ linked: false, guilds: [] });
@@ -303,9 +327,9 @@ describeEachDialect('Discord notifications of a map', (t) => {
     expect((await bind('500', '602')).status).toBe(400);
     const bound = await owner.json<DiscordNotifyStateDto>(path, {
       method: 'PUT',
-      json: { target: { kind: 'channel', guildId: '500', channelId: '601' } },
+      json: { destinations: [{ guildId: '500', channelId: '601', kinds: [] }] },
     });
-    expect(bound.target).toMatchObject({ label: '#alerts on Hard Knocks', guildId: '500' });
+    expect(bound.destinations).toMatchObject([{ label: '#alerts on Hard Knocks', guildId: '500' }]);
     expect(await owner.json(`${path}/test`, { method: 'POST' })).toEqual({ ok: true, error: null });
     expect(network.discordMessages.map((m) => m.to)).toEqual(['601']);
 
@@ -317,7 +341,9 @@ describeEachDialect('Discord notifications of a map', (t) => {
     // The owner's role on the server is taken away: the next test send asks Discord again.
     network.botMembers.set('500:3001', []);
     expect(await owner.json(`${path}/test`, { method: 'POST' })).toMatchObject({ ok: false });
-    expect((await owner.json<DiscordNotifyStateDto>(path)).status.blocked).toMatch(/may no longer configure/);
+    expect((await owner.json<DiscordNotifyStateDto>(path)).destinations[0]!.blocked).toMatch(
+      /may no longer configure/,
+    );
     expect(network.discordMessages).toHaveLength(1);
 
     // The bot leaves the server: the map says so.
@@ -330,7 +356,7 @@ describeEachDialect('Discord notifications of a map', (t) => {
   it("comes back from adding the bot to the map's Discord settings with the server picked", async () => {
     const config = {
       ...parseEnv({ NODE_ENV: 'test', DATA_DIR: tempDir('dbk-notify-'), DEMO_MODE: 'true' }),
-      secretKey: 'x'.repeat(32),
+      secretKey: SECRET_KEY,
     };
     app = await createApp(config, { database: t.db, logger: false });
     await app.listen({ port: 0, host: '127.0.0.1' });
@@ -352,7 +378,7 @@ describeEachDialect('Discord notifications of a map', (t) => {
         DISCORD_CLIENT_ID: DISCORD_CLIENT.clientId,
         DISCORD_CLIENT_SECRET: DISCORD_CLIENT.clientSecret,
       }),
-      secretKey: 'x'.repeat(32),
+      secretKey: SECRET_KEY,
     };
     app = await createApp(config, { database: t.db, logger: false, fetch: network.fetch });
     await app.listen({ port: 0, host: '127.0.0.1' });
@@ -374,7 +400,9 @@ describeEachDialect('Discord notifications of a map', (t) => {
     const path = `/api/plugins/discord-notify/maps/${map.id}`;
     await owner.json(path, {
       method: 'PUT',
-      json: { target: { kind: 'channel', guildId: '500', channelId: '601' }, kinds: { routes: true } },
+      json: {
+        destinations: [{ guildId: '500', channelId: '601', kinds: ['strategic', 'peacetime', 'routes'] }],
+      },
     });
     const hook = await owner.json<{ id: string }>(`/api/maps/${map.id}/webhooks`, {
       method: 'POST',

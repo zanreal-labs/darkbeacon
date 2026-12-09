@@ -1,29 +1,31 @@
 'use client';
 
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BellOff, Bot, Hash, Link2, ListPlus, Megaphone, Plus, Route, Send } from 'lucide-react';
+import { BellOff, Hash, Link2, Megaphone, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   buildPath,
+  DISCORD_DESTINATION_KINDS,
   DISCORD_PING_KINDS,
-  DiscordNotifyKind,
   routes,
   type DiscordChannelDto,
+  type DiscordDestinationDto,
+  type DiscordDestinationInput,
+  type DiscordDestinationKind,
   type DiscordMentionSet,
   type DiscordNotifyGuildsDto,
   type DiscordNotifyRolesDto,
-  type DiscordNotifySettings,
   type DiscordNotifyStateDto,
-  type DiscordNotifyTestDto,
   type DiscordPingKind,
+  type DiscordPingMentions,
   type MapDto,
+  type QuietHours,
   type UpdateDiscordNotifyRequest,
 } from '@darkbeacon/shared';
 import { api, ApiError } from '../lib/api';
 import { isInstanceAdmin, useMe, useProviders } from '../lib/session';
-import { relativeTime } from '../lib/time';
 import {
   Badge,
   Button,
@@ -33,74 +35,59 @@ import {
   CardFooter,
   CardHeader,
   Checkbox,
-  ChoiceGroup,
-  ConfirmDialog,
-  Disclosure,
+  Dialog,
+  DialogContent,
   EmptyState,
   ErrorState,
   Field,
+  IconButton,
   Input,
   MultiCombobox,
+  SearchPicker,
   Select,
   Skeleton,
   Switch,
   useToast,
   type ComboOption,
+  type PickerOption,
 } from '../ui';
 import styles from './settings.module.css';
 
 const errorText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
-/** The kinds in the words the settings use. */
-const KINDS: Record<DiscordNotifyKind, { label: string; hint: string }> = {
+/** The kinds in the words the settings use, in the order a notification offers them. */
+const KINDS: Record<DiscordDestinationKind, { label: string; hint: string }> = {
   strategic: {
     label: 'Strategic pings',
     hint: 'The urgent ones. Posted in quiet hours too, without mentions.',
   },
   peacetime: { label: 'Peacetime pings', hint: 'Everything else sent from the map. Waits out quiet hours.' },
-  connections: {
-    label: 'New connections',
-    hint: 'A hole added to the chain. A new exit posts the way home through it.',
-  },
-  eol: { label: 'End of life or critical', hint: 'A connection marked EOL or at critical mass.' },
-  danger: { label: 'Danger', hint: 'A connection marked dangerous or bubbled, a system marked hostile.' },
-  structures: { label: 'Structures', hint: 'Your structures here: low fuel, reinforced, unanchoring.' },
   kills: { label: 'Kills in the chain', hint: 'Every kill zKillboard reports in a system on the map.' },
-  routes: {
-    label: 'Route alerts',
-    hint: 'A route a member asked about opened. Only that member is mentioned.',
-  },
   wayHome: {
     label: 'Way home from the hubs',
     hint: 'Jumps from home to each hub and the exit to take, once the chain is quiet for 10 minutes.',
   },
+  eol: { label: 'End of life or critical', hint: 'A connection marked EOL or at critical mass.' },
+  danger: { label: 'Danger', hint: 'A connection marked dangerous or bubbled, a system marked hostile.' },
   arrivals: { label: 'Pilots entering the chain', hint: 'Tracked pilots jumping in from outside.' },
-  // Settings from before pings had levels and route alerts came through the bell; not shown.
-  pings: { label: 'Rally pings', hint: '' },
-  alerts: { label: 'Alerts', hint: '' },
-  routeWatches: { label: 'Way-home watches', hint: '' },
+  structures: { label: 'Structures', hint: 'Your structures here: low fuel, reinforced, unanchoring.' },
+  routes: {
+    label: 'Route alerts',
+    hint: 'A route a member asked about opened. Only that member is mentioned.',
+  },
+  connections: {
+    label: 'New connections',
+    hint: 'A hole added to the chain. A new exit posts the way home through it.',
+  },
 };
 
-/** Everything that is not a ping, folded away under "More events". */
-const EVENT_GROUPS: ReadonlyArray<{ title: string; kinds: readonly DiscordNotifyKind[] }> = [
-  { title: 'Chain', kinds: ['connections', 'eol', 'danger', 'structures'] },
-  { title: 'Kills', kinds: ['kills'] },
-  { title: 'Routes', kinds: ['routes', 'wayHome'] },
-  { title: 'Pilots', kinds: ['arrivals'] },
-];
-
-/** The kinds the settings show, pings first. */
-const SHOWN_KINDS: readonly DiscordNotifyKind[] = [
-  ...DISCORD_PING_KINDS,
-  ...EVENT_GROUPS.flatMap((g) => g.kinds),
-];
-
-/** A kind without a channel of its own posts to the connected one. */
-const DEFAULT_CHANNEL = 'default';
+const isPing = (kind: string): kind is DiscordPingKind =>
+  (DISCORD_PING_KINDS as readonly string[]).includes(kind);
 
 const HERE = 'here';
 const EVERYONE = 'everyone';
 const role = (id: string) => `role:${id}`;
+const NOBODY: DiscordMentionSet = { here: false, everyone: false, roles: [] };
 
 /** A mention set as the picker's keys, and back. */
 const mentionKeys = (set: DiscordMentionSet): string[] => [
@@ -137,11 +124,12 @@ const notifyKey = (mapId: string) => ['discord-notify', mapId] as const;
 const guildsKey = (mapId: string, hint: string | null) =>
   ['discord-notify-guilds', mapId, hint ?? ''] as const;
 const channelsKey = (mapId: string, guildId: string) => ['discord-notify-channels', mapId, guildId] as const;
-const rolesKey = (mapId: string, guildId: string) => ['discord-notify-roles', mapId, guildId] as const;
+const rolesKey = (mapId: string, guildId: string, channelId: string) =>
+  ['discord-notify-roles', mapId, guildId, channelId] as const;
 
 /**
- * Servers the signed-in person's own Discord user may connect this map to (the bot is public:
- * it is on servers of people who have nothing to do with this map).
+ * Servers the signed-in person's own Discord user may post this map to (the bot is public: it is
+ * on servers of people who have nothing to do with this map).
  */
 function useBindableGuilds(mapId: string, hint: string | null, enabled = true) {
   return useQuery({
@@ -165,36 +153,36 @@ function useBindableChannels(mapId: string, guildId: string | null) {
   });
 }
 
-/**
- * The connected server's roles pings may mention. The server lists them only to someone whose
- * own Discord user may configure the connected channel.
- */
-function useMentionRoles(mapId: string, guildId: string | null) {
+/** A channel's server roles pings may mention; listed only to someone who may configure it. */
+function useMentionRoles(mapId: string, guildId: string | null, channelId: string | null) {
   return useQuery({
-    queryKey: rolesKey(mapId, guildId ?? ''),
-    queryFn: () => api<DiscordNotifyRolesDto>(buildPath(routes.discordNotify.roles.path, { mapId })),
-    enabled: guildId !== null,
+    queryKey: rolesKey(mapId, guildId ?? '', channelId ?? ''),
+    queryFn: () =>
+      api<DiscordNotifyRolesDto>(
+        `${buildPath(routes.discordNotify.roles.path, { mapId })}?${new URLSearchParams({
+          guild: guildId!,
+          channel: channelId!,
+        })}`,
+      ),
+    enabled: guildId !== null && channelId !== null,
     staleTime: 30_000,
     retry: false,
   });
 }
 
-const channelOption = (c: DiscordChannelDto) => ({
-  value: c.id,
-  label: c.category ? `${c.name} · ${c.category}` : c.name,
-  icon: c.kind === 'announcement' ? <Megaphone /> : <Hash />,
+/** A notification as the PUT takes it back: its id, its channel, what goes there, its mentions. */
+const inputOf = (d: DiscordDestinationDto): DiscordDestinationInput => ({
+  id: d.id,
+  ...(d.guildId && d.channelId ? { guildId: d.guildId, channelId: d.channelId } : {}),
+  kinds: d.kinds.filter((k): k is DiscordDestinationKind =>
+    (DISCORD_DESTINATION_KINDS as readonly string[]).includes(k),
+  ),
+  mentions: d.mentions,
 });
 
-/** Discord's page that adds the bot to a server; it comes back here with the server picked. */
-function InstallLink({ url, children }: { url: string; children: ReactNode }) {
-  return (
-    <Button asChild icon={<Plus />}>
-      <a href={url}>{children}</a>
-    </Button>
-  );
-}
+const DESCRIPTION = 'Posts what matters on this map to Discord channels, a few seconds after it happens.';
 
-/** The Discord part of a map's Notifications tab (the bundled discord-notify plugin). */
+/** The Discord part of a map's settings (the bundled discord-notify plugin). */
 export function DiscordNotifications({ map }: { map: MapDto }) {
   const me = useMe();
   const state = useQuery({
@@ -206,7 +194,7 @@ export function DiscordNotifications({ map }: { map: MapDto }) {
   if (state.isPending) {
     return (
       <Card>
-        <CardHeader title="Discord" description="Posts what matters on this map to a Discord channel." />
+        <CardHeader title="Discord" description={DESCRIPTION} />
         <CardBody>
           <Skeleton height={120} radius={8} />
         </CardBody>
@@ -217,7 +205,7 @@ export function DiscordNotifications({ map }: { map: MapDto }) {
     const off = state.error instanceof ApiError && state.error.status === 404;
     return (
       <Card>
-        <CardHeader title="Discord" description="Posts what matters on this map to a Discord channel." />
+        <CardHeader title="Discord" description={DESCRIPTION} />
         <CardBody>
           {off ? (
             <EmptyState
@@ -244,66 +232,80 @@ export function DiscordNotifications({ map }: { map: MapDto }) {
       </Card>
     );
   }
-  return <DiscordSettings key={JSON.stringify(state.data.target)} map={map} state={state.data} />;
+  return <DiscordSettings map={map} state={state.data} />;
 }
 
+/** Which notification the step flow edits: a new one, or one of the map's. */
+type Editing = { kind: 'new' } | { kind: 'edit'; destination: DiscordDestinationDto } | null;
+
+/** How long a removed notification can still be taken back. */
+const UNDO_MS = 6_000;
+
+/**
+ * The switch for all of the map's notifications, a card per notification (its channel and what
+ * goes there, to edit or remove), "Add notification", and quiet hours.
+ */
 function DiscordSettings({ map, state }: { map: MapDto; state: DiscordNotifyStateDto }) {
   const queryClient = useQueryClient();
   const toast = useToast();
-  const [draft, setDraft] = useState<DiscordNotifySettings | null>(null);
-  const [disconnecting, setDisconnecting] = useState(false);
-  const settings: DiscordNotifySettings = draft ?? state;
-  const change = (patch: Partial<DiscordNotifySettings>) => setDraft({ ...settings, ...patch });
+  const [editing, setEditing] = useState<Editing>(null);
+  // Back from adding the bot to a server: carry on adding the notification, that server picked.
+  const hint = useSearchParams().get('guild');
+  const [resumed, setResumed] = useState(false);
+  if (hint && !resumed && state.bot && state.destinations.length > 0) {
+    setResumed(true);
+    setEditing({ kind: 'new' });
+  }
+  const [quietDraft, setQuietDraft] = useState<QuietHours | null>(null);
+  const quiet = quietDraft ?? state.quietHours;
+  // Removed, waiting out their Undo: hidden now, saved once the Undo is over.
+  const [removing, setRemoving] = useState<readonly string[]>([]);
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const path = buildPath(routes.discordNotify.update.path, { mapId: map.id });
 
   const save = useMutation({
     mutationFn: (body: UpdateDiscordNotifyRequest) =>
       api<DiscordNotifyStateDto>(path, { method: 'PUT', json: body }),
-    onSuccess: (data) => {
-      queryClient.setQueryData(notifyKey(map.id), data);
-      setDraft(null);
-    },
+    onSuccess: (data) => queryClient.setQueryData(notifyKey(map.id), data),
   });
-  const test = useMutation({
-    mutationFn: () =>
-      api<DiscordNotifyTestDto>(buildPath(routes.discordNotify.test.path, { mapId: map.id }), {
-        method: 'POST',
-      }),
-    onSuccess: (result) => {
-      void queryClient.invalidateQueries({ queryKey: notifyKey(map.id) });
-      toast(
-        result.ok
-          ? { title: 'Test posted', description: 'Check the channel.', tone: 'success' }
-          : { title: 'Test failed', description: result.error ?? 'Discord did not take it.', tone: 'danger' },
-      );
-    },
-    onError: (error) =>
-      toast({ title: 'Test failed', description: errorText(error, 'Try again.'), tone: 'danger' }),
-  });
+  const failed = (e: unknown) =>
+    toast({ title: 'Could not save', description: errorText(e, 'Try again.'), tone: 'danger' });
 
-  const wayHomeTest = useMutation({
-    mutationFn: () =>
-      api<DiscordNotifyTestDto>(buildPath(routes.discordNotify.testWayHome.path, { mapId: map.id }), {
-        method: 'POST',
-      }),
-    onSuccess: (result) => {
-      void queryClient.invalidateQueries({ queryKey: notifyKey(map.id) });
-      toast(
-        result.ok
-          ? { title: 'Way home posted', description: 'Check the channel.', tone: 'success' }
-          : { title: 'Not posted', description: result.error ?? 'Discord did not take it.', tone: 'danger' },
-      );
-    },
-    onError: (error) =>
-      toast({ title: 'Not posted', description: errorText(error, 'Try again.'), tone: 'danger' }),
-  });
+  const shown = state.destinations.filter((d) => !removing.includes(d.id));
+  /** Saves the notifications: these, without the ones being removed. */
+  const saveList = (list: readonly DiscordDestinationDto[], extra?: DiscordDestinationInput) =>
+    save.mutateAsync({
+      destinations: [...list.map(inputOf), ...(extra ? [extra] : [])],
+    });
+
+  const remove = (d: DiscordDestinationDto) => {
+    setRemoving((ids) => [...ids, d.id]);
+    const timer = setTimeout(() => {
+      timers.current.delete(d.id);
+      const latest = queryClient.getQueryData<DiscordNotifyStateDto>(notifyKey(map.id)) ?? state;
+      void saveList(latest.destinations.filter((x) => x.id !== d.id))
+        .catch(failed)
+        .finally(() => setRemoving((ids) => ids.filter((id) => id !== d.id)));
+    }, UNDO_MS);
+    timers.current.set(d.id, timer);
+    toast({
+      title: `${d.label} removed`,
+      duration: UNDO_MS,
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          clearTimeout(timers.current.get(d.id));
+          timers.current.delete(d.id);
+          setRemoving((ids) => ids.filter((id) => id !== d.id));
+        },
+      },
+    });
+  };
 
   const status = state.status;
   const failing =
     status.lastErrorAt !== null && (status.lastSentAt === null || status.lastErrorAt > status.lastSentAt);
-  const badge = !state.target ? (
-    <Badge>Not connected</Badge>
-  ) : !settings.enabled ? (
+  const badge = !state.enabled ? (
     <Badge>Paused</Badge>
   ) : failing ? (
     <Badge tone="danger" dot>
@@ -315,528 +317,431 @@ function DiscordSettings({ map, state }: { map: MapDto; state: DiscordNotifyStat
     </Badge>
   );
 
-  if (!state.target) return <ConnectTarget map={map} state={state} badge={badge} />;
+  const add = (
+    <div className={styles.actionsRow}>
+      <Button
+        icon={<Plus />}
+        variant="primary"
+        disabled={!state.bot}
+        onClick={() => setEditing({ kind: 'new' })}
+      >
+        Add notification
+      </Button>
+      {!state.bot && (
+        <span className={styles.rowMeta}>Needs the instance bot (Admin, Instance, Discord bot).</span>
+      )}
+    </div>
+  );
+  /** Saves a notification the steps made: in its place when edited, last when new. */
+  const saveOne = async (target: NonNullable<Editing>, input: DiscordDestinationInput) => {
+    const others = shown.filter((d) => target.kind === 'new' || d.id !== target.destination.id);
+    const index = target.kind === 'edit' ? shown.findIndex((d) => d.id === target.destination.id) : -1;
+    const list = others.map(inputOf);
+    if (index >= 0) list.splice(index, 0, input);
+    else list.push(input);
+    await save.mutateAsync({ destinations: list });
+    setEditing(null);
+    toast({ title: target.kind === 'new' ? 'Notification added' : 'Notification saved', tone: 'success' });
+  };
+  const flow = (
+    <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+      {editing && (
+        <NotificationSteps
+          map={map}
+          state={state}
+          editing={editing}
+          hint={hint}
+          onSave={(input) => saveOne(editing, input)}
+        />
+      )}
+    </Dialog>
+  );
+
+  // Nothing yet: the first step of adding one, right here.
+  if (shown.length === 0)
+    return state.bot ? (
+      <NotificationSteps
+        inline
+        map={map}
+        state={state}
+        editing={{ kind: 'new' }}
+        hint={hint}
+        onSave={(input) => saveOne({ kind: 'new' }, input)}
+      />
+    ) : (
+      <p className={styles.rowMeta}>Discord needs the instance bot (Admin, Instance, Discord bot).</p>
+    );
 
   return (
-    <Card>
-      <CardHeader
-        title={<span className={styles.rowTitle}>Discord {badge}</span>}
-        description="Posts what matters on this map to a Discord channel, a few seconds after it happens."
-        actions={
-          state.target && (
+    <div className={styles.formStack}>
+      <Card>
+        <CardHeader
+          title={<span className={styles.rowTitle}>Discord {badge}</span>}
+          description={DESCRIPTION}
+          actions={
             <Switch
-              checked={settings.enabled}
+              checked={state.enabled}
               disabled={save.isPending}
-              onCheckedChange={(enabled) =>
+              onCheckedChange={(enabled) => save.mutate({ enabled }, { onError: failed })}
+              label={<span className="sr-only">Post to Discord</span>}
+            />
+          }
+        />
+        <CardBody>
+          <div className={styles.formStack}>
+            {failing && status.lastError && (
+              <Callout tone="danger" title="Posting failed">
+                {status.lastError}
+              </Callout>
+            )}
+            <fieldset className={styles.fieldset}>
+              <legend className={styles.legend}>Quiet hours</legend>
+              <Switch
+                checked={quiet.enabled}
+                onCheckedChange={(enabled) => setQuietDraft({ ...quiet, enabled })}
+                label="Keep quiet at night"
+                description="Only strategic pings, urgent events and route alerts are posted then, without mentions."
+              />
+              {quiet.enabled && (
+                <div className={styles.grid}>
+                  <Field label="From">
+                    <Input
+                      type="time"
+                      value={quiet.start}
+                      onChange={(e) => setQuietDraft({ ...quiet, start: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="Until">
+                    <Input
+                      type="time"
+                      value={quiet.end}
+                      onChange={(e) => setQuietDraft({ ...quiet, end: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="Time zone">
+                    <Select
+                      value={quiet.timeZone}
+                      options={timeZones(quiet.timeZone).map((z) => ({
+                        value: z,
+                        label: z === 'UTC' ? 'UTC (EVE time)' : z.replace(/_/g, ' '),
+                      }))}
+                      onValueChange={(timeZone) => setQuietDraft({ ...quiet, timeZone })}
+                    />
+                  </Field>
+                </div>
+              )}
+            </fieldset>
+          </div>
+        </CardBody>
+        {quietDraft && (
+          <CardFooter>
+            <Button variant="ghost" onClick={() => setQuietDraft(null)}>
+              Discard
+            </Button>
+            <Button
+              variant="primary"
+              loading={save.isPending}
+              onClick={() =>
                 save.mutate(
-                  { enabled },
+                  { quietHours: quietDraft },
                   {
-                    onError: (e) =>
-                      toast({
-                        title: 'Could not save',
-                        description: errorText(e, 'Try again.'),
-                        tone: 'danger',
-                      }),
+                    onSuccess: () => {
+                      setQuietDraft(null);
+                      toast({ title: 'Quiet hours saved', tone: 'success' });
+                    },
+                    onError: failed,
                   },
                 )
               }
-              label={<span className="sr-only">Post to Discord</span>}
-            />
-          )
-        }
-      />
-      <CardBody>
-        <div className={styles.formStack}>
-          <div className={styles.target}>
-            <span className={styles.subjectIcon} aria-hidden>
-              {state.target.kind === 'channel' ? <Bot /> : <Link2 />}
-            </span>
-            <div className={styles.rowBody}>
-              <div className={styles.rowTitle}>{state.target.label}</div>
-              <div className={styles.rowMeta}>
-                {status.lastSentAt ? `Last posted ${relativeTime(status.lastSentAt)}` : 'Nothing posted yet'}
-                {status.pending > 0 && ` · ${status.pending} waiting`}
-              </div>
-            </div>
-            <Button size="sm" onClick={() => setDisconnecting(true)}>
-              Disconnect
+            >
+              Save
             </Button>
-          </div>
-          {status.blocked ? (
-            <Callout tone="danger" title="Nothing is posted for now">
-              {status.blocked}
-            </Callout>
-          ) : (
-            failing &&
-            status.lastError && (
-              <Callout tone="danger" title={`Posting failed ${relativeTime(status.lastErrorAt!)}`}>
-                {status.lastError}
-              </Callout>
-            )
-          )}
-          {state.guild && !state.guild.present && state.installUrl && (
-            <div className={styles.actionsRow}>
-              <InstallLink url={state.installUrl}>Add Darkbeacon to {state.guild.name}</InstallLink>
-            </div>
-          )}
+          </CardFooter>
+        )}
+      </Card>
 
-          {state.target && (
-            <>
-              <fieldset className={styles.fieldset}>
-                <legend className={styles.legend}>Pings</legend>
-                <p className={styles.legendHint}>
-                  What members send from the map. Each level has its own mentions.
-                </p>
-                {DISCORD_PING_KINDS.map((level) => (
-                  <PingLevel
-                    key={level}
-                    map={map}
-                    level={level}
-                    state={state}
-                    settings={settings}
-                    onChange={change}
-                  />
-                ))}
-              </fieldset>
-
-              <Disclosure icon={<ListPlus aria-hidden />} title="More events" summary={moreSummary(settings)}>
-                <div className={styles.formStack}>
-                  {EVENT_GROUPS.map((group) => (
-                    <fieldset key={group.title} className={styles.fieldset}>
-                      <legend className={styles.legend}>{group.title}</legend>
-                      <div className={styles.eventPicker}>
-                        {group.kinds.map((kind) => (
-                          <Checkbox
-                            key={kind}
-                            checked={settings.kinds[kind] ?? false}
-                            onCheckedChange={(on) => change({ kinds: { ...settings.kinds, [kind]: on } })}
-                            label={KINDS[kind].label}
-                            description={KINDS[kind].hint}
-                          />
-                        ))}
-                      </div>
-                    </fieldset>
-                  ))}
-                </div>
-              </Disclosure>
-
-              {state.target.kind === 'channel' && state.target.guildId && (
-                <KindChannels
-                  map={map}
-                  guildId={state.target.guildId}
-                  connected={state.target.label}
-                  settings={settings}
-                  labels={state.channelLabels ?? {}}
-                  onChange={(channels) => change({ channels })}
-                />
-              )}
-
-              <fieldset className={styles.fieldset}>
-                <legend className={styles.legend}>Quiet hours</legend>
-                <Switch
-                  checked={settings.quietHours.enabled}
-                  onCheckedChange={(enabled) => change({ quietHours: { ...settings.quietHours, enabled } })}
-                  label="Keep quiet at night"
-                  description="Only strategic pings, urgent events and route alerts are posted then, without mentions."
-                />
-                {settings.quietHours.enabled && (
-                  <div className={styles.grid}>
-                    <Field label="From">
-                      <Input
-                        type="time"
-                        value={settings.quietHours.start}
-                        onChange={(e) =>
-                          change({ quietHours: { ...settings.quietHours, start: e.target.value } })
-                        }
-                      />
-                    </Field>
-                    <Field label="Until">
-                      <Input
-                        type="time"
-                        value={settings.quietHours.end}
-                        onChange={(e) =>
-                          change({ quietHours: { ...settings.quietHours, end: e.target.value } })
-                        }
-                      />
-                    </Field>
-                    <Field label="Time zone">
-                      <Select
-                        value={settings.quietHours.timeZone}
-                        options={timeZones(settings.quietHours.timeZone).map((z) => ({
-                          value: z,
-                          label: z === 'UTC' ? 'UTC (EVE time)' : z.replace(/_/g, ' '),
-                        }))}
-                        onValueChange={(timeZone) =>
-                          change({ quietHours: { ...settings.quietHours, timeZone } })
-                        }
-                      />
-                    </Field>
-                  </div>
-                )}
-              </fieldset>
-              {save.error && <span className="error">{errorText(save.error, 'Could not save.')}</span>}
-            </>
-          )}
-        </div>
-      </CardBody>
-      {state.target && (
-        <CardFooter>
-          <Button icon={<Send />} loading={test.isPending} onClick={() => test.mutate()}>
-            Send test
-          </Button>
-          {settings.kinds.wayHome && (
-            <Button icon={<Route />} loading={wayHomeTest.isPending} onClick={() => wayHomeTest.mutate()}>
-              Send the way home
-            </Button>
-          )}
-          {draft && (
-            <Button variant="ghost" onClick={() => setDraft(null)}>
-              Discard
-            </Button>
-          )}
-          <Button
-            variant="primary"
-            loading={save.isPending}
-            disabled={!draft}
-            onClick={() => {
-              const { kinds, mentions, quietHours } = settings;
-              const channels =
-                state.target?.kind === 'channel'
-                  ? Object.fromEntries(
-                      DiscordNotifyKind.options.map((k) => [k, settings.channels?.[k] ?? null] as const),
-                    )
-                  : undefined;
-              save.mutate(
-                { kinds, mentions, quietHours, ...(channels ? { channels } : {}) },
-                { onSuccess: () => toast({ title: 'Discord notifications saved', tone: 'success' }) },
-              );
-            }}
-          >
-            Save
-          </Button>
-        </CardFooter>
-      )}
-      <ConfirmDialog
-        open={disconnecting}
-        onOpenChange={setDisconnecting}
-        title="Disconnect Discord?"
-        description="Nothing more is posted, and messages waiting to go out are dropped. Your choices are kept."
-        confirmLabel="Disconnect"
-        tone="danger"
-        onConfirm={() => save.mutateAsync({ target: null })}
-      />
-    </Card>
-  );
-}
-
-/** "3 on" when some of the folded events are on, "All off" otherwise. */
-function moreSummary(settings: DiscordNotifySettings): string {
-  const on = EVENT_GROUPS.flatMap((g) => g.kinds).filter((k) => settings.kinds[k]).length;
-  return on === 0 ? 'All off' : `${on} on`;
-}
-
-/**
- * One ping level: its switch, and who it mentions (@here, @everyone, roles of the connected
- * server, any mix). @here and @everyone need the bot's Mention Everyone permission where the
- * pings go, and so do roles nobody may mention; the settings say when it is missing.
- */
-function PingLevel({
-  map,
-  level,
-  state,
-  settings,
-  onChange,
-}: {
-  map: MapDto;
-  level: DiscordPingKind;
-  state: DiscordNotifyStateDto;
-  settings: DiscordNotifySettings;
-  onChange(patch: Partial<DiscordNotifySettings>): void;
-}) {
-  const bot = state.target?.kind === 'channel' ? state.target.guildId : null;
-  const roles = useMentionRoles(map.id, bot);
-  const on = settings.kinds[level] ?? false;
-  const set = settings.mentions[level];
-  const known = roles.data?.roles ?? [];
-  const options: ComboOption[] = [
-    { key: HERE, label: '@here', description: 'Everyone online who can see the channel' },
-    { key: EVERYONE, label: '@everyone', description: 'Everyone who can see the channel' },
-    ...known.map((r) => ({
-      key: role(r.id),
-      label: `@${r.name}`,
-      leading: (
-        <span
-          aria-hidden
-          className={styles.roleDot}
-          style={{ background: r.color ?? 'var(--dbk-color-text-muted)' }}
+      {shown.map((d) => (
+        <NotificationCard
+          key={d.id}
+          destination={d}
+          onEdit={() => setEditing({ kind: 'edit', destination: d })}
+          onRemove={() => remove(d)}
         />
-      ),
-    })),
-    // Chosen roles the list does not have (not loaded, or gone from the server) stay visible.
-    ...set.roles
-      .filter((id) => !known.some((r) => r.id === id))
-      .map((id) => ({ key: role(id), label: roles.isPending ? 'Role…' : 'A removed role' })),
-  ];
-  const everyone = set.here || set.everyone;
-  const unmentionable = known.filter((r) => set.roles.includes(r.id) && !r.mentionable);
-  const lacking = state.mentionEveryone?.[level] === false && (everyone || unmentionable.length > 0);
-  return (
-    <div className={styles.pingLevel}>
-      <Switch
-        checked={on}
-        onCheckedChange={(next) => onChange({ kinds: { ...settings.kinds, [level]: next } })}
-        label={KINDS[level].label}
-        description={KINDS[level].hint}
-      />
-      <Field
-        label="Mention"
-        hint={
-          !bot
-            ? 'Roles need a channel connected through the Darkbeacon bot.'
-            : roles.data && !roles.data.linked
-              ? 'Connect your Discord account to pick roles.'
-              : roles.isError
-                ? errorText(roles.error, 'Roles could not be read.')
-                : level === 'peacetime' && !everyone && set.roles.length === 0
-                  ? 'Nobody unless you pick someone.'
-                  : undefined
-        }
-      >
-        <MultiCombobox
-          aria-label={`Who ${KINDS[level].label.toLowerCase()} mention`}
-          options={options}
-          value={mentionKeys(set)}
-          disabled={!on}
-          placeholder={set.here || set.everyone || set.roles.length ? 'Add…' : 'Nobody'}
-          empty="No role by that name"
-          onChange={(keys) => onChange({ mentions: { ...settings.mentions, [level]: mentionSet(keys) } })}
-        />
-      </Field>
-      {on && lacking && (
-        <Callout tone="warning" title="The bot cannot mention everyone there">
-          {everyone
-            ? 'Without the Mention Everyone permission in that channel, @here and @everyone show as plain text'
-            : `Without the Mention Everyone permission in that channel, ${unmentionable
-                .map((r) => `@${r.name}`)
-                .join(', ')} cannot be pinged`}
-          . Give Darkbeacon&apos;s role Mention Everyone in the channel settings.
-        </Callout>
-      )}
+      ))}
+
+      {add}
+      {flow}
     </div>
   );
 }
 
-/**
- * Each kind posts to the connected channel unless it has its own, on the same server. Only
- * channels the person's own Discord user may configure are offered.
- */
-function KindChannels({
-  map,
-  guildId,
-  connected,
-  settings,
-  labels,
-  onChange,
+/** One notification: its channel, what goes there and who pings mention, to edit or remove. */
+function NotificationCard({
+  destination: d,
+  onEdit,
+  onRemove,
 }: {
-  map: MapDto;
-  guildId: string;
-  connected: string;
-  settings: DiscordNotifySettings;
-  labels: Partial<Record<DiscordNotifyKind, string>>;
-  onChange(channels: NonNullable<DiscordNotifySettings['channels']>): void;
+  destination: DiscordDestinationDto;
+  onEdit(): void;
+  onRemove(): void;
 }) {
-  const channels = useBindableChannels(map.id, guildId);
-  const kinds = SHOWN_KINDS.filter((kind) => settings.kinds[kind]);
-  const current = settings.channels ?? {};
-  return (
-    <fieldset className={styles.fieldset}>
-      <legend className={styles.legend}>Channels</legend>
-      <p className={styles.legendHint}>
-        Everything goes to {connected} unless a kind has its own channel on the same server.
-      </p>
-      <div className={styles.kindChannels}>
-        {kinds.map((kind) => {
-          const value = current[kind] ?? DEFAULT_CHANNEL;
-          const known = (channels.data ?? []).some((c) => c.id === value);
-          return (
-            <div key={kind} className={styles.kindChannel}>
-              <span className={styles.kindChannelLabel}>{KINDS[kind].label}</span>
-              {channels.isPending ? (
-                <Skeleton height={32} radius={6} />
-              ) : (
-                <Select
-                  aria-label={`Channel for ${KINDS[kind].label.toLowerCase()}`}
-                  value={value}
-                  onValueChange={(channelId) => {
-                    const next = { ...current };
-                    if (channelId === DEFAULT_CHANNEL) delete next[kind];
-                    else next[kind] = channelId;
-                    onChange(next);
-                  }}
-                  options={[
-                    { value: DEFAULT_CHANNEL, label: 'The connected channel' },
-                    ...(value !== DEFAULT_CHANNEL && !known
-                      ? [{ value, label: labels[kind] ?? 'A channel', icon: <Hash /> }]
-                      : []),
-                    ...(channels.data ?? []).map(channelOption),
-                  ]}
-                />
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </fieldset>
-  );
-}
-
-/** Where the posts go: a channel the bot may post to on a server the person manages, or a webhook. */
-function ConnectTarget({
-  map,
-  state,
-  badge,
-}: {
-  map: MapDto;
-  state: DiscordNotifyStateDto;
-  badge: ReactNode;
-}) {
-  const queryClient = useQueryClient();
-  const toast = useToast();
-  const { bot } = state;
-  const [kind, setKind] = useState<'webhook' | 'channel'>(bot ? 'channel' : 'webhook');
-  const [url, setUrl] = useState('');
-  const [picked, setPicked] = useState<{ guildId: string | null; channelId: string | null } | null>(null);
-  // Back from adding the bot to a server, that server comes picked.
-  const hint = useSearchParams().get('guild');
-  const guilds = useBindableGuilds(map.id, hint, bot && kind === 'channel');
-  const hinted = guilds.data?.guilds.some((g) => g.id === hint) ? hint : null;
-  const guildId = picked ? picked.guildId : hinted;
-  const channelId = picked?.channelId ?? null;
-  const connect = useMutation({
-    mutationFn: (body: UpdateDiscordNotifyRequest) =>
-      api<DiscordNotifyStateDto>(buildPath(routes.discordNotify.update.path, { mapId: map.id }), {
-        method: 'PUT',
-        json: body,
-      }),
-    onSuccess: (data) => {
-      queryClient.setQueryData(notifyKey(map.id), data);
-      toast({
-        title: `Connected to ${data.target?.label ?? 'Discord'}`,
-        description: 'Send a test to check it.',
-        tone: 'success',
-      });
-    },
+  const kinds = DISCORD_DESTINATION_KINDS.filter((k) => d.kinds.includes(k));
+  const levels = DISCORD_PING_KINDS.filter((k) => d.kinds.includes(k));
+  const lacking = levels.filter((level) => {
+    const set = d.mentions[level];
+    return d.mentionEveryone?.[level] === false && (set.here || set.everyone);
   });
-  const ready = kind === 'webhook' ? url.trim().length > 0 : guildId !== null && channelId !== null;
-  const error = connect.error ? errorText(connect.error, 'Could not connect.') : undefined;
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!ready) return;
-    connect.mutate({
-      target:
-        kind === 'webhook'
-          ? { kind: 'webhook', url: url.trim() }
-          : { kind: 'channel', guildId: guildId!, channelId: channelId! },
-      enabled: true,
-    });
-  };
   return (
     <Card>
-      <form onSubmit={submit} aria-label="Connect Discord">
-        <CardHeader
-          title={<span className={styles.rowTitle}>Discord {badge}</span>}
-          description="Posts what matters on this map to a Discord channel, a few seconds after it happens."
-        />
-        <CardBody>
-          <div className={styles.formStack}>
-            <ChoiceGroup
-              aria-label="Where to post"
-              value={kind}
-              onValueChange={(k) => setKind(k as 'webhook' | 'channel')}
-              options={[
-                {
-                  value: 'channel',
-                  label: 'A channel, through the Darkbeacon bot',
-                  icon: <Bot />,
-                  disabled: !bot,
-                  description: bot
-                    ? 'On a server where you may manage the channel. The bot can also mention a role.'
-                    : 'Needs the instance bot (Admin, Instance, Discord bot).',
-                },
-                {
-                  value: 'webhook',
-                  label: 'A channel webhook',
-                  icon: <Link2 />,
-                  description:
-                    'In Discord: channel settings, Integrations, Webhooks, New webhook, Copy webhook URL.',
-                },
-              ]}
-            />
-            {kind === 'webhook' ? (
-              <Field label="Webhook URL" error={error}>
-                <Input
-                  type="url"
-                  autoComplete="off"
-                  placeholder="https://discord.com/api/webhooks/…"
-                  value={url}
-                  onChange={(e) => setUrl(e.target.value)}
-                />
-              </Field>
-            ) : (
-              <BotTarget
-                map={map}
-                state={state}
-                guilds={guilds}
-                guildId={guildId}
-                channelId={channelId}
-                error={error}
-                onGuild={(id) => setPicked({ guildId: id, channelId: null })}
-                onChannel={(id) => setPicked({ guildId, channelId: id })}
-              />
-            )}
-          </div>
-        </CardBody>
-        <CardFooter>
-          <Button type="submit" variant="primary" loading={connect.isPending} disabled={!ready}>
-            Connect
-          </Button>
-        </CardFooter>
-      </form>
+      <CardHeader
+        icon={
+          <span className={styles.subjectIcon} aria-hidden>
+            {d.kind === 'channel' ? <Hash /> : <Link2 />}
+          </span>
+        }
+        title={d.label}
+        actions={
+          <>
+            <IconButton size="sm" label="Edit" icon={<Pencil />} onClick={onEdit} />
+            <IconButton size="sm" label="Remove" icon={<Trash2 />} onClick={onRemove} />
+          </>
+        }
+      />
+      <CardBody>
+        <div className={styles.formStack}>
+          {d.blocked && (
+            <Callout tone="danger" title="Nothing goes here for now">
+              {d.blocked}
+            </Callout>
+          )}
+          {kinds.length === 0 ? (
+            <p className={styles.rowMeta}>Nothing goes here yet. Edit it to tick what should.</p>
+          ) : (
+            <ul className={styles.kindBadges} aria-label="What goes here">
+              {kinds.map((k) => (
+                <li key={k}>
+                  <Badge>{KINDS[k].label}</Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+          {levels.map((level) => {
+            const set = d.mentions[level];
+            const who = [
+              ...(set.here ? ['@here'] : []),
+              ...(set.everyone ? ['@everyone'] : []),
+              ...(set.roles.length > 0
+                ? [`${set.roles.length} ${set.roles.length === 1 ? 'role' : 'roles'}`]
+                : []),
+            ];
+            if (who.length === 0) return null;
+            return (
+              <p key={level} className={styles.rowMeta}>
+                {KINDS[level].label} mention {who.join(', ')}
+              </p>
+            );
+          })}
+          {lacking.length > 0 && (
+            <Callout tone="warning" title="The bot cannot mention everyone there">
+              Without the Mention Everyone permission in this channel, @here and @everyone show as plain text.
+              Give Darkbeacon&apos;s role Mention Everyone in the channel settings.
+            </Callout>
+          )}
+        </div>
+      </CardBody>
     </Card>
   );
 }
 
+type Step = 'server' | 'channel' | 'kinds';
+
+/** Each step is one question. */
+const QUESTION: Record<Step, string> = {
+  server: 'Which server?',
+  channel: 'Which channel?',
+  kinds: 'What should go there?',
+};
+
 /**
- * The bot's server and channel. The bot is public, so only servers where the person's own
- * Discord account may manage channels are offered, and the server checks it again on Connect.
+ * Adding or editing a notification, one question a step: the server (the only one picked and
+ * its step skipped), the channel, then what goes there (a ping level ticked shows who it
+ * mentions), and Save. In a dialog, or `inline` as the empty Discord settings. Only servers and
+ * channels the person's own Discord user may configure are offered, and the server checks it
+ * again on Save.
  */
-function BotTarget({
+function NotificationSteps({
+  map,
+  state,
+  editing,
+  hint,
+  inline,
+  onSave,
+}: {
+  map: MapDto;
+  state: DiscordNotifyStateDto;
+  editing: NonNullable<Editing>;
+  hint: string | null;
+  inline?: boolean;
+  onSave(input: DiscordDestinationInput): Promise<void>;
+}) {
+  const before = editing.kind === 'edit' ? editing.destination : null;
+  // A webhook kept from before has no server or channel to pick: only what goes there.
+  const webhook = before?.kind === 'webhook';
+  const [step, setStep] = useState<Step>(webhook ? 'kinds' : 'server');
+  const [guildId, setGuildId] = useState<string | null>(before?.guildId ?? null);
+  const [channelId, setChannelId] = useState<string | null>(before?.channelId ?? null);
+  // The map's first notification starts with the pings.
+  const [kinds, setKinds] = useState<DiscordDestinationKind[]>(
+    before ? inputOf(before).kinds : state.destinations.length === 0 ? ['strategic', 'peacetime'] : [],
+  );
+  // A new one starts with who the map's pings mentioned before.
+  const [mentions, setMentions] = useState<DiscordPingMentions>(before?.mentions ?? state.defaultMentions);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const guilds = useBindableGuilds(map.id, hint, !webhook);
+  const list = guilds.data?.guilds ?? [];
+  // One server only: its step is skipped on the way in (Back still reaches it, to add another).
+  const only = list.length === 1 ? list[0]!.id : null;
+  const [skipped, setSkipped] = useState(false);
+  if (step === 'server' && only && !skipped && !hint) {
+    setSkipped(true);
+    if (guildId !== only) {
+      setGuildId(only);
+      if (before?.guildId !== only) setChannelId(null);
+    }
+    setStep('channel');
+  }
+  if (step === 'server' && guildId === null && hint && list.some((g) => g.id === hint)) setGuildId(hint);
+
+  const pickGuild = (id: string | null) => {
+    if (id !== guildId) {
+      setChannelId(null);
+      // Another server's roles mean nothing there.
+      setMentions((m) => ({
+        strategic: { ...m.strategic, roles: [] },
+        peacetime: { ...m.peacetime, roles: [] },
+      }));
+    }
+    setGuildId(id);
+  };
+
+  const submit = async () => {
+    setError(null);
+    setSaving(true);
+    try {
+      await onSave({
+        ...(before ? { id: before.id } : {}),
+        ...(guildId && channelId ? { guildId, channelId } : {}),
+        kinds,
+        mentions: {
+          strategic: kinds.includes('strategic') ? mentions.strategic : NOBODY,
+          peacetime: kinds.includes('peacetime') ? mentions.peacetime : NOBODY,
+        },
+      });
+    } catch (e) {
+      setError(errorText(e, 'Could not save.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const back = step === 'kinds' && !webhook ? 'channel' : step === 'channel' ? 'server' : null;
+  const footer = (
+    <>
+      {back && (
+        <Button variant="ghost" onClick={() => setStep(back)}>
+          Back
+        </Button>
+      )}
+      {step === 'server' && (
+        <Button variant="primary" disabled={!guildId} onClick={() => setStep('channel')}>
+          Next
+        </Button>
+      )}
+      {step === 'channel' && (
+        <Button variant="primary" disabled={!channelId} onClick={() => setStep('kinds')}>
+          Next
+        </Button>
+      )}
+      {step === 'kinds' && (
+        <Button variant="primary" loading={saving} onClick={() => void submit()}>
+          Save
+        </Button>
+      )}
+    </>
+  );
+  const content = (
+    <div className={styles.formStack}>
+      {step === 'server' && (
+        <ServerStep map={map} state={state} guilds={guilds} value={guildId} onPick={pickGuild} />
+      )}
+      {step === 'channel' && guildId && (
+        <ChannelStep
+          map={map}
+          guildId={guildId}
+          value={channelId}
+          taken={state.destinations.filter((d) => d.id !== before?.id).flatMap((d) => d.channelId ?? [])}
+          onPick={setChannelId}
+        />
+      )}
+      {step === 'kinds' && (
+        <KindsStep
+          map={map}
+          guildId={guildId}
+          channelId={channelId}
+          kinds={kinds}
+          mentions={mentions}
+          onKinds={setKinds}
+          onMentions={setMentions}
+        />
+      )}
+      {error && <span className="error">{error}</span>}
+    </div>
+  );
+  if (inline)
+    return (
+      <Card>
+        <CardHeader title={QUESTION[step]} />
+        <CardBody>{content}</CardBody>
+        <CardFooter>{footer}</CardFooter>
+      </Card>
+    );
+  return (
+    <DialogContent title={QUESTION[step]} footer={footer} width={520} sheetOnPhone>
+      {content}
+    </DialogContent>
+  );
+}
+
+/** The option at the end of the server list: adding Darkbeacon to another server. */
+const ADD_SERVER = 'add-server';
+
+interface ServerOption extends PickerOption {
+  guildId: string | null;
+}
+
+/**
+ * Step one: the server, among those the person's own Discord user may configure, and last "Add
+ * to another server" (Discord's page that adds the bot, coming back here with it picked). With
+ * no server yet, that is the only option.
+ */
+function ServerStep({
   map,
   state,
   guilds,
-  guildId,
-  channelId,
-  error,
-  onGuild,
-  onChannel,
+  value,
+  onPick,
 }: {
   map: MapDto;
   state: DiscordNotifyStateDto;
   guilds: ReturnType<typeof useBindableGuilds>;
-  guildId: string | null;
-  channelId: string | null;
-  error: string | undefined;
-  onGuild(guildId: string): void;
-  onChannel(channelId: string): void;
+  value: string | null;
+  onPick(guildId: string | null): void;
 }) {
   const providers = useProviders();
-  const channels = useBindableChannels(map.id, guildId);
-  if (guilds.isPending) return <Skeleton height={64} radius={8} />;
+  if (guilds.isPending) return <Skeleton height={36} radius={6} />;
   if (guilds.isError)
     return <ErrorState compact error={guilds.error} onRetry={() => void guilds.refetch()} />;
-  const install = state.installUrl && (
-    <InstallLink url={state.installUrl}>Add Darkbeacon to your server</InstallLink>
-  );
   if (!guilds.data.linked) {
     const returnTo = `/m/${map.slug}?settings=discord`;
     return (
@@ -856,51 +761,200 @@ function BotTarget({
       </Callout>
     );
   }
-  const list = guilds.data.guilds;
+  const servers: ServerOption[] = guilds.data.guilds.map((g) => ({
+    key: g.id,
+    label: g.name,
+    imageUrl: g.iconUrl,
+    shape: 'rounded',
+    guildId: g.id,
+  }));
+  const options: ServerOption[] = [
+    ...servers,
+    ...(state.installUrl
+      ? [{ key: ADD_SERVER, label: 'Add to another server', leading: <Plus aria-hidden />, guildId: null }]
+      : []),
+  ];
   return (
-    <>
-      <div className={styles.grid}>
-        <Field label="Server">
-          <Select
-            value={guildId ?? undefined}
-            onValueChange={onGuild}
-            disabled={list.length === 0}
-            placeholder={list.length ? 'Pick a server' : 'None of your servers has Darkbeacon yet'}
-            options={list.map((g) => ({
-              value: g.id,
-              label: g.name,
-              icon: g.iconUrl ? <img src={g.iconUrl} alt="" className={styles.guildIcon} /> : undefined,
-            }))}
+    <SearchPicker<ServerOption>
+      aria-label="Server"
+      value={servers.find((o) => o.guildId === value) ?? null}
+      onChange={(option) => {
+        if (!option || option.guildId) onPick(option?.guildId ?? null);
+        else if (state.installUrl) window.location.assign(state.installUrl);
+      }}
+      cacheKey={['discord-servers', map.id, options.map((o) => o.key).join(',')]}
+      minLength={0}
+      debounce={0}
+      placeholder="Pick a server"
+      empty="No server by that name"
+      search={async (text) => {
+        const q = text.toLowerCase();
+        return {
+          options: options.filter((o) => o.guildId === null || o.label.toLowerCase().includes(q)),
+        };
+      }}
+    />
+  );
+}
+
+interface ChannelOption extends PickerOption {
+  channelId: string;
+}
+
+/**
+ * Step two: the channel, among those the person may configure on that server and no other
+ * notification has (one channel, one notification).
+ */
+function ChannelStep({
+  map,
+  guildId,
+  value,
+  taken,
+  onPick,
+}: {
+  map: MapDto;
+  guildId: string;
+  value: string | null;
+  taken: readonly string[];
+  onPick(channelId: string | null): void;
+}) {
+  const channels = useBindableChannels(map.id, guildId);
+  if (channels.isPending) return <Skeleton height={36} radius={6} />;
+  if (channels.isError)
+    return <ErrorState compact error={channels.error} onRetry={() => void channels.refetch()} />;
+  const options: ChannelOption[] = channels.data
+    .filter((c) => !taken.includes(c.id))
+    .map((c) => ({
+      key: c.id,
+      label: `#${c.name}`,
+      detail: c.category,
+      leading: c.kind === 'announcement' ? <Megaphone aria-hidden /> : <Hash aria-hidden />,
+      channelId: c.id,
+    }));
+  return (
+    <SearchPicker<ChannelOption>
+      aria-label="Channel"
+      value={options.find((o) => o.channelId === value) ?? null}
+      onChange={(option) => onPick(option?.channelId ?? null)}
+      cacheKey={['discord-channels', map.id, guildId, options.map((o) => o.key).join(',')]}
+      minLength={0}
+      debounce={0}
+      disabled={options.length === 0}
+      placeholder={options.length ? 'Pick a channel' : 'No channel you may manage there'}
+      empty="No channel by that name"
+      search={async (text) => {
+        const q = text.toLowerCase().replace(/^#/, '');
+        return { options: options.filter((o) => o.label.toLowerCase().includes(q)) };
+      }}
+    />
+  );
+}
+
+/** Step three: what goes there; a ping level ticked shows who it mentions. */
+function KindsStep({
+  map,
+  guildId,
+  channelId,
+  kinds,
+  mentions,
+  onKinds,
+  onMentions,
+}: {
+  map: MapDto;
+  guildId: string | null;
+  channelId: string | null;
+  kinds: readonly DiscordDestinationKind[];
+  mentions: DiscordPingMentions;
+  onKinds(kinds: DiscordDestinationKind[]): void;
+  onMentions(mentions: DiscordPingMentions): void;
+}) {
+  const roles = useMentionRoles(map.id, guildId, channelId);
+  const toggle = (kind: DiscordDestinationKind, on: boolean) =>
+    onKinds(DISCORD_DESTINATION_KINDS.filter((k) => (k === kind ? on : kinds.includes(k))));
+  return (
+    <div className={styles.formStack}>
+      {DISCORD_DESTINATION_KINDS.map((kind) => (
+        <div key={kind} className={styles.pingLevel}>
+          <Checkbox
+            checked={kinds.includes(kind)}
+            onCheckedChange={(on) => toggle(kind, on)}
+            label={KINDS[kind].label}
           />
-        </Field>
-        <Field label="Channel" error={error}>
-          {guildId && channels.isPending ? (
-            <Skeleton height={32} radius={6} />
-          ) : (
-            <Select
-              value={channelId ?? undefined}
-              onValueChange={onChannel}
-              disabled={!guildId || !channels.data?.length}
-              placeholder={
-                guildId
-                  ? channels.data?.length
-                    ? 'Pick a channel'
-                    : 'No channel you may manage there'
-                  : 'Pick a server first'
-              }
-              options={(channels.data ?? []).map(channelOption)}
+          {isPing(kind) && kinds.includes(kind) && (
+            <MentionPicker
+              level={kind}
+              roles={roles}
+              bot={guildId !== null && channelId !== null}
+              set={mentions[kind]}
+              onChange={(set) => onMentions({ ...mentions, [kind]: set })}
             />
           )}
-        </Field>
-      </div>
-      {install && (
-        <div className={styles.installRow}>
-          {install}
-          <span className={styles.rowMeta}>
-            Needs Manage Server there. You come back here with the server picked.
-          </span>
         </div>
-      )}
-    </>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Who a ping level mentions in this channel: @here, @everyone, roles of the server, any mix.
+ * @here and @everyone need the bot's Mention Everyone permission there; the card says when it is
+ * missing.
+ */
+function MentionPicker({
+  level,
+  roles,
+  bot,
+  set,
+  onChange,
+}: {
+  level: DiscordPingKind;
+  roles: ReturnType<typeof useMentionRoles>;
+  bot: boolean;
+  set: DiscordMentionSet;
+  onChange(set: DiscordMentionSet): void;
+}) {
+  const known = roles.data?.roles ?? [];
+  const options: ComboOption[] = [
+    { key: HERE, label: '@here', description: 'Everyone online who can see the channel' },
+    { key: EVERYONE, label: '@everyone', description: 'Everyone who can see the channel' },
+    ...known.map((r) => ({
+      key: role(r.id),
+      label: `@${r.name}`,
+      leading: (
+        <span
+          aria-hidden
+          className={styles.roleDot}
+          style={{ background: r.color ?? 'var(--dbk-color-text-muted)' }}
+        />
+      ),
+    })),
+    // Chosen roles the list does not have (not loaded, or gone from the server) stay visible.
+    ...set.roles
+      .filter((id) => !known.some((r) => r.id === id))
+      .map((id) => ({ key: role(id), label: roles.isPending ? 'Loading role' : 'A removed role' })),
+  ];
+  const everyone = set.here || set.everyone;
+  return (
+    <Field
+      label="Mention"
+      hint={
+        !bot
+          ? 'Roles need a channel through the Darkbeacon bot.'
+          : roles.data && !roles.data.linked
+            ? 'Connect your Discord account to pick roles.'
+            : roles.isError
+              ? errorText(roles.error, 'Roles could not be read.')
+              : undefined
+      }
+    >
+      <MultiCombobox
+        aria-label={`Who ${KINDS[level].label.toLowerCase()} mention`}
+        options={options}
+        value={mentionKeys(set)}
+        placeholder={everyone || set.roles.length ? 'Add' : 'Nobody'}
+        empty="No role by that name"
+        onChange={(keys) => onChange(mentionSet(keys))}
+      />
+    </Field>
   );
 }

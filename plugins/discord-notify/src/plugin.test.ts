@@ -16,6 +16,7 @@ import type {
 import { up } from './migrations/0001_init.js';
 import { up as upMentions } from './migrations/0002_user_mentions.js';
 import { up as upPublicBot } from './migrations/0003_public_bot.js';
+import { up as upDestinations } from './migrations/0004_destinations.js';
 import { DiscordNotify, VERIFY_EVERY_MS } from './server.js';
 
 const HOOK = 'https://discord.com/api/webhooks/123/abcdefghijklmnopqrstuvwxyz';
@@ -82,6 +83,7 @@ describeEachDialect('discord-notify plugin', (t) => {
     await up(t.db.db());
     await upMentions(t.db.db());
     await upPublicBot(t.db.db());
+    await upDestinations(t.db.db());
     let now = Date.UTC(2026, 9, 12, 12, 0);
     const posts: Array<Record<string, unknown>> = [];
     const botPosts: Array<{ channelId: string; guildId?: string; body: Record<string, unknown> }> = [];
@@ -91,10 +93,11 @@ describeEachDialect('discord-notify plugin', (t) => {
       present: new Set(['500']),
       members: new Set(['a:500']),
       allowed: new Set(['a:500:601', 'a:500:602']),
+      /** Channels by id: their name and the server they are on. */
       channels: new Map([
-        ['601', 'alerts'],
-        ['602', 'kills'],
-        ['603', 'staff'],
+        ['601', { name: 'alerts', guild: '500' }],
+        ['602', { name: 'kills', guild: '500' }],
+        ['603', { name: 'staff', guild: '500' }],
       ]),
       linked: new Set(['a']),
       roles: [
@@ -141,8 +144,10 @@ describeEachDialect('discord-notify plugin', (t) => {
         },
         discord: {
           available: async () => true,
-          channelLabel: async (guildId: string, channelId: string) =>
-            guildId === '500' && channelId === '601' ? '#alerts on Hard Knocks' : null,
+          channelLabel: async (guildId: string, channelId: string) => {
+            const channel = discordSide.channels.get(channelId);
+            return channel?.guild === guildId ? `#${channel.name} on Hard Knocks` : null;
+          },
           send: async (channelId: string, body: Record<string, unknown>) =>
             void botPosts.push({ channelId, body }),
           sendTo: async (guildId: string, channelId: string, body: Record<string, unknown>) =>
@@ -159,7 +164,7 @@ describeEachDialect('discord-notify plugin', (t) => {
             discordSide.linked.has(accountId)
               ? [...discordSide.channels]
                   .filter(([id]) => discordSide.allowed.has(`${accountId}:${guildId}:${id}`))
-                  .map(([id, name]) => ({ id, name, kind: 'text' as const, category: null }))
+                  .map(([id, c]) => ({ id, name: c.name, kind: 'text' as const, category: null }))
               : null,
           checkBind: async (accountId: string, guildId: string, channelId: string) => {
             if (!discordSide.linked.has(accountId))
@@ -168,8 +173,11 @@ describeEachDialect('discord-notify plugin', (t) => {
               return { ok: false, reason: 'bot-not-in-guild', message: 'Darkbeacon is not on that server' };
             if (!discordSide.members.has(`${accountId}:${guildId}`))
               return { ok: false, reason: 'not-member', message: 'Your Discord account is not a member' };
-            const name = discordSide.channels.get(channelId);
-            if (!name) return { ok: false, reason: 'unknown-channel', message: 'That channel is not there' };
+            const channel = discordSide.channels.get(channelId);
+            // A channel of another server is not on this one.
+            if (channel?.guild !== guildId)
+              return { ok: false, reason: 'unknown-channel', message: 'That channel is not there' };
+            const name = channel.name;
             if (!discordSide.allowed.has(`${accountId}:${guildId}:${channelId}`))
               return { ok: false, reason: 'forbidden', message: 'You need Manage Channels there' };
             return { ok: true, guildName: 'Hard Knocks', channelLabel: `#${name} on Hard Knocks` };
@@ -221,6 +229,64 @@ describeEachDialect('discord-notify plugin', (t) => {
       } as PluginHttpRequest)) as PluginHttpResponse & { body: unknown };
     };
     const state = async () => (await call('GET', '')).body as DiscordNotifyStateDto;
+    /** The notifications as saved now, as the PUT takes them back. */
+    const inputs = async () =>
+      (await state()).destinations.map((d) => ({
+        id: d.id,
+        ...(d.guildId && d.channelId ? { guildId: d.guildId, channelId: d.channelId } : {}),
+        kinds: d.kinds,
+        mentions: d.mentions,
+      }));
+    /** Adds a notification for a channel of server 500. */
+    const add = async (
+      channelId: string,
+      kinds: string[],
+      mentions?: unknown,
+      extra: { accountId?: string } = {},
+    ) =>
+      call(
+        'PUT',
+        '',
+        {
+          destinations: [
+            ...(await inputs()),
+            { guildId: '500', channelId, kinds, ...(mentions ? { mentions } : {}) },
+          ],
+        },
+        'admin',
+        extra,
+      );
+    /** Changes what goes to one notification. */
+    const retick = async (id: string, kinds: string[]) =>
+      call('PUT', '', {
+        destinations: (await inputs()).map((d) => (d.id === id ? { ...d, kinds } : d)),
+      });
+    /** Settings as discord-notify 2.4 and before saved them: one channel, kinds switched on. */
+    const legacy = async (
+      settings: Record<string, unknown> = {},
+      target: Record<string, unknown> | null = { kind: 'webhook', url: HOOK },
+      columns: { guild_id?: string | null; bound_by?: string | null; target_label?: string | null } = {},
+    ) => {
+      const row = {
+        map_id: 'm1',
+        settings: JSON.stringify({ enabled: true, ...settings }),
+        target: target ? `sealed:${JSON.stringify(target)}` : null,
+        target_label:
+          target?.kind === 'webhook' ? 'Webhook “Alerts”' : target ? '#alerts on Hard Knocks' : null,
+        updated_at: now,
+        guild_id: target?.kind === 'channel' ? (target.guildId as string) : null,
+        bound_by: target?.kind === 'channel' ? 'a' : null,
+        ...columns,
+      };
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await (t.db.db() as any).insertInto('discord_notify_config').values(row).execute();
+    };
+    const remember = async (key: string, value: unknown) =>
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (t.db.db() as any)
+        .insertInto('discord_notify_memory')
+        .values({ map_id: 'm1', key, value: JSON.stringify(value) })
+        .execute();
     let seq = 0;
     const emit = (type: string, data: unknown, at = now) =>
       t.db.transaction(() =>
@@ -242,6 +308,11 @@ describeEachDialect('discord-notify plugin', (t) => {
       discordSide,
       call,
       state,
+      inputs,
+      add,
+      retick,
+      legacy,
+      remember,
       emit,
       audits,
       deliveries,
@@ -253,43 +324,50 @@ describeEachDialect('discord-notify plugin', (t) => {
     };
   }
 
-  it('is managed by map admins and keeps the webhook URL secret', async () => {
+  it('is managed by map admins, starts empty and keeps a webhook from before working, its URL secret', async () => {
     const s = await setup();
     expect((await s.call('GET', '', undefined, 'member')).status).toBe(403);
     expect((await s.call('GET', '', undefined, null)).status).toBe(404);
-    expect(await s.state()).toMatchObject({ enabled: true, target: null, bot: true, status: { pending: 0 } });
-
-    expect(
-      (await s.call('PUT', '', { target: { kind: 'webhook', url: 'https://example.com/x' } })).status,
-    ).toBe(400);
-    const saved = await s.call('PUT', '', { target: { kind: 'webhook', url: HOOK } });
-    expect((saved.body as DiscordNotifyStateDto).target).toEqual({
-      kind: 'webhook',
-      label: 'Webhook “Alerts”',
-      guildId: null,
-      channelId: null,
+    expect(await s.state()).toMatchObject({
+      enabled: true,
+      destinations: [],
+      bot: true,
+      status: { pending: 0 },
     });
+    // A page from before notifications is stale: it saves nothing.
+    expect((await s.call('PUT', '', { target: { kind: 'webhook', url: HOOK } })).status).toBe(400);
+    expect((await s.call('PUT', '', { kinds: { kills: true } })).status).toBe(400);
+
+    // A webhook connected before stays, as a notification of its own.
+    await s.legacy({ kinds: { kills: true } });
+    const state = await s.state();
+    expect(state.destinations).toEqual([
+      {
+        id: 'legacy',
+        kind: 'webhook',
+        label: 'Webhook “Alerts”',
+        guildId: null,
+        channelId: null,
+        kinds: ['strategic', 'peacetime', 'kills'],
+        mentions: { strategic: NOBODY, peacetime: NOBODY },
+        mentionEveryone: null,
+        blocked: null,
+      },
+    ]);
+    expect(JSON.stringify(state)).not.toContain('abcdefghijklmnop');
+    // What goes there can change; the URL never comes back, and the change is audited by label.
+    const saved = await s.retick('legacy', ['kills']);
+    expect(saved.status).toBe(200);
     expect(JSON.stringify(saved.body)).not.toContain('abcdefghijklmnop');
-    // The change is audited (the host keeps only a fingerprint of `webhookUrl`).
-    expect(s.audits).toHaveLength(1);
-    expect(s.audits[0]).toMatchObject({
+    expect(s.audits.at(-1)).toMatchObject({
       mapId: 'm1',
-      before: null,
-      after: { channel: 'Webhook “Alerts”', webhookUrl: HOOK },
+      after: { destinations: [{ id: 'legacy', channel: 'Webhook “Alerts”', kinds: ['kills'] }] },
     });
-
-    // A bot channel is checked against what the bot sees.
-    expect(
-      (await s.call('PUT', '', { target: { kind: 'channel', guildId: '500', channelId: '999' } })).status,
-    ).toBe(400);
-    const channel = await s.call('PUT', '', {
-      target: { kind: 'channel', guildId: '500', channelId: '601' },
-    });
-    expect((channel.body as DiscordNotifyStateDto).target?.label).toBe('#alerts on Hard Knocks');
+    expect(JSON.stringify(s.audits)).not.toContain('abcdefghijklmnop');
 
     const test = await s.call('POST', '/test');
     expect(test.body).toEqual({ ok: true, error: null });
-    expect(s.botPosts).toHaveLength(1);
+    expect(s.posts).toHaveLength(1);
     expect((await s.state()).status.lastSentAt).toBe(s.now());
   });
 
@@ -297,8 +375,7 @@ describeEachDialect('discord-notify plugin', (t) => {
     const s = await setup();
     // Nothing is kept before a channel is connected.
     await s.emit('connection.added', connection('c0', 31000001, 31000002));
-    await s.call('PUT', '', {
-      target: { kind: 'webhook', url: HOOK },
+    await s.legacy({
       kinds: ALL,
       mentions: { strategic: { here: true, everyone: false, roles: [] }, peacetime: NOBODY },
     });
@@ -373,7 +450,7 @@ describeEachDialect('discord-notify plugin', (t) => {
 
   it('retries failed posts, waits out rate limits and reports the last error', async () => {
     const s = await setup();
-    await s.call('PUT', '', { target: { kind: 'webhook', url: HOOK } });
+    await s.legacy();
     await s.emit('ping.created', {
       id: 'p',
       solarSystemId: 31000001,
@@ -401,8 +478,7 @@ describeEachDialect('discord-notify plugin', (t) => {
 
   it('keeps quiet hours: only urgent kinds, and without mentions', async () => {
     const s = await setup();
-    await s.call('PUT', '', {
-      target: { kind: 'webhook', url: HOOK },
+    await s.legacy({
       kinds: ALL,
       mentions: {
         strategic: { here: true, everyone: true, roles: [] },
@@ -437,11 +513,7 @@ describeEachDialect('discord-notify plugin', (t) => {
 
   it('posts no ping its sender took back before it went out, and only what the ping has', async () => {
     const s = await setup();
-    await s.call('PUT', '', {
-      target: { kind: 'webhook', url: HOOK },
-      kinds: ALL,
-      mentions: { strategic: NOBODY, peacetime: NOBODY },
-    });
+    await s.legacy({ kinds: ALL, mentions: { strategic: NOBODY, peacetime: NOBODY } });
     const ping = (id: string, title: string, fields?: Record<string, unknown>) => ({
       id,
       mapId: 'm1',
@@ -473,8 +545,7 @@ describeEachDialect('discord-notify plugin', (t) => {
     // Members ask whether their route alerts reach Discord; viewers set none.
     expect((await s.call('GET', '/route-watches', undefined, 'member')).body).toEqual({ posting: false });
     expect((await s.call('GET', '/route-watches', undefined, 'viewer')).status).toBe(403);
-    await s.call('PUT', '', {
-      target: { kind: 'webhook', url: HOOK },
+    await s.legacy({
       kinds: ALL,
       mentions: { strategic: { here: true, everyone: false, roles: [] }, peacetime: NOBODY },
     });
@@ -546,8 +617,8 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect(s.posts).toHaveLength(3);
     expect(s.posts[2]).not.toHaveProperty('content');
 
-    // Switched off by the map's admins: nothing.
-    await s.call('PUT', '', { kinds: { routes: false } });
+    // Unticked by the map's admins: nothing.
+    await s.retick('legacy', ['strategic', 'peacetime']);
     expect((await s.call('GET', '/route-watches', undefined, 'member')).body).toEqual({ posting: false });
     await s.emit(
       'notification.raised',
@@ -558,10 +629,7 @@ describeEachDialect('discord-notify plugin', (t) => {
 
   it('posts the way home after ten quiet minutes, once per change, and forgets a deleted map', async () => {
     const s = await setup();
-    await s.call('PUT', '', {
-      target: { kind: 'webhook', url: HOOK },
-      kinds: { ...ALL, connections: false },
-    });
+    await s.legacy({ kinds: { ...ALL, connections: false } });
     const hub = (name: string) => ({ solarSystemId: 30000142, name, security: 0.9, kind: 'map', near: null });
     const wayHome = (jumps: number) => ({
       home: { solarSystemId: 31000001, name: 'J100001' },
@@ -604,15 +672,12 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect(s.posts).toHaveLength(2);
 
     await s.emit('map.removed', { id: 'm1' });
-    expect(await s.state()).toMatchObject({ target: null, status: { lastSentAt: null } });
+    expect(await s.state()).toMatchObject({ destinations: [], status: { lastSentAt: null } });
   });
 
   it('tells new exits as the way home through them, one list for exits opened together', async () => {
     const s = await setup();
-    await s.call('PUT', '', {
-      target: { kind: 'webhook', url: HOOK },
-      kinds: { connections: true, wayHome: true },
-    });
+    await s.legacy({ kinds: { connections: true, wayHome: true } });
     const hub = (name: string, id: number) => ({
       solarSystemId: id,
       name,
@@ -667,21 +732,25 @@ describeEachDialect('discord-notify plugin', (t) => {
     await s.app.digests();
     expect((await s.state()).status.pending).toBe(0);
   });
-  it("binds only servers and channels the caller's own Discord user may configure", async () => {
+  it("adds only channels the caller's own Discord user may configure, on the server named", async () => {
     const s = await setup();
-    const bind = (channelId: string, extra: { accountId?: string } = {}, mapRole = 'admin') =>
-      s.call('PUT', '', { target: { kind: 'channel', guildId: '500', channelId } }, mapRole, extra);
-
-    // Map members are not map admins: they cannot bind anything, nor list the servers.
-    expect((await bind('601', {}, 'member')).status).toBe(403);
+    // Map members are not map admins: they add nothing, nor list the servers.
+    const asMember = await s.call(
+      'PUT',
+      '',
+      { destinations: [{ guildId: '500', channelId: '601', kinds: ['kills'] }] },
+      'member',
+    );
+    expect(asMember.status).toBe(403);
     expect((await s.call('GET', '/guilds', undefined, 'member')).status).toBe(403);
+    expect((await s.state()).destinations).toEqual([]);
 
-    // Without a Discord account linked, nothing is offered and nothing binds.
+    // Without a Discord account linked, nothing is offered and nothing is added.
     expect((await s.call('GET', '/guilds', undefined, 'admin', { accountId: 'b' })).body).toEqual({
       linked: false,
       guilds: [],
     });
-    const unlinked = await bind('601', { accountId: 'b' });
+    const unlinked = await s.add('601', ['kills'], undefined, { accountId: 'b' });
     expect(unlinked.status).toBe(400);
     expect(JSON.stringify(unlinked.body)).toContain('Connect your Discord account first');
 
@@ -694,27 +763,56 @@ describeEachDialect('discord-notify plugin', (t) => {
       params: { guildId: '500' },
     });
     expect((channels.body as Array<{ id: string }>).map((c) => c.id)).toEqual(['601', '602']);
-    const forbidden = await bind('603');
+    const forbidden = await s.add('603', ['kills']);
     expect(forbidden.status).toBe(400);
     expect(JSON.stringify(forbidden.body)).toContain('Manage Channels');
-    const otherServer = await s.call('PUT', '', {
-      target: { kind: 'channel', guildId: '700', channelId: '701' },
-    });
-    expect(otherServer.status).toBe(400);
 
-    const bound = await bind('601');
-    expect(bound.status).toBe(200);
-    expect(bound.body).toMatchObject({
-      target: { kind: 'channel', label: '#alerts on Hard Knocks', guildId: '500', channelId: '601' },
-      guild: { id: '500', name: 'Hard Knocks', present: true },
-      installUrl: 'https://discord.com/oauth2/authorize?client_id=7001&state=home-chain',
-      status: { blocked: null },
+    // A server the caller does not manage, even with the bot on it and a channel they may see.
+    s.discordSide.present.add('700');
+    s.discordSide.channels.set('701', { name: 'their-pings', guild: '700' });
+    const notMine = await s.call('PUT', '', {
+      destinations: [{ guildId: '700', channelId: '701', kinds: [] }],
     });
+    expect(notMine.status).toBe(400);
+    expect(JSON.stringify(notMine.body)).toContain('not a member');
+    // A channel of another server, named on one the caller manages, is refused too.
+    s.discordSide.members.add('a:700');
+    s.discordSide.allowed.add('a:700:701');
+    const elsewhere = await s.call('PUT', '', {
+      destinations: [{ guildId: '500', channelId: '701', kinds: ['kills'] }],
+    });
+    expect(elsewhere.status).toBe(400);
+    expect(JSON.stringify(elsewhere.body)).toContain('not there');
+    expect((await s.state()).destinations).toEqual([]);
+
+    const added = await s.add('601', []);
+    expect(added.status).toBe(200);
+    expect(added.body).toMatchObject({
+      destinations: [
+        { kind: 'channel', label: '#alerts on Hard Knocks', guildId: '500', channelId: '601', kinds: [] },
+      ],
+      installUrl: 'https://discord.com/oauth2/authorize?client_id=7001&state=home-chain',
+    });
+    // One channel, one notification.
+    const twice = await s.add('601', ['kills']);
+    expect(twice.status).toBe(400);
+    expect(JSON.stringify(twice.body)).toContain('Two notifications go to #alerts on Hard Knocks');
+
+    // Another map's notifications are its own: none of this one's shows there, and an id of
+    // this one's names nothing there (it cannot be taken over by its id).
+    const other = await s.call('GET', '', undefined, 'admin', { params: { mapId: 'm2' } });
+    expect((other.body as DiscordNotifyStateDto).destinations).toEqual([]);
+    const id = (added.body as DiscordNotifyStateDto).destinations[0]!.id;
+    const takeover = await s.call('PUT', '', { destinations: [{ id, kinds: ['kills'] }] }, 'admin', {
+      params: { mapId: 'm2' },
+    });
+    expect(takeover.status).toBe(400);
+    expect((await s.state()).destinations.map((d) => d.kinds)).toEqual([[]]);
   });
 
   it('checks the binding again before posting and holds posting up while it fails', async () => {
     const s = await setup();
-    await s.call('PUT', '', { target: { kind: 'channel', guildId: '500', channelId: '601' }, kinds: ALL });
+    await s.add('601', ['strategic', 'peacetime']);
     const ping = { id: 'p', solarSystemId: 31000001, message: 'Form up', createdBy: 'a', createdAt: 0 };
 
     // Whoever connected it lost Manage Channels: the test send asks Discord again and refuses.
@@ -725,7 +823,7 @@ describeEachDialect('discord-notify plugin', (t) => {
       error: expect.stringContaining('may no longer configure'),
     });
     expect(s.botPosts).toHaveLength(0);
-    expect((await s.state()).status.blocked).toContain('may no longer configure');
+    expect((await s.state()).destinations[0]!.blocked).toContain('may no longer configure');
     await s.emit('ping.created', { ...ping, createdAt: s.now() });
     s.advance(10_000);
     await s.app.flush();
@@ -739,7 +837,7 @@ describeEachDialect('discord-notify plugin', (t) => {
     await s.app.flush();
     expect(s.botPosts).toHaveLength(1);
     expect(s.botPosts[0]).toMatchObject({ channelId: '601', guildId: '500' });
-    expect((await s.state()).status.blocked).toBeNull();
+    expect((await s.state()).destinations[0]!.blocked).toBeNull();
 
     // The bot removed from the server: the map shows it and stops sending.
     s.discordSide.present.delete('500');
@@ -749,20 +847,21 @@ describeEachDialect('discord-notify plugin', (t) => {
     await s.app.flush();
     expect(s.botPosts).toHaveLength(1);
     const state = await s.state();
-    expect(state.guild).toMatchObject({ id: '500', present: false });
-    expect(state.status.blocked).toContain('removed from Hard Knocks');
+    expect(state.destinations[0]!.blocked).toContain('removed from Hard Knocks');
     expect(state.status.pending).toBe(0);
   });
 
   it('posts what the bell keeps: strategic pings urgent, peacetime ones not', async () => {
     const s = await setup();
-    // A page from before levels: its role for alerts becomes the strategic set.
-    await s.call('PUT', '', {
-      target: { kind: 'channel', guildId: '500', channelId: '601' },
-      kinds: ALL,
-      mention: { kind: 'role', roleId: '42', kinds: ['alerts', 'structures'] },
+    await s.add('601', ['strategic', 'peacetime', 'structures', 'routes'], {
+      strategic: { here: false, everyone: false, roles: ['42'] },
+      peacetime: NOBODY,
     });
-    expect((await s.state()).mentions.strategic).toEqual({ here: false, everyone: false, roles: ['42'] });
+    expect((await s.state()).destinations[0]!.mentions.strategic).toEqual({
+      here: false,
+      everyone: false,
+      roles: ['42'],
+    });
     const raised = (over: Record<string, unknown>) => ({
       id: `n${Math.random()}`,
       mapId: 'm1',
@@ -842,7 +941,7 @@ describeEachDialect('discord-notify plugin', (t) => {
     await s.call('PUT', '', {
       quietHours: { enabled: false, start: '00:00', end: '23:59', timeZone: 'UTC' },
     });
-    await s.call('PUT', '', { kinds: { routes: false } });
+    await s.retick((await s.state()).destinations[0]!.id, ['strategic', 'peacetime', 'structures']);
     await s.emit(
       'notification.raised',
       raised({ kind: 'route', severity: 'warning', title: 'Way out closed' }),
@@ -850,18 +949,14 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect((await s.state()).status.pending).toBe(0);
   });
 
-  it('sends each kind to its own channel on the server, and queues the same news once', async () => {
+  it('sends each notification what it takes, the same news once per channel', async () => {
     const s = await setup();
-    await s.call('PUT', '', { target: { kind: 'channel', guildId: '500', channelId: '601' }, kinds: ALL });
-
-    // A channel per kind is checked like the connected one; the connected one itself is no change.
-    expect((await s.call('PUT', '', { channels: { kills: '603' } })).status).toBe(400);
-    const saved = await s.call('PUT', '', { channels: { kills: '602', strategic: '601' } });
-    expect(saved.body).toMatchObject({
-      channels: { kills: '602' },
-      channelLabels: { kills: '#kills on Hard Knocks' },
-    });
-    expect((saved.body as DiscordNotifyStateDto).channels).not.toHaveProperty('strategic');
+    await s.add('601', ['strategic', 'peacetime', 'kills']);
+    await s.add('602', ['kills']);
+    expect((await s.state()).destinations.map((d) => [d.label, d.kinds])).toEqual([
+      ['#alerts on Hard Knocks', ['strategic', 'peacetime', 'kills']],
+      ['#kills on Hard Knocks', ['kills']],
+    ]);
 
     const kill = {
       id: 1234,
@@ -890,60 +985,60 @@ describeEachDialect('discord-notify plugin', (t) => {
       createdBy: 'a',
       createdAt: s.now(),
     });
-    expect((await s.state()).status.pending).toBe(2);
+    // The kill to each channel once (reported twice), the ping to the one taking pings.
+    expect((await s.state()).status.pending).toBe(3);
     s.advance(10_000);
     await s.app.flush();
     expect(s.botPosts.map((p) => p.channelId).sort()).toEqual(['601', '602']);
     const killPost = s.botPosts.find((p) => p.channelId === '602')!;
     expect(killPost.body).toMatchObject({ embeds: [{ title: 'Loki destroyed' }] });
+    expect(s.botPosts.find((p) => p.channelId === '601')!.body.embeds).toHaveLength(2);
 
-    // Sending a kind back to the connected channel; a webhook has no channels per kind.
-    await s.call('PUT', '', { channels: { kills: null } });
-    expect((await s.state()).channels).toEqual({});
-    await s.call('PUT', '', { target: { kind: 'webhook', url: HOOK } });
-    expect((await s.call('PUT', '', { channels: { kills: '602' } })).status).toBe(400);
+    // Removed: what waits for it is dropped, the rest stays.
+    await s.emit('kill.reported', { ...kill, id: 1235 });
+    const [first] = await s.inputs();
+    await s.call('PUT', '', { destinations: [first] });
+    expect((await s.state()).destinations).toHaveLength(1);
+    expect((await s.state()).status.pending).toBe(1);
   });
 
-  it("lists the connected server's roles only to who may configure its channel, and mentions mixes of them", async () => {
+  it("lists a server's roles only to who may configure the channel, and mentions mixes of them", async () => {
     const s = await setup();
-    // No channel through the bot: no roles.
+    const roles = (accountId = 'a', mapRole = 'admin', query = { guild: '500', channel: '601' }) =>
+      s.call('GET', '/roles', undefined, mapRole, { accountId, query });
+    // The channel is named: without it, no roles.
     expect((await s.call('GET', '/roles')).status).toBe(400);
-    await s.call('PUT', '', { target: { kind: 'channel', guildId: '500', channelId: '601' } });
 
     // Members are not map admins; an admin without Discord, or without Manage Channels there,
     // sees no roles and cannot pick any.
-    expect((await s.call('GET', '/roles', undefined, 'member')).status).toBe(403);
-    expect((await s.call('GET', '/roles', undefined, 'admin', { accountId: 'b' })).body).toEqual({
-      linked: false,
-      roles: [],
-    });
+    expect((await roles('a', 'member')).status).toBe(403);
+    expect((await roles('b')).body).toEqual({ linked: false, roles: [] });
     s.discordSide.linked.add('c');
     s.discordSide.members.add('c:500');
-    const outsider = await s.call('GET', '/roles', undefined, 'admin', { accountId: 'c' });
+    const outsider = await roles('c');
     expect(outsider.status).toBe(400);
     expect(JSON.stringify(outsider.body)).not.toContain('Logi');
     const mix = {
       strategic: { here: true, everyone: false, roles: ['42', '43'] },
       peacetime: { here: false, everyone: false, roles: ['43'] },
     };
-    expect((await s.call('PUT', '', { mentions: mix }, 'admin', { accountId: 'c' })).status).toBe(400);
+    await s.add('601', ['strategic', 'peacetime']);
+    const [added] = await s.inputs();
+    const put = (mentions: unknown, accountId = 'a') =>
+      s.call('PUT', '', { destinations: [{ ...added, mentions }] }, 'admin', { accountId });
+    expect((await put(mix, 'c')).status).toBe(400);
     // A role of another server is refused.
-    expect(
-      (await s.call('PUT', '', { mentions: { ...mix, peacetime: { ...NOBODY, roles: ['999'] } } })).status,
-    ).toBe(400);
+    expect((await put({ ...mix, peacetime: { ...NOBODY, roles: ['999'] } })).status).toBe(400);
 
-    expect((await s.call('GET', '/roles')).body).toEqual({ linked: true, roles: s.discordSide.roles });
-    const saved = await s.call('PUT', '', { mentions: mix, kinds: { strategic: true, peacetime: true } });
+    expect((await roles()).body).toEqual({ linked: true, roles: s.discordSide.roles });
+    const saved = await put(mix);
     expect(saved.status).toBe(200);
-    expect((saved.body as DiscordNotifyStateDto).mentions).toEqual(mix);
-    expect((saved.body as DiscordNotifyStateDto).mentionEveryone).toEqual({
-      strategic: true,
-      peacetime: true,
+    expect((saved.body as DiscordNotifyStateDto).destinations[0]).toMatchObject({
+      mentions: mix,
+      mentionEveryone: { strategic: true, peacetime: true },
     });
-    // Saving other things later needs no check for roles already chosen.
-    expect(
-      (await s.call('PUT', '', { mentions: mix, enabled: true }, 'admin', { accountId: 'c' })).status,
-    ).toBe(200);
+    // Saving it again later needs no check for roles already chosen.
+    expect((await put(mix, 'c')).status).toBe(200);
 
     const alert = (id: string, level: string) => ({
       id,
@@ -972,8 +1067,82 @@ describeEachDialect('discord-notify plugin', (t) => {
       allowed_mentions: { parse: [], roles: ['43'] },
     });
 
-    // Pings going to a channel where the bot lacks Mention Everyone: the settings say so.
-    await s.call('PUT', '', { channels: { peacetime: '602' } });
-    expect((await s.state()).mentionEveryone).toEqual({ strategic: true, peacetime: false });
+    // Pings going to a channel where the bot lacks Mention Everyone: its card says so.
+    await s.add('602', ['peacetime'], { strategic: NOBODY, peacetime: { ...NOBODY, here: true } });
+    expect((await s.state()).destinations[1]!.mentionEveryone).toEqual({ strategic: null, peacetime: false });
+  });
+
+  it("moves production's settings into notifications: pings and kills each to their channel, still on", async () => {
+    const s = await setup();
+    await s.legacy(
+      {
+        enabled: true,
+        kinds: { strategic: true, peacetime: true, kills: true, pings: true, alerts: true },
+        mentions: {
+          strategic: { here: false, everyone: true, roles: [] },
+          peacetime: { here: true, everyone: false, roles: [] },
+        },
+        channels: { kills: '602' },
+      },
+      { kind: 'channel', guildId: '500', channelId: '601' },
+      { target_label: '#❗-ping-❗ on Dziurawce' },
+    );
+    await s.remember('channel-label:602', '#💣-kille-w-dziurze on Dziurawce');
+    expect(await s.app.migrate()).toBe(1);
+    expect(await s.app.migrate()).toBe(0);
+    const state = await s.state();
+    expect(state.enabled).toBe(true);
+    expect(state.destinations.map((d) => [d.label, d.kinds, d.mentions])).toEqual([
+      [
+        '#❗-ping-❗ on Dziurawce',
+        ['strategic', 'peacetime'],
+        {
+          strategic: { here: false, everyone: true, roles: [] },
+          peacetime: { here: true, everyone: false, roles: [] },
+        },
+      ],
+      ['#💣-kille-w-dziurze on Dziurawce', ['kills'], { strategic: NOBODY, peacetime: NOBODY }],
+    ]);
+    // Switched off stays off.
+    await s.call('PUT', '', { enabled: false });
+    expect((await s.state()).enabled).toBe(false);
+  });
+
+  it('moves settings whose channel was dropped: the kills channel alone, mentions kept for the pings', async () => {
+    const s = await setup();
+    // As a form from before saved it at 09:02: no connected channel, kills kept their own.
+    await s.legacy(
+      {
+        enabled: true,
+        kinds: { strategic: true, peacetime: true, kills: true, pings: true, alerts: true },
+        mentions: {
+          strategic: { here: false, everyone: true, roles: [] },
+          peacetime: { here: true, everyone: false, roles: [] },
+        },
+        channels: { kills: '602' },
+      },
+      null,
+    );
+    await s.remember('guild-name:500', 'Hard Knocks');
+    // Its label was not remembered: Discord is asked for it.
+    expect(await s.app.migrate()).toBe(1);
+    const state = await s.state();
+    expect(state.enabled).toBe(true);
+    expect(state.destinations).toMatchObject([
+      { kind: 'channel', guildId: '500', channelId: '602', label: '#kills on Hard Knocks', kinds: ['kills'] },
+    ]);
+    expect(state.defaultMentions).toEqual({
+      strategic: { here: false, everyone: true, roles: [] },
+      peacetime: { here: true, everyone: false, roles: [] },
+    });
+    // Kills go there; the pings wait for a notification of their own.
+    await s.emit('ping.created', {
+      id: 'p',
+      solarSystemId: 31000001,
+      message: 'Here',
+      createdBy: 'a',
+      createdAt: s.now(),
+    });
+    expect((await s.state()).status.pending).toBe(0);
   });
 });

@@ -1,17 +1,27 @@
-import type { DiscordNotifyKind, DiscordNotifySettings, PluginDatabase } from '@darkbeacon/plugin-sdk';
+import type { DiscordNotifyKind, PluginDatabase } from '@darkbeacon/plugin-sdk';
 import type { Embed } from './describe.js';
-import { withDefaults } from './settings.js';
+import {
+  readSettings,
+  UNKNOWN_CHANNEL,
+  type Destination,
+  type LegacySettings,
+  type LegacyTarget,
+  type StoredSettings,
+} from './settings.js';
 
 interface Tables {
   discord_notify_config: {
     map_id: string;
+    /** `StoredSettings` as JSON: the switch, quiet hours and the notifications. */
     settings: string;
+    /**
+     * Before notifications: the one channel (sealed), its label, server and who connected it.
+     * Now the first notification's, for what reads them (telemetry counts maps by `target`).
+     */
     target: string | null;
     target_label: string | null;
     updated_at: number;
-    /** The server a bot target posts to (migration 0003). */
     guild_id: string | null;
-    /** The account that connected the channel; its Discord user is checked again now and then. */
     bound_by: string | null;
   };
   discord_notify_outbox: {
@@ -21,6 +31,8 @@ interface Tables {
     mention: number;
     /** A Discord user to mention (way-home watches); null for the rest. */
     mention_user: string | null;
+    /** The notification it goes to (migration 0004); null: queued before notifications. */
+    destination: string | null;
     embed: string;
     status: string;
     attempts: number;
@@ -42,17 +54,15 @@ interface Tables {
   discord_notify_memory: { map_id: string; key: string; value: string };
 }
 
-/** Where a map's messages go; the webhook URL only ever leaves the database sealed. */
+/** Where one message goes, opened: the webhook URL only ever leaves the database sealed. */
 export type Target =
   { kind: 'webhook'; url: string } | { kind: 'channel'; guildId: string; channelId: string };
 
 export interface MapConfig {
   mapId: string;
-  settings: DiscordNotifySettings;
-  target: Target | null;
-  targetLabel: string | null;
-  /** The account that connected the bot's channel (null for webhooks and older bindings). */
-  boundBy?: string | null;
+  settings: StoredSettings;
+  /** Kept as settings from before notifications: saved again in the new shape at start. */
+  legacy?: boolean;
 }
 
 export interface OutboxRow {
@@ -62,8 +72,10 @@ export interface OutboxRow {
   mention: boolean;
   /** The one Discord user this message mentions (way-home watches), or null. */
   mentionUser: string | null;
+  /** The notification (`Destination.id`) it goes to; null: queued before notifications. */
+  destination: string | null;
   embed: Embed;
-  /** The same news is queued once per map (`kill:<id>`, `notification:<id>`). */
+  /** The same news goes once to each channel (`<channel>|kill:<id>`, `<channel>|notification:<id>`). */
   dedupKey?: string | null;
   attempts: number;
   createdAt: number;
@@ -103,25 +115,53 @@ export class Store {
     return row ? this.toConfig(row) : null;
   }
 
-  /** Maps with notifications switched on and somewhere to send them. */
+  /** Maps switched on with somewhere to send to. */
   async activeConfigs(): Promise<MapConfig[]> {
     const rows = await this.db
       .selectFrom('discord_notify_config')
       .selectAll()
       .where('target', 'is not', null)
       .execute();
-    return rows.map((r) => this.toConfig(r)).filter((c) => c.settings.enabled && c.target !== null);
+    const configs = await Promise.all(rows.map((r) => this.toConfig(r)));
+    return configs.filter((c) => c.settings.enabled && c.settings.destinations.length > 0);
   }
 
-  async saveConfig(config: MapConfig, now: number): Promise<void> {
+  /**
+   * Saves settings kept from before notifications in the new shape (the connected channel and
+   * the channels some kinds had become notifications); `enabled` stays as it was. How many maps.
+   */
+  async migrateLegacy(
+    now: number,
+    /** A channel's label from Discord, for a channel whose label was not remembered. */
+    channelLabel: (guildId: string, channelId: string) => Promise<string | null> = async () => null,
+  ): Promise<number> {
+    const rows = await this.db.selectFrom('discord_notify_config').selectAll().execute();
+    let migrated = 0;
+    for (const row of rows) {
+      const config = await this.toConfig(row);
+      if (!config.legacy) continue;
+      for (const d of config.settings.destinations) {
+        if (d.label !== UNKNOWN_CHANNEL || d.target.kind !== 'channel') continue;
+        d.label = (await channelLabel(d.target.guildId, d.target.channelId).catch(() => null)) ?? d.label;
+      }
+      await this.saveConfig(config, now);
+      migrated++;
+    }
+    return migrated;
+  }
+
+  async saveConfig(config: Pick<MapConfig, 'mapId' | 'settings'>, now: number): Promise<void> {
+    // The first notification also fills the columns from before, for what still reads them.
+    const first: Destination | undefined = config.settings.destinations[0];
+    const target = first ? this.sealTarget(first) : null;
     const row = {
       map_id: config.mapId,
       settings: JSON.stringify(config.settings),
-      target: config.target ? this.secrets.seal(JSON.stringify(config.target)) : null,
-      target_label: config.targetLabel,
+      target,
+      target_label: first?.label ?? null,
       updated_at: now,
-      guild_id: config.target?.kind === 'channel' ? config.target.guildId : null,
-      bound_by: config.target?.kind === 'channel' ? (config.boundBy ?? null) : null,
+      guild_id: first?.target.kind === 'channel' ? first.target.guildId : null,
+      bound_by: first?.target.kind === 'channel' ? first.boundBy : null,
     };
     const { map_id: _, ...update } = row;
     await this.db
@@ -139,6 +179,24 @@ export class Store {
     await this.db.deleteFrom('discord_notify_memory').where('map_id', '=', mapId).execute();
   }
 
+  /** A notification's target as the column from before keeps it: sealed JSON. */
+  private sealTarget(destination: Destination): string {
+    const t = destination.target;
+    return t.kind === 'webhook'
+      ? t.sealed
+      : this.secrets.seal(JSON.stringify({ kind: 'channel', guildId: t.guildId, channelId: t.channelId }));
+  }
+
+  /** Where a notification posts, opened; null for a webhook that cannot be opened. */
+  open(destination: Destination): Target | null {
+    const t = destination.target;
+    if (t.kind === 'channel') return t;
+    const opened = this.secrets.open(t.sealed);
+    if (!opened) return null;
+    const parsed = JSON.parse(opened) as Target;
+    return parsed.kind === 'webhook' ? parsed : null;
+  }
+
   /** Queues messages; one whose key is already queued for the map is left out. */
   async enqueue(rows: ReadonlyArray<Omit<OutboxRow, 'attempts' | 'nextAttemptAt'>>): Promise<void> {
     if (rows.length === 0) return;
@@ -152,6 +210,7 @@ export class Store {
           kind: r.kind,
           mention: r.mention ? 1 : 0,
           mention_user: r.mentionUser,
+          destination: r.destination,
           embed: JSON.stringify(r.embed),
           status: 'pending',
           attempts: 0,
@@ -163,12 +222,13 @@ export class Store {
       .execute();
   }
 
-  /** Drops a message of the map not yet posted, by its key (a ping its sender took back). */
-  async cancel(mapId: string, dedupKey: string): Promise<void> {
+  /** Drops messages of the map not yet posted, by their keys (a ping its sender took back). */
+  async cancel(mapId: string, dedupKeys: readonly string[]): Promise<void> {
+    if (dedupKeys.length === 0) return;
     await this.db
       .deleteFrom('discord_notify_outbox')
       .where('map_id', '=', mapId)
-      .where('dedup_key', '=', dedupKey)
+      .where('dedup_key', 'in', [...dedupKeys])
       .where('status', '=', 'pending')
       .execute();
   }
@@ -190,6 +250,7 @@ export class Store {
       kind: r.kind as DiscordNotifyKind,
       mention: Number(r.mention) === 1,
       mentionUser: r.mention_user ?? null,
+      destination: r.destination ?? null,
       embed: JSON.parse(r.embed) as Embed,
       attempts: Number(r.attempts),
       createdAt: Number(r.created_at),
@@ -251,14 +312,39 @@ export class Store {
       .execute();
   }
 
-  /** Drops messages that can no longer be sent (no target, switched off). */
-  async drop(mapId: string): Promise<void> {
-    await this.db
+  /** Drops messages that can no longer be sent (switched off; to one notification: removed, held up). */
+  async drop(mapId: string, destination?: string): Promise<void> {
+    let query = this.db
       .updateTable('discord_notify_outbox')
       .set({ status: 'failed' })
       .where('map_id', '=', mapId)
-      .where('status', '=', 'pending')
+      .where('status', '=', 'pending');
+    if (destination !== undefined) query = query.where('destination', '=', destination);
+    await query.execute();
+  }
+
+  /** Gives these messages up (their notification is gone). */
+  async discard(ids: readonly string[]): Promise<void> {
+    if (ids.length === 0) return;
+    await this.db
+      .updateTable('discord_notify_outbox')
+      .set({ status: 'failed' })
+      .where('id', 'in', [...ids])
       .execute();
+  }
+
+  /** Drops the map's messages queued for notifications it no longer has. */
+  async dropOthers(mapId: string, keep: readonly string[]): Promise<void> {
+    let query = this.db
+      .updateTable('discord_notify_outbox')
+      .set({ status: 'failed' })
+      .where('map_id', '=', mapId)
+      .where('status', '=', 'pending');
+    if (keep.length > 0)
+      query = query.where((eb) =>
+        eb.or([eb('destination', 'is', null), eb('destination', 'not in', [...keep])]),
+      );
+    await query.execute();
   }
 
   async prune(now: number): Promise<void> {
@@ -325,14 +411,46 @@ export class Store {
       .execute();
   }
 
-  private toConfig(row: Tables['discord_notify_config']): MapConfig {
+  /** The one server a map was connected to, from its row or the server names it remembers. */
+  private async guildOf(row: Tables['discord_notify_config']): Promise<string | null> {
+    if (row.guild_id) return row.guild_id;
+    const names = await this.db
+      .selectFrom('discord_notify_memory')
+      .select('key')
+      .where('map_id', '=', row.map_id)
+      .where('key', 'like', 'guild-name:%')
+      .execute();
+    return names.length === 1 ? names[0]!.key.slice('guild-name:'.length) : null;
+  }
+
+  private async toConfig(row: Tables['discord_notify_config']): Promise<MapConfig> {
+    const stored = JSON.parse(row.settings) as Partial<StoredSettings> & LegacySettings;
+    if (Array.isArray(stored.destinations))
+      return { mapId: row.map_id, settings: readSettings(stored, null, () => null) };
+    // Settings from before notifications: the one channel (and the channels kinds had) become them.
+    let legacy: LegacyTarget | null = null;
     const opened = row.target ? this.secrets.open(row.target) : null;
+    if (row.target && opened) {
+      const target = JSON.parse(opened) as Target;
+      legacy = {
+        target: target.kind === 'webhook' ? { kind: 'webhook', sealed: row.target } : target,
+        label: row.target_label,
+        boundBy: row.bound_by ?? null,
+      };
+    } else if (Object.values(stored.channels ?? {}).some(Boolean)) {
+      // Disconnected, yet kinds kept channels of their own: on the server they were picked on.
+      legacy = { target: null, label: null, boundBy: row.bound_by ?? null, guildId: await this.guildOf(row) };
+    }
+    const labels = new Map<string, string>();
+    for (const channelId of Object.values(stored.channels ?? {})) {
+      if (!channelId) continue;
+      const label = await this.remember<string>(row.map_id, `channel-label:${channelId}`);
+      if (label) labels.set(channelId, label);
+    }
     return {
       mapId: row.map_id,
-      settings: withDefaults(JSON.parse(row.settings) as Partial<DiscordNotifySettings>),
-      target: opened ? (JSON.parse(opened) as Target) : null,
-      targetLabel: row.target_label,
-      boundBy: row.bound_by ?? null,
+      settings: readSettings(stored, legacy, (id) => labels.get(id) ?? null),
+      legacy: true,
     };
   }
 }

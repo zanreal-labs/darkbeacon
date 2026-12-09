@@ -75,7 +75,10 @@ export const DiscordWebhookUrl = z
     'paste the webhook URL from the channel settings (Integrations, Webhooks)',
   );
 
-/** Where messages go: a channel webhook, or a channel the instance bot can post in. */
+/**
+ * Where messages went before notifications: a channel webhook, or a channel the instance bot can
+ * post in. Kept for the SDK's types; the settings no longer take it.
+ */
 export const DiscordNotifyTargetInput = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('webhook'), url: DiscordWebhookUrl }),
   z.object({ kind: z.literal('channel'), guildId: Snowflake, channelId: Snowflake }),
@@ -140,70 +143,109 @@ export const DiscordPingMentions = z.object({
 });
 export type DiscordPingMentions = z.infer<typeof DiscordPingMentions>;
 
-export const DiscordNotifySettings = z.object({
-  enabled: z.boolean(),
-  kinds: z.record(DiscordNotifyKind, z.boolean()),
+/**
+ * The kinds a notification offers, in the order its steps show them: the pings first. Kinds
+ * outside it are only read from settings saved before.
+ */
+export const DISCORD_DESTINATION_KINDS = [
+  'strategic',
+  'peacetime',
+  'kills',
+  'wayHome',
+  'eol',
+  'danger',
+  'arrivals',
+  'structures',
+  'routes',
+  'connections',
+] as const satisfies readonly DiscordNotifyKind[];
+export type DiscordDestinationKind = (typeof DISCORD_DESTINATION_KINDS)[number];
+
+/** Most notifications (channels) one map posts to. */
+export const DISCORD_DESTINATIONS_MAX = 20;
+
+const DestinationId = z.string().regex(/^[\w-]{1,64}$/, 'is not a notification');
+
+/**
+ * One notification of a map: a channel and what goes there. A ping level it holds mentions its
+ * own mix. A channel webhook connected before notifications had channels of their own stays as
+ * one (`kind: 'webhook'`); new ones are channels through the bot.
+ */
+export const DiscordDestinationDto = z.object({
+  id: DestinationId,
+  kind: z.enum(['webhook', 'channel']),
+  /** "#alerts on Hard Knocks", or the webhook's name. */
+  label: z.string(),
+  guildId: Snowflake.nullable(),
+  channelId: Snowflake.nullable(),
+  kinds: z.array(DiscordNotifyKind),
   mentions: DiscordPingMentions,
-  /** Settings saved before `mentions`: read, never written. */
-  mention: DiscordMention.optional(),
-  quietHours: QuietHours,
   /**
-   * A channel per kind, on the connected server (bot only); a kind left out posts to the
-   * connected channel.
+   * Per ping level, whether the bot may mention @here and @everyone in this channel (its Mention
+   * Everyone permission there); null when not known (a webhook, a host before SDK 1.4).
    */
-  channels: z.partialRecord(DiscordNotifyKind, Snowflake).optional(),
+  mentionEveryone: z
+    .object({ strategic: z.boolean().nullable(), peacetime: z.boolean().nullable() })
+    .nullable(),
+  /**
+   * Why nothing goes to this channel for now: the bot was removed from the server, or whoever
+   * added it may no longer configure the channel. Checked again every few minutes.
+   */
+  blocked: z.string().nullable(),
+});
+export type DiscordDestinationDto = z.infer<typeof DiscordDestinationDto>;
+
+/**
+ * A notification as saved: `id` keeps one that exists (its channel left out keeps its channel),
+ * none adds one. A new channel, or a changed one, must be one the caller's own Discord user may
+ * configure, on the server named (checked with Discord).
+ */
+export const DiscordDestinationInput = z.object({
+  id: DestinationId.optional(),
+  guildId: Snowflake.optional(),
+  channelId: Snowflake.optional(),
+  kinds: z.array(z.enum(DISCORD_DESTINATION_KINDS)).max(DISCORD_DESTINATION_KINDS.length),
+  mentions: DiscordPingMentions.optional(),
+});
+export type DiscordDestinationInput = z.infer<typeof DiscordDestinationInput>;
+
+/** What a map's Discord settings hold besides its notifications. */
+export const DiscordNotifySettings = z.object({
+  /** One switch for all of the map's notifications. */
+  enabled: z.boolean(),
+  quietHours: QuietHours,
 });
 export type DiscordNotifySettings = z.infer<typeof DiscordNotifySettings>;
 
 export const DiscordNotifyStateDto = DiscordNotifySettings.extend({
-  target: DiscordNotifyTargetDto.nullable(),
+  destinations: z.array(DiscordDestinationDto),
+  /** Who a new notification's ping levels mention at first (what the map chose before). */
+  defaultMentions: DiscordPingMentions,
   /** A bot is connected on this instance, so a server and channel can be picked. */
   bot: z.boolean(),
-  /** The channel of each kind that has its own, as shown ("#kills on Hard Knocks"). */
-  channelLabels: z.partialRecord(DiscordNotifyKind, z.string()).optional(),
-  /**
-   * The server the map posts to through the bot, and whether the bot is still on it (it can be
-   * removed there at any time; nothing is posted until it is back).
-   */
-  guild: z.object({ id: Snowflake, name: z.string(), present: z.boolean() }).nullable().optional(),
   /**
    * Discord's page that adds the bot to a server and comes back here with that server picked.
    * Null without a bot.
    */
   installUrl: z.string().nullable().optional(),
-  /**
-   * Per ping level, whether the bot may mention @here and @everyone in the channel that level
-   * goes to (its Mention Everyone permission there); null when not known (a webhook, a host
-   * before SDK 1.4).
-   */
-  mentionEveryone: z
-    .object({ strategic: z.boolean().nullable(), peacetime: z.boolean().nullable() })
-    .nullable()
-    .optional(),
   status: z.object({
     lastSentAt: Timestamp.nullable(),
     lastError: z.string().nullable(),
     lastErrorAt: Timestamp.nullable(),
     /** Messages waiting for their batch or a retry. */
     pending: z.number().int().nonnegative(),
-    /**
-     * Why nothing is posted for now: the bot was removed from the server, or whoever connected
-     * the channel may no longer configure it. Checked again every few minutes.
-     */
-    blocked: z.string().nullable().optional(),
   }),
 });
 export type DiscordNotifyStateDto = z.infer<typeof DiscordNotifyStateDto>;
 
 /**
- * PUT: a partial update; `target: null` disconnects, leaving it out keeps the current one. A
- * channel target, and each channel in `channels`, must be one the caller's own Discord user may
- * configure (checked with Discord). In `channels` null sends that kind back to the connected
- * channel.
+ * PUT: a partial update. `destinations` is the whole list: a notification left out is removed
+ * (and what waits to go to it is dropped), two on the same channel are refused.
  */
-export const UpdateDiscordNotifyRequest = DiscordNotifySettings.partial().extend({
-  target: DiscordNotifyTargetInput.nullable().optional(),
-  channels: z.partialRecord(DiscordNotifyKind, Snowflake.nullable()).optional(),
+export const UpdateDiscordNotifyRequest = z.object({
+  enabled: z.boolean().optional(),
+  quietHours: QuietHours.optional(),
+  destinations: z.array(DiscordDestinationInput).max(DISCORD_DESTINATIONS_MAX).optional(),
 });
 export type UpdateDiscordNotifyRequest = z.infer<typeof UpdateDiscordNotifyRequest>;
 
@@ -222,9 +264,9 @@ export const DiscordMentionRoleDto = z.object({
 export type DiscordMentionRoleDto = z.infer<typeof DiscordMentionRoleDto>;
 
 /**
- * GET .../maps/:mapId/roles: the connected server's roles, only to someone whose own Discord user
- * may configure the connected channel (the check connecting it asks). `linked` false: the caller
- * has no Discord account connected.
+ * GET .../maps/:mapId/roles?guild=&channel=: a server's roles for a notification's mentions, only
+ * to someone whose own Discord user may configure that channel (the check adding it asks).
+ * `linked` false: the caller has no Discord account connected.
  */
 export const DiscordNotifyRolesDto = z.object({
   linked: z.boolean(),
@@ -256,7 +298,7 @@ export type DiscordNotifyTestDto = z.infer<typeof DiscordNotifyTestDto>;
 
 /**
  * GET /api/plugins/discord-notify/maps/:mapId/route-watches (members): whether way-home watches
- * of this map are posted to Discord (a channel is connected and the kind is on).
+ * of this map are posted to Discord (switched on, and a notification has route alerts).
  */
 export const DiscordRouteWatchesDto = z.object({ posting: z.boolean() });
 export type DiscordRouteWatchesDto = z.infer<typeof DiscordRouteWatchesDto>;
