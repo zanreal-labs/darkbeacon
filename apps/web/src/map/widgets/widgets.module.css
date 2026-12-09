@@ -413,14 +413,7 @@ footer:has(> .bandGap) {
   padding: 4px 6px;
 }
 
-/* On a phone every button of the band is a 44 px square, Ping clear of the sheet's edge. */
-:global([data-sheet]) footer:has(> .bandGap) {
-  padding: 6px 12px;
-}
-
-:global([data-sheet]) footer:has(> .bandGap) :global(button) {
-  width: 44px;
-}
+/* On a phone the band is the sheet's (ui's SheetFooter): its buttons share the width. */
 
 /*
  * System info's More: one row over the band that opens the rest under it. Hidden when there is

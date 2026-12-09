@@ -64,7 +64,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   );
   if (asChild) {
     return (
-      <Slot.Root ref={ref} className={classes} {...rest}>
+      <Slot.Root ref={ref} className={classes} data-variant={variant} {...rest}>
         {icon}
         <Slot.Slottable>{children}</Slot.Slottable>
         {trailingIcon}
@@ -76,6 +76,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={ref}
       type={type ?? 'button'}
       className={classes}
+      data-variant={variant}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       {...rest}
@@ -138,6 +139,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
           ref,
           'aria-label': label,
           'aria-keyshortcuts': shortcut,
+          'data-variant': variant,
           className: cx(classes, children.props.className),
         } as object,
         icon,

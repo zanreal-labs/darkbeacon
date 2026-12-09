@@ -391,6 +391,25 @@
   margin: 0 calc(-1 * var(--dbk-space-3)) calc(-1 * var(--dbk-space-3));
 }
 
+/*
+ * In the phone sheet (ui's Drawer): the sides at the sheet's (16 px), and each step's buttons in
+ * the sheet's band (ui's SheetFooter), which stays at the bottom while a form scrolls.
+ */
+:global([data-vaul-drawer]) :is(.rows, .rowsLabel, .discordPrompt, .pickError) {
+  padding-inline: var(--sheet-pad);
+}
+
+:global([data-vaul-drawer]) .body {
+  padding: var(--dbk-space-3) var(--sheet-pad) 0;
+}
+
+:global([data-vaul-drawer]) .body .footer {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  margin: 0 calc(-1 * var(--sheet-pad));
+}
+
 /* A ping card floating over the map (in the pings toaster). */
 .floating {
   box-shadow: var(--dbk-shadow-medium);

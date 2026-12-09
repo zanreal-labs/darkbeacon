@@ -19,7 +19,6 @@ import {
   Button,
   Callout,
   Checkbox,
-  Dialog,
   DialogPanel,
   Field,
   FieldGroup,
@@ -212,216 +211,215 @@ export function RollingCalculator({
   });
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPanel
-        width={560}
-        aria-describedby={undefined}
-        // The map's own keys stay with the map while the dialog has the focus.
-        onKeyDown={(e) => e.stopPropagation()}
-        // Escape in the open ship list closes the list, not the dialog.
-        onEscapeKeyDown={(e) => {
-          const at = document.activeElement;
-          if (at?.getAttribute('role') === 'combobox' && at.getAttribute('aria-expanded') === 'true')
-            e.preventDefault();
-        }}
-        onOpenAutoFocus={(e) => {
-          // The dialog itself: no focus ring greets the click, no keyboard pops up on a phone.
+    <DialogPanel
+      open={open}
+      onOpenChange={onOpenChange}
+      width={560}
+      aria-describedby={undefined}
+      // The map's own keys stay with the map while the dialog has the focus.
+      onKeyDown={(e) => e.stopPropagation()}
+      // Escape in the open ship list closes the list, not the dialog.
+      onEscapeKeyDown={(e) => {
+        const at = document.activeElement;
+        if (at?.getAttribute('role') === 'combobox' && at.getAttribute('aria-expanded') === 'true')
           e.preventDefault();
-          (e.currentTarget as HTMLElement | null)?.focus();
-        }}
-      >
-        <SheetHeader title="Plan a roll" />
-        <div className={styles.body}>
-          <FieldGroup label="Ships">
-            {crew.length > 0 && (
-              <ul className={styles.crew} aria-label="Crew">
-                {crew.map((entry, i) => {
-                  const mass = entryMasses(entry, modifiers);
-                  const tooHeavy = mass !== null && limit !== null && mass.cold > limit;
-                  const name = entryName(entry);
-                  return (
-                    <li key={`${entry.ship.id}:${entry.fit?.text ?? ''}`} className={styles.ship}>
-                      <img src={shipIcon(entry.ship.id, 64)} alt="" width={32} height={32} />
-                      <span className={styles.shipText}>
-                        <span className={styles.shipName}>{name}</span>
-                        {mass && (
-                          <span className={styles.shipMass}>
-                            <span>{formatTonnes(mass.cold)} cold</span>
-                            <span>{formatTonnes(mass.hot)} hot</span>
-                            {tooHeavy && <span className={styles.danger}>Too heavy</span>}
-                          </span>
-                        )}
-                      </span>
-                      <Count value={entry.count} name={name} onChange={(count) => change(i, { count })} />
-                      <IconButton
-                        size="sm"
-                        label={`Remove ${name}`}
-                        icon={<Trash2 />}
-                        onClick={() => setCrew((c) => c.filter((_, j) => j !== i))}
-                      />
-                      {((entry.ship.higgs && !entry.fit) || entry.ship.entangler) && (
-                        <span className={styles.shipOptions}>
-                          {entry.ship.higgs && !entry.fit && (
-                            <Checkbox
-                              checked={entry.higgs}
-                              onCheckedChange={(on) => change(i, { higgs: on })}
-                              label="Higgs Anchor"
-                            />
-                          )}
-                          {entry.ship.entangler && (
-                            <Checkbox
-                              checked={entry.entangler}
-                              onCheckedChange={(on) => change(i, { entangler: on })}
-                              label="Entangler out"
-                            />
-                          )}
+      }}
+      onOpenAutoFocus={(e) => {
+        // The dialog itself: no focus ring greets the click, no keyboard pops up on a phone.
+        e.preventDefault();
+        (e.currentTarget as HTMLElement | null)?.focus();
+      }}
+    >
+      <SheetHeader title="Plan a roll" />
+      <div className={styles.body}>
+        <FieldGroup label="Ships">
+          {crew.length > 0 && (
+            <ul className={styles.crew} aria-label="Crew">
+              {crew.map((entry, i) => {
+                const mass = entryMasses(entry, modifiers);
+                const tooHeavy = mass !== null && limit !== null && mass.cold > limit;
+                const name = entryName(entry);
+                return (
+                  <li key={`${entry.ship.id}:${entry.fit?.text ?? ''}`} className={styles.ship}>
+                    <img src={shipIcon(entry.ship.id, 64)} alt="" width={32} height={32} />
+                    <span className={styles.shipText}>
+                      <span className={styles.shipName}>{name}</span>
+                      {mass && (
+                        <span className={styles.shipMass}>
+                          <span>{formatTonnes(mass.cold)} cold</span>
+                          <span>{formatTonnes(mass.hot)} hot</span>
+                          {tooHeavy && <span className={styles.danger}>Too heavy</span>}
                         </span>
                       )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            {crew.length < MAX_SHIPS &&
-              (pasting ? (
-                <div className={styles.paste}>
-                  <FitPaste
-                    onWeighed={setFit}
-                    describe={(m) =>
-                      `${m.ship.name}${m.name ? ` ${m.name}` : ''}: ${formatTonnes(m.cold)} cold, ${formatTonnes(m.hot)} hot`
-                    }
-                  />
-                  <div className={styles.actions}>
-                    <Button
-                      variant="ghost"
-                      onClick={() => {
-                        setPasting(false);
-                        setFit(null);
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                    <Button variant="primary" icon={<Plus />} disabled={!fit} onClick={addFit}>
-                      Add fit
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <div className={styles.add}>
-                  <SearchPicker<ShipOption>
-                    value={null}
-                    onChange={add}
-                    cacheKey={['roll-ships', suggested ? 'suggested' : 'none']}
-                    minLength={0}
-                    placeholder="Add a ship"
-                    aria-label="Add a ship"
-                    search={searchCrew}
-                    empty="No ship with that name"
-                  />
-                  <Button icon={<ClipboardPaste />} onClick={() => setPasting(true)}>
-                    Paste a fit
+                    </span>
+                    <Count value={entry.count} name={name} onChange={(count) => change(i, { count })} />
+                    <IconButton
+                      size="sm"
+                      label={`Remove ${name}`}
+                      icon={<Trash2 />}
+                      onClick={() => setCrew((c) => c.filter((_, j) => j !== i))}
+                    />
+                    {((entry.ship.higgs && !entry.fit) || entry.ship.entangler) && (
+                      <span className={styles.shipOptions}>
+                        {entry.ship.higgs && !entry.fit && (
+                          <Checkbox
+                            checked={entry.higgs}
+                            onCheckedChange={(on) => change(i, { higgs: on })}
+                            label="Higgs Anchor"
+                          />
+                        )}
+                        {entry.ship.entangler && (
+                          <Checkbox
+                            checked={entry.entangler}
+                            onCheckedChange={(on) => change(i, { entangler: on })}
+                            label="Entangler out"
+                          />
+                        )}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {crew.length < MAX_SHIPS &&
+            (pasting ? (
+              <div className={styles.paste}>
+                <FitPaste
+                  onWeighed={setFit}
+                  describe={(m) =>
+                    `${m.ship.name}${m.name ? ` ${m.name}` : ''}: ${formatTonnes(m.cold)} cold, ${formatTonnes(m.hot)} hot`
+                  }
+                />
+                <div className={styles.actions}>
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setPasting(false);
+                      setFit(null);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button variant="primary" icon={<Plus />} disabled={!fit} onClick={addFit}>
+                    Add fit
                   </Button>
                 </div>
-              ))}
-          </FieldGroup>
-
-          <div className={styles.mass}>
-            <FieldGroup label="Mass left">
-              <Segmented
-                aria-label="Mass state"
-                className={styles.segmented}
-                value={chosen}
-                onValueChange={(v) => setStatus(v as MassStatus)}
-                options={STATUS_OPTIONS}
-              />
-            </FieldGroup>
-            <Field label="Tonnes left" optional>
-              <Input
-                inputMode="numeric"
-                value={tonnesText}
-                trailing={<span className={styles.unit}>t</span>}
-                aria-invalid={tonnesText.trim() !== '' && tonnes === null}
-                onChange={(e) => setTonnesText(e.target.value)}
-              />
-            </Field>
-            <dl className={styles.values}>
-              <div>
-                <dt>Left</dt>
-                <dd>{left ? formatRange(left, formatTonnes) : 'Unknown'}</dd>
               </div>
-              <div>
-                <dt>Per jump</dt>
-                <dd>{limit !== null ? formatTonnes(limit) : 'Unknown'}</dd>
-              </div>
-            </dl>
-          </div>
-
-          <FieldGroup label="Plan">
-            {crew.length === 0 ? (
-              <p className={styles.empty}>Add your ships to see the jumps.</p>
-            ) : plan.isError ? (
-              <Callout
-                tone="danger"
-                title={plan.error instanceof ApiError ? plan.error.message : 'Network error'}
-              />
-            ) : !result ? (
-              <Skeleton height={96} />
             ) : (
-              <>
-                <Callout
-                  tone={result.result === 'ok' ? 'success' : result.result === 'risky' ? 'warning' : 'danger'}
-                  title={HEADLINE[result.reason]}
-                  role="status"
+              <div className={styles.add}>
+                <SearchPicker<ShipOption>
+                  value={null}
+                  onChange={add}
+                  cacheKey={['roll-ships', suggested ? 'suggested' : 'none']}
+                  minLength={0}
+                  placeholder="Add a ship"
+                  aria-label="Add a ship"
+                  search={searchCrew}
+                  empty="No ship with that name"
                 />
-                {result.steps.length > 0 && (
-                  <ol className={styles.steps} aria-label="Jumps">
-                    {result.steps.map((step, i) => {
-                      const flag = stepFlag(step);
-                      return (
-                        <li
-                          key={i}
-                          className={styles.step}
-                          data-direction={step.direction}
-                          data-collapse={step.collapse}
-                        >
-                          <span className={styles.stepNo}>{i + 1}</span>
-                          <span className={styles.stepWhat}>
-                            <b>{pilotName(step)}</b> {step.massMode}{' '}
-                            {step.direction === 'out' ? 'out' : 'home'}
-                            {flag && (
-                              <span className={styles.flag} data-tone={flag.tone}>
-                                {flag.text}
-                              </span>
-                            )}
-                            {step.polarized && <span className={styles.flag}>Wait 5 min</span>}
-                          </span>
-                          <span className={styles.stepLeft}>
-                            {step.collapse === 'will'
-                              ? 'Closed'
-                              : `${formatRange(step.remainingAfter, formatTonnes)} left`}
-                          </span>
-                        </li>
-                      );
-                    })}
-                    {result.result === 'ok' && <li className={styles.end}>Every ship ends home</li>}
-                  </ol>
-                )}
-              </>
-            )}
-            {onRolling && (crew.length > 0 || rolling) && (
-              <Button
-                className={styles.mark}
-                variant={rolling ? 'ghost' : 'secondary'}
-                icon={<RefreshCw />}
-                onClick={() => onRolling(!rolling)}
-              >
-                {rolling ? 'Clear rolling' : 'Mark as rolling'}
-              </Button>
-            )}
+                <Button icon={<ClipboardPaste />} onClick={() => setPasting(true)}>
+                  Paste a fit
+                </Button>
+              </div>
+            ))}
+        </FieldGroup>
+
+        <div className={styles.mass}>
+          <FieldGroup label="Mass left">
+            <Segmented
+              aria-label="Mass state"
+              className={styles.segmented}
+              value={chosen}
+              onValueChange={(v) => setStatus(v as MassStatus)}
+              options={STATUS_OPTIONS}
+            />
           </FieldGroup>
+          <Field label="Tonnes left" optional>
+            <Input
+              inputMode="numeric"
+              value={tonnesText}
+              trailing={<span className={styles.unit}>t</span>}
+              aria-invalid={tonnesText.trim() !== '' && tonnes === null}
+              onChange={(e) => setTonnesText(e.target.value)}
+            />
+          </Field>
+          <dl className={styles.values}>
+            <div>
+              <dt>Left</dt>
+              <dd>{left ? formatRange(left, formatTonnes) : 'Unknown'}</dd>
+            </div>
+            <div>
+              <dt>Per jump</dt>
+              <dd>{limit !== null ? formatTonnes(limit) : 'Unknown'}</dd>
+            </div>
+          </dl>
         </div>
-      </DialogPanel>
-    </Dialog>
+
+        <FieldGroup label="Plan">
+          {crew.length === 0 ? (
+            <p className={styles.empty}>Add your ships to see the jumps.</p>
+          ) : plan.isError ? (
+            <Callout
+              tone="danger"
+              title={plan.error instanceof ApiError ? plan.error.message : 'Network error'}
+            />
+          ) : !result ? (
+            <Skeleton height={96} />
+          ) : (
+            <>
+              <Callout
+                tone={result.result === 'ok' ? 'success' : result.result === 'risky' ? 'warning' : 'danger'}
+                title={HEADLINE[result.reason]}
+                role="status"
+              />
+              {result.steps.length > 0 && (
+                <ol className={styles.steps} aria-label="Jumps">
+                  {result.steps.map((step, i) => {
+                    const flag = stepFlag(step);
+                    return (
+                      <li
+                        key={i}
+                        className={styles.step}
+                        data-direction={step.direction}
+                        data-collapse={step.collapse}
+                      >
+                        <span className={styles.stepNo}>{i + 1}</span>
+                        <span className={styles.stepWhat}>
+                          <b>{pilotName(step)}</b> {step.massMode} {step.direction === 'out' ? 'out' : 'home'}
+                          {flag && (
+                            <span className={styles.flag} data-tone={flag.tone}>
+                              {flag.text}
+                            </span>
+                          )}
+                          {step.polarized && <span className={styles.flag}>Wait 5 min</span>}
+                        </span>
+                        <span className={styles.stepLeft}>
+                          {step.collapse === 'will'
+                            ? 'Closed'
+                            : `${formatRange(step.remainingAfter, formatTonnes)} left`}
+                        </span>
+                      </li>
+                    );
+                  })}
+                  {result.result === 'ok' && <li className={styles.end}>Every ship ends home</li>}
+                </ol>
+              )}
+            </>
+          )}
+          {onRolling && (crew.length > 0 || rolling) && (
+            <Button
+              className={styles.mark}
+              variant={rolling ? 'ghost' : 'secondary'}
+              icon={<RefreshCw />}
+              onClick={() => onRolling(!rolling)}
+            >
+              {rolling ? 'Clear rolling' : 'Mark as rolling'}
+            </Button>
+          )}
+        </FieldGroup>
+      </div>
+    </DialogPanel>
   );
 }
 

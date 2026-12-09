@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState, useSyncExternalStore } from 'react';
+import { useCallback, useState } from 'react';
 
 /*
  * Conveniences of this browser (the connection panel's width and folded sections, widget windows):
@@ -56,19 +56,5 @@ export function useCollapsedSections() {
   return { collapsed, toggle, expand };
 }
 
-export const PHONE_QUERY = '(max-width: 760px)';
-
-function subscribePhone(onChange: () => void) {
-  const media = window.matchMedia?.(PHONE_QUERY);
-  media?.addEventListener('change', onChange);
-  return () => media?.removeEventListener('change', onChange);
-}
-
-/** True on phone-sized screens, where windows cannot float. Follows rotation and resizing. */
-export function usePhone(): boolean {
-  return useSyncExternalStore(
-    subscribePhone,
-    () => window.matchMedia?.(PHONE_QUERY).matches ?? false,
-    () => false,
-  );
-}
+// Phone-sized screens: ui's, where every panel over the map is the bottom sheet.
+export { PHONE_QUERY, usePhone } from '../../ui/Drawer';

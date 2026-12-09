@@ -13,7 +13,7 @@ import {
   type RefObject,
 } from 'react';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
-import { cx, KbdGroup } from '../ui';
+import { cx, Drawer, KbdGroup, SheetHeader } from '../ui';
 import styles from './ContextMenu.module.css';
 
 /** A colour mark before the label: a dot (statuses), a square (labels) or a line (connection states). */
@@ -227,7 +227,10 @@ export function ContextMenu({ title, note, x, y, items, onClose }: ContextMenuPr
   );
 
   useEffect(() => {
-    const inside = (e: Event) => layer.current?.contains(e.target as Node) ?? false;
+    // On phones the menu is in the bottom sheet: the sheet (its header, its handle) is inside too.
+    const inside = (e: Event) =>
+      (layer.current?.contains(e.target as Node) ?? false) ||
+      (narrow && e.target instanceof Element && !!e.target.closest('[data-vaul-drawer]'));
     const onPointer = (e: PointerEvent) => !inside(e) && onClose();
     const onWheel = (e: WheelEvent) => !inside(e) && onClose();
     // Focus may sit outside the menu (a click on its edge); Escape still closes it.
@@ -247,12 +250,12 @@ export function ContextMenu({ title, note, x, y, items, onClose }: ContextMenuPr
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', onClose);
     };
-  }, [onClose]);
+  }, [onClose, narrow]);
 
   const shared = { schedule, cancel, openSub, closeFrom, back, close: onClose, editing, narrow };
   const deepest = levels.length - 1;
 
-  return (
+  const menus = (
     <div
       ref={layer}
       className={styles.layer}
@@ -269,7 +272,6 @@ export function ContextMenu({ title, note, x, y, items, onClose }: ContextMenuPr
         pressed.current = false;
       }}
     >
-      {narrow && <div className={styles.backdrop} onClick={onClose} />}
       {levels.map((l, level) =>
         narrow && level !== deepest ? null : (
           <Panel
@@ -283,7 +285,7 @@ export function ContextMenu({ title, note, x, y, items, onClose }: ContextMenuPr
             level={level}
             items={l.items}
             label={l.label}
-            title={level === 0 ? title : undefined}
+            title={level === 0 && !narrow ? title : undefined}
             note={level === 0 ? note : undefined}
             point={{ x, y }}
             open={path[level]}
@@ -293,6 +295,29 @@ export function ContextMenu({ title, note, x, y, items, onClose }: ContextMenuPr
         ),
       )}
     </div>
+  );
+  if (!narrow) return menus;
+  // On phones: the one bottom sheet (ui's Drawer), the menu's title in its header, the rows (or a
+  // submenu's, with its back row) as its body. Escape in a submenu goes back, as its back row does.
+  return (
+    <Drawer
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      aria-describedby={undefined}
+      onEscapeKeyDown={(e) => {
+        if (deepest > 0) {
+          e.preventDefault();
+          back(deepest);
+        }
+      }}
+    >
+      <SheetHeader title={title ?? 'Menu'} />
+      <div className={styles.sheetBody} data-sheet-body>
+        {menus}
+      </div>
+    </Drawer>
   );
 }
 
@@ -433,7 +458,6 @@ function Panel(props: PanelProps) {
       onPointerEnter={(e) => e.pointerType === 'mouse' && level > 0 && cancel()}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {narrow && <div className={styles.grabber} aria-hidden />}
       {title && <div className={styles.title}>{title}</div>}
       {note && <div className={styles.note}>{note}</div>}
       {narrow && level > 0 && (

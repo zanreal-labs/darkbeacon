@@ -70,7 +70,7 @@ import {
   useSignaturePaste,
 } from './SignaturesSection';
 import { firstSightOfMotd, MotdWidget, type MotdState } from './MotdWidget';
-import { usePhone } from './storage';
+import { PanelDrawer, usePhone, type DrawerStop } from '../../ui';
 import { StructuresSection, useStructurePaste } from './StructuresSection';
 import { useMapPaste } from './useMapPaste';
 import { SystemInfoWidget } from './SystemDetails';
@@ -204,6 +204,12 @@ export function MapWidgets(props: Props) {
   const [area, setArea] = useState<Area | null>(null);
   const [layerTop, setLayerTop] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
+  // Phones: the panel sheet the widgets open in, its stop, and the last widget it showed (it keeps
+  // showing it while it slides away).
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [stop, setStop] = useState<DrawerStop>('half');
+  const [shownInSheet, setShownInSheet] = useState(open);
+  if (open && open !== shownInSheet) setShownInSheet(open);
   const [badges, setBadges] = useState<Record<string, WidgetBadge>>({});
   const [heights, setHeights] = useState<Record<string, number>>({});
   const heightsRef = useRef(heights);
@@ -335,6 +341,7 @@ export function MapWidgets(props: Props) {
     controller,
     open,
     setOpen,
+    sheet: { id: open ?? shownInSheet, slot },
     report: reportBadge,
     reportHeight,
     resetKey: selected,
@@ -363,15 +370,19 @@ export function MapWidgets(props: Props) {
       {phone ? (
         visible.length > 0 && (
           <>
-            {open && (
-              <button
-                type="button"
-                className={win.backdrop}
-                aria-label="Close the widget"
-                tabIndex={-1}
-                onClick={() => setOpen(null)}
-              />
-            )}
+            {/* The one sheet the widgets open in, under the pill: the map stays live behind it. */}
+            <PanelDrawer
+              open={open !== null}
+              onOpenChange={(next) => {
+                if (!next) setOpen(null);
+              }}
+              stop={stop}
+              onStopChange={setStop}
+              title={titles.get(open ?? shownInSheet ?? '') ?? 'Widget'}
+              className={win.sheetDrawer}
+            >
+              <div ref={setSlot} className={win.sheetSlot} />
+            </PanelDrawer>
             {content}
             {visible.length > 0 && (
               <ul className={win.dock} aria-label="Widgets">

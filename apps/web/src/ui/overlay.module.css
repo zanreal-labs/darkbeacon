@@ -260,76 +260,146 @@
 }
 
 /*
- * The one panel over the map on phones (Sheet; DialogPanel's content): a bottom sheet on the
- * raised surface, a grabber on top, a SheetHeader under it. At the bottom edge (`edge`) it is full
- * width with its top corners rounded; above the map widgets' pill (`pill`) it is as wide, all four
- * corners rounded, the pill below it in reach: titles and the X line up in every panel. Wider screens keep their own dialogs and windows.
+ * The one bottom sheet on phones (Drawer, PanelDrawer: Vaul's drawer). Vaul's own measures: a 32 by
+ * 5 px handle with rounded ends, 10 px top corners (the theme's large radius), the iOS curve over
+ * 500 ms; the theme's raised surface, border and dim. Every sheet is the same from top to bottom:
+ * the handle, a SheetHeader (52 px, the title in one style, the X last), a body with 16 px sides
+ * that scrolls, and an optional SheetFooter band of buttons, 60 px. Wider screens never show it.
  */
-.grabber {
-  display: none;
+.drawerOverlay {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  background: var(--dbk-color-overlay);
 }
 
-@media (max-width: 767px) {
-  .bottomSheet {
-    position: fixed;
-    z-index: 50;
-    top: auto;
-    right: auto;
-    bottom: 0;
-    left: 0;
-    display: flex;
-    flex-direction: column;
-    width: 100vw;
-    max-height: calc(var(--dbk-app-height, 100dvh) - 48px - env(safe-area-inset-top, 0px));
-    margin-top: 0;
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-    overflow: hidden;
-    border: 1px solid var(--dbk-color-border);
-    border-width: 1px 0 0;
-    border-radius: var(--dbk-radius-large) var(--dbk-radius-large) 0 0;
-    background: var(--dbk-color-surface-raised);
-    box-shadow: var(--dbk-shadow-large);
-    color: var(--dbk-color-text);
-    font-size: var(--dbk-font-size);
-    transform: none;
-    animation: sheetIn var(--dbk-motion-normal) var(--dbk-motion-easing);
-  }
-
-  .bottomSheet:focus {
-    outline: none;
-  }
-
-  /* Over the map, under its top bar's menus: the pill (z-index 10) and the dim behind (8) frame it. */
-  .bottomSheet[data-anchor='pill'] {
-    position: absolute;
-    z-index: 9;
-    right: 0;
-    /* Above the floating pill (map/widgets/window.module.css .dock), with a gap. */
-    bottom: calc(56px + calc(env(safe-area-inset-bottom, 0px) + 10px) + 8px);
-    left: 0;
-    width: auto;
-    height: 62%;
-    max-height: none;
-    padding-bottom: 0;
-    border-width: 1px 0;
-    border-radius: var(--dbk-radius-large);
-  }
-
-  .bottomSheet .grabber {
-    display: block;
-    flex: none;
-    width: 36px;
-    height: 4px;
-    margin: var(--dbk-space-2) auto 0;
-    border-radius: 999px;
-    background: var(--dbk-color-border-strong);
-  }
+.drawer {
+  position: fixed;
+  z-index: 50;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--dbk-app-height, 100dvh) - 48px - env(safe-area-inset-top, 0px));
+  border-top: 1px solid var(--dbk-color-border);
+  border-radius: var(--dbk-radius-large) var(--dbk-radius-large) 0 0;
+  background: var(--dbk-color-surface-raised);
+  box-shadow: var(--dbk-shadow-large);
+  color: var(--dbk-color-text);
+  font-size: var(--dbk-font-size);
+  /* What the sheet paints on its own surface (sticky table heads, a focused field) takes it too. */
+  --dbk-color-surface: var(--dbk-color-surface-raised);
+  /* The shell's own measures, the same in every sheet whatever density the map it opens over has. */
+  --sheet-pad: 16px;
 }
 
-@media (max-width: 767px) and (prefers-reduced-motion: reduce) {
-  .bottomSheet {
-    animation: none;
-  }
+.drawer:focus {
+  outline: none;
+}
+
+/*
+ * A panel the map stays live behind (PanelDrawer), in the map: from the bottom edge to below the
+ * map's top bar, over the top bar's layer (7) and under the map's widget pill (10), which floats over
+ * its bottom.
+ */
+.drawer[data-panel] {
+  position: absolute;
+  z-index: 9;
+  top: 56px;
+  max-height: none;
+}
+
+/* Vaul's handle: two classes, so its own grey and opacity give way to the theme's. */
+.drawer .drawerHandle {
+  flex: none;
+  width: 32px;
+  height: 5px;
+  margin: 8px auto 0;
+  border-radius: 1rem;
+  background: var(--dbk-color-border-strong);
+  opacity: 1;
+}
+
+/* What is under the sheet's bottom: the home indicator, or the widget pill floating over it. */
+.drawerUnder {
+  flex: none;
+  height: var(--drawer-under, env(safe-area-inset-bottom, 0px));
+}
+
+/*
+ * A panel's part below the screen at its stop (Vaul's offset): the band and the body end above it.
+ * It follows the sheet with Vaul's own curve, so the band stays put while the sheet settles.
+ */
+.drawerOffscreen {
+  flex: none;
+  height: var(--snap-point-height, 0px);
+  transition: height 0.5s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* A sheet's body: 16 px sides, it scrolls inside the sheet. Nothing of its own on wider screens. */
+.sheetBody {
+  display: contents;
+}
+
+.drawer .sheetBody {
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 12px var(--sheet-pad);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/*
+ * A sheet's band of buttons (nothing of its own on wider screens, where its caller's class lays it
+ * out): under a divider, 60 px, its buttons a finger's height and sharing the
+ * width; each a real button with its border (the ghost ones of a toolbar too), the one main action
+ * filled.
+ */
+.drawer .sheetFooter {
+  --dbk-control-height: 44px;
+  --dbk-control-height-small: 44px;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px var(--sheet-pad);
+  border-top: 1px solid var(--dbk-color-border);
+  background: var(--dbk-color-surface-raised);
+}
+
+.drawer .sheetFooter > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* A group of buttons in the band (System info's links): each of them shares the band too. */
+.drawer .sheetFooter > :not(button, a) {
+  display: contents;
+}
+
+/* One size for every band's buttons, whatever size their caller gave them elsewhere. */
+.drawer .sheetFooter :is(button, a) {
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
+  font-size: var(--dbk-font-size);
+}
+
+.drawer .sheetFooter :is(button, a) svg {
+  width: 16px;
+  height: 16px;
+}
+
+.drawer .sheetFooter [data-variant='ghost'] {
+  --button-bg: var(--dbk-color-surface);
+  --button-border: var(--dbk-color-border);
+  --button-border-hover: var(--dbk-color-border-strong);
+  --button-fg: var(--dbk-color-text);
+  box-shadow: var(--dbk-shadow-small);
 }
 
 /* A panel's header (SheetHeader): Back, the title with its count and a few words, buttons, the X. */
@@ -420,21 +490,34 @@
   flex: none;
 }
 
-/* On phones its buttons are a finger's size (44 px), the X last at the same place in every panel. */
-@media (max-width: 767px) {
-  .bottomSheet .sheetHeader {
-    --dbk-control-height-small: 44px;
-    gap: var(--dbk-space-1);
-    padding: var(--dbk-space-1) var(--dbk-space-1) var(--dbk-space-1) var(--dbk-space-4);
-  }
+/*
+ * In a phone's sheet (Drawer) it is the same in every sheet: 52 px under the handle, the title from
+ * the sheet's side (Back before it), its buttons and the X a finger's size (44 px), the X last.
+ */
+.drawer .sheetHeader {
+  --dbk-control-height-small: 44px;
+  gap: 4px;
+  min-height: 52px;
+  padding: 4px 4px 4px var(--sheet-pad);
+}
 
-  .bottomSheet .sheetHeader > :first-child:not(.sheetHeading) {
-    margin-left: calc(-1 * var(--dbk-space-3));
-  }
+.drawer .sheetHeader > :first-child:not(.sheetHeading) {
+  margin-left: -12px;
+}
 
-  .bottomSheet .sheetActions {
-    gap: 0;
-  }
+.drawer .sheetHeading {
+  gap: 8px;
+}
+
+.drawer .sheetActions {
+  gap: 0;
+}
+
+/* A title the caller writes itself (System info's system, a connection's ends): the title's type. */
+.drawer .sheetHeading h2 {
+  font-size: var(--dbk-font-size-large);
+  font-weight: 600;
+  letter-spacing: normal;
 }
 
 /* Two classes: the button's own `position: relative` must not win, whichever stylesheet loads last. */

@@ -860,7 +860,9 @@ describe('widget windows', () => {
     await user.click(within(dock).getByRole('button', { name: 'Local 0' }));
     expect(screen.queryByRole('region', { name: 'Signatures' })).toBeNull();
     await user.click(within(region('Local')).getByRole('button', { name: 'Close Local' }));
-    expect(screen.queryByRole('region', { name: 'Local' })).toBeNull();
+    // The sheet slides away (it shows Local until it is gone); its button in the dock lets go.
+    expect(within(dock).getByRole('button', { name: 'Local 0' }).getAttribute('aria-pressed')).toBe('false');
+    expect(region('Local').closest('[role="dialog"]')!.getAttribute('data-state')).toBe('closed');
   });
 });
 

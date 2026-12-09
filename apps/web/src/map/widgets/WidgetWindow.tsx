@@ -16,7 +16,7 @@ import {
 import { createPortal } from 'react-dom';
 import { EyeOff } from 'lucide-react';
 import { ContextMenu, type MenuItem } from '../../components/ContextMenu';
-import { Sheet, SheetHeader } from '../../ui';
+import { SheetFooter, SheetHeader } from '../../ui';
 import { useLongPress } from '../signatures/longPress';
 import {
   clampBox,
@@ -50,6 +50,8 @@ export interface WidgetHost {
   /** The widget open in the phone sheet. */
   open: string | null;
   setOpen(id: string | null): void;
+  /** Phones: the widget the sheet shows (the last one open while it slides away), and where. */
+  sheet?: { id: string | null; slot: HTMLElement | null };
   report(id: string, badge: WidgetBadge): void;
   /** How tall a window's content wants it to be (title bar included). */
   reportHeight(id: string, height: number): void;
@@ -368,12 +370,14 @@ export function WidgetWindow({
       </section>
     );
 
-  // On phones the one panel over the map (ui's Sheet), above the pill: its header as every
-  // panel's, small tabs (Routes) in a row under it.
+  // On phones the map's one panel sheet (ui's PanelDrawer, MapWidgets'), the pill over its
+  // bottom: its header as every sheet's, small tabs (Routes) in a row under it, the band at the
+  // bottom of what shows.
   if (host.mode === 'phone') {
-    if (host.open !== id) return null;
-    return (
-      <Sheet anchor="pill" className={styles.sheet} aria-label={title} data-widget={id} data-sheet>
+    const slot = host.sheet?.slot;
+    if (host.sheet?.id !== id || !slot) return null;
+    return createPortal(
+      <section className={styles.sheet} aria-label={title} data-widget={id} data-sheet>
         <SheetHeader
           ref={headerRef}
           title={title}
@@ -395,14 +399,19 @@ export function WidgetWindow({
           {...longPress.handlers(id)}
         />
         {tabs && (
-          <div className={styles.sheetTabs} data-no-drag>
+          <div className={styles.sheetTabs} data-no-drag data-vaul-no-drag>
             {tabs}
           </div>
         )}
-        {body}
-        {band}
+        <div ref={bodyRef} className={styles.body} data-sheet-body>
+          <div ref={contentRef} className={styles.content} data-widget-content>
+            {children}
+          </div>
+        </div>
+        {footer && <SheetFooter ref={footerRef}>{footer}</SheetFooter>}
         {contextMenu}
-      </Sheet>
+      </section>,
+      slot,
     );
   }
 
