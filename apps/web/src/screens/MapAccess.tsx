@@ -1,8 +1,20 @@
 'use client';
 
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, Copy, Flag, Hash, KeyRound, Lock, Plus, Trash2, UserRound } from 'lucide-react';
+import {
+  Building2,
+  Copy,
+  Flag,
+  Hash,
+  KeyRound,
+  Lock,
+  MoreHorizontal,
+  Plus,
+  Search,
+  Trash2,
+  UserRound,
+} from 'lucide-react';
 import {
   AccessSubjectKind,
   buildPath,
@@ -13,8 +25,9 @@ import {
   type CopyAccessRulesResultDto,
   type CreateAccessRuleRequest,
   type MapDto,
-  type UpdateMapRequest,
 } from '@darkbeacon/shared';
+import { ClipboardRoles } from '../map/clipboard/ClipboardRoles';
+import { MapFcsRow, MapPingRoles } from './MapPingRoles';
 import {
   AccountPicker,
   BotHint,
@@ -35,13 +48,20 @@ import {
   Callout,
   Card,
   CardBody,
-  CardFooter,
   CardHeader,
   ConfirmDialog,
+  Dialog,
+  DialogClose,
+  DialogContent,
   EmptyState,
   ErrorState,
   Field,
   IconButton,
+  Input,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuTrigger,
   Select,
   SkeletonRows,
   Stack,
@@ -73,7 +93,8 @@ const ROLE_HINT: Record<MapRole, string> = {
   member: 'Maps systems and signatures',
   manager: 'Also locks systems, edits labels and tags, and lets people in as viewer or member',
   admin: 'Also settings, access and notifications',
-  blocked: 'Refused (see how blocks work above)',
+  blocked:
+    'Refused. A block on a character or person refuses them whatever else matches; a block on a corporation, alliance or Discord role beats every rule on a group, and only a rule on a character or person gets past it.',
 };
 
 type Subject =
@@ -109,23 +130,34 @@ function subjectRequest(
 const assignable = (role: MapRole) => (MANAGER_ASSIGNABLE_ROLES as readonly MapRole[]).includes(role);
 
 /**
- * The Access section of the map settings: who can open the map and as what. Admins manage every
- * rule; managers, as in Wanderer, let people in as viewer or member and block them, but cannot
- * touch admins and managers. Roles change in place. Admins also copy rules from another map and
- * set who may open the map at all (tracked characters only, offline characters).
+ * The Access section of the map settings. First the roles, short rows: who may ping and send
+ * strategic pings and the FCs (admins set these), and who may copy and paste systems (managers
+ * too). Then who can open the map and as what, the list that grows: admins manage every rule;
+ * managers, as in Wanderer, let people in as viewer or member and block them, but cannot touch
+ * admins and managers. Roles change in place; admins also copy rules from another map.
  */
 export function MapAccessSection({ map, can }: { map: MapDto; can: MapPermissions }) {
   return (
     <Stack>
+      <Card>
+        <CardHeader title="Roles" />
+        <CardBody flush>
+          <ul className={styles.list} aria-label="Roles">
+            {can.admin && <MapPingRoles map={map} />}
+            {can.admin && <MapFcsRow map={map} />}
+            <ClipboardRoles map={map} />
+          </ul>
+        </CardBody>
+      </Card>
       <RulesCard map={map} can={can} />
-      <AddRuleCard map={map} can={can} />
-      {can.admin && <CopyRulesCard map={map} />}
-      {can.admin && <OpeningCard map={map} />}
     </Stack>
   );
 }
 
 const rulesKey = (mapId: string) => ['access-rules', mapId];
+
+/** From this many rules on, the list gets a filter. */
+const FILTER_FROM = 9;
 
 function RulesCard({ map, can }: { map: MapDto; can: MapPermissions }) {
   const queryClient = useQueryClient();
@@ -137,6 +169,9 @@ function RulesCard({ map, can }: { map: MapDto; can: MapPermissions }) {
     queryFn: () => api<AccessRuleDto[]>(buildPath(routes.access.list.path, { mapId: map.id })),
   });
   const [removing, setRemoving] = useState<AccessRuleDto | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const [query, setQuery] = useState('');
   const change = useMutation({
     mutationFn: ({ ruleId, role }: { ruleId: string; role: MapRole }) =>
       api<AccessRuleDto>(buildPath(routes.accessRules.update.path, { mapId: map.id, ruleId }), {
@@ -183,32 +218,74 @@ function RulesCard({ map, can }: { map: MapDto; can: MapPermissions }) {
     MapRole.options
       .filter((r) => can.admin || assignable(r) || r === current)
       .map((r) => ({ value: r, label: ROLE_LABEL[r], disabled: !can.admin && !assignable(r) }));
+  const all = rules.data ?? [];
+  const filtering = all.length >= FILTER_FROM;
+  const needle = filtering ? query.trim().toLowerCase() : '';
+  const shown = needle
+    ? all.filter((r) =>
+        [r.subject?.name, r.subject?.detail, SUBJECT[r.subjectKind].label, ROLE_LABEL[r.role]].some((t) =>
+          t?.toLowerCase().includes(needle),
+        ),
+      )
+    : all;
 
   return (
     <Card>
       <CardHeader
-        title="Who can open this map"
-        description="The highest matching rule wins. A block on a character or person refuses them whatever else matches; a block on a corporation, alliance or Discord role beats every rule on a group, and only a rule on a character or person gets past it."
+        title="Access rules"
+        actions={
+          <>
+            <Button size="sm" icon={<Plus />} onClick={() => setAdding(true)}>
+              Add rule
+            </Button>
+            {can.admin && (
+              <Menu>
+                <MenuTrigger asChild>
+                  <IconButton size="sm" label="More for access rules" icon={<MoreHorizontal />} />
+                </MenuTrigger>
+                <MenuContent>
+                  <MenuItem icon={<Copy />} onSelect={() => setCopying(true)}>
+                    Copy rules from another map
+                  </MenuItem>
+                </MenuContent>
+              </Menu>
+            )}
+          </>
+        }
       />
+      {filtering && (
+        <CardBody>
+          <Input
+            size="sm"
+            icon={<Search />}
+            placeholder="Filter rules"
+            aria-label="Filter access rules"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </CardBody>
+      )}
       <CardBody flush>
         {rules.isPending ? (
           <SkeletonRows count={2} />
         ) : rules.isError ? (
           <ErrorState compact error={rules.error} onRetry={() => void rules.refetch()} />
-        ) : rules.data.length === 0 ? (
+        ) : all.length === 0 ? (
           <EmptyState
             compact
             icon={<Lock />}
             title="Only the owner can see this map"
             description={
               discordRoles
-                ? 'Add a rule below to let your corporation, alliance or a Discord role in.'
-                : 'Add a rule below to let your corporation, your alliance or a pilot in.'
+                ? 'Add a rule to let your corporation, alliance or a Discord role in.'
+                : 'Add a rule to let your corporation, your alliance or a pilot in.'
             }
           />
+        ) : shown.length === 0 ? (
+          <EmptyState compact icon={<Search />} title="No rule matches" />
         ) : (
           <ul className={styles.list} aria-label="Access rules">
-            {rules.data.map((r) => {
+            {shown.map((r) => {
               const name = r.subject?.name ?? SUBJECT[r.subjectKind].label.toLowerCase();
               const editable = can.admin || assignable(r.role);
               return (
@@ -275,11 +352,23 @@ function RulesCard({ map, can }: { map: MapDto; can: MapPermissions }) {
         tone="danger"
         onConfirm={() => removing && remove.mutateAsync(removing.id)}
       />
+      <AddRuleDialog map={map} can={can} open={adding} onClose={() => setAdding(false)} />
+      {can.admin && <CopyRulesDialog map={map} open={copying} onClose={() => setCopying(false)} />}
     </Card>
   );
 }
 
-function AddRuleCard({ map, can }: { map: MapDto; can: MapPermissions }) {
+function AddRuleDialog({
+  map,
+  can,
+  open,
+  onClose,
+}: {
+  map: MapDto;
+  can: MapPermissions;
+  open: boolean;
+  onClose(): void;
+}) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const me = useMe();
@@ -296,111 +385,119 @@ function AddRuleCard({ map, can }: { map: MapDto; can: MapPermissions }) {
         json: body,
       }),
     onSuccess: (rule) => {
-      setSubject(emptySubject(subject.kind));
       void queryClient.invalidateQueries({ queryKey: rulesKey(map.id) });
       toast({
         title: `${rule.subject?.name ?? 'Rule'} added as ${ROLE_LABEL[rule.role].toLowerCase()}`,
         tone: 'success',
       });
+      close();
     },
   });
-  const request = subjectRequest(subject);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (request) add.mutate({ ...request, role });
+  const close = () => {
+    setSubject(emptySubject(subject.kind));
+    add.reset();
+    onClose();
   };
+  const request = subjectRequest(subject);
   const instanceAdmin =
     me.data?.account.instanceRole === 'owner' || me.data?.account.instanceRole === 'admin';
   const error = add.error ? errorText(add.error, 'Could not add the rule.') : undefined;
 
   return (
-    <Card>
-      <form onSubmit={submit} aria-label="Add access rule">
-        <CardHeader
-          title="Add a rule"
-          description={
-            can.admin
-              ? 'Find them by name.'
-              : 'Find them by name. As a manager you let people in as viewer or member, or block them.'
-          }
-        />
-        <CardBody>
-          <div className={styles.ruleGrid}>
-            <Field label="Who">
-              <Select
-                value={subject.kind}
-                options={kinds.map((k) => ({ value: k, label: SUBJECT[k].label, icon: SUBJECT[k].icon }))}
-                onValueChange={(k) => {
-                  add.reset();
-                  setSubject(emptySubject(k as AccessSubjectKind));
-                }}
+    <Dialog open={open} onOpenChange={(next) => !next && close()}>
+      <DialogContent
+        title="Add a rule"
+        description={
+          can.admin
+            ? 'The highest matching rule wins.'
+            : 'The highest matching rule wins. As a manager you let people in as viewer or member, or block them.'
+        }
+        width={480}
+        footer={
+          <>
+            <DialogClose asChild>
+              <Button variant="ghost">Cancel</Button>
+            </DialogClose>
+            <Button
+              variant="primary"
+              icon={<Plus />}
+              loading={add.isPending}
+              disabled={!request}
+              onClick={() => request && add.mutate({ ...request, role })}
+            >
+              Add rule
+            </Button>
+          </>
+        }
+      >
+        <div className={styles.formStack}>
+          <Field label="Who">
+            <Select
+              value={subject.kind}
+              options={kinds.map((k) => ({ value: k, label: SUBJECT[k].label, icon: SUBJECT[k].icon }))}
+              onValueChange={(k) => {
+                add.reset();
+                setSubject(emptySubject(k as AccessSubjectKind));
+              }}
+            />
+          </Field>
+          {subject.kind === 'account' ? (
+            <Field label="Person" error={error}>
+              <AccountPicker
+                value={subject.picked}
+                onChange={(picked) => setSubject({ kind: 'account', picked })}
               />
             </Field>
-            {subject.kind === 'account' ? (
-              <Field label="Person" error={error}>
-                <AccountPicker
-                  value={subject.picked}
-                  onChange={(picked) => setSubject({ kind: 'account', picked })}
-                />
-              </Field>
-            ) : subject.kind === 'discordRole' ? (
-              bot ? (
-                <>
-                  <Field label="Discord server">
-                    <GuildSelect
-                      value={subject.guildId}
-                      onChange={(guildId) => setSubject({ kind: 'discordRole', guildId, roleId: null })}
-                    />
-                  </Field>
-                  <Field label="Role" error={error}>
-                    <RoleSelect
-                      guildId={subject.guildId}
-                      value={subject.roleId}
-                      onChange={(roleId) => setSubject({ ...subject, roleId })}
-                    />
-                  </Field>
-                </>
-              ) : (
-                <div className={styles.ruleWide}>
-                  <Callout tone="neutral" title="Discord roles need the bot">
-                    <BotHint admin={instanceAdmin} />
-                  </Callout>
-                </div>
-              )
+          ) : subject.kind === 'discordRole' ? (
+            bot ? (
+              <>
+                <Field label="Discord server">
+                  <GuildSelect
+                    value={subject.guildId}
+                    onChange={(guildId) => setSubject({ kind: 'discordRole', guildId, roleId: null })}
+                  />
+                </Field>
+                <Field label="Role" error={error}>
+                  <RoleSelect
+                    guildId={subject.guildId}
+                    value={subject.roleId}
+                    onChange={(roleId) => setSubject({ ...subject, roleId })}
+                  />
+                </Field>
+              </>
             ) : (
-              <Field label={SUBJECT[subject.kind].label} error={error}>
-                <EvePicker
-                  category={subject.kind}
-                  value={subject.picked}
-                  onChange={(picked) => setSubject({ kind: subject.kind, picked } as Subject)}
-                />
-              </Field>
-            )}
-            <Field label="Map role" hint={ROLE_HINT[role]}>
-              <Select
-                value={role}
-                options={MapRole.options
-                  .filter((r) => can.admin || assignable(r))
-                  .map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
-                onValueChange={(r) => setRole(r as MapRole)}
+              <Callout tone="neutral" title="Discord roles need the bot">
+                <BotHint admin={instanceAdmin} />
+              </Callout>
+            )
+          ) : (
+            <Field label={SUBJECT[subject.kind].label} error={error}>
+              <EvePicker
+                category={subject.kind}
+                value={subject.picked}
+                onChange={(picked) => setSubject({ kind: subject.kind, picked } as Subject)}
               />
             </Field>
-          </div>
-        </CardBody>
-        <CardFooter>
-          <Button type="submit" variant="primary" icon={<Plus />} loading={add.isPending} disabled={!request}>
-            Add rule
-          </Button>
-        </CardFooter>
-      </form>
-    </Card>
+          )}
+          <Field label="Map role" hint={ROLE_HINT[role]}>
+            <Select
+              value={role}
+              options={MapRole.options
+                .filter((r) => can.admin || assignable(r))
+                .map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
+              onValueChange={(r) => setRole(r as MapRole)}
+            />
+          </Field>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
 const NO_MAP = '__none__';
 
 /** Wanderer's reusable access lists, done as a copy: rules stay on each map. */
-function CopyRulesCard({ map }: { map: MapDto }) {
+function CopyRulesDialog({ map, open, onClose }: { map: MapDto; open: boolean; onClose(): void }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const maps = useMaps();
@@ -423,7 +520,7 @@ function CopyRulesCard({ map }: { map: MapDto }) {
         ...(result.skipped ? [`${result.skipped} already here`] : []),
       ];
       toast({ title: 'Rules copied', description: parts.join(', '), tone: 'success' });
-      setFrom(NO_MAP);
+      close();
     },
     onError: (error) =>
       toast({
@@ -432,19 +529,40 @@ function CopyRulesCard({ map }: { map: MapDto }) {
         tone: 'danger',
       }),
   });
+  const close = () => {
+    setFrom(NO_MAP);
+    setOverwrite(false);
+    onClose();
+  };
   return (
-    <Card>
-      <CardHeader
+    <Dialog open={open} onOpenChange={(next) => !next && close()}>
+      <DialogContent
         title="Copy rules from another map"
         description="Adds the rules of a map you manage to this one, so a staging map lets in the same people. Later changes there do not follow."
-      />
-      <CardBody>
+        width={480}
+        footer={
+          <>
+            <DialogClose asChild>
+              <Button variant="ghost">Cancel</Button>
+            </DialogClose>
+            <Button
+              variant="primary"
+              icon={<Copy />}
+              loading={copy.isPending}
+              disabled={from === NO_MAP}
+              onClick={() => copy.mutate()}
+            >
+              Copy rules
+            </Button>
+          </>
+        }
+      >
         <div className={styles.formStack}>
           <Field label="From map">
             <Select
               value={from}
               disabled={!maps.data || sources.length === 0}
-              placeholder={maps.data ? undefined : 'Loading maps…'}
+              placeholder={maps.data ? undefined : 'Loading maps'}
               options={[
                 { value: NO_MAP, label: sources.length ? 'Pick a map' : 'No other map you manage' },
                 ...sources.map((m) => ({ value: m.id, label: m.name })),
@@ -459,62 +577,7 @@ function CopyRulesCard({ map }: { map: MapDto }) {
             description="Off: people who already have a rule here keep it."
           />
         </div>
-      </CardBody>
-      <CardFooter>
-        <Button
-          icon={<Copy />}
-          loading={copy.isPending}
-          disabled={from === NO_MAP}
-          onClick={() => copy.mutate()}
-        >
-          Copy rules
-        </Button>
-      </CardFooter>
-    </Card>
-  );
-}
-
-/** Who may open the map at all, and whom offline characters are shown to. */
-function OpeningCard({ map }: { map: MapDto }) {
-  const queryClient = useQueryClient();
-  const toast = useToast();
-  const save = useMutation({
-    mutationFn: (settings: NonNullable<UpdateMapRequest['settings']>) =>
-      api<MapDto>(buildPath(routes.maps.update.path, { mapId: map.id }), {
-        method: 'PATCH',
-        json: { settings },
-      }),
-    onSuccess: (next) => {
-      queryClient.setQueryData(['map', next.slug], next);
-      toast({ title: 'Saved', tone: 'success' });
-    },
-    onError: (error) =>
-      toast({ title: 'Could not save', description: errorText(error, 'Try again.'), tone: 'danger' }),
-  });
-  return (
-    <Card>
-      <CardHeader
-        title="Characters on this map"
-        description="What everyone who can open the map must do, and what they see."
-      />
-      <CardBody>
-        <div className={styles.formStack}>
-          <Switch
-            checked={map.settings.onlyTrackedCharacters ?? false}
-            disabled={save.isPending}
-            onCheckedChange={(on) => save.mutate({ onlyTrackedCharacters: on })}
-            label="Only with every character tracked"
-            description="The map opens for someone only once all their characters are tracked on it."
-          />
-          <Switch
-            checked={map.settings.offlineForManagersOnly ?? false}
-            disabled={save.isPending}
-            onCheckedChange={(on) => save.mutate({ offlineForManagersOnly: on })}
-            label="Offline characters for managers only"
-            description="Viewers and members see only characters that are online."
-          />
-        </div>
-      </CardBody>
-    </Card>
+      </DialogContent>
+    </Dialog>
   );
 }

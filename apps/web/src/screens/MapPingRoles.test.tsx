@@ -6,7 +6,7 @@ import { http, HttpResponse } from 'msw/http';
 import { buildPath, routes, type MapDto, type MapFcDto, type UpdateMapRequest } from '@darkbeacon/shared';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../test/setup';
 import { Toaster, TooltipProvider } from '../ui';
-import { MapFcsCard, MapPingRoles } from './MapPingRoles';
+import { MapFcsRow, MapPingRoles } from './MapPingRoles';
 
 // Radix measures, scrolls and captures the pointer in selects, which jsdom cannot.
 installFlowMocks();
@@ -53,7 +53,9 @@ afterEach(() => {
 const show = (map: MapDto) =>
   renderWithProviders(
     <TooltipProvider>
-      <MapPingRoles map={map} />
+      <ul>
+        <MapPingRoles map={map} />
+      </ul>
       <Toaster />
     </TooltipProvider>,
   );
@@ -106,7 +108,9 @@ describe("the map's FCs, in map settings", () => {
     ];
     renderWithProviders(
       <TooltipProvider>
-        <MapFcsCard map={MAP} />
+        <ul>
+          <MapFcsRow map={MAP} />
+        </ul>
         <Toaster />
       </TooltipProvider>,
     );
@@ -115,9 +119,16 @@ describe("the map's FCs, in map settings", () => {
       within(list)
         .getAllByRole('listitem')
         .map((li) => li.textContent),
-    ).toEqual([expect.stringMatching(/Sonreir\s*Character$/), expect.stringMatching(/Asha\s*Person$/)]);
+    ).toEqual([expect.stringMatching(/Sonreir$/), expect.stringMatching(/Asha$/)]);
+    // A character FC shows its CCP portrait; a person, their initials.
+    expect(within(list).getAllByRole('listitem')[0]!.querySelector('img')?.getAttribute('src')).toBe(
+      'https://images.evetech.net/characters/2112/portrait?size=64',
+    );
     await user.click(screen.getByRole('button', { name: 'Remove Sonreir from the FCs' }));
     await waitFor(() => expect(removedFcs).toEqual(['character/2112']));
-    expect((screen.getByRole('button', { name: 'Add FC' }) as HTMLButtonElement).disabled).toBe(true);
+    // Adding one opens a dialog, whose button waits for someone to be picked.
+    await user.click(screen.getByRole('button', { name: 'Add FC' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add an FC' });
+    expect((within(dialog).getByRole('button', { name: 'Add FC' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

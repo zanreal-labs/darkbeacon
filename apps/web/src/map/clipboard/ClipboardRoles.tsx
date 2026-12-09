@@ -3,7 +3,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { buildPath, routes, type MapDto, type MapRole } from '@darkbeacon/shared';
 import { api, ApiError } from '../../lib/api';
-import { Card, CardBody, CardHeader, Field, Select, useToast } from '../../ui';
+import { SettingRow } from '../../screens/MapPingRoles';
+import { Select, useToast } from '../../ui';
 import styles from '../../screens/settings.module.css';
 
 const ROLES: Array<{ value: MapRole; label: string }> = [
@@ -14,7 +15,8 @@ const ROLES: Array<{ value: MapRole; label: string }> = [
 ];
 
 /**
- * Who may copy systems off this map and paste systems onto it (Wanderer's copy and paste roles).
+ * Who may copy systems off this map and paste systems onto it (Wanderer's copy and paste roles),
+ * as two rows of the Roles list in Access. Pasting changes the map, so viewers never may.
  * Managers set it; it applies at once.
  */
 export function ClipboardRoles({ map }: { map: MapDto }) {
@@ -39,31 +41,29 @@ export function ClipboardRoles({ map }: { map: MapDto }) {
       }),
   });
   return (
-    <Card>
-      <CardHeader
-        title="Copying systems"
-        description="Ctrl+C on a selection copies systems with their status, names, notes, Labels and Tags; Ctrl+V pastes them on another map."
-      />
-      <CardBody>
-        <div className={styles.grid}>
-          <Field label="Who may copy systems off this map">
-            <Select
-              value={roles.copy}
-              disabled={save.isPending}
-              onValueChange={(copy) => save.mutate({ ...roles, copy: copy as MapRole })}
-              options={ROLES}
-            />
-          </Field>
-          <Field label="Who may paste systems onto it" hint="Pasting changes the map, so viewers never may.">
-            <Select
-              value={roles.paste}
-              disabled={save.isPending}
-              onValueChange={(paste) => save.mutate({ ...roles, paste: paste as MapRole })}
-              options={ROLES.filter((r) => r.value !== 'viewer')}
-            />
-          </Field>
-        </div>
-      </CardBody>
-    </Card>
+    <>
+      <SettingRow label="Who can copy systems">
+        <Select
+          size="sm"
+          className={styles.settingSelect}
+          aria-label="Who can copy systems"
+          value={roles.copy}
+          disabled={save.isPending}
+          onValueChange={(copy) => save.mutate({ ...roles, copy: copy as MapRole })}
+          options={ROLES}
+        />
+      </SettingRow>
+      <SettingRow label="Who can paste systems">
+        <Select
+          size="sm"
+          className={styles.settingSelect}
+          aria-label="Who can paste systems"
+          value={roles.paste}
+          disabled={save.isPending}
+          onValueChange={(paste) => save.mutate({ ...roles, paste: paste as MapRole })}
+          options={ROLES.filter((r) => r.value !== 'viewer')}
+        />
+      </SettingRow>
+    </>
   );
 }

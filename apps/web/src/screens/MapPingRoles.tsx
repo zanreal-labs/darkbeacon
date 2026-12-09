@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import {
   buildPath,
   routes,
@@ -13,24 +13,17 @@ import {
   type PingRole,
   type PingRoles,
 } from '@darkbeacon/shared';
-import {
-  AccountPicker,
-  EvePicker,
-  eveImage,
-  type AccountOption,
-  type EveOption,
-} from '../components/pickers';
+import { AccountPicker, EvePicker, type AccountOption, type EveOption } from '../components/pickers';
 import { api, ApiError } from '../lib/api';
 import { mapFcsKey, useMapFcs } from '../map/alerts/api';
 import {
   Avatar,
   Button,
-  Card,
-  CardBody,
-  CardFooter,
-  CardHeader,
+  characterPortraitUrl,
+  Dialog,
+  DialogClose,
+  DialogContent,
   Field,
-  IconButton,
   Select,
   useToast,
 } from '../ui';
@@ -46,9 +39,24 @@ const ROLES: Array<{ value: PingRole; label: string }> = [
 const SAME = 'same';
 
 /**
+ * One setting in a card's list: its label on the left, the control on the right. The map
+ * settings search finds it by `label`.
+ */
+export function SettingRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <li className={`${styles.item} ${styles.itemCenter} ${styles.settingRow}`} data-setting={label}>
+      <div className={styles.rowBody}>
+        <div className={styles.rowTitle}>{label}</div>
+      </div>
+      <div className={styles.rowActions}>{children}</div>
+    </li>
+  );
+}
+
+/**
  * Who may ping the map (the megaphone, the bell's "Ping", a system's or a signature's "Ping",
- * the API) and keep its presets, and who may send strategic pings. Admins set it; it
- * applies at once.
+ * the API) and keep its presets, and who may send strategic pings, as two rows of the Roles
+ * list. Admins set it; it applies at once.
  */
 export function MapPingRoles({ map }: { map: MapDto }) {
   const toast = useToast();
@@ -76,35 +84,36 @@ export function MapPingRoles({ map }: { map: MapDto }) {
     save.mutate(strategic && strategic !== next.send ? next : rest);
   };
   return (
-    <Card>
-      <CardHeader title="Pings" description="Who may ping everyone on the map and keep its ping presets." />
-      <CardBody>
-        <div className={styles.grid}>
-          <Field label="Who can ping">
-            <Select
-              value={roles.send}
-              disabled={save.isPending}
-              onValueChange={(send) => set({ ...roles, send: send as PingRole })}
-              options={ROLES}
-            />
-          </Field>
-          <Field label="Who can send strategic pings">
-            <Select
-              value={roles.strategic ?? SAME}
-              disabled={save.isPending}
-              onValueChange={(v) =>
-                set({ send: roles.send, ...(v === SAME ? {} : { strategic: v as PingRole }) })
-              }
-              options={[
-                { value: SAME, label: 'Same as pings' },
-                // Only stricter than who may ping at all.
-                ...ROLES.slice(ROLES.findIndex((r) => r.value === roles.send) + 1),
-              ]}
-            />
-          </Field>
-        </div>
-      </CardBody>
-    </Card>
+    <>
+      <SettingRow label="Who can ping">
+        <Select
+          size="sm"
+          className={styles.settingSelect}
+          aria-label="Who can ping"
+          value={roles.send}
+          disabled={save.isPending}
+          onValueChange={(send) => set({ ...roles, send: send as PingRole })}
+          options={ROLES}
+        />
+      </SettingRow>
+      <SettingRow label="Who can send strategic pings">
+        <Select
+          size="sm"
+          className={styles.settingSelect}
+          aria-label="Who can send strategic pings"
+          value={roles.strategic ?? SAME}
+          disabled={save.isPending}
+          onValueChange={(v) =>
+            set({ send: roles.send, ...(v === SAME ? {} : { strategic: v as PingRole }) })
+          }
+          options={[
+            { value: SAME, label: 'Same as pings' },
+            // Only stricter than who may ping at all.
+            ...ROLES.slice(ROLES.findIndex((r) => r.value === roles.send) + 1),
+          ]}
+        />
+      </SettingRow>
+    </>
   );
 }
 
@@ -114,13 +123,15 @@ const FC_KINDS: Array<{ value: MapFcSubjectKind; label: string }> = [
 ];
 
 /**
- * The map's FCs, beside who may ping: characters or people its admins name. They may ping the
- * map whatever their role (unless pings are kept for admins only) and lead the pings they send.
+ * The map's FCs, a row of the Roles list under who may ping: characters or people its admins
+ * name. They may ping the map whatever their role (unless pings are kept for admins only) and
+ * lead the pings they send.
  */
-export function MapFcsCard({ map }: { map: MapDto }) {
+export function MapFcsRow({ map }: { map: MapDto }) {
   const toast = useToast();
   const queryClient = useQueryClient();
   const fcs = useMapFcs(map.id);
+  const [adding, setAdding] = useState(false);
   const [kind, setKind] = useState<MapFcSubjectKind>('character');
   const [character, setCharacter] = useState<EveOption | null>(null);
   const [person, setPerson] = useState<AccountOption | null>(null);
@@ -131,6 +142,11 @@ export function MapFcsCard({ map }: { map: MapDto }) {
       tone: 'danger',
     });
   const refresh = () => void queryClient.invalidateQueries({ queryKey: mapFcsKey(map.id) });
+  const close = () => {
+    setAdding(false);
+    setCharacter(null);
+    setPerson(null);
+  };
   const add = useMutation({
     mutationFn: (fc: AddMapFcRequest) =>
       api<MapFcDto>(buildPath(routes.notifications.addFc.path, { mapId: map.id }), {
@@ -138,8 +154,7 @@ export function MapFcsCard({ map }: { map: MapDto }) {
         json: fc,
       }),
     onSuccess: () => {
-      setCharacter(null);
-      setPerson(null);
+      close();
       refresh();
     },
     onError: failed,
@@ -163,46 +178,66 @@ export function MapFcsCard({ map }: { map: MapDto }) {
       : kind === 'account' && person
         ? { subjectKind: 'account', subjectId: person.account.id, name: person.account.name }
         : null;
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (picked) add.mutate(picked);
-  };
+  const list = fcs.data ?? [];
   return (
-    <Card>
-      <CardHeader
-        title="FCs"
-        description="They may ping the map whatever their role, unless pings are for admins only, and lead the pings they send."
-      />
-      {(fcs.data ?? []).length > 0 && (
-        <ul className={styles.list} aria-label="FCs">
-          {fcs.data!.map((fc) => (
-            <li key={`${fc.subjectKind}:${fc.subjectId}`} className={`${styles.item} ${styles.itemCenter}`}>
-              <Avatar
-                src={fc.subjectKind === 'character' ? eveImage('character', Number(fc.subjectId)) : undefined}
-                name={fc.name}
-                size={32}
-              />
-              <div className={styles.rowBody}>
-                <div className={styles.rowTitle}>{fc.name}</div>
-                <div className={styles.rowMeta}>
-                  {fc.subjectKind === 'character' ? 'Character' : 'Person'}
-                </div>
-              </div>
-              <div className={styles.rowActions}>
-                <IconButton
-                  size="sm"
-                  label={`Remove ${fc.name} from the FCs`}
-                  icon={<Trash2 />}
+    <li className={`${styles.item} ${styles.itemCenter} ${styles.settingRow}`} data-setting="FCs">
+      <div className={styles.rowBody}>
+        <div className={styles.rowTitle}>FCs</div>
+        {list.length > 0 && (
+          <ul className={styles.chips} aria-label="FCs">
+            {list.map((fc) => (
+              <li key={`${fc.subjectKind}:${fc.subjectId}`} className={`${styles.chip} ${styles.chipAvatar}`}>
+                <Avatar
+                  src={
+                    fc.subjectKind === 'character'
+                      ? characterPortraitUrl(Number(fc.subjectId), 64)
+                      : undefined
+                  }
+                  name={fc.name}
+                  size={20}
+                />
+                {fc.name}
+                <button
+                  type="button"
+                  className={styles.chipRemove}
+                  aria-label={`Remove ${fc.name} from the FCs`}
                   disabled={remove.isPending}
                   onClick={() => remove.mutate(fc)}
-                />
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      <form onSubmit={submit}>
-        <CardBody>
+                >
+                  <X />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className={styles.rowActions}>
+        <Button size="sm" icon={<Plus />} onClick={() => setAdding(true)}>
+          Add FC
+        </Button>
+      </div>
+      <Dialog open={adding} onOpenChange={(open) => !open && close()}>
+        <DialogContent
+          title="Add an FC"
+          description="They may ping the map whatever their role, unless pings are for admins only, and lead the pings they send."
+          width={480}
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button variant="ghost">Cancel</Button>
+              </DialogClose>
+              <Button
+                variant="primary"
+                icon={<Plus />}
+                loading={add.isPending}
+                disabled={!picked}
+                onClick={() => picked && add.mutate(picked)}
+              >
+                Add FC
+              </Button>
+            </>
+          }
+        >
           <div className={styles.grid}>
             <Field label="Add">
               <Select value={kind} onValueChange={(k) => setKind(k as MapFcSubjectKind)} options={FC_KINDS} />
@@ -217,13 +252,8 @@ export function MapFcsCard({ map }: { map: MapDto }) {
               </Field>
             )}
           </div>
-        </CardBody>
-        <CardFooter>
-          <Button type="submit" variant="primary" icon={<Plus />} loading={add.isPending} disabled={!picked}>
-            Add FC
-          </Button>
-        </CardFooter>
-      </form>
-    </Card>
+        </DialogContent>
+      </Dialog>
+    </li>
   );
 }
