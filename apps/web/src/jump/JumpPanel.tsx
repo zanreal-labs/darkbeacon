@@ -18,6 +18,7 @@ import {
   GripVertical,
   Copy,
   Link2,
+  LocateFixed,
   Plus,
   Navigation,
   RefreshCw,
@@ -71,6 +72,7 @@ import {
   SearchPicker,
   Segmented,
   Select,
+  ShipRender,
   Spinner,
   Switch,
   useToast,
@@ -104,6 +106,7 @@ import {
   type WaypointPart,
 } from './travel';
 import { rankSystems, whyLabel, type End, type Suggestion, type SuggestionWhy } from './suggest';
+import { FLEET_SIZES, type FleetSize } from './live';
 import { freightQuote, parseIsk, type FreightTerms } from './freight';
 import styles from './jump.module.css';
 
@@ -185,6 +188,13 @@ export interface JumpPanelProps {
   trip: TravelPlan | null;
   /** Travel mode: the map whose chain the trip is routed through; null without one. */
   tripMap: string | null;
+  /**
+   * Travel mode without a start: the route starts where this character of mine is and follows it
+   * (a live route); null when none of mine is tracked.
+   */
+  live?: LiveStart | null;
+  /** Phones: shows the live route's sheet again. */
+  onShowLive?(): void;
   open: boolean;
   setOpen(open: boolean): void;
   phone: boolean;
@@ -201,6 +211,15 @@ export interface JumpPanelProps {
 
 type PanelState = Omit<JumpPanelProps, 'ref'>;
 
+/** The character a route without a start follows: who, in which ship, where. */
+export interface LiveStart {
+  name: string;
+  shipTypeId: number | null;
+  shipName: string | null;
+  /** Its system as the map writes a place ("J014348 (Home)"). */
+  place: string;
+}
+
 /** Who holds a system the route reaches, when that is neither my alliance nor blue. */
 export interface ForeignSpace {
   holder: string;
@@ -211,6 +230,10 @@ export interface ForeignSpace {
 export function JumpPanel({ ref, ...props }: JumpPanelProps) {
   const { model, ship, settings, update, origin, destination, plan, setOpen, phone, trip } = props;
   const travel = settings.mode === 'travel';
+  // A route without a start follows my character (live); a click on it picks a start instead.
+  const [pickingStart, setPickingStart] = useState(false);
+  const liveStart = travel && origin === null ? (props.live ?? null) : null;
+  const live = liveStart !== null && !pickingStart;
   // Folds away only as a sheet on a phone; beside the map it always shows.
   const open = phone ? props.open : true;
   // Start, stops and destination in one list, reordered by dragging a row's grip (mouse or touch)
@@ -309,14 +332,38 @@ export function JumpPanel({ ref, ...props }: JumpPanelProps) {
     const stop = k > 0 && !last ? k - 1 : null;
     const value = points_[k] ?? null;
     const label = k === 0 ? 'Start' : last ? 'Destination' : `Stop ${k}`;
+    if (k === 0 && live)
+      return (
+        <PointRow key="p0" n={0} label={label} drag={drag} grip={grip} {...legHover}>
+          <button
+            type="button"
+            className={styles.liveStart}
+            aria-label={`Start: ${liveStart.name} in ${liveStart.place}. Pick another start`}
+            onClick={() => {
+              setPickingStart(true);
+              requestAnimationFrame(() =>
+                document.querySelector<HTMLInputElement>('[data-picker="origin"] input')?.focus(),
+              );
+            }}
+          >
+            {liveStart.shipTypeId !== null && (
+              <ShipRender typeId={liveStart.shipTypeId} name={liveStart.shipName ?? 'Ship'} size={24} />
+            )}
+            <strong>{liveStart.name}</strong>
+            <span>{liveStart.place}</span>
+          </button>
+        </PointRow>
+      );
     return (
       <PointRow key={`p${k}`} n={k} label={label} drag={drag} grip={grip} arrival={arrival} {...legHover}>
         <SearchPicker<SystemOption>
           value={value === null ? null : option(value)}
           onChange={(o) => {
             const i = o?.index ?? null;
-            if (k === 0) props.setOrigin(i);
-            else if (last) props.setDestination(i);
+            if (k === 0) {
+              props.setOrigin(i);
+              setPickingStart(false);
+            } else if (last) props.setDestination(i);
             // Clearing a stop takes it off the trip, as a maps app does.
             else if (i === null) props.removeStop(stop!);
             else props.setStop(stop!, i);
@@ -343,6 +390,13 @@ export function JumpPanel({ ref, ...props }: JumpPanelProps) {
                 icon={<X />}
                 tooltip={false}
                 onClick={() => props.removeStop(stop)}
+              />
+            ) : k === 0 && !value && liveStart ? (
+              <IconButton
+                size="sm"
+                label={`Start where ${liveStart.name} is`}
+                icon={<LocateFixed />}
+                onClick={() => setPickingStart(false)}
               />
             ) : k === 0 && !value ? (
               <Kbd>/</Kbd>
@@ -440,14 +494,14 @@ export function JumpPanel({ ref, ...props }: JumpPanelProps) {
               {pointRow(0)}
               {stopsInPlan.map((_, k) => (
                 <Fragment key={k}>
-                  {travel ? (
+                  {live ? null : travel ? (
                     <TravelLegs legs={segments?.[k] ?? []} {...legHover} />
                   ) : (
                     (segments?.[k] ?? [])
                       .slice(0, -1)
                       .map(({ leg, n }) => <LegRow key={n} leg={leg} n={n} {...legHover} />)
                   )}
-                  {tripSegments && <SegmentState segment={tripSegments[k]!} />}
+                  {tripSegments && !live && <SegmentState segment={tripSegments[k]!} />}
                   {pointRow(k + 1, segments?.[k]?.at(-1))}
                 </Fragment>
               ))}
@@ -472,7 +526,17 @@ export function JumpPanel({ ref, ...props }: JumpPanelProps) {
               </div>
             </div>
           </FieldGroup>
-          {travel ? <TripResult {...props} targets={tripTargets} /> : <Result {...props} />}
+          {travel ? <TripResult {...props} targets={tripTargets} following={live} /> : <Result {...props} />}
+
+          {travel && (
+            <Field label="Biggest ship">
+              <Select
+                value={settings.fleet}
+                onValueChange={(fleet) => update({ fleet: fleet as FleetSize })}
+                options={FLEET_SIZES}
+              />
+            </Field>
+          )}
 
           {travel ? (
             <p className={styles.skillsHint}>
@@ -638,7 +702,7 @@ export function SecPill({ security }: { security: number }) {
  * A system's pill on a leg: its security in known space; in wormhole space its class ("C3",
  * "Thera") in the map's colours.
  */
-function SystemPill({ system }: { system: PlannerLeg['to'] }) {
+export function SystemPill({ system }: { system: PlannerLeg['to'] }) {
   if ('whClass' in system && inWormholeSpace(system.id)) {
     const pill = classPill(system);
     return (
@@ -952,8 +1016,14 @@ function SegmentState({ segment }: { segment: TravelSegment }) {
 }
 
 /** Travel mode under the trip: why nothing is planned without a map; on a phone, totals and actions. */
-function TripResult(props: PanelState & { targets: WaypointPart[] | null }) {
+function TripResult(props: PanelState & { targets: WaypointPart[] | null; following: boolean }) {
   const { trip, origin, destination, targets } = props;
+  if (props.following && destination !== null && props.tripMap !== null)
+    return props.phone && props.onShowLive ? (
+      <Button variant="primary" block onClick={props.onShowLive}>
+        Show route
+      </Button>
+    ) : null;
   if (origin === null || destination === null) return null;
   if (props.tripMap === null)
     return (
@@ -1711,11 +1781,17 @@ function nameOf(model: StarModel, id: number): string {
 }
 
 /** Makes a link anyone can open without signing in, and copies it. */
-function ShareButton({
+export function ShareButton({
   onShare,
   freight,
   wide = false,
-}: Pick<PanelState, 'onShare'> & { freight: JumpShareFreight | null; wide?: boolean }) {
+  copied,
+}: Pick<PanelState, 'onShare'> & {
+  freight: JumpShareFreight | null;
+  wide?: boolean;
+  /** What the toast says about who sees the link (default: anyone, without signing in). */
+  copied?(url: string): string;
+}) {
   const toast = useToast();
   const [sharing, setSharing] = useState(false);
   const [quoting, setQuoting] = useState(false);
@@ -1729,7 +1805,7 @@ function ShareButton({
         title: forClient ? 'Freight quote link copied' : 'Share link copied',
         description: forClient
           ? `${url} shows the route and ${formatIsk(forClient.price)}, never the fuel.`
-          : `Anyone with ${url} sees this route, without signing in.`,
+          : (copied?.(url) ?? `Anyone with ${url} sees this route, without signing in.`),
       });
       return true;
     } catch (error) {

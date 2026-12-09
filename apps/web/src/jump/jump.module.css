@@ -1357,3 +1357,252 @@ button.systemName > svg,
 .cardHoles .secPill[data-wh] {
   background: var(--dbk-security-special, #b98cf5);
 }
+
+/* ---- A route flown live ---- */
+
+/* The start of a route without one: my character, where it is; a click picks another start. */
+.liveStart {
+  display: flex;
+  align-items: center;
+  gap: var(--dbk-space-2);
+  width: 100%;
+  min-width: 0;
+  height: var(--dbk-control-height);
+  padding: 0 var(--dbk-space-3);
+  border: 0;
+  border-radius: var(--dbk-radius);
+  background: none;
+  color: var(--dbk-color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.liveStart:hover {
+  background: var(--dbk-color-surface-hover);
+}
+
+.liveStart:focus-visible {
+  outline: 2px solid var(--dbk-color-focus);
+  outline-offset: -2px;
+}
+
+.liveStart strong {
+  flex: none;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.liveStart span {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Beside the star map on wide screens, as a clicked system's panel. */
+.livePanel {
+  position: absolute;
+  z-index: 8;
+  top: var(--dbk-space-3);
+  right: var(--dbk-space-3);
+  bottom: var(--dbk-space-3);
+  display: flex;
+  flex-direction: column;
+  width: 368px;
+  border: 1px solid var(--dbk-color-border);
+  border-radius: var(--dbk-radius-large);
+  background: var(--dbk-color-surface);
+  box-shadow: var(--dbk-shadow-medium);
+  color: var(--dbk-color-text);
+}
+
+.liveHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dbk-space-2);
+  padding: var(--dbk-space-3) var(--dbk-space-3) var(--dbk-space-2) var(--dbk-space-4);
+}
+
+.liveTitle {
+  display: grid;
+  min-width: 0;
+}
+
+.liveTitle strong {
+  overflow: hidden;
+  font-size: var(--dbk-font-size-large);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.liveTitle span {
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
+.liveBody {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: var(--dbk-space-3);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--dbk-space-1) var(--dbk-space-4) var(--dbk-space-4);
+}
+
+/* The one thing to do now, with the pilot's ship. */
+.liveNext {
+  display: flex;
+  align-items: center;
+  gap: var(--dbk-space-3);
+  min-width: 0;
+  padding: var(--dbk-space-3);
+  border: 1px solid var(--dbk-color-border);
+  border-radius: var(--dbk-radius);
+  background: var(--dbk-color-surface-active);
+}
+
+.liveNextText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.liveNextText strong {
+  display: flex;
+  align-items: center;
+  gap: var(--dbk-space-2);
+  font-size: var(--dbk-font-size-large);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.liveNextText span {
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+  overflow-wrap: anywhere;
+}
+
+/* The route as one path: a dot per system on a rail, how the route leaves it under its name. */
+.livePath {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.liveRow {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: var(--dbk-space-2);
+  padding-bottom: var(--dbk-space-3);
+}
+
+.liveRow:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 20px;
+  bottom: 0;
+  left: 11px;
+  width: 2px;
+  background: var(--dbk-color-border-strong);
+}
+
+.liveMark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--dbk-color-text-muted);
+}
+
+.liveMark::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--dbk-color-text-muted);
+  border-radius: 50%;
+  background: var(--dbk-color-surface);
+}
+
+.liveMark svg {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+}
+
+.liveRow[data-state='done'] .liveMark::after {
+  display: none;
+}
+
+.liveRow[data-state='here'] .liveMark::after {
+  width: 16px;
+  height: 16px;
+  border: 3px solid var(--dbk-color-accent);
+  background: var(--dbk-color-accent);
+  box-shadow: 0 0 0 4px var(--dbk-color-accent-subtle);
+}
+
+.liveRow[data-state='end'] .liveMark::after {
+  border-color: var(--dbk-color-text);
+  border-radius: 2px;
+  background: var(--dbk-color-text);
+}
+
+.liveSystem {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.liveName {
+  display: flex;
+  align-items: center;
+  gap: var(--dbk-space-2);
+  min-width: 0;
+}
+
+.liveName strong {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.liveRow[data-state='here'] .liveName strong {
+  font-weight: 700;
+}
+
+.liveRow[data-state='done'] .liveName strong {
+  color: var(--dbk-color-text-muted);
+}
+
+.liveLeave {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dbk-space-1) var(--dbk-space-2);
+  min-width: 0;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+  overflow-wrap: anywhere;
+}
+
+.liveRow[data-state='here'] .liveLeave {
+  color: var(--dbk-color-text);
+  font-weight: 600;
+}
+
+.liveWarn {
+  flex: none;
+}

@@ -26,7 +26,7 @@ import {
   type RouteDto,
 } from '@darkbeacon/shared';
 import { api } from '../lib/api';
-import { useMyTracking } from '../lib/characters';
+import { useMapTrackingSettings, useMyTracking } from '../lib/characters';
 import { useKnownStructures, useRangeLookups } from '../lib/known-structures';
 import { useMe } from '../lib/session';
 import { usePageView } from '../lib/useTelemetry';
@@ -63,8 +63,11 @@ import { readLocalRoute, rememberPlan, restoreRoute, routeOf, useRouteSync } fro
 import { useMapBridges } from '../jump/bridges';
 import { useDockSystems } from '../jump/docks';
 import { StarMap, type StarMapHandle } from '../jump/StarMap';
-import { mapLegs, travelPlan, TURNUR } from '../jump/travel';
+import { mapLegs, travelPlan, TURNUR, type TravelLeg } from '../jump/travel';
 import { routeQuery, useRoutePreferences } from '../map/routes/api';
+import { FLEET_SKIP, fleetFromParam, fleetParam, LIVE_POLL_MS, livePilot } from '../jump/live';
+import { LiveRoute } from '../jump/LiveRoute';
+import { useLiveRoute } from '../jump/useLiveRoute';
 import { pushRecent, suggestionsFor, type CharacterPlace, type SuggestionSources } from '../jump/suggest';
 import styles from '../jump/jump.module.css';
 import { JumpLoading } from './JumpLoading';
@@ -187,7 +190,14 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
     const stored = loadSettings();
     if (opening.kept) return { ...stored, ...opening.kept.settings };
     const query = readQuery();
-    if (query.get('mode') === 'travel') return { ...stored, mode: 'travel' };
+    // A shared route says how big the fleet's ships are (`fleet=`); without it, as kept here.
+    const fleet = fleetFromParam(query.get('fleet'));
+    if (query.get('mode') === 'travel')
+      return {
+        ...stored,
+        mode: 'travel',
+        ...(fleet ? { fleet } : query.has('to') ? { fleet: 'small' } : {}),
+      };
     const ship = query.get('ship');
     return ship ? { ...stored, ship, mode: 'jump' } : stored;
   });
@@ -291,13 +301,14 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
     set('via', via.length > 0 ? via.map((i) => model.names[i]!).join(',') : null);
     set('ship', travel ? null : ship.name);
     set('mode', travel ? 'travel' : null);
+    set('fleet', travel ? fleetParam(settings.fleet) : null);
     const search = query.toString();
     window.history.replaceState(
       window.history.state,
       '',
       `${window.location.pathname}${search ? `?${search}` : ''}`,
     );
-  }, [origin, destination, via, ship.name, travel, model]);
+  }, [origin, destination, via, ship.name, travel, settings.fleet, model]);
 
   const avoidSystems = useMemo(
     () => new Set(settings.avoidSystems.flatMap((name) => find(name) ?? [])),
@@ -316,7 +327,10 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
   // What the pickers offer before anything is typed: where my characters are, the map's exits
   // and known-space systems, and what was picked here before.
   const me = useMe();
-  const tracking = useMyTracking();
+  // A route without a start follows my character: its place is read as often as the server reads
+  // it from ESI while that route is on screen.
+  const wantsLive = travel && chain !== null && origin === null && destination !== null;
+  const tracking = useMyTracking({ every: wantsLive ? LIVE_POLL_MS : 30_000 });
   const characters = useMemo((): CharacterPlace[] => {
     const names = new Map((me.data?.characters ?? []).map((c) => [c.id, c.name]));
     return (tracking.data?.characters ?? []).flatMap((c) => {
@@ -446,18 +460,48 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
         : null,
     [settings.holes, scout.data, model],
   );
-  const tripPoints = useMemo(
+  // A route without a start is flown live: it starts where my character is (wormhole space too)
+  // and follows it, the one the map follows (or my main there) first.
+  const mapTracking = useMapTrackingSettings(mapId ?? '', { enabled: wantsLive && mapId !== null });
+  // Flown from the place read now, not the one the page came with (it may be a jump behind).
+  const freshPlace = tracking.isFetchedAfterMount;
+  const pilot = useMemo(
     () =>
-      travel && origin !== null && destination !== null && (origin !== destination || via.length > 0)
-        ? [origin, ...via, destination]
-        : [],
-    [travel, origin, destination, via],
+      wantsLive && freshPlace
+        ? livePilot(
+            tracking.data?.characters ?? [],
+            mapTracking.settings.followCharacterId ?? mapTracking.settings.mainCharacterId,
+          )
+        : null,
+    [wantsLive, freshPlace, tracking.data, mapTracking.settings],
   );
+  const here = pilot?.solarSystemId ?? null;
+  const liveOn = here !== null;
+  // A stop the pilot reached is behind them: it leaves the trip (and the ones before it).
+  const [passedAt, setPassedAt] = useState<number | null>(null);
+  if (here !== passedAt) {
+    setPassedAt(here);
+    const k = here === null ? -1 : stops.findIndex((s) => s !== null && model.ids[s] === here);
+    if (k >= 0) setStops(stops.slice(k + 1));
+  }
+  // The points of the trip as EVE ids: the start (or where the pilot is), the stops, the end.
+  const tripIds = useMemo((): number[] => {
+    if (!travel || destination === null) return [];
+    const rest = [...via, destination].map((i) => model.ids[i]!);
+    if (here !== null) return [here, ...rest];
+    return origin !== null && (origin !== destination || via.length > 0) ? [model.ids[origin]!, ...rest] : [];
+  }, [travel, origin, destination, via, here, model]);
+  // The fleet's biggest ship keeps the route out of the holes it cannot take.
+  const tripPreferences = useMemo(() => {
+    const extra = FLEET_SKIP[settings.fleet];
+    if (extra.length === 0) return routing.preferences;
+    return { ...routing.preferences, skip: [...new Set([...routing.preferences.skip, ...extra])] };
+  }, [routing.preferences, settings.fleet]);
   const answers = useQueries({
-    queries: tripPoints.slice(1).map((to, k) => {
-      const from = tripPoints[k]!;
+    queries: tripIds.slice(1).map((to, k) => {
+      const from = tripIds[k]!;
       return {
-        ...routeQuery(mapId ?? '', model.ids[from]!, model.ids[to]!, routing.preferences),
+        ...routeQuery(mapId ?? '', from, to, tripPreferences),
         enabled: mapId !== null && routing.loaded && from !== to,
         retry: false,
       };
@@ -466,13 +510,24 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
   });
   const trip = useMemo(
     () =>
-      tripPoints.length > 0 && mapId !== null
-        ? travelPlan(answers.map((a, k) => ({ ...a, same: tripPoints[k] === tripPoints[k + 1] })))
+      tripIds.length > 0 && mapId !== null
+        ? travelPlan(answers.map((a, k) => ({ ...a, same: tripIds[k] === tripIds[k + 1] })))
         : null,
-    [answers, tripPoints, mapId],
+    [answers, tripIds, mapId],
   );
-  // The trip as the star map draws it (known space), and which drawn leg each leg of the trip is.
-  const tripDrawn = useMemo(() => (trip?.legs ? mapLegs(trip.legs, model) : null), [trip, model]);
+  const live = useLiveRoute({
+    on: liveOn,
+    mapId,
+    here,
+    routeOf: `${destination}|${via.join(',')}|${settings.fleet}`,
+    legs: liveOn ? (trip?.legs ?? null) : null,
+    model,
+    scout: scout.data,
+  });
+  // The trip as the star map draws it (known space), and which drawn leg each leg of the trip is;
+  // flown live, only what is left.
+  const drawnLegs: readonly TravelLeg[] | null = liveOn ? live.ahead : (trip?.legs ?? null);
+  const tripDrawn = useMemo(() => (drawnLegs ? mapLegs(drawnLegs, model) : null), [drawnLegs, model]);
   // What the isotopes cost at the pilot's hub: read when a route is shown, kept for a while.
   const fuelPrices = useQuery({
     queryKey: ['jumps', 'fuel-prices', settings.fuelHub],
@@ -662,9 +717,11 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
   }, [reachable, rangeFrom, settings.filter, model]);
   const lookingUp = useRangeLookups(inRange, !travel && inRange.length > 0);
 
+  // Flown live, the start drawn is where the pilot is (when it is on the star map).
+  const shownOrigin = here !== null ? (model.indexById.get(here) ?? null) : origin;
   const overlay: Overlay = useMemo(
     () => ({
-      origin,
+      origin: shownOrigin,
       destination,
       hover: pinned?.system ?? hover?.system ?? null,
       rangeFrom,
@@ -681,7 +738,7 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- drawnLeg reads travel and tripDrawn
     [
-      origin,
+      shownOrigin,
       destination,
       pinned,
       hover,
@@ -709,10 +766,30 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
         .join(',')
     : null;
   useEffect(() => {
-    if (!legs || legs.length === 0) return;
+    if (!legs || legs.length === 0 || liveOn) return;
     mapRef.current?.fit(routeSystems(legs));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the route's systems
   }, [routeKey]);
+  // Flown live, the map stays on the pilot: their system, or in wormhole space the next system of
+  // known space ahead (else the last one behind).
+  const liveCentre = useMemo(() => {
+    if (!liveOn) return null;
+    const known = (id: number) => model.indexById.get(id) ?? null;
+    const at = here === null ? null : known(here);
+    if (at !== null) return at;
+    for (const leg of live.ahead ?? []) {
+      const i = known(leg.to.id);
+      if (i !== null) return i;
+    }
+    for (const leg of [...live.flown].reverse()) {
+      const i = known(leg.from.id);
+      if (i !== null) return i;
+    }
+    return null;
+  }, [liveOn, here, live.ahead, live.flown, model]);
+  useEffect(() => {
+    if (liveCentre !== null) mapRef.current?.centre(liveCentre);
+  }, [liveCentre]);
   const lastEnds = useRef(ends);
   useEffect(() => {
     const before = lastEnds.current;
@@ -772,7 +849,31 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
   const freight = !travel && !phone && ship.hull === 'jump_freighter' && result?.route != null;
   // A clicked system opens as a panel at the right (on phones a card by the pointer, as hovering).
   const docked = !phone && pinned !== null;
-  const insets = phone ? { left: 0, bottom: 140 } : { left: 392, right: docked ? 392 : 0, bottom: 0 };
+  // A route flown live: a panel at the right too (a clicked system takes its place while open); on
+  // phones the map's sheet, until it is dragged away for the planner's controls.
+  const liveShown = liveOn && destination !== null && live.here !== null;
+  const [liveSheet, setLiveSheet] = useState({ open: true, full: false });
+  const liveDocked = liveShown && !phone && !docked;
+  const liveSheetOpen = liveShown && phone && liveSheet.open && !panelOpen;
+  const insets = phone
+    ? { left: 0, bottom: liveSheetOpen ? 320 : 140 }
+    : { left: 392, right: docked || liveDocked ? 392 : 0, bottom: 0 };
+  const liveStatus = !trip
+    ? 'pending'
+    : trip.segments.some((x) => x.status === 'error')
+      ? 'error'
+      : trip.segments.some((x) => x.status === 'none')
+        ? 'none'
+        : live.ahead === null
+          ? 'pending'
+          : 'ok';
+  const shareLive = async () => {
+    const query = new URLSearchParams({ to: model.names[destination!]!, mode: 'travel' });
+    if (via.length > 0) query.set('via', via.map((i) => model.names[i]!).join(','));
+    const fleet = fleetParam(settings.fleet);
+    if (fleet) query.set('fleet', fleet);
+    return `${window.location.origin}/jump?${query.toString().replace(/%2C/g, ',')}`;
+  };
   const card = phone ? (pinned ?? hover) : hover && hover.system !== pinned?.system ? hover : null;
   const cardProps = (system: number) => ({
     model,
@@ -870,98 +971,148 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
       {phone && marks.routes.length > 0 && <div className={styles.mapTopPhone}>{pinnedRoutes}</div>}
       {card && <SystemCard {...cardProps(card.system)} at={card.at} pinned={phone && pinned !== null} />}
       {docked && <SystemCard {...cardProps(pinned.system)} at={pinned.at} pinned docked />}
-      <JumpPanel
-        ref={panelRef}
-        meta={meta}
-        model={model}
-        ship={ship}
-        settings={shown}
-        update={update}
-        pilot={fill}
-        origin={origin}
-        destination={destination}
-        setOrigin={setOrigin}
-        setDestination={(i) => {
-          pickDestination(i);
-          // On phones the answer is the map: fold the sheet once a destination is picked for a
-          // start (a reorder keeps it open: the pilot is still at the controls).
-          if (phone && i !== null && origin !== null && origin !== i) setPanelOpen(false);
-        }}
-        stops={stops}
-        setStop={(n, system) => {
-          setStops((s) => s.map((x, k) => (k === n ? system : x)));
-          remember(system);
-        }}
-        addStop={addStop}
-        movePoint={(from, to) => {
-          const points = [origin, ...stops, destination];
-          const [moved] = points.splice(from, 1);
-          points.splice(to, 0, moved ?? null);
-          setTrip({
-            origin: points[0] ?? null,
-            stops: points.slice(1, -1),
-            destination: points[points.length - 1] ?? null,
-          });
-          setActiveLeg(null);
-        }}
-        removeStop={removeStop}
-        onClearRoute={clearRoute}
-        fuelPrices={fuelPrices.data ?? null}
-        onShare={async (freight) => {
-          if (!request) throw new Error('No route to share');
-          const { token } = await api<JumpShareCreatedDto>(routes.jumps.share.path, {
-            method: 'POST',
-            json: {
-              plan: request,
-              fuelHub: settings.fuelHub,
-              // The route on screen (an alternative if one was picked), as a pilot or a client.
-              route: result?.route ? jumpRouteKey(result.route) : null,
-              freight: freight ?? null,
-            } satisfies JumpShareRequest,
-          });
-          return `${window.location.origin}/j/${token}`;
-        }}
-        suggestions={suggestions}
-        avoidSystems={avoidSystems}
-        avoidRegions={avoidRegions}
-        heldBy={heldBy}
-        docksIn={docks.bySystem}
-        dockSystems={dockSystems}
-        rangeLy={rangeLy}
-        plan={result}
-        routeOptions={routeOptions}
-        chosenRoute={chosen}
-        onChooseRoute={chooseRoute}
-        planning={plan.isFetching}
-        planError={plan.error}
-        activeLeg={activeLeg}
-        setActiveLeg={setActiveLeg}
-        trip={trip}
-        tripMap={chain?.map ?? null}
-        onShowLeg={(n) => {
-          const drawn = drawnLeg(n);
-          const leg = drawn === null ? undefined : legs?.[drawn];
-          if (!leg) return;
-          // Clicked again: back to the range of the leg under the pointer.
-          if (!travel && rangeAt === leg.to) {
-            setRangeAt(null);
-            return;
+      {!liveSheetOpen && (
+        <JumpPanel
+          ref={panelRef}
+          meta={meta}
+          model={model}
+          ship={ship}
+          settings={shown}
+          update={update}
+          pilot={fill}
+          origin={origin}
+          destination={destination}
+          setOrigin={setOrigin}
+          setDestination={(i) => {
+            pickDestination(i);
+            // On phones the answer is the map: fold the sheet once a destination is picked for a
+            // start, or for my character to fly it live (a reorder keeps it open: the pilot is still
+            // at the controls).
+            const followed =
+              origin === null && travel && livePilot(tracking.data?.characters ?? [], null) !== null;
+            if (phone && i !== null && ((origin !== null && origin !== i) || followed)) {
+              setPanelOpen(false);
+              if (followed) setLiveSheet((v) => ({ ...v, open: true }));
+            }
+          }}
+          stops={stops}
+          setStop={(n, system) => {
+            setStops((s) => s.map((x, k) => (k === n ? system : x)));
+            remember(system);
+          }}
+          addStop={addStop}
+          movePoint={(from, to) => {
+            const points = [origin, ...stops, destination];
+            const [moved] = points.splice(from, 1);
+            points.splice(to, 0, moved ?? null);
+            setTrip({
+              origin: points[0] ?? null,
+              stops: points.slice(1, -1),
+              destination: points[points.length - 1] ?? null,
+            });
+            setActiveLeg(null);
+          }}
+          removeStop={removeStop}
+          onClearRoute={clearRoute}
+          fuelPrices={fuelPrices.data ?? null}
+          onShare={async (freight) => {
+            if (!request) throw new Error('No route to share');
+            const { token } = await api<JumpShareCreatedDto>(routes.jumps.share.path, {
+              method: 'POST',
+              json: {
+                plan: request,
+                fuelHub: settings.fuelHub,
+                // The route on screen (an alternative if one was picked), as a pilot or a client.
+                route: result?.route ? jumpRouteKey(result.route) : null,
+                freight: freight ?? null,
+              } satisfies JumpShareRequest,
+            });
+            return `${window.location.origin}/j/${token}`;
+          }}
+          suggestions={suggestions}
+          avoidSystems={avoidSystems}
+          avoidRegions={avoidRegions}
+          heldBy={heldBy}
+          docksIn={docks.bySystem}
+          dockSystems={dockSystems}
+          rangeLy={rangeLy}
+          plan={result}
+          routeOptions={routeOptions}
+          chosenRoute={chosen}
+          onChooseRoute={chooseRoute}
+          planning={plan.isFetching}
+          planError={plan.error}
+          activeLeg={activeLeg}
+          setActiveLeg={setActiveLeg}
+          trip={trip}
+          tripMap={chain?.map ?? null}
+          live={
+            pilot && liveOn
+              ? {
+                  name: me.data?.characters.find((c) => c.id === pilot.characterId)?.name ?? 'Your character',
+                  shipTypeId: pilot.shipTypeId,
+                  shipName: pilot.shipName,
+                  place: live.here ? live.place(live.here.id, live.here.name) : '',
+                }
+              : null
           }
-          if (!travel) setRangeAt(leg.to);
-          setPinned(null);
-          mapRef.current?.fit([leg.from, leg.to]);
-        }}
-        rangeAt={travel || pinned || rangeAt === null ? null : (model.ids[rangeAt] ?? null)}
-        open={panelOpen}
-        setOpen={setPanelOpen}
-        phone={phone}
-      />
+          onShowLive={() => {
+            setPanelOpen(false);
+            setLiveSheet((v) => ({ ...v, open: true }));
+          }}
+          onShowLeg={(n) => {
+            const drawn = drawnLeg(n);
+            const leg = drawn === null ? undefined : legs?.[drawn];
+            if (!leg) return;
+            // Clicked again: back to the range of the leg under the pointer.
+            if (!travel && rangeAt === leg.to) {
+              setRangeAt(null);
+              return;
+            }
+            if (!travel) setRangeAt(leg.to);
+            setPinned(null);
+            mapRef.current?.fit([leg.from, leg.to]);
+          }}
+          rangeAt={travel || pinned || rangeAt === null ? null : (model.ids[rangeAt] ?? null)}
+          open={panelOpen}
+          setOpen={setPanelOpen}
+          phone={phone}
+        />
+      )}
+      {liveShown && (liveDocked || phone) && (
+        <LiveRoute
+          pilot={{
+            name: me.data?.characters.find((c) => c.id === pilot!.characterId)?.name ?? 'Your character',
+            shipTypeId: pilot!.shipTypeId,
+            shipName: pilot!.shipName,
+            online: pilot!.online,
+          }}
+          here={live.here!}
+          flown={live.flown}
+          ahead={live.ahead ?? []}
+          destination={{ id: model.ids[destination]!, name: model.names[destination]! }}
+          status={liveStatus}
+          place={live.place}
+          hop={live.hop}
+          warning={live.warning}
+          onShare={shareLive}
+          phone={phone}
+          open={liveSheetOpen}
+          onOpenChange={(open) => setLiveSheet((v) => ({ ...v, open }))}
+          full={liveSheet.full}
+          onFull={(full) => setLiveSheet((v) => ({ ...v, full }))}
+          onEdit={() => {
+            setLiveSheet((v) => ({ ...v, open: false }));
+            setPanelOpen(true);
+          }}
+        />
+      )}
       {freight && !docked && (
         <FreightPanel plan={result} settings={shown} update={update} fuelPrices={fuelPrices.data ?? null} />
       )}
       {!phone && (
         <div className={styles.choicesDock} style={{ left: insets.left, right: insets.right || 56 }}>
-          {travel && <TravelTotalsBubble trip={trip} />}
+          {travel && !liveShown && <TravelTotalsBubble trip={trip} />}
           <RouteChoices
             floating
             routeOptions={routeOptions}

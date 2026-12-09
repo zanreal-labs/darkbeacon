@@ -1,5 +1,6 @@
 import { DOCK_STRUCTURES, type DockStructure, type JumpFuelHub, type JumpSkills } from '@darkbeacon/shared';
 import { DEFAULT_FREIGHT, freightTermsFrom, type FreightTerms } from './freight';
+import { isFleetSize, type FleetSize } from './live';
 
 /** What the planner remembers per browser (a convenience; nothing breaks without it). */
 export interface PlannerSettings {
@@ -42,6 +43,8 @@ export interface PlannerSettings {
   bridgeTonnes: number | null;
   /** Systems picked as a start or destination, by name, most recent first. */
   recent: string[];
+  /** Travel mode: the biggest ship flown, so the route keeps out of holes it cannot take. */
+  fleet: FleetSize;
 }
 
 export type PlannerMode = 'jump' | 'travel';
@@ -73,6 +76,7 @@ export const DEFAULT_SETTINGS: PlannerSettings = {
   avoidRegions: [],
   bridgeTonnes: null,
   recent: [],
+  fleet: 'small',
 };
 
 export const SETTINGS_KEY = 'dbk.jump-planner.v1';
@@ -101,6 +105,7 @@ export function loadSettings(): PlannerSettings {
       freight: freightTermsFrom(parsed.freight),
       fuelHub: FUEL_HUBS.includes(parsed.fuelHub as JumpFuelHub) ? (parsed.fuelHub as JumpFuelHub) : 'jita',
       recent: Array.isArray(parsed.recent) ? parsed.recent.filter((n) => typeof n === 'string') : [],
+      fleet: isFleetSize(parsed.fleet) ? parsed.fleet : 'small',
     };
   } catch {
     return DEFAULT_SETTINGS;
