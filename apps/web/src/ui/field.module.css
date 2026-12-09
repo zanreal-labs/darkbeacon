@@ -134,6 +134,11 @@
   font: inherit;
 }
 
+/* `font: inherit` above must not undo the small size (buttons do not inherit fonts on their own). */
+.selectTrigger.sm {
+  font-size: var(--dbk-font-size-small);
+}
+
 .selectTrigger[data-placeholder] {
   color: var(--dbk-color-text-subtle);
 }

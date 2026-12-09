@@ -358,8 +358,10 @@ back to what opened it (the bell's button for the bell, the system for its menu)
   pencil, "Edit before sending", then "Custom message" ("Write your own", a short form sent with
   Enter) last. "Edit presets", a ghost button, sits alone under the list. The review behind the
   pencil has the level, the system (as the map names it, its EVE name, Copy; Pick on map, or the
-  list for systems off screen) and the details, and one primary "Ping" button (the header's arrow
-  is the way back).
+  list for systems off screen), a plain preview (a neutral card, a dot in the level's colour, the
+  title with the real system name, or a muted dotted "pick a system" before there is one; its
+  pencil, "Change the text", opens the title and message for this ping only, the preset stays as
+  it is) and the details, and one primary "Ping" button (the header's arrow is the way back).
 - A preset puts the system's real EVE name where its title or message says `{system}`, else after
   the title ("Form up: J123456").
 - Details, all optional, in two columns as a compact form in the review, the custom message and
@@ -379,7 +381,8 @@ back to what opened it (the bell's button for the bell, the system for its menu)
   times a minute, 2 of them strategic; a refusal is said in the dialog.
 - Two levels, peacetime first, chosen first in every form: two cards side by side (stacked when
   they do not fit), each a name and one line ("In the bell and as a push", "On everyone's map for
-  5 minutes"); the chosen one is filled with a check, strategic in red. A preset keeps its level;
+  5 minutes"); the chosen one has a border, a check and a faint tint (strategic in red), its words always in
+  the text colours. A preset keeps its level;
   the review and the custom message switch it (for someone who may not send strategic pings there
   is no choice, and it goes as peacetime).
 - A ping reads simply everywhere, like any bell entry: its title in bold (the level as its dot's

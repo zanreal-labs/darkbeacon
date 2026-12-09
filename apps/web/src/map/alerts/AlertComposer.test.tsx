@@ -47,7 +47,7 @@ let presetsFail = false;
 let retracted: string[] = [];
 let retractRefusal: { status: number; code: string; message: string } | null = null;
 
-setupMockServer(
+const server = setupMockServer(
   http.get(routes.notifications.presets.path, () =>
     presetsFail
       ? HttpResponse.json({ error: { code: 'internal', message: 'down' } }, { status: 500 })
@@ -336,6 +336,51 @@ describe('alerting the map', () => {
         },
       ]),
     );
+  });
+
+  it("changes a preset's title and message for this ping only, in the review", async () => {
+    const user = userEvent.setup();
+    const updated: unknown[] = [];
+    server.use(
+      http.put(routes.notifications.updatePreset.path, async ({ request }) => {
+        updated.push(await request.json());
+        return HttpResponse.json(preset('p1'));
+      }),
+    );
+    presets = [preset('p1', { message: 'Dock up or stay aligned until the all clear.' })];
+    compose(31000399);
+    await screen.findByRole('list', { name: 'Presets' });
+    await user.click(screen.getByRole('button', { name: 'Edit before sending' }));
+    // A plain preview first: the title with the system in it, and the message.
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain('Hostiles in J130256');
+    await user.click(screen.getByRole('button', { name: 'Change the text' }));
+    const what = screen.getByRole('textbox', { name: 'What' });
+    expect((what as HTMLInputElement).value).toBe('Hostiles in J130256');
+    await user.clear(what);
+    await user.type(what, '5 Lokis in J130256');
+    const message = screen.getByRole('textbox', { name: /Message/ });
+    expect((message as HTMLTextAreaElement).value).toBe('Dock up or stay aligned until the all clear.');
+    await user.clear(message);
+    await user.type(message, 'Stay docked');
+    await user.click(screen.getByRole('button', { name: 'Ping' }));
+    await waitFor(() =>
+      expect(sent).toMatchObject([
+        { title: '5 Lokis in J130256', body: 'Stay docked', solarSystemId: 31000399 },
+      ]),
+    );
+    // The preset itself is left as it is.
+    expect(updated).toEqual([]);
+  });
+
+  it('says where the system goes before one is picked, in words', async () => {
+    const user = userEvent.setup();
+    presets = [preset('p1')];
+    compose(null);
+    await screen.findByRole('list', { name: 'Presets' });
+    await user.click(screen.getByRole('button', { name: 'Edit before sending' }));
+    expect(screen.getByText('pick a system')).toBeTruthy();
+    expect(screen.getByRole('dialog').textContent).not.toContain('{system}');
   });
 
   it('takes Comms links over https only', async () => {

@@ -465,12 +465,23 @@ function ComposerSteps({
           busy={send.pending}
           error={error}
           onBack={() => go({ kind: 'pick' })}
-          onSend={(level, fields) => deliver(renderAlertPreset({ ...step.preset, fields }, chosen, level))}
+          onSend={(level, fields, text) =>
+            deliver({
+              ...renderAlertPreset({ ...step.preset, fields }, chosen, level),
+              // Changed in the review: this ping only, the preset stays as it is.
+              ...(text ? { title: text.title.trim(), body: text.body.trim() } : {}),
+            })
+          }
           {...(onPick
             ? {
-                onPickOnMap: (level: AlertLevel, fields: PingFields | undefined) =>
+                onPickOnMap: (level: AlertLevel, fields: PingFields | undefined, text: PingText | null) =>
                   onPick({
-                    preset: { ...step.preset, level, ...(fields ? { fields } : { fields: undefined }) },
+                    preset: {
+                      ...step.preset,
+                      ...(text ? { title: text.title, message: text.body } : {}),
+                      level,
+                      ...(fields ? { fields } : { fields: undefined }),
+                    },
                     level,
                     then: 'confirm',
                   }),
@@ -709,6 +720,42 @@ function WithPlace({ title }: { title: string }) {
   ));
 }
 
+/** A ping's title and message as changed in the review (this ping only). */
+interface PingText {
+  title: string;
+  body: string;
+}
+
+/** Fields changed in the review; null where they still follow the preset (and its system). */
+interface TextEdit {
+  title: string | null;
+  body: string | null;
+}
+
+/** True when the preset's text says where its system goes ("{system}"). */
+const namesItsPlace = (preset: PresetShape) =>
+  `${preset.title}\n${preset.message}`.includes(ALERT_PRESET_SYSTEM);
+
+/**
+ * A preset's text before its system is picked: a muted "pick a system" where the name will go
+ * (after the title when it does not say where).
+ */
+function MissingPlace({ template, append = false }: { template: string; append?: boolean }) {
+  const pick = <span className={styles.pickPlace}>pick a system</span>;
+  if (append)
+    return (
+      <>
+        {template}: {pick}
+      </>
+    );
+  return template.split(ALERT_PRESET_SYSTEM).map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 && pick}
+      {part}
+    </Fragment>
+  ));
+}
+
 /**
  * A preset as a row: its number (the key that picks it), its title (with the system filled in when
  * there is one) and its message.
@@ -849,7 +896,6 @@ function DetailsForm({
       </Field>
       <Field label="Formup">
         <Select
-          size="sm"
           value={value.formup === null ? NO_FORMUP : String(value.formup)}
           options={options}
           onValueChange={(v) => onChange({ ...value, formup: v === NO_FORMUP ? null : Number(v) })}
@@ -857,7 +903,6 @@ function DetailsForm({
       </Field>
       <Field label="Comms" error={commsError(value)}>
         <Input
-          size="sm"
           value={value.comms}
           maxLength={PING_COMMS_MAX}
           placeholder="Op 1 or a link"
@@ -866,7 +911,6 @@ function DetailsForm({
       </Field>
       <Field label="Doctrine">
         <Input
-          size="sm"
           value={value.doctrine}
           maxLength={PING_DOCTRINE_MAX}
           onChange={(e) => onChange({ ...value, doctrine: e.target.value })}
@@ -965,15 +1009,23 @@ function Confirm({
   busy: boolean;
   error: string | null;
   onBack(): void;
-  onSend(level: AlertLevel, fields: PingFields | undefined): void;
+  onSend(level: AlertLevel, fields: PingFields | undefined, text: PingText | null): void;
   /** Picks the system on the map, keeping what was set here. */
-  onPickOnMap?(level: AlertLevel, fields: PingFields | undefined): void;
+  onPickOnMap?(level: AlertLevel, fields: PingFields | undefined, text: PingText | null): void;
 }) {
   const [level, setLevel] = useState<AlertLevel>(canStrategic ? preset.level : 'peacetime');
   const [details, setDetails] = useState(() => detailsOf(preset.fields));
+  // The title and message open for changes (this ping only); a field left as it was still follows
+  // the preset, so picking the system later still fills it in.
+  const [edit, setEdit] = useState<TextEdit | null>(null);
+  const changed = edit !== null && (edit.title !== null || edit.body !== null);
   const chosen = systems.find((s) => s.solarSystemId === system) ?? null;
   const alert = renderAlertPreset(preset, preset.requiresSystem ? chosen : null, level);
   const missing = preset.requiresSystem && chosen === null;
+  // What goes out: the changed fields, the rest as the preset writes them.
+  const text: PingText | null = changed
+    ? { title: edit.title ?? alert.title, body: edit.body ?? alert.body ?? '' }
+    : null;
   const options = useMemo(
     () =>
       systems.map((s) => ({
@@ -1000,7 +1052,19 @@ function Confirm({
                 <span className={styles.systemNone}>No system yet</span>
               )}
               {onPickOnMap && (
-                <Button size="sm" icon={<Crosshair />} onClick={() => onPickOnMap(level, fieldsOf(details))}>
+                <Button
+                  size="sm"
+                  icon={<Crosshair />}
+                  onClick={() =>
+                    onPickOnMap(
+                      level,
+                      fieldsOf(details),
+                      changed
+                        ? { title: edit.title ?? preset.title, body: edit.body ?? preset.message }
+                        : null,
+                    )
+                  }
+                >
                   Pick on map
                 </Button>
               )}
@@ -1016,16 +1080,52 @@ function Confirm({
             </Field>
           </div>
         )}
-        <div className={styles.preview} data-level={level}>
-          <span className={styles.previewTitle}>
-            {missing ? <WithPlace title={preset.title} /> : alert.title}
-          </span>
-          {alert.body && (
-            <span className={styles.previewBody}>
-              <WithPlace title={alert.body} />
+        {edit ? (
+          <>
+            <Field label="What">
+              <Input
+                value={edit.title ?? alert.title}
+                maxLength={80}
+                autoFocus
+                onChange={(e) => setEdit({ ...edit, title: e.target.value })}
+              />
+            </Field>
+            <Field label="Message" optional>
+              <Textarea
+                value={edit.body ?? alert.body ?? ''}
+                maxLength={500}
+                rows={3}
+                onChange={(e) => setEdit({ ...edit, body: e.target.value })}
+              />
+            </Field>
+          </>
+        ) : (
+          <div className={styles.preview}>
+            <span className={styles.previewTitle}>
+              <span className={styles.dot} data-level={level} aria-hidden />
+              <span>
+                {missing ? (
+                  <MissingPlace template={preset.title} append={!namesItsPlace(preset)} />
+                ) : (
+                  alert.title
+                )}
+              </span>
             </span>
-          )}
-        </div>
+            {preset.message && (
+              <span className={styles.previewBody}>
+                {missing ? <MissingPlace template={preset.message} /> : alert.body}
+              </span>
+            )}
+            <IconButton
+              size="sm"
+              label="Change the text"
+              tooltipSide="left"
+              icon={<Pencil />}
+              className={styles.previewEdit}
+              onClick={() => setEdit({ title: null, body: null })}
+            />
+          </div>
+        )}
         <DetailsForm value={details} onChange={setDetails} systems={systems} />
         <SendError error={error} />
       </div>
@@ -1034,9 +1134,9 @@ function Confirm({
           size="sm"
           variant="primary"
           icon={<Megaphone />}
-          disabled={missing || !!commsError(details)}
+          disabled={missing || !!commsError(details) || (text !== null && !text.title.trim())}
           loading={busy}
-          onClick={() => onSend(level, fieldsOf(details))}
+          onClick={() => onSend(level, fieldsOf(details), text)}
         >
           Ping
         </Button>
