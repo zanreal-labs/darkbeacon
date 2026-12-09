@@ -1,4 +1,10 @@
-import { sameValue, type ChangeReverter, type RevertContext, type StoredEvent } from '@darkbeacon/audit';
+import {
+  sameValue,
+  type ChangeReverter,
+  type Companions,
+  type RevertContext,
+  type StoredEvent,
+} from '@darkbeacon/audit';
 import { ConflictError, type Actor } from '@darkbeacon/core';
 import type {
   BookmarkNumberUseCases,
@@ -98,6 +104,13 @@ export class MappingReverter implements ChangeReverter {
     private readonly uc: MappingUseCaseSet,
   ) {}
 
+  /** A system's removal took its connections with it: reverting it brings them back too. */
+  companions({ event }: StoredEvent): Companions | null {
+    if (event.type !== 'system.removed') return null;
+    const { solarSystemId } = event.data as { solarSystemId: number };
+    return { types: ['connection.removed'], ref: `system:${solarSystemId}` };
+  }
+
   async revert(
     actor: Actor,
     mapId: string,
@@ -167,20 +180,21 @@ export class MappingReverter implements ChangeReverter {
         return;
       }
       case 'connection.removed': {
-        const before = removed as Partial<ConnectionDto> | null;
+        const before = removed as
+          (Partial<ConnectionDto> & { addedAt?: number; signatureIds?: string[] }) | null;
         if (!before?.source || !before.target)
           throw new ConflictError('Nothing is known about that connection');
-        if (await this.ports.connections.findBetween(mapId, before.source, before.target))
-          throw new ConflictError('Those systems are connected again');
-        const added = await this.uc.connections.add(actor, mapId, {
+        const { id } = event.data as { id: string };
+        // Back as it was: the same id, states, lifetime mark, bookmark number, its passages and
+        // the signatures that led through it.
+        const back = await this.uc.connections.restore(actor, mapId, {
+          ...before,
+          id: before.id ?? id,
           source: before.source,
           target: before.target,
-          ...(before.type ? { type: before.type } : {}),
+          createdAt: before.addedAt ?? event.occurredAt,
         });
-        const restore = connectionBackPatch(pick(before, CONNECTION_FIELDS));
-        await this.uc.connections.update(actor, mapId, added.id, restore);
-        const { id } = event.data as { id: string };
-        context?.connectionIds.set(id, added.id);
+        context?.connectionIds.set(id, back.id);
         return;
       }
       case 'signature.added': {
@@ -315,13 +329,4 @@ function connectionBackPatch(values: Record<string, unknown>): UpdateConnectionR
     out.lifetime = lifetime?.mark ?? null;
   }
   return out as UpdateConnectionRequest;
-}
-
-function pick<T extends object, K extends keyof T>(
-  value: Partial<T>,
-  keys: readonly K[],
-): Partial<Pick<T, K>> {
-  const out: Partial<Pick<T, K>> = {};
-  for (const key of keys) if (value[key] !== undefined) out[key] = value[key];
-  return out;
 }

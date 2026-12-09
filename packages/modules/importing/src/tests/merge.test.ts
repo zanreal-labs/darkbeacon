@@ -6,7 +6,9 @@ import {
   decideConnection,
   decideSignature,
   decideSystem,
+  ownership,
   removedHere,
+  type SignatureWrite,
 } from '../domain/decide.js';
 import { mergeFields } from '../domain/merge.js';
 import { translate } from '../domain/translate.js';
@@ -104,6 +106,20 @@ describe('merging field by field', () => {
     ).toEqual({ notes: 'Updated\nplus mine' });
   });
 
+  it('keeps the map value where both sides changed a field, however new Wanderer is', () => {
+    const base: Note = { name: 'A', notes: 'Imported', tags: [] };
+    const { patch, conflicts } = merge({
+      base,
+      here: { ...base, name: 'Mine' },
+      wanderer: { ...base, name: 'Theirs', tags: ['x'] },
+      hereAt: 1,
+      wandererAt: 999,
+      hereWins: true,
+    });
+    expect(patch).toEqual({ tags: ['x'] });
+    expect(conflicts).toEqual([expect.objectContaining({ field: 'name', keeps: 'here' })]);
+  });
+
   it('protects fields with a reason', () => {
     const { patch, conflicts } = merge({
       here: { name: 'Here', notes: '', tags: [] },
@@ -159,31 +175,59 @@ describe('import decisions', () => {
     expect(decision.write).not.toHaveProperty('tag');
   });
 
-  it('merges into a system here: blanks filled, locks respected, notes and labels joined', () => {
-    const decision = decideSystem(planned, here, null, labelIds, { removeMissing: false }, systemLabelIds);
-    expect(decision.action).toBe('update');
-    expect(decision.write.customName).toBe('Home sweet home');
-    expect(decision.write.status).toBe('home');
-    expect(decision.write.position).toBeUndefined();
-    expect(decision.write).not.toHaveProperty('tag'); // never written
-    expect(decision.write.customLabel).toBe('Staging'); // a blank here is filled
-    expect(decision.write.systemLabelIds).toEqual(['sl-B', 'sl-a', 'sl-1']);
-    expect(decision.write.description?.startsWith('Our notes\n\nOur home.')).toBe(true);
-    expect(decision.write.labelIds).toEqual(['id-Other', 'id-HQ']);
-    expect(decision.conflicts.find((c) => c.field === 'position')?.why).toBe('The system is locked here');
+  it('leaves a system made on the map as it is, listing where Wanderer differs', () => {
+    for (const removeMissing of [false, true]) {
+      const decision = decideSystem(planned, here, null, labelIds, { removeMissing }, systemLabelIds);
+      expect(decision).toMatchObject({ action: 'unchanged', write: {}, origin: 'native' });
+      // Wanderer's values are kept as the base all the same.
+      expect(decision.written.customName).toBe('Home sweet home');
+      expect(decision.conflicts.map((c) => c.field)).toEqual(
+        expect.arrayContaining(['customName', 'status', 'description', 'customLabel']),
+      );
+      expect(decision.conflicts.every((c) => c.keeps === 'here')).toBe(true);
+      // Where it stands is the map's layout, not a disagreement.
+      expect(decision.conflicts.some((c) => c.field === 'position')).toBe(false);
+    }
   });
 
-  it('hides a system Wanderer took off its map only when removals are asked for', () => {
+  it("merges a system it created: Wanderer's changes taken, the map's value wins where both changed", () => {
+    const base = decideSystem(
+      planned,
+      undefined,
+      null,
+      labelIds,
+      { removeMissing: false },
+      systemLabelIds,
+    ).written;
+    const mine: MapSystemDto = { ...here, ...base, locked: false, customLabel: 'Ours', updatedAt: 5_000 };
+    const changed = {
+      ...planned,
+      fields: { ...planned.fields, customName: 'Renamed in Wanderer', customLabel: 'Theirs' },
+    };
+    const decision = decideSystem(
+      changed,
+      mine,
+      base,
+      labelIds,
+      { removeMissing: true, importedAt: 4_000, owner: 'imported' },
+      systemLabelIds,
+    );
+    expect(decision.origin).toBe('created');
+    expect(decision.write).toEqual({ customName: 'Renamed in Wanderer' });
+    expect(decision.conflicts).toEqual([
+      expect.objectContaining({ field: 'customLabel', here: 'Ours', keeps: 'here' }),
+    ]);
+  });
+
+  it('hides a system it created and Wanderer took off its map, only when removals are asked for', () => {
     const hidden = { ...planned, fields: { ...planned.fields, visible: false } };
-    const shown = { ...here, locked: false };
-    expect(
-      decideSystem(hidden, shown, null, labelIds, { removeMissing: false }).write.visible,
-    ).toBeUndefined();
     const base = decideSystem(planned, undefined, null, labelIds, { removeMissing: false }).written;
-    expect(
-      decideSystem(hidden, { ...shown, ...base, updatedAt: 0 }, base, labelIds, { removeMissing: true }).write
-        .visible,
-    ).toBe(false);
+    const shown = { ...here, ...base, locked: false, updatedAt: 0 };
+    const decide = (removeMissing: boolean) =>
+      decideSystem(hidden, shown, base, labelIds, { removeMissing, importedAt: 1, owner: 'imported' }).write
+        .visible;
+    expect(decide(false)).toBeUndefined();
+    expect(decide(true)).toBe(false);
   });
 
   it('hides a system Wanderer hid while an earlier pull kept it shown, unless changed here since', () => {
@@ -192,7 +236,8 @@ describe('import decisions', () => {
     // The base already says hidden: an earlier pull without removals kept it shown here.
     const base = decideSystem(hidden, undefined, null, labelIds, { removeMissing: false }).written;
     const decide = (system: MapSystemDto, importedAt: number | null, removeMissing = true) =>
-      decideSystem(hidden, system, base, labelIds, { removeMissing, importedAt }).write.visible;
+      decideSystem(hidden, system, base, labelIds, { removeMissing, importedAt, owner: 'imported' }).write
+        .visible;
     expect(decide(shown, 2_000)).toBe(false);
     // Removals off, never pulled into it, locked, or shown again here after that pull: kept.
     expect(decide(shown, 2_000, false)).toBeUndefined();
@@ -201,8 +246,63 @@ describe('import decisions', () => {
     expect(decide({ ...shown, updatedAt: 3_000 }, 2_000)).toBeUndefined();
   });
 
-  it('marks a connection end of life from Wanderer but never clears a mark made here', () => {
+  it('never hides a system made on the map, nor one linked before origins were kept', () => {
+    const hidden = { ...planned, fields: { ...planned.fields, visible: false } };
+    const base = decideSystem(hidden, undefined, null, labelIds, { removeMissing: false }).written;
+    const shown = { ...here, locked: false, updatedAt: 1_000 };
+    for (const owner of ['native', 'legacy'] as const) {
+      const decision = decideSystem(hidden, shown, base, labelIds, {
+        removeMissing: true,
+        importedAt: 2_000,
+        owner,
+      });
+      expect(decision.write.visible).toBeUndefined();
+      expect(decision.origin).toBe(owner === 'native' ? 'native' : null);
+    }
+  });
+
+  it('a system it hid and someone put back on the map is the map own from then on', () => {
+    const hidden = { ...planned, fields: { ...planned.fields, visible: false } };
+    const base = decideSystem(hidden, undefined, null, labelIds, { removeMissing: false }).written;
+    // Added again here (a jump, by hand) after the import last wrote it.
+    const back = { ...here, ...base, visible: true, locked: false, updatedAt: 3_000 };
+    // Wanderer meanwhile changed its notes: nothing is written, and it is never hidden again.
+    const edited = { ...hidden, fields: { ...hidden.fields, description: 'Changed in Wanderer' } };
+    const decision = decideSystem(edited, back, base, labelIds, {
+      removeMissing: true,
+      importedAt: 2_000,
+      owner: 'imported',
+    });
+    expect(decision).toMatchObject({ action: 'unchanged', write: {}, origin: 'native' });
+  });
+
+  it('shows a system that is not on the map, unless it was taken off here while Wanderer showed it', () => {
+    const off = { ...here, visible: false, locked: false, description: 'Old notes' };
+    const decision = decideSystem(planned, off, null, labelIds, { removeMissing: false }, systemLabelIds);
+    expect(decision.origin).toBe('created');
+    expect(decision.write).toMatchObject({ visible: true, position: planned.fields.position });
+    // What the hidden record kept stays.
+    expect(decision.write.description).toBeUndefined();
+    const base = decideSystem(planned, undefined, null, labelIds, { removeMissing: false }).written;
+    expect(decideSystem(planned, off, base, labelIds, { removeMissing: false, owner: 'native' }).action).toBe(
+      'unchanged',
+    );
+  });
+
+  it('tells whose an object is from its link', () => {
+    expect(ownership(undefined, 'a')).toBe('native');
+    expect(ownership({ localId: 'a', origin: 'created' }, 'a')).toBe('imported');
+    // Another record at the same place (a connection drawn again here): the map's.
+    expect(ownership({ localId: 'a', origin: 'created' }, 'b')).toBe('native');
+    expect(ownership({ localId: 'a', origin: 'native' }, 'a')).toBe('native');
+    expect(ownership({ localId: 'a', origin: null }, 'a')).toBe('legacy');
+    expect(ownership({ localId: 'a' }, 'a')).toBe('legacy');
+  });
+
+  it('marks a connection it created end of life from Wanderer but never clears a mark made here', () => {
     const eol = plan.connections.find((c) => c.fields.timeStatus === 'eol')!;
+    const normal = { ...eol, fields: { ...eol.fields, timeStatus: 'normal' as const, eolAt: null } };
+    const base = decideConnection(normal, undefined, null).written;
     const fresh: ConnectionDto = {
       id: 'c',
       mapId: 'm',
@@ -211,7 +311,7 @@ describe('import decisions', () => {
       type: 'wormhole',
       timeStatus: 'normal',
       massStatus: 'fresh',
-      shipSize: 'large',
+      shipSize: normal.fields.shipSize,
       massSaved: false,
       dangerous: false,
       bubbled: 'none',
@@ -220,16 +320,23 @@ describe('import decisions', () => {
       createdAt: 1,
       updatedAt: Date.parse('2026-10-12T12:00:00Z'),
     };
-    const decision = decideConnection(eol, fresh, null);
+    const decision = decideConnection(eol, fresh, base, 'imported');
     expect(decision.write).toMatchObject({ timeStatus: 'eol', eolAt: eol.fields.eolAt });
-    const normal = { ...eol, fields: { ...eol.fields, timeStatus: 'normal' as const, eolAt: null } };
     expect(
-      decideConnection(normal, { ...fresh, timeStatus: 'eol', eolAt: 5 }, null).write.timeStatus,
+      decideConnection(normal, { ...fresh, timeStatus: 'eol', eolAt: 5 }, base, 'imported').write.timeStatus,
     ).toBeUndefined();
+    // Drawn on the map: Wanderer's EOL is listed, not written.
+    const native = decideConnection(eol, fresh, null);
+    expect(native).toMatchObject({ action: 'unchanged', write: {}, origin: 'native' });
+    expect(native.conflicts).toEqual(
+      expect.arrayContaining([expect.objectContaining({ field: 'timeStatus', keeps: 'here' })]),
+    );
+    expect(native.conflicts.every((c) => c.keeps === 'here')).toBe(true);
   });
 
-  it('keeps a link made here and joins signature notes', () => {
+  it('merges a signature it created: notes joined, a link made here kept', () => {
     const sig = plan.signatures.find((s) => s.eveId === 'DEF-456')!;
+    const base: SignatureWrite = { ...sig.fields, group: 'unknown', name: null, description: '' };
     const mine: SignatureDto = {
       id: 's',
       mapId: 'm',
@@ -243,12 +350,15 @@ describe('import decisions', () => {
       createdAt: 1,
       updatedAt: 2,
     };
-    const decision = decideSignature(sig, mine, null, null);
+    const decision = decideSignature(sig, mine, base, null, 'imported');
     expect(decision.write).toEqual({
       group: 'relic',
       name: 'Forgotten Perimeter Coronation Platform',
       description: 'Ran it\n\nHacked half',
     });
+    // Scanned on the map: left as it is.
+    expect(decideSignature(sig, mine, null, null)).toMatchObject({ action: 'unchanged', origin: 'native' });
+    expect(decideSignature(sig, mine, base, null, 'native').write).toEqual({});
   });
 
   it('adds missing access rules, follows rules it added, keeps the map own ones', () => {

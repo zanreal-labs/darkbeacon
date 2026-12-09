@@ -288,23 +288,39 @@ export class SystemUseCases extends MappingUseCases {
 
 /**
  * Deletes a connection and unlinks the signatures pointing at it. Signatures in hidden systems
- * change silently, so nothing is published about them.
+ * change silently, so nothing is published about them. Its passages are set aside, and the
+ * removed snapshot names the signatures that led through it, so a revert puts all of it back.
  */
 export async function removeConnection(
   ports: MappingPorts,
   events: EventBatch,
   connection: Connection,
 ): Promise<void> {
-  await ports.connections.delete(connection.mapId, connection.id);
   const now = ports.clock.now();
+  await ports.passages.setAside(connection.mapId, connection.id, now);
+  await ports.connections.delete(connection.mapId, connection.id);
+  const linked: string[] = [];
   for (const solarSystemId of [connection.source, connection.target]) {
     const system = await ports.systems.find(connection.mapId, solarSystemId);
     for (const signature of await ports.signatures.listForSystem(connection.mapId, solarSystemId)) {
       if (signature.connectionId !== connection.id) continue;
+      linked.push(signature.id);
       const next = { ...signature, connectionId: null, updatedAt: now };
       await ports.signatures.update(next);
       if (system?.visible) events.add('signature.updated', next, signature);
     }
   }
-  events.add('connection.removed', { id: connection.id }, connection);
+  const before: RemovedConnection = {
+    ...connection,
+    // The history leaves record times out of snapshots; when it was drawn counts for its lifetime.
+    addedAt: connection.createdAt,
+    ...(linked.length > 0 ? { signatureIds: linked } : {}),
+  };
+  events.add('connection.removed', { id: connection.id }, before);
 }
+
+/**
+ * A removed connection as its history keeps it: when it was drawn (`addedAt`) and the signatures
+ * that led through it.
+ */
+export type RemovedConnection = Connection & { addedAt: number; signatureIds?: string[] };

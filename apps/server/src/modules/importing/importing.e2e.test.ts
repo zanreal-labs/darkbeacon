@@ -8,18 +8,20 @@ import {
   DEFAULT_TAGS,
   type AuditPageDto,
   type CommentDto,
+  type ConnectionDto,
   type HubsDto,
   type ImportJobDto,
   type ImportPlanDto,
   type ImportSyncDto,
   type MapSnapshot,
   type MeDto,
+  type SignatureDto,
   type StreamSnapshotDto,
   type StructureDto,
   type WandererTestResultDto,
   type WebhookDto,
 } from '@darkbeacon/shared';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FakeNetwork } from '../../adapters/identity/fake-network.js';
 import { createApp } from '../../app.js';
 import { parseEnv } from '../../config/config.js';
@@ -843,6 +845,215 @@ describeEachDialect('imports from Wanderer over HTTP', (t) => {
     await sweep();
     expect(await map.tombstone('31002531:PKM-342')).toEqual(tombstone);
   }, 60_000);
+
+  describe('provenance: an import only changes and removes what it created', () => {
+    const HOME = 31002531;
+    const C2 = 31000399;
+    const C1 = 31000220;
+    const DEAD_END = 31002385; // hidden in Wanderer
+    const J000327 = 31002586; // reached from the C1 only
+    const AMARR = 30002187; // not in Wanderer at all
+
+    /** Due now, pulled and finished; returns the pull's job. */
+    const pullSync = async (mapId: string) => {
+      const deps = app.get<ImportingDeps>(IMPORTING_DEPS);
+      const sync = await owner.json<ImportSyncDto>(`/api/maps/${mapId}/import-sync`);
+      await deps.syncs.update({ ...(await deps.syncs.find(sync.id))!, nextRunAt: 0 });
+      expect(await app.get(SyncScheduler).tick()).toBe(1);
+      await drain();
+      const pulled = await owner.json<ImportSyncDto>(`/api/maps/${mapId}/import-sync`);
+      expect(pulled.lastError).toBeNull();
+      return owner.json<ImportJobDto>(`/api/imports/${pulled.lastJobId}`);
+    };
+    const wSystem = (id: number) => wanderer.map.systems.find((s) => s.solar_system_id === id)!;
+    const shown = (state: Required<MapSnapshot>, id: number) =>
+      state.systems.find((s) => s.solarSystemId === id)?.visible === true;
+    const joins = (c: ConnectionDto, a: number, b: number) =>
+      (c.source === a && c.target === b) || (c.source === b && c.target === a);
+    const importedAt = async (mapId: string, kind: string, externalId: string) => {
+      const row = await t.db
+        .db<{ import_link: { map_id: string; kind: string; external_id: string; imported_at: number } }>()
+        .selectFrom('import_link')
+        .select('imported_at')
+        .where('map_id', '=', mapId)
+        .where('kind', '=', kind)
+        .where('external_id', '=', externalId)
+        .executeTakeFirstOrThrow();
+      return Number(row.imported_at);
+    };
+
+    it('an import next to systems made on the map changes and removes none of them', async () => {
+      await allowPrivate();
+      const map = await owner.json<{ id: string }>('/api/maps', { method: 'POST', json: { name: 'Ours' } });
+      const m = `/api/maps/${map.id}`;
+      // Made here: home with our notes, a hole to the C2, a site scanned here, and a system that
+      // Wanderer has taken off its map (as J105951 was).
+      for (const [id, x] of [
+        [HOME, 0],
+        [C2, 300],
+        [DEAD_END, 600],
+      ] as const)
+        await owner.json(`${m}/systems`, {
+          method: 'POST',
+          json: { solarSystemId: id, position: { x, y: 0 } },
+        });
+      await owner.json(`${m}/systems/${HOME}`, { method: 'PATCH', json: { description: 'Our notes' } });
+      await owner.json(`${m}/systems/${DEAD_END}`, {
+        method: 'PATCH',
+        json: { description: 'Static to us' },
+      });
+      const hole = await owner.json<ConnectionDto>(`${m}/connections`, {
+        method: 'POST',
+        json: { source: HOME, target: C2 },
+      });
+      await owner.json(`${m}/connections/${hole.id}`, { method: 'PATCH', json: { massStatus: 'critical' } });
+      const site = await owner.json<SignatureDto>(`${m}/systems/${HOME}/signatures`, {
+        method: 'POST',
+        json: { eveId: 'PKM-342', group: 'relic', description: 'Ours, run it' },
+      });
+      const before = await snapshot(owner, map.id);
+      const ours = (state: Required<MapSnapshot>) => {
+        const system = (id: number) => {
+          const s = state.systems.find((x) => x.solarSystemId === id)!;
+          const { updatedAt: _u, ...rest } = s;
+          return rest;
+        };
+        const c = state.connections.find((x) => x.id === hole.id)!;
+        return {
+          home: system(HOME),
+          c2: system(C2),
+          dead: system(DEAD_END),
+          hole: { type: c.type, massStatus: c.massStatus, timeStatus: c.timeStatus, shipSize: c.shipSize },
+          site: state.signatures.find((g) => g.id === site.id),
+        };
+      };
+
+      const preview = await owner.json<ImportJobDto>('/api/imports/wanderer', {
+        method: 'POST',
+        json: source(),
+      });
+      const plan = await owner.json<ImportPlanDto>(`/api/imports/${preview.id}/plan`, {
+        method: 'POST',
+        json: { mode: 'merge', mapId: map.id, removeMissing: true },
+      });
+      // The preview says the map keeps its own values.
+      expect(plan.conflicts.filter((c) => c.kind === 'system' && c.keeps === 'wanderer')).toEqual([]);
+      await owner.json(`/api/imports/${preview.id}/start`, {
+        method: 'POST',
+        json: { mode: 'merge', mapId: map.id, removeMissing: true, keepSyncing: { intervalMinutes: 5 } },
+      });
+      await drain();
+      expect((await owner.json<ImportJobDto>(`/api/imports/${preview.id}`)).status).toBe('done');
+      await owner.json(`${m}/import-sync`, { method: 'PATCH', json: { removeMissing: true } });
+      let after = await snapshot(owner, map.id);
+      expect(ours(after)).toEqual(ours(before));
+      expect(shown(after, DEAD_END)).toBe(true);
+      // What Wanderer has besides came over.
+      expect(after.systems.filter((s) => s.visible).length).toBeGreaterThan(3);
+
+      // In Wanderer: the hole and the site gone, home renamed and its notes rewritten.
+      const now = new Date(Date.now() + 60_000).toISOString();
+      wanderer.map.connections.splice(
+        wanderer.map.connections.findIndex(
+          (c) => c.solar_system_source === HOME && c.solar_system_target === C2,
+        ),
+        1,
+      );
+      const pkm = wanderer.map.signatures.find((g) => g.eve_id === 'PKM-342')!;
+      Object.assign(pkm, { deleted: true, updated_at: now });
+      Object.assign(wSystem(HOME), { custom_name: 'Renamed there', description: 'Theirs', updated_at: now });
+      for (let i = 0; i < 2; i++) await pullSync(map.id);
+      after = await snapshot(owner, map.id);
+      expect(ours(after)).toEqual(ours(before));
+      expect(shown(after, DEAD_END)).toBe(true);
+    }, 60_000);
+
+    it('a pull removes only what the import created, as one action, and never what was put back here', async () => {
+      await allowPrivate();
+      const job = await importNew(owner, { keepSyncing: { intervalMinutes: 5 } });
+      const mapId = job.mapId!;
+      const m = `/api/maps/${mapId}`;
+      await owner.json(`${m}/import-sync`, { method: 'PATCH', json: { removeMissing: true } });
+      // A pull that changes nothing does not move what the import last wrote.
+      const homeAt = await importedAt(mapId, 'system', String(HOME));
+      await pullSync(mapId);
+      expect(await importedAt(mapId, 'system', String(HOME))).toBe(homeAt);
+
+      // Made here: Amarr, reached from the C2.
+      await owner.json(`${m}/systems`, { method: 'POST', json: { solarSystemId: AMARR } });
+      const mine = await owner.json<ConnectionDto>(`${m}/connections`, {
+        method: 'POST',
+        json: { source: C2, target: AMARR },
+      });
+      // In Wanderer: J000327 taken off the map, the hole from the C2 to the C1 gone.
+      const now = () => new Date(Date.now() + 60_000).toISOString();
+      Object.assign(wSystem(J000327), { visible: false, updated_at: now() });
+      wanderer.map.connections.splice(
+        wanderer.map.connections.findIndex(
+          (c) => c.solar_system_source === C2 && c.solar_system_target === C1,
+        ),
+        1,
+      );
+      const pull = await pullSync(mapId);
+      expect(pull.outcome.connections!.removed).toBe(1);
+      let state = await snapshot(owner, mapId);
+      expect(shown(state, J000327)).toBe(false);
+      expect(state.connections.some((c) => joins(c, C2, C1))).toBe(false);
+      expect(shown(state, AMARR)).toBe(true);
+      expect(state.connections.find((c) => c.id === mine.id)).toBeDefined();
+
+      // Every removal of that pull is one action (undone at once), recorded as the import.
+      const rows = await t.db
+        .db<{ event_log: { stream: string; type: string; audit: string | null } }>()
+        .selectFrom('event_log')
+        .select(['type', 'audit'])
+        .where('stream', '=', `map:${mapId}`)
+        .where('type', 'in', ['system.removed', 'connection.removed'])
+        .execute();
+      const audits = rows.map((r) => JSON.parse(r.audit!) as { action?: string; channel: { id: string } });
+      expect(rows.length).toBeGreaterThanOrEqual(3);
+      expect(audits.every((a) => a.channel.id.startsWith('wanderer:'))).toBe(true);
+      expect(new Set(audits.map((a) => a.action)).size).toBe(1);
+      expect(audits[0]!.action).toBeTruthy();
+
+      // A pilot puts J000327 back on the map: it is the map's own from then on, through pulls
+      // that change nothing and pulls where Wanderer edits its hidden row.
+      await owner.json(`${m}/systems`, { method: 'POST', json: { solarSystemId: J000327 } });
+      await owner.json(`${m}/connections`, { method: 'POST', json: { source: C1, target: J000327 } });
+      await pullSync(mapId);
+      await pullSync(mapId);
+      Object.assign(wSystem(J000327), { description: 'Edited there while hidden', updated_at: now() });
+      await pullSync(mapId);
+      await pullSync(mapId);
+      state = await snapshot(owner, mapId);
+      expect(shown(state, J000327)).toBe(true);
+      expect(state.systems.find((s) => s.solarSystemId === J000327)!.description).not.toContain(
+        'Edited there while hidden',
+      );
+      expect(state.connections.some((c) => joins(c, C1, J000327))).toBe(true);
+    }, 60_000);
+
+    it("keeps what was changed here where Wanderer changed it too, and takes Wanderer's other changes", async () => {
+      await allowPrivate();
+      const job = await importNew(owner, { keepSyncing: { intervalMinutes: 5 } });
+      const mapId = job.mapId!;
+      await owner.json(`/api/maps/${mapId}/systems/${C2}`, {
+        method: 'PATCH',
+        json: { temporaryName: 'ours' },
+      });
+      // Changed later in Wanderer: newer, but the map's own change still wins.
+      Object.assign(wSystem(C2), {
+        temporary_name: 'theirs',
+        description: 'Fresh notes from Wanderer',
+        updated_at: new Date(Date.now() + 60_000).toISOString(),
+      });
+      const pull = await pullSync(mapId);
+      expect(pull.outcome.systems).toMatchObject({ updated: 1 });
+      const c2 = (await snapshot(owner, mapId)).systems.find((s) => s.solarSystemId === C2)!;
+      expect(c2.temporaryName).toBe('ours');
+      expect(c2.description).toContain('Fresh notes from Wanderer');
+    }, 60_000);
+  });
 
   it('cancels a staged import, which cannot start then', async () => {
     await allowPrivate();

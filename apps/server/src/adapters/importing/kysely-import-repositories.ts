@@ -49,6 +49,7 @@ export interface ImportTables {
     written: string;
     extra: string | null;
     imported_at: number;
+    origin: string | null;
   };
   import_sync: {
     id: string;
@@ -209,6 +210,7 @@ export class KyselyImportLinkRepository implements ImportLinkRepository {
       written: json.decode(row.written),
       extra: json.decode(row.extra),
       importedAt: Number(row.imported_at),
+      origin: row.origin === 'created' || row.origin === 'native' ? row.origin : null,
     }));
   }
 
@@ -222,6 +224,7 @@ export class KyselyImportLinkRepository implements ImportLinkRepository {
       written: json.encode(link.written ?? null),
       extra: link.extra === null || link.extra === undefined ? null : json.encode(link.extra),
       imported_at: link.importedAt,
+      origin: link.origin ?? null,
     };
     await this.db
       .insertInto('import_link')
@@ -232,6 +235,7 @@ export class KyselyImportLinkRepository implements ImportLinkRepository {
           written: values.written,
           extra: values.extra,
           imported_at: values.imported_at,
+          origin: values.origin,
         }),
       )
       .execute();

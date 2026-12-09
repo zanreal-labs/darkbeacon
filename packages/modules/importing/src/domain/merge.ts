@@ -6,7 +6,8 @@
  * field both sides changed goes to the newer side. Without a base (first import into an existing
  * map): blanks here are filled, blanks in Wanderer change nothing, and differing values go to the
  * newer side. Notes are never lost: when both sides wrote different notes, Wanderer's are added
- * below the ones here. Nothing is ever removed by a merge.
+ * below the ones here. Nothing is ever removed by a merge. With `hereWins` a field both sides
+ * changed keeps the map's value, whichever is newer: what people wrote here is never overwritten.
  */
 
 export interface FieldConflict {
@@ -33,6 +34,8 @@ export interface MergeInput<T extends object> {
   protect?: Partial<Record<keyof T & string, string>>;
   /** Whether a value counts as empty (fill it from the other side). */
   blank?: (field: keyof T & string, value: unknown) => boolean;
+  /** A field both sides changed keeps the map's value (notes are still joined). */
+  hereWins?: boolean;
 }
 
 export interface MergeResult<T> {
@@ -120,7 +123,15 @@ export function mergeFields<T extends object>(input: MergeInput<T>): MergeResult
       }
       continue;
     }
-    if (newer === 'wanderer') take(newerWhy);
+    if (input.hereWins)
+      conflicts.push({
+        field,
+        here: h,
+        wanderer: w,
+        keeps: 'here',
+        why: 'Changed on this map; it keeps its value',
+      });
+    else if (newer === 'wanderer') take(newerWhy);
     else conflicts.push({ field, here: h, wanderer: w, keeps: 'here', why: newerWhy });
   }
   return { patch, conflicts };

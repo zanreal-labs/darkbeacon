@@ -105,8 +105,23 @@ export class AuditTrail {
     if (!reverter || !stored.audit) throw new ValidationError('This change cannot be reverted');
     if ((await this.deps.store.revertsOf([eventId])).has(eventId))
       throw new ConflictError('This change was already reverted');
-    await this.deps.scope.run({ revertOf: eventId }, () => reverter.revert(actor!, mapId, stored));
-    const written = await this.deps.store.writtenBy(eventId);
+    const companions = await this.companionsOf(reverter, stored);
+    const context: RevertContext = { connectionIds: new Map() };
+    await this.deps.scope.run({ revertOf: eventId }, () => reverter.revert(actor!, mapId, stored, context));
+    // What went with it comes back with it, each recorded as the revert of its own change; one
+    // that changed since (connected again meanwhile) stays as it is now.
+    const reverted = [eventId];
+    for (const companion of companions) {
+      try {
+        await this.deps.scope.run({ revertOf: companion.event.id }, () =>
+          this.reverters.get(companion.event.type)!.revert(actor!, mapId, companion, context),
+        );
+        reverted.push(companion.event.id);
+      } catch (error) {
+        if (!(error instanceof DomainError) || error.code === 'unauthenticated') throw error;
+      }
+    }
+    const written = (await Promise.all(reverted.map((id) => this.deps.store.writtenBy(id)))).flat();
     if (written.length === 0) throw new ConflictError('Nothing to revert: it already looks like before');
     const showOrigin = await this.mapView(actor, mapId);
     return {
@@ -115,6 +130,31 @@ export class AuditTrail {
         toEntry(s, { showOrigin, revertible: this.canRevert(s.event.type), revertedBy: null }),
       ),
     };
+  }
+
+  /**
+   * The changes recorded with `stored` that its revert brings back too (see
+   * `ChangeReverter.companions`): written in the same change (same time) just before it, not
+   * reverted yet, oldest first.
+   */
+  private async companionsOf(reverter: ChangeReverter, stored: StoredEvent): Promise<StoredEvent[]> {
+    const wanted = reverter.companions?.(stored);
+    if (!wanted) return [];
+    const { event } = stored;
+    const found = (
+      await this.deps.store.page(
+        {
+          scopes: [{ stream: event.stream }],
+          types: wanted.types,
+          refs: [wanted.ref],
+          since: event.occurredAt,
+        },
+        { occurredAt: event.occurredAt, seq: event.seq, stream: event.stream },
+        ACTION_LIMIT,
+      )
+    ).filter((s) => s.event.occurredAt === event.occurredAt && s.audit && this.canRevert(s.event.type));
+    const reverted = await this.deps.store.revertsOf(found.map((s) => s.event.id));
+    return found.filter((s) => !reverted.has(s.event.id)).reverse();
   }
 
   /**

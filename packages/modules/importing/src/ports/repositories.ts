@@ -8,6 +8,7 @@ import type {
   ImportReportLineDto,
   ImportSourceDto,
 } from '@darkbeacon/shared';
+import type { LinkOrigin } from '../domain/decide.js';
 import type { WandererMapDump } from '../domain/wanderer.js';
 
 /** How a started import runs. */
@@ -78,7 +79,16 @@ export interface ImportLinkRecord {
   written: unknown;
   /** Wanderer's fields with no Darkbeacon equivalent (`importedExtra`), or null. */
   extra: unknown;
+  /**
+   * When the import last wrote the object here (systems, connections and signatures: only a
+   * pull that changed it moves it; a pull that changed nothing leaves it).
+   */
   importedAt: number;
+  /**
+   * Whether the import created the object (`created`) or found it on the map (`native`); null on
+   * links from before this was kept. Only what the import created is ever removed by it.
+   */
+  origin?: LinkOrigin | null;
 }
 
 export interface ImportLinkRepository {

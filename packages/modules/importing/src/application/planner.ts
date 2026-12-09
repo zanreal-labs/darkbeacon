@@ -14,6 +14,7 @@ import {
   decideConnection,
   decideSignature,
   decideSystem,
+  ownership,
   removedHere,
   type ConnectionWrite,
   type SignatureTombstone,
@@ -158,13 +159,18 @@ export function assess(
   const systems = new Map(state.systems.map((s) => [s.solarSystemId, s]));
   const visibleAfter = new Set(state.systems.filter((s) => s.visible).map((s) => s.solarSystemId));
   for (const planned of plan.systems) {
-    const base = links.get('system', planned.key)?.written as SystemWrite | undefined;
+    const link = links.get('system', planned.key);
+    const current = systems.get(planned.solarSystemId);
     const decision = decideSystem(
       planned,
-      systems.get(planned.solarSystemId),
-      base ?? null,
+      current,
+      (link?.written as SystemWrite | undefined) ?? null,
       labelIds,
-      options,
+      {
+        ...options,
+        importedAt: link?.importedAt ?? null,
+        owner: ownership(link, current ? String(current.solarSystemId) : undefined),
+      },
       systemLabelIds,
     );
     count(outcome.systems!, decision.action);
@@ -181,8 +187,14 @@ export function assess(
       outcome.connections!.skipped++;
       continue;
     }
-    const base = links.get('connection', planned.key)?.written as ConnectionWrite | undefined;
-    const decision = decideConnection(planned, connections.get(planned.key), base ?? null);
+    const link = links.get('connection', planned.key);
+    const current = connections.get(planned.key);
+    const decision = decideConnection(
+      planned,
+      current,
+      (link?.written as ConnectionWrite | undefined) ?? null,
+      ownership(link, current?.id),
+    );
     count(outcome.connections!, decision.action);
     linkedPairs.add(planned.key);
     for (const c of decision.conflicts) conflicts.push(conflict('connection', planned.name, c, labelName));
@@ -206,8 +218,15 @@ export function assess(
       : planned.leadsTo !== null
         ? (connections.get(pairKey(planned.solarSystemId, planned.leadsTo))?.id ?? null)
         : null;
-    const base = links.get('signature', planned.key)?.written as SignatureWrite | undefined;
-    const decision = decideSignature(planned, signatures.get(planned.key), base ?? null, connectionId);
+    const link = links.get('signature', planned.key);
+    const current = signatures.get(planned.key);
+    const decision = decideSignature(
+      planned,
+      current,
+      (link?.written as SignatureWrite | undefined) ?? null,
+      connectionId,
+      ownership(link, current?.id),
+    );
     count(outcome.signatures!, decision.action);
     for (const c of decision.conflicts) conflicts.push(conflict('signature', planned.name, c, labelName));
   }
@@ -253,8 +272,10 @@ export function assess(
       signature: new Set(plan.signatures.map((s) => s.key)),
     };
     for (const kind of ['system', 'connection', 'signature'] as const) {
+      // Only what the import created is ever removed by it.
       for (const link of links.all(kind))
-        if (!plannedKeys[kind].has(link.externalId)) outcome[`${kind}s`]!.removed++;
+        if (!plannedKeys[kind].has(link.externalId) && link.origin === 'created')
+          outcome[`${kind}s`]!.removed++;
     }
   }
   return { outcome, conflicts };

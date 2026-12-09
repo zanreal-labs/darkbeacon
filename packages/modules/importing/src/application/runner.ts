@@ -19,9 +19,10 @@ import {
   decideConnection,
   decideSignature,
   decideSystem,
+  ownership,
   removedHere,
 } from '../domain/decide.js';
-import type { ConnectionWrite, SignatureWrite, SystemWrite } from '../domain/decide.js';
+import type { ConnectionWrite, LinkOrigin, SignatureWrite, SystemWrite } from '../domain/decide.js';
 import { fitHere, type LaidOutSystem } from '../domain/layout.js';
 import { pairKey, translate, type ImportPlan, type PlannedSignature } from '../domain/translate.js';
 import type { ImportJobRecord, ImportLinkRecord, ImportSyncRecord } from '../ports/repositories.js';
@@ -187,6 +188,9 @@ export class ImportRunner {
     }
 
     const links = new LinkIndex(await deps.links.list(mapId, key));
+    // Everything this run removes (systems hidden, connections and signatures removed) is one
+    // action in the history, so it can be undone at once.
+    const removals = newId();
     const savedScale = links.get('setting', 'layout')?.written;
     const { plan } = translate(r.dump, {
       systemName: (id) => deps.universe.systemName(id),
@@ -296,12 +300,18 @@ export class ImportRunner {
           current,
           (link?.written as SystemWrite) ?? null,
           labelIds,
-          { ...options, importedAt: link?.importedAt ?? null },
+          {
+            ...options,
+            importedAt: link?.importedAt ?? null,
+            owner: ownership(link, current ? String(current.solarSystemId) : undefined),
+          },
           systemLabelIds,
         );
         if (chain && !chain.has(planned.solarSystemId) && !current?.visible) {
+          // Not brought: it stays whoever's it was.
           decision.action = 'unchanged';
           decision.write = {};
+          decision.origin = link?.origin ?? (current ? 'native' : null);
         }
         const shownAfter = decision.write.visible ?? current?.visible ?? false;
         if (merging && decision.write.position && shownAfter) {
@@ -328,14 +338,18 @@ export class ImportRunner {
         await this.item(job, 'systems', planned.name, async () => {
           if (decision.action === 'create' || decision.action === 'update') {
             await deps.uow.transaction(async () => {
-              const { outcome } = await deps.target.putSystem(
-                actor,
-                mapId,
-                planned.solarSystemId,
-                decision.write,
-                planned.createdAt ?? undefined,
-                planned.remoteUpdatedAt ?? undefined,
-              );
+              const put = () =>
+                deps.target.putSystem(
+                  actor,
+                  mapId,
+                  planned.solarSystemId,
+                  decision.write,
+                  planned.createdAt ?? undefined,
+                  planned.remoteUpdatedAt ?? undefined,
+                );
+              // Hiding is a removal: with the run's other removals, one action to undo.
+              const { outcome } =
+                decision.write.visible === false ? await this.asRemoval(removals, put) : await put();
               step('systems', outcome === 'unchanged' ? 'unchanged' : outcome);
               await this.link(
                 mapId,
@@ -345,6 +359,7 @@ export class ImportRunner {
                 String(planned.solarSystemId),
                 decision.written,
                 planned.extra,
+                { origin: decision.origin, wrote: outcome !== 'unchanged', previous: link },
               );
             });
           } else {
@@ -357,6 +372,7 @@ export class ImportRunner {
               String(planned.solarSystemId),
               decision.written,
               planned.extra,
+              { origin: decision.origin, wrote: false, previous: link },
             );
           }
         });
@@ -393,10 +409,12 @@ export class ImportRunner {
           planned,
           here.get(planned.key),
           (link?.written as ConnectionWrite) ?? null,
+          ownership(link, here.get(planned.key)?.id),
         );
         await this.item(job, 'connections', planned.name, async () => {
           await deps.uow.transaction(async () => {
             let localId = here.get(planned.key)?.id;
+            let wrote = false;
             if (decision.action === 'create' || decision.action === 'update') {
               const { connection, outcome } = await deps.target.putConnection(
                 actor,
@@ -407,9 +425,23 @@ export class ImportRunner {
                 planned.remoteUpdatedAt ?? undefined,
               );
               localId = connection.id;
+              wrote = outcome !== 'unchanged';
               step('connections', outcome);
             } else step('connections', 'unchanged');
-            await this.link(mapId, key, 'connection', planned.key, localId!, decision.written, planned.extra);
+            await this.link(
+              mapId,
+              key,
+              'connection',
+              planned.key,
+              localId!,
+              decision.written,
+              planned.extra,
+              {
+                origin: decision.origin,
+                wrote,
+                previous: link,
+              },
+            );
           });
         });
       }
@@ -439,16 +471,24 @@ export class ImportRunner {
           leadsTo !== null ? (pairs.get(pairKey(planned.solarSystemId, leadsTo)) ?? null) : null;
         const link = links.get('signature', planned.key);
         const current = here.get(planned.key);
+        const owner = ownership(link, current?.id);
         const decision = decideSignature(
           planned,
           current,
           (link?.written as SignatureWrite) ?? null,
           connectionId,
+          owner,
         );
         await this.item(job, 'signatures', planned.name, async () => {
           await deps.uow.transaction(async () => {
             let localId = current?.id;
-            if (current && decision.action === 'unchanged' && seenSince(planned, current, deps.clock.now())) {
+            let wrote = false;
+            if (
+              current &&
+              owner !== 'native' &&
+              decision.action === 'unchanged' &&
+              seenSince(planned, current, deps.clock.now())
+            ) {
               // Pasted again in Wanderer: the same record, its times following Wanderer's (the
               // lazy delete counts from them).
               await deps.target.seeSignature(actor, mapId, current.id, {
@@ -467,9 +507,14 @@ export class ImportRunner {
                 planned.remoteUpdatedAt ?? undefined,
               );
               localId = signature.id;
+              wrote = outcome !== 'unchanged';
               step('signatures', outcome);
             } else step('signatures', 'unchanged');
-            await this.link(mapId, key, 'signature', planned.key, localId!, decision.written, planned.extra);
+            await this.link(mapId, key, 'signature', planned.key, localId!, decision.written, planned.extra, {
+              origin: decision.origin,
+              wrote,
+              previous: link,
+            });
           });
         });
       }
@@ -601,9 +646,11 @@ export class ImportRunner {
     const pull = Boolean(r.syncId);
     if (reached('removals') && (options.removeMissing || pull)) {
       await job.phase('removals');
-      await this.removals(actor, mapId, key, plan, links, job, step, {
-        signaturesOnly: !options.removeMissing,
-      });
+      await this.asRemoval(removals, () =>
+        this.removals(actor, mapId, key, plan, links, job, step, {
+          signaturesOnly: !options.removeMissing,
+        }),
+      );
     }
 
     await job.finish('done', null);
@@ -759,10 +806,11 @@ export class ImportRunner {
       system: new Set(plan.systems.map((s) => s.key)),
     };
     const signatures = new Map((await deps.target.signatures(actor, mapId)).map((s) => [s.id, s]));
+    // Only what this import created, still the same record, unchanged here since it last wrote it.
     for (const link of links.all('signature')) {
       if (planned.signature.has(link.externalId)) continue;
       const here = signatures.get(link.localId);
-      if (here && here.updatedAt <= link.importedAt) {
+      if (here && link.origin === 'created' && here.updatedAt <= link.importedAt) {
         await deps.target.removeSignature(actor, mapId, here.id);
         step('signatures', 'removed');
       } else if (here) step('signatures', 'skipped');
@@ -776,7 +824,7 @@ export class ImportRunner {
     for (const link of links.all('connection')) {
       if (planned.connection.has(link.externalId)) continue;
       const here = connections.get(link.localId);
-      if (here && here.updatedAt <= link.importedAt) {
+      if (here && link.origin === 'created' && here.updatedAt <= link.importedAt) {
         await deps.target.removeConnection(actor, mapId, here.id);
         step('connections', 'removed');
       } else if (here) step('connections', 'skipped');
@@ -788,7 +836,7 @@ export class ImportRunner {
     for (const link of links.all('system')) {
       if (planned.system.has(link.externalId)) continue;
       const here = systems.get(link.localId);
-      if (here?.visible && !here.locked && here.updatedAt <= link.importedAt) {
+      if (here?.visible && link.origin === 'created' && !here.locked && here.updatedAt <= link.importedAt) {
         await deps.target.hideSystem(actor, mapId, here.solarSystemId);
         step('systems', 'removed');
       } else if (here?.visible) step('systems', 'skipped');
@@ -819,6 +867,10 @@ export class ImportRunner {
     if (this.cancelled.has(jobId)) throw new Cancelled();
   }
 
+  /**
+   * Records what the import knows of an object. For systems, connections and signatures (`how`):
+   * whose it is, and when the import last wrote it, which moves only when it wrote now.
+   */
   private async link(
     mapId: string,
     sourceKey: string,
@@ -827,7 +879,10 @@ export class ImportRunner {
     localId: string,
     written: unknown,
     extra: unknown,
+    how?: { origin: LinkOrigin | null; wrote: boolean; previous: ImportLinkRecord | undefined },
   ): Promise<void> {
+    const now = this.deps.clock.now();
+    const sameRecord = how?.previous?.localId === localId;
     const link: ImportLinkRecord = {
       mapId,
       sourceKey,
@@ -836,9 +891,15 @@ export class ImportRunner {
       localId,
       written,
       extra: extra ?? null,
-      importedAt: this.deps.clock.now(),
+      importedAt: !how || how.wrote || !sameRecord ? now : how.previous!.importedAt,
+      origin: how ? how.origin : null,
     };
     await this.deps.links.save(link);
+  }
+
+  /** Runs `work` as part of the run's removals (one action id, see `execute`). */
+  private asRemoval<T>(action: string, work: () => Promise<T>): Promise<T> {
+    return this.deps.audit.run({ action }, work);
   }
 
   private async mapEvent<K extends EventType>(

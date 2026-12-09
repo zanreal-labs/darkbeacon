@@ -63,9 +63,23 @@ export interface RevertContext {
   connectionIds: Map<string, string>;
 }
 
+/**
+ * Changes made in the same write as another one and just before it, which its revert brings
+ * back too: those of `types` found by `ref`.
+ */
+export interface Companions {
+  types: readonly string[];
+  ref: string;
+}
+
 /** Undoes one kind of change; provided by the module that owns the state (mapping). */
 export interface ChangeReverter {
   readonly types: readonly string[];
+  /**
+   * What else reverting `entry` brings back (a system's removal took its connections with it);
+   * null or absent: nothing.
+   */
+  companions?(entry: StoredEvent): Companions | null;
   /**
    * Puts things back as they were before `entry`. Throws ConflictError when they changed since
    * (the revert would overwrite someone else's later change). Runs as `actor`, through the

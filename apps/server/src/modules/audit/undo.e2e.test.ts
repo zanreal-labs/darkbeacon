@@ -4,6 +4,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { describeEachDialect } from '@darkbeacon/db/testing';
 import {
   ACTION_HEADER,
+  type AuditPageDto,
   type ConnectionDto,
   type MapDto,
   type MapSystemDto,
@@ -148,6 +149,78 @@ describeEachDialect('undo of a gesture', (t) => {
       (await alice.request(`${m}/history/undo`, { method: 'POST', json: { action: 'gesture-remove-1' } }))
         .status,
     ).toBe(409);
+  });
+
+  it('a revert of a system removal brings its connections back as they were: ids, numbers, passages', async () => {
+    const { browser: alice } = await signIn('alice');
+    const map = await alice.json<MapDto>('/api/maps', { method: 'POST', json: { name: 'Chain' } });
+    const m = `/api/maps/${map.id}`;
+    const [HOME, C2, C5, C1] = [31002531, 31000399, 31001924, 31000220];
+    for (const [id, x] of [
+      [HOME, 0],
+      [C2, 300],
+      [C5, 300],
+      [C1, 600],
+    ] as const)
+      await alice.json(`${m}/systems`, {
+        method: 'POST',
+        json: { solarSystemId: id, position: { x, y: x } },
+      });
+    await alice.json(`${m}/systems/${HOME}`, { method: 'PATCH', json: { status: 'home' } });
+    const toC2 = await alice.json<ConnectionDto>(`${m}/connections`, {
+      method: 'POST',
+      json: { source: HOME, target: C2 },
+    });
+    const toC5 = await alice.json<ConnectionDto>(`${m}/connections`, {
+      method: 'POST',
+      json: { source: HOME, target: C5 },
+    });
+    const onward = await alice.json<ConnectionDto>(`${m}/connections`, {
+      method: 'POST',
+      json: { source: C2, target: C1 },
+    });
+    await alice.json(`${m}/connections/${toC5.id}`, {
+      method: 'PATCH',
+      json: { massStatus: 'critical', timeStatus: 'eol', lifetime: '4h' },
+    });
+    const sig = await alice.json<SignatureDto>(`${m}/systems/${C2}/signatures`, {
+      method: 'POST',
+      json: { eveId: 'ABC-123', group: 'wormhole' },
+    });
+    await alice.json(`${m}/signatures/${sig.id}`, { method: 'PATCH', json: { connectionId: onward.id } });
+    await alice.json(`${m}/connections/${onward.id}/passages`, {
+      method: 'POST',
+      json: { shipTypeId: 641, direction: 'sourceToTarget', count: 2 },
+    });
+    const before = await snapshot(alice, map.id);
+    const removedWith = before.connections.filter((c) => c.source === C2 || c.target === C2);
+    expect(removedWith.map((c) => c.id).sort()).toEqual([toC2.id, onward.id].sort());
+    expect(removedWith.every((c) => typeof c.bookmarkNumber === 'number')).toBe(true);
+
+    // The C2 goes, with its two connections; the C1 is left alone, the C5 hole stays.
+    await alice.json(`${m}/systems/${C2}`, { method: 'DELETE' });
+    expect((await snapshot(alice, map.id)).connections.map((c) => c.id)).toEqual([toC5.id]);
+    expect(await alice.json<unknown[]>(`${m}/connections/${toC5.id}/passages`)).toHaveLength(0);
+
+    const history = await alice.json<AuditPageDto>(`${m}/history?types=system.removed`);
+    const removal = history.entries[0]!;
+    await alice.json(`${m}/history/${removal.id}/revert`, { method: 'POST' });
+
+    const after = await snapshot(alice, map.id);
+    expect(after.systems.find((s) => s.solarSystemId === C2)?.visible).toBe(true);
+    const strip = (c: ConnectionDto) => {
+      const { updatedAt: _u, ...rest } = c;
+      return rest;
+    };
+    for (const removed of removedWith)
+      expect(strip(after.connections.find((c) => c.id === removed.id)!)).toEqual(strip(removed));
+    // Its jumps and mass log, and the signature that led through it.
+    expect(await alice.json<unknown[]>(`${m}/connections/${onward.id}/passages`)).toHaveLength(2);
+    expect(after.signatures.find((s) => s.id === sig.id)?.connectionId).toBe(onward.id);
+    // Each comes back as the revert of its own change; reverting again is refused.
+    const reverts = await alice.json<AuditPageDto>(`${m}/history?types=connection.added`);
+    expect(reverts.entries.filter((e) => e.revertOf).length).toBe(2);
+    expect((await alice.request(`${m}/history/${removal.id}/revert`, { method: 'POST' })).status).toBe(409);
   });
 
   it('undoes a whole multi-request gesture, and only the gesture of its own author', async () => {

@@ -198,13 +198,18 @@ export class SharingModule implements OnModuleInit, OnApplicationBootstrap, OnMo
     clearInterval(this.pruneTimer);
   }
 
-  /** Deletions older than 30 days are forgotten (a very old copy elsewhere may then show again). */
+  /**
+   * Deletions older than 30 days are forgotten (a very old copy elsewhere may then show again),
+   * and so are the passages of connections removed as long ago (a revert can no longer bring them).
+   */
   private async pruneTombstones(): Promise<void> {
     if (this.paused || !this.leadership.isLeader()) return;
-    const pruned = await this.mapping.stamps.pruneTombstones(
-      this.ports.clock.now() - TOMBSTONE_DAYS * DAY_MS,
-    );
+    const before = this.ports.clock.now() - TOMBSTONE_DAYS * DAY_MS;
+    const pruned = await this.mapping.stamps.pruneTombstones(before);
     if (pruned > 0) this.logger.log(`forgot ${pruned} deletion(s) older than ${TOMBSTONE_DAYS} days`);
+    const passages = await this.mapping.passages.pruneSetAside(before);
+    if (passages > 0)
+      this.logger.log(`forgot ${passages} passage(s) of connections removed over ${TOMBSTONE_DAYS} days ago`);
   }
 
   private onEvent(event: DomainEvent): void {

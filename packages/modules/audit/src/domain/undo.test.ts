@@ -71,6 +71,18 @@ describe('undoPlan', () => {
     ]);
   });
 
+  it('leaves the unlinking of signatures to the connection that names them when it comes back', () => {
+    const unlink = stored(
+      'signature.updated',
+      { kind: 'signature', id: 's1' },
+      {},
+      { connectionId: { before: 'c1', after: null } },
+    );
+    const conn = stored('connection.removed', { kind: 'connection', id: 'c1' });
+    conn.audit!.removed = { id: 'c1', source: 1, target: 2, signatureIds: ['s1'] };
+    expect(types(undoPlan([unlink, conn]))).toEqual(['connection.removed c1']);
+  });
+
   it('leaves what an undone add takes away anyway', () => {
     const added = stored('system.added', { kind: 'system', id: '7' });
     const restoredSig = stored('signature.added', { kind: 'signature', id: 's9' }, { solarSystemId: 7 });

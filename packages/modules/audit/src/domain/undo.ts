@@ -30,7 +30,8 @@ const systemOf = (stored: StoredEvent): number | null => {
  * - Everything else goes newest first.
  * - What follows from another change of the gesture is left to it: a change to something the
  *   gesture added (undoing the add takes it away), the signatures a restored system brought back
- *   with it, and the renumbering of bookmarks that follows any change of the chain.
+ *   with it, the signatures a removed connection was unlinked from (putting it back links them
+ *   again), and the renumbering of bookmarks that follows any change of the chain.
  *
  * `events` are the gesture's changes in any order; reverted ones are already left out.
  */
@@ -44,6 +45,15 @@ export function undoPlan(events: readonly StoredEvent[]): StoredEvent[] {
   const systemsAdded = new Set(
     events.filter((s) => s.event.type === 'system.added').map((s) => s.audit?.entity?.id),
   );
+  // Signatures each removed connection names as led through it (kept since its removal records them).
+  const relinked = new Set(
+    events
+      .filter((s) => s.event.type === 'connection.removed')
+      .flatMap((s) => {
+        const ids = s.audit?.removed?.signatureIds;
+        return Array.isArray(ids) ? ids.map((id) => `${s.audit?.entity?.id}:${String(id)}`) : [];
+      }),
+  );
   const keep = events.filter((stored) => {
     const { type } = stored.event;
     if (type.endsWith('.updated')) {
@@ -53,6 +63,17 @@ export function undoPlan(events: readonly StoredEvent[]): StoredEvent[] {
     if (type === 'signature.added') {
       const system = systemOf(stored);
       if (system !== null && systemsAdded.has(String(system))) return false;
+    }
+    if (type === 'signature.updated') {
+      const diff = stored.audit?.diff ?? {};
+      const link = diff.connectionId;
+      if (
+        link &&
+        link.after === null &&
+        Object.keys(diff).every((f) => f === 'connectionId') &&
+        relinked.has(`${String(link.before)}:${stored.audit?.entity?.id}`)
+      )
+        return false;
     }
     if (type === 'connection.updated' && events.length > 1) {
       const fields = Object.keys(stored.audit?.diff ?? {});

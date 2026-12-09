@@ -15,6 +15,13 @@ import { MappingUseCases, type EventBatch, type MappingPorts, type UpdateOptions
 import { renumberBookmarks } from './bookmark-numbers.js';
 import { removeConnection } from './systems.js';
 
+/** A removed connection as its history keeps it (the audit's removed snapshot), with its id. */
+export type RestoredConnection = Pick<Connection, 'id' | 'source' | 'target'> &
+  Partial<Omit<Connection, 'id' | 'mapId' | 'source' | 'target'>> & {
+    /** The signatures that led through it when it was removed. */
+    signatureIds?: readonly string[];
+  };
+
 export class ConnectionUseCases extends MappingUseCases {
   /**
    * Connects two visible systems. Returns the existing connection when they are already linked
@@ -137,6 +144,75 @@ export class ConnectionUseCases extends MappingUseCases {
       await removeConnection(this.ports, events, connection);
       // Siblings keep their numbers (a gap), unless the map renumbers on close.
       await renumberBookmarks(this.ports, events, mapId);
+    });
+  }
+
+  /**
+   * Puts a removed connection back as its history kept it (`removed`): the same id, states,
+   * lifetime mark and bookmark number, the passages set aside when it went, and the signatures
+   * that led through it linked again where nothing else links them since. Refused when an end is
+   * not on the map or the two systems are connected again (it never doubles a connection).
+   */
+  async restore(actor: Actor | null, mapId: string, removed: RestoredConnection): Promise<Connection> {
+    const who = await this.authorizeEdit(actor, mapId);
+    if (removed.source === removed.target) throw new ValidationError('A system cannot connect to itself');
+    return this.write(who, mapId, async (events) => {
+      await this.visibleSystem(mapId, removed.source);
+      await this.visibleSystem(mapId, removed.target);
+      if (await this.ports.connections.findById(mapId, removed.id))
+        throw new ConflictError('The connection is already back');
+      if (await this.ports.connections.findBetween(mapId, removed.source, removed.target))
+        throw new ConflictError('Those systems are connected again');
+      const { universe } = this.ports;
+      const now = this.ports.clock.now();
+      const type =
+        removed.type ?? (universe.gateLinked(removed.source, removed.target) ? 'gate' : 'wormhole');
+      const connection: Connection = compactConnection({
+        id: removed.id,
+        mapId,
+        source: removed.source,
+        target: removed.target,
+        type,
+        timeStatus: removed.timeStatus ?? 'normal',
+        massStatus: removed.massStatus ?? 'fresh',
+        shipSize:
+          removed.shipSize ??
+          defaultShipSize(type, universe.getSystem(removed.source), universe.getSystem(removed.target)),
+        massSaved: removed.massSaved ?? false,
+        dangerous: removed.dangerous ?? false,
+        bubbled: removed.bubbled ?? 'none',
+        eolAt: removed.eolAt ?? null,
+        massStatusAt: removed.massStatusAt ?? null,
+        bookmarkNumber: removed.bookmarkNumber ?? null,
+        bookmarkParent: removed.bookmarkParent ?? null,
+        ...(removed.locked ? { locked: true } : {}),
+        ...(removed.note ? { note: removed.note } : {}),
+        ...(removed.lifetime ? { lifetime: removed.lifetime } : {}),
+        createdAt: Math.min(removed.createdAt ?? now, now),
+        updatedAt: now,
+      });
+      if (!(await this.ports.connections.insert(connection)))
+        throw new ConflictError('Those systems are connected again');
+      events.add('connection.added', connection);
+      await this.ports.passages.bringBack(mapId, connection.id);
+      for (const signatureId of removed.signatureIds ?? []) {
+        const signature = await this.ports.signatures.findById(mapId, signatureId);
+        if (!signature || signature.connectionId) continue;
+        if (signature.solarSystemId !== connection.source && signature.solarSystemId !== connection.target)
+          continue;
+        const next: Signature = { ...signature, connectionId: connection.id, updatedAt: now };
+        await this.ports.signatures.update(next);
+        events.add('signature.updated', next, signature);
+      }
+      // Its own number back, where the chain still numbers it from the same system.
+      const number = connection.bookmarkNumber;
+      const numbered = await renumberBookmarks(
+        this.ports,
+        events,
+        mapId,
+        number ? { override: new Map([[connection.id, number]]) } : {},
+      );
+      return numbered.get(connection.id) ?? connection;
     });
   }
 

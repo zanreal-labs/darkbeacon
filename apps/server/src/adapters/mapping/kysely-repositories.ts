@@ -147,6 +147,8 @@ export interface MappingTables {
     note: string | null;
     created_by: string | null;
   };
+  /** Passages of removed connections, until the connection comes back or 30 days pass. */
+  map_removed_passages: MappingTables['map_connection_passages'] & { removed_at: number };
 }
 
 type MapRow = MappingTables['maps'];
@@ -558,6 +560,56 @@ export class KyselyPassageRepository extends Repository implements PassageReposi
       .orderBy('id')
       .execute();
     return rows.map(passageFromRow);
+  }
+
+  async setAside(mapId: string, connectionId: string, at: number): Promise<number> {
+    const rows = await this.db
+      .selectFrom('map_connection_passages')
+      .selectAll()
+      .where('map_id', '=', mapId)
+      .where('connection_id', '=', connectionId)
+      .execute();
+    if (rows.length === 0) return 0;
+    await this.db
+      .insertInto('map_removed_passages')
+      .values(rows.map((row) => ({ ...row, removed_at: at })))
+      .onConflict((oc) => oc.column('id').doNothing())
+      .execute();
+    return rows.length;
+  }
+
+  async bringBack(mapId: string, connectionId: string): Promise<number> {
+    const rows = await this.db
+      .selectFrom('map_removed_passages')
+      .selectAll()
+      .where('map_id', '=', mapId)
+      .where('connection_id', '=', connectionId)
+      .execute();
+    let back = 0;
+    for (const { removed_at: _, ...row } of rows) {
+      // A jump recorded again meanwhile (same event) stays as it is now.
+      const inserted = await this.db
+        .insertInto('map_connection_passages')
+        .values(row)
+        .onConflict((oc) => oc.doNothing())
+        .returning('id')
+        .executeTakeFirst();
+      if (inserted) back++;
+    }
+    await this.db
+      .deleteFrom('map_removed_passages')
+      .where('map_id', '=', mapId)
+      .where('connection_id', '=', connectionId)
+      .execute();
+    return back;
+  }
+
+  async pruneSetAside(before: number): Promise<number> {
+    const result = await this.db
+      .deleteFrom('map_removed_passages')
+      .where('removed_at', '<', before)
+      .executeTakeFirst();
+    return Number(result.numDeletedRows);
   }
 
   async listForConnection(mapId: string, connectionId: string): Promise<Passage[]> {
