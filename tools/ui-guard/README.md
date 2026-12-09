@@ -18,9 +18,8 @@ roll planner (right click on a connection), the ping composer (and its review fo
 preset, which would send), every tab of the map settings dialog, Account and every Admin tab.
 
 It runs against a dev server or an image with `DEMO_MODE=true`; it switches every widget on for the
-demo account, so use a throwaway instance, never production. Sign in to the demo (`POST
-/api/auth/demo`) right after the server starts on an empty `DATA_DIR`: the demo chain is seeded only
-for an account with no maps, and the Thera and Turnur hub maps count once they arrive.
+demo account, so use a throwaway instance, never production. The demo chain is seeded at the first
+demo sign-in (`POST /api/auth/demo`) of an account with no map of its own.
 
 On phones the widgets are the dock at the bottom; the guard opens each from there. The standard
 control size is measured from the map search field at each width (32 px and 13 px text at 1440,

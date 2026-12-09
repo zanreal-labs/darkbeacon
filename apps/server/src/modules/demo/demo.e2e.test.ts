@@ -1,5 +1,6 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { describeEachDialect } from '@darkbeacon/db/testing';
+import { HubMapUseCases } from '@darkbeacon/mapping';
 import {
   DEFAULT_TAGS,
   type AuthProvidersDto,
@@ -138,6 +139,22 @@ describeEachDialect('demo mode over HTTP', (t) => {
     expect((await request('GET', '/api/accounts/me/landing', second.cookie)).body).toMatchObject({
       slug: 'demo-chain',
     });
+  });
+
+  it('seeds the demo maps when the Thera and Turnur hub maps arrived first', async () => {
+    await start({ DEMO_MODE: 'true' });
+    // EVE-Scout's first pass can land before anyone opens the demo: every account sees the hubs.
+    await app.get(HubMapUseCases).ensure();
+
+    const first = await request('POST', '/api/auth/demo');
+    const maps = (await request('GET', '/api/maps', first.cookie)).body as MapSummaryDto[];
+    expect(maps.filter((m) => m.kind === 'hub').map((m) => m.name)).toEqual(['Thera', 'Turnur']);
+    expect(maps.filter((m) => m.kind !== 'hub').map((m) => m.name)).toEqual([
+      'Alliance chain',
+      'Corp A chain',
+      'Corp B chain',
+      'Demo chain',
+    ]);
   });
 
   it('serves a map snapshot over REST to whoever may follow the stream', async () => {
