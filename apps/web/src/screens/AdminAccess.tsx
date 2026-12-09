@@ -543,7 +543,7 @@ export function ApiSwitchesCard() {
             checked={settings.data?.apiAccess ?? true}
             disabled={!settings.data || save.isPending}
             onCheckedChange={(on) => save.mutate({ apiAccess: on })}
-            label="API keys and AI agents (MCP)"
+            label="API keys and AI agents"
             description="When off, API keys and tokens of connected apps are refused and AI agents cannot connect. People signed in with a browser keep working."
           />
           <Switch

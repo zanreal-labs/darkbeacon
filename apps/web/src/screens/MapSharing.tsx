@@ -451,7 +451,7 @@ function OfferShare({ map, onOffered }: { map: MapDto; onOffered(): void }) {
                   options={[
                     ...others.map((m) => ({
                       value: m.id,
-                      label: m.kind === 'composite' ? `${m.name} (composite)` : m.name,
+                      label: m.kind === 'composite' ? `${m.name}, composite` : m.name,
                     })),
                     { value: OTHER, label: 'Another map, by its address' },
                   ]}

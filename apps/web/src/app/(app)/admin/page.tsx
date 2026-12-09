@@ -7,7 +7,7 @@ import { getMe, prefilled, serverGet } from '../../../server/api';
 import { AdminPage, AdminPageSkeleton, adminKeys } from '../../../screens/AdminPage';
 import { SignInRedirect } from '../../../shell/Session';
 
-export const metadata = { title: 'Admin · Darkbeacon' };
+export const metadata = { title: 'Admin – Darkbeacon' };
 
 /** `/admin`: instance settings, people, plugins and themes (instance owners and admins). */
 export default function AdminRoute() {

@@ -511,7 +511,7 @@ function drawLabels(
   for (const m of overlay.holes?.marks ?? []) {
     if (important.has(m.at)) continue;
     important.add(m.at);
-    label(m.at, 600, 11, palette.special, false, m.hub === 'thera' ? ' (Thera)' : ' (Turnur)');
+    label(m.at, 600, 11, palette.special, false, m.hub === 'thera' ? ' → Thera' : ' → Turnur');
   }
 
   if (scale < REGION_LABELS_BELOW) {

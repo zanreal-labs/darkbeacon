@@ -165,7 +165,7 @@ describe('support hub page', () => {
     const user = userEvent.setup();
     renderHub();
     const picker = await screen.findByRole('combobox', { name: 'Character' });
-    expect(picker.textContent).toContain('Pilot One (main)');
+    expect(picker.textContent).toContain('Pilot One, main');
     await user.click(picker);
     await user.click(await screen.findByRole('option', { name: /Pilot Alt/ }));
     fireEvent.change(screen.getByLabelText('What happened?'), { target: { value: 'On my alt' } });

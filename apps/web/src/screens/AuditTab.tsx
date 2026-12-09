@@ -186,8 +186,8 @@ function Activity() {
               </Button>
             </MenuTrigger>
             <MenuContent align="end">
-              <MenuItem href={historyExportUrl(null, filters, 'csv')}>Spreadsheet (CSV)</MenuItem>
-              <MenuItem href={historyExportUrl(null, filters, 'json')}>Data (JSON)</MenuItem>
+              <MenuItem href={historyExportUrl(null, filters, 'csv')}>CSV spreadsheet</MenuItem>
+              <MenuItem href={historyExportUrl(null, filters, 'json')}>JSON data</MenuItem>
             </MenuContent>
           </Menu>
         }

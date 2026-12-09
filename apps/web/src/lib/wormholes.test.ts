@@ -19,7 +19,7 @@ describe('static facts', () => {
     ).toEqual([
       'Static D845 to HS',
       'Mass: 5,000M kg in total',
-      'Per jump: up to 375M kg (Battleships fit)',
+      'Per jump: up to 375M kg, Battleships fit',
       'Lifetime: 24 h',
     ]);
     expect(staticFacts('X877', undefined)).toBe('Static X877');

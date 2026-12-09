@@ -38,7 +38,7 @@ export function staticFacts(code: string, type: WormholeTypeDto | undefined): st
   if (type?.maxJumpMass) {
     const biggest = type.fits.at(-1);
     lines.push(
-      `Per jump: up to ${massText(type.maxJumpMass)}${biggest ? ` (${HULL_CLASS_LABEL[biggest]} fit)` : ''}`,
+      `Per jump: up to ${massText(type.maxJumpMass)}${biggest ? `, ${HULL_CLASS_LABEL[biggest]} fit` : ''}`,
     );
   }
   if (type?.lifetimeHours) lines.push(`Lifetime: ${type.lifetimeHours} h`);

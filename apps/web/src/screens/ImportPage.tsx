@@ -375,7 +375,7 @@ function DbSourceForm({ onRead }: { onRead(jobId: string): void }) {
                 setConnectionString(e.target.value);
                 setSlug('');
               }}
-              placeholder="postgres://…"
+              placeholder="postgres://"
             />
           </Field>
           <Field
@@ -482,7 +482,7 @@ const COUNT_LABELS: Array<[keyof ImportCountsDto, string]> = [
   ['tags', 'Tags'],
   ['accessRules', 'Access rules'],
   ['hubs', 'Hubs'],
-  ['webhooks', 'Webhooks (switched off)'],
+  ['webhooks', 'Webhooks, switched off'],
 ];
 
 const BUCKETS: Array<{ bucket: ImportReportLineDto['bucket']; title: string; tone: Tone }> = [

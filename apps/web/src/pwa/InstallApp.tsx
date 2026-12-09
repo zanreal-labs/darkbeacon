@@ -11,8 +11,8 @@ const STEPS: Record<'ios' | 'mac-safari' | 'manual', { title: string; steps: Rea
     title: 'Add Darkbeacon to your Home Screen',
     steps: [
       <>
-        Tap <strong>Share</strong> <Share className={styles.inlineIcon} aria-label="(the share icon)" /> in
-        the browser&apos;s toolbar.
+        Tap <strong>Share</strong> <Share className={styles.inlineIcon} aria-label="the share icon" /> in the
+        browser&apos;s toolbar.
       </>,
       <>
         Choose <strong>Add to Home Screen</strong> <SquarePlus className={styles.inlineIcon} aria-hidden />.

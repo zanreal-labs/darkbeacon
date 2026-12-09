@@ -114,7 +114,7 @@ export function LocalMenu({
                 onCheckedChange={(on) => void setTracking(c.id, on === true)}
                 onSelect={keepOpen}
               >
-                {c.tokenValid ? c.name : `${c.name} (sign-in expired)`}
+                {c.tokenValid ? c.name : `${c.name}: sign-in expired`}
               </MenuCheckboxItem>
             ))}
             <MenuSeparator />
@@ -265,7 +265,7 @@ export function PilotRow({
     <>
       <span className={styles.pilotName}>
         {c.name}
-        {mine && <span className="sr-only"> (you)</span>}
+        {mine && <span className="sr-only">, you</span>}
       </span>
       {group?.ticker && (
         <Tooltip content={group.name ?? group.ticker}>

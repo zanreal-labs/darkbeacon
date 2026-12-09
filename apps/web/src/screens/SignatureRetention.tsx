@@ -19,7 +19,7 @@ const label = (days: number) =>
     ? 'Keep them'
     : days === 1
       ? '1 day'
-      : `${days} days${days === DEFAULT_SIGNATURE_RETENTION_DAYS ? ' (as Wanderer)' : ''}`;
+      : `${days} days${days === DEFAULT_SIGNATURE_RETENTION_DAYS ? ', as Wanderer' : ''}`;
 
 /**
  * Map settings: the lazy delete (on unless switched off: scanner results go a day after they were
