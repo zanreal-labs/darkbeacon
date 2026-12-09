@@ -322,7 +322,7 @@ export function MapView({
     : undefined;
   // The views live in the layout menu with the widgets.
   const viewMenu = useViewMenu(views);
-  // My characters on this map (from the avatar menu), follow mode; tracking is in settings.
+  // My characters on this map (from the avatar menu), follow mode; Tracking opens from there.
   const characters = useMapCharacters({
     map,
     can,
@@ -927,6 +927,7 @@ export function MapView({
             switches={switches}
             save={activeViewSave}
             viewMenu={viewMenu}
+            onMapView={() => settings.show('view')}
             className={styles.toolButton}
           />
           {viewMenu.dialogs}

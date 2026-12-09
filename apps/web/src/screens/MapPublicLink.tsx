@@ -96,7 +96,7 @@ export function MapPublicLinkSettings({ map }: { map: MapDto }) {
     <Stack>
       {publicMapsOff && (
         <Callout tone="warning" title="Public maps are switched off on this instance">
-          An instance admin can switch them on in Admin, API access. Links stay off until then.
+          An instance admin can switch them on in Admin, Instance. Links stay off until then.
         </Callout>
       )}
       <PublicLink

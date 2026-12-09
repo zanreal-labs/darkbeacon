@@ -144,6 +144,49 @@ describe('map settings dialog', () => {
     expect(screen.getByText('No setting matches')).toBeTruthy();
   });
 
+  it("keeps a person's own settings out of the map's", async () => {
+    open('/m/home-chain?settings=general');
+    await screen.findByRole('dialog', { name: 'Map settings' });
+    const tabs = screen.getAllByRole('tab').map((t) => t.textContent);
+    expect(tabs).not.toContain('Tracking');
+    expect(tabs).not.toContain('Your view');
+    expect(tabs).not.toContain('Map view');
+  });
+
+  it('opens Map view and Tracking on their own from old links', async () => {
+    const view = open('/m/home-chain?settings=view', 'viewer');
+    await screen.findByRole('dialog', { name: 'Map view' });
+    expect(screen.queryByRole('dialog', { name: 'Map settings' })).toBeNull();
+    expect(screen.getByText('Snap to grid')).toBeTruthy();
+    view.unmount();
+    open('/m/home-chain?settings=tracking', 'viewer');
+    await screen.findByRole('dialog', { name: 'Tracking' });
+    expect(screen.getByRole('heading', { name: 'Tracking on this map' })).toBeTruthy();
+  });
+
+  it('finds Tracking and Map view from the search and opens them', async () => {
+    const user = userEvent.setup();
+    open('/m/home-chain?settings=general');
+    await screen.findByRole('dialog', { name: 'Map settings' });
+    const search = screen.getByRole('textbox', { name: 'Search settings' });
+    await user.type(search, 'snap');
+    expect(screen.queryAllByRole('tab')).toEqual([]);
+    expect(screen.queryByText('No setting matches')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Map view' }));
+    await screen.findByRole('dialog', { name: 'Map view' });
+    expect(window.location.search).toBe('?settings=view');
+  });
+
+  it('finds the auto-mapping scope under Auto-mapping', async () => {
+    const user = userEvent.setup();
+    open('/m/home-chain?settings=general');
+    await screen.findByRole('dialog', { name: 'Map settings' });
+    await user.type(screen.getByRole('textbox', { name: 'Search settings' }), 'null-sec');
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Auto-mapping']);
+    expect(window.location.search).toBe('?settings=automap');
+    expect(screen.getByRole('checkbox', { name: /Null-sec/ })).toBeTruthy();
+  });
+
   it('keeps the Labels in order: add, rename, move and save them', async () => {
     const saved: unknown[] = [];
     const user = userEvent.setup();
@@ -196,24 +239,18 @@ describe('map settings dialog', () => {
       'Bridges',
       'Import',
       'Copy and hand over',
-      'Tracking',
-      'Your view',
       'History',
     ]);
     expect(screen.getByRole('tab', { name: 'Access', selected: true })).toBeTruthy();
   });
 
-  it('gives members and viewers tracking, their own view and the history, and nothing off a map', async () => {
+  it('gives members and viewers the history, and nothing off a map', async () => {
     const user = userEvent.setup();
     const view = open('/m/home-chain', 'viewer');
     await user.click(await screen.findByRole('button', { name: 'Map settings' }));
     await screen.findByRole('dialog', { name: 'Map settings' });
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
-      'Tracking',
-      'Your view',
-      'History',
-    ]);
-    expect(screen.getByRole('tab', { name: 'Tracking', selected: true })).toBeTruthy();
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['History']);
+    expect(screen.getByRole('tab', { name: 'History', selected: true })).toBeTruthy();
     view.unmount();
     window.history.replaceState(null, '', '/account');
     open('/account', 'admin');

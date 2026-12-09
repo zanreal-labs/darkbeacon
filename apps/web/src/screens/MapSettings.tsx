@@ -52,7 +52,6 @@ import {
   buildPath,
   MAP_DESCRIPTION_MAX,
   type MapRole,
-  MapScope,
   routes,
   type CreatedWebhookDto,
   type LabelDto,
@@ -63,7 +62,12 @@ import {
   type WebhookDto,
 } from '@darkbeacon/shared';
 import { api, ApiError } from '../lib/api';
-import { mapSettingsHref, mapSettingsSections, type MapSettingsSection } from '../lib/map-settings';
+import {
+  isPersonalSection,
+  mapSettingsHref,
+  mapSettingsSections,
+  type MapSettingsSection,
+} from '../lib/map-settings';
 import { mapPermissions, type MapPermissions } from '../lib/roles';
 import { relativeTime } from '../lib/time';
 import { track } from '../lib/telemetry';
@@ -86,6 +90,7 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogPanel,
   DialogSheet,
   DialogTitle,
   EmptyState,
@@ -93,6 +98,8 @@ import {
   Field,
   IconButton,
   Input,
+  SheetBody,
+  SheetHeader,
   Skeleton,
   SkeletonRows,
   Stack,
@@ -112,12 +119,15 @@ import styles from './settings.module.css';
 
 const errorText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
-interface Section {
-  id: MapSettingsSection;
+interface Findable {
   title: string;
-  icon: ReactNode;
   /** The labels of its settings, which the search finds it by. */
   find: readonly string[];
+}
+
+interface Section extends Findable {
+  id: MapSettingsSection;
+  icon: ReactNode;
   render(map: MapDto, can: MapPermissions): ReactNode;
 }
 
@@ -126,14 +136,23 @@ const SECTIONS: readonly Section[] = [
     id: 'general',
     title: 'General',
     icon: <Settings2 />,
-    find: ['Name', 'Address', 'Description', 'Wormhole space', 'High-sec', 'Low-sec', 'Null-sec', 'Pochven'],
+    find: ['Name', 'Address', 'Description'],
     render: (map) => <GeneralSettings map={map} />,
   },
   {
     id: 'automap',
     title: 'Auto-mapping',
     icon: <Radar />,
-    find: ['Known-space jumps', 'Systems never added'],
+    find: [
+      'Auto-mapping adds systems in',
+      'Wormhole space',
+      'High-sec',
+      'Low-sec',
+      'Null-sec',
+      'Pochven',
+      'Known-space jumps',
+      'Systems never added',
+    ],
     render: (map) => (
       <Pane>
         <MapAutoMapSettings key={map.id} map={map} />
@@ -302,28 +321,6 @@ const SECTIONS: readonly Section[] = [
     ),
   },
   {
-    id: 'tracking',
-    title: 'Tracking',
-    icon: <Radio />,
-    find: ['Tracking on this map'],
-    render: (map, can) => (
-      <Pane>
-        <MapTrackingSettings key={map.id} map={map} can={can} />
-      </Pane>
-    ),
-  },
-  {
-    id: 'view',
-    title: 'Your view',
-    icon: <Eye />,
-    find: ['Canvas', 'Background', 'Minimap', 'Snap to grid', 'Drag to select', 'Dotlan opens'],
-    render: () => (
-      <Pane>
-        <CanvasSettings />
-      </Pane>
-    ),
-  },
-  {
     id: 'history',
     title: 'History',
     icon: <History />,
@@ -348,12 +345,82 @@ const SECTIONS: readonly Section[] = [
 ];
 
 /**
+ * A person's own settings, not the map's: each opens over the map on its own (Tracking from the
+ * characters dialog, Map view from the layout menu). The settings search still finds them.
+ */
+const PERSONAL: readonly (Findable & { id: 'tracking' | 'view'; icon: ReactNode })[] = [
+  { id: 'tracking', title: 'Tracking', icon: <Radio />, find: ['Tracking on this map'] },
+  {
+    id: 'view',
+    title: 'Map view',
+    icon: <Eye />,
+    find: ['Canvas', 'Background', 'Minimap', 'Snap to grid', 'Drag to select', 'Dotlan opens'],
+  },
+];
+
+/**
+ * What `?settings=<section>` opens over the live map: the map's settings, or Tracking or Map view,
+ * a person's own, on their own (old links to them land there too).
+ */
+export function MapSettingsDialog({ map, role }: { map: MapDto; role: MapRole | null | undefined }) {
+  const { section } = useMapSettings();
+  return isPersonalSection(section) ? (
+    <PersonalSettingsDialog map={map} role={role} section={section} />
+  ) : (
+    <MapSettingsSheet map={map} role={role} />
+  );
+}
+
+/** Tracking or Map view, over the map; on phones the bottom sheet. */
+function PersonalSettingsDialog({
+  map,
+  role,
+  section,
+}: {
+  map: MapDto;
+  role: MapRole | null | undefined;
+  section: 'tracking' | 'view';
+}) {
+  const can = mapPermissions(role);
+  const { hide } = useMapSettings();
+  useEffect(() => {
+    track('page_viewed', { page: 'map_settings', section });
+  }, [section]);
+  const title = PERSONAL.find((p) => p.id === section)!.title;
+  return (
+    <DialogPanel
+      open
+      onOpenChange={(open) => !open && hide()}
+      width={section === 'view' ? 560 : 520}
+      aria-describedby={undefined}
+      // The map's own keys stay with the map; the sheet itself takes the focus, no ring on the X.
+      onKeyDown={(e) => e.stopPropagation()}
+      onOpenAutoFocus={(e) => {
+        e.preventDefault();
+        (e.currentTarget as HTMLElement | null)?.focus();
+      }}
+    >
+      <SheetHeader title={title} />
+      <SheetBody>
+        <div className={dialog.personal}>
+          {section === 'tracking' ? (
+            <MapTrackingSettings key={map.id} map={map} can={can} />
+          ) : (
+            <CanvasSettings />
+          )}
+        </div>
+      </SheetBody>
+    </DialogPanel>
+  );
+}
+
+/**
  * Settings of a map, in a dialog over the live map (managers and up). It is open while the
  * address has `?settings=<section>`: the rail's settings button sets it, old links to
  * `/m/<slug>/settings` arrive with it, and closing the dialog drops it again. Nothing navigates,
  * so the map behind keeps its view, its selection and its live updates.
  */
-export function MapSettingsDialog({ map, role }: { map: MapDto; role: MapRole | null | undefined }) {
+function MapSettingsSheet({ map, role }: { map: MapDto; role: MapRole | null | undefined }) {
   const can = mapPermissions(role);
   const { section, show, hide } = useMapSettings();
   const body = useRef<HTMLDivElement>(null);
@@ -369,6 +436,8 @@ export function MapSettingsDialog({ map, role }: { map: MapDto; role: MapRole | 
   const [query, setQuery] = useState('');
   const needle = query.trim().toLowerCase();
   const listed = needle ? sections.filter((s) => matches(s, needle)) : sections;
+  // A person's own settings open on their own; the search still leads to them.
+  const elsewhere = needle ? PERSONAL.filter((p) => matches(p, needle)) : [];
   const search = (value: string) => {
     setQuery(value);
     const next = value.trim().toLowerCase();
@@ -425,7 +494,7 @@ export function MapSettingsDialog({ map, role }: { map: MapDto; role: MapRole | 
               <IconButton label="Close" icon={<X />} size="sm" tooltip={false} />
             </DialogClose>
           </header>
-          <div className={dialog.side}>
+          <div className={dialog.side} data-elsewhere={elsewhere.length > 0 || undefined}>
             <Input
               icon={<Search />}
               className={dialog.search}
@@ -441,7 +510,24 @@ export function MapSettingsDialog({ map, role }: { map: MapDto; role: MapRole | 
                 </TabsTrigger>
               ))}
             </TabsList>
-            {listed.length === 0 && <p className={dialog.noMatch}>No setting matches</p>}
+            {elsewhere.length > 0 && (
+              <div className={dialog.elsewhere}>
+                {elsewhere.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={dialog.elsewhereItem}
+                    onClick={() => show(p.id)}
+                  >
+                    {p.icon}
+                    {p.title}
+                  </button>
+                ))}
+              </div>
+            )}
+            {listed.length === 0 && elsewhere.length === 0 && (
+              <p className={dialog.noMatch}>No setting matches</p>
+            )}
           </div>
           {sections.map((s) => (
             <TabsContent key={s.id} value={s.id} className={dialog.panel}>
@@ -455,7 +541,7 @@ export function MapSettingsDialog({ map, role }: { map: MapDto; role: MapRole | 
 }
 
 /** Whether a section's name or one of its settings' labels holds `needle` (lower case). */
-function matches(section: Section, needle: string): boolean {
+function matches(section: Findable, needle: string): boolean {
   return [section.title, ...section.find].some((label) => label.toLowerCase().includes(needle));
 }
 
@@ -482,14 +568,6 @@ function useMapUpdated() {
 
 // ---- General ----------------------------------------------------------------------------------
 
-const SCOPES: Record<MapScope, { label: string; hint: string }> = {
-  wormhole: { label: 'Wormhole space', hint: 'J-space, Thera and the shattered systems' },
-  high: { label: 'High-sec', hint: 'Security 0.5 and above' },
-  low: { label: 'Low-sec', hint: 'Security 0.1 to 0.4' },
-  null: { label: 'Null-sec', hint: 'Security 0.0 and below' },
-  pochven: { label: 'Pochven', hint: 'Triglavian space' },
-};
-
 function GeneralSettings({ map }: { map: MapDto }) {
   const router = useRouter();
   const formId = useId();
@@ -498,13 +576,8 @@ function GeneralSettings({ map }: { map: MapDto }) {
   const [name, setName] = useState(map.name);
   const [slug, setSlug] = useState(map.slug);
   const [description, setDescription] = useState(map.description ?? '');
-  const [scopes, setScopes] = useState<MapScope[]>(map.settings.scopes);
   const dirty =
-    name.trim() !== map.name ||
-    slug !== map.slug ||
-    description.trim() !== (map.description ?? '') ||
-    scopes.length !== map.settings.scopes.length ||
-    scopes.some((s) => !map.settings.scopes.includes(s));
+    name.trim() !== map.name || slug !== map.slug || description.trim() !== (map.description ?? '');
   const save = useMutation({
     mutationFn: (body: UpdateMapRequest) =>
       api<MapDto>(buildPath(routes.maps.update.path, { mapId: map.id }), { method: 'PATCH', json: body }),
@@ -517,7 +590,7 @@ function GeneralSettings({ map }: { map: MapDto }) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    save.mutate({ name: name.trim(), slug, description: description.trim(), settings: { scopes } });
+    save.mutate({ name: name.trim(), slug, description: description.trim() });
   };
 
   return (
@@ -531,7 +604,6 @@ function GeneralSettings({ map }: { map: MapDto }) {
                 setName(map.name);
                 setSlug(map.slug);
                 setDescription(map.description ?? '');
-                setScopes(map.settings.scopes);
               }}
             >
               Discard
@@ -545,10 +617,7 @@ function GeneralSettings({ map }: { map: MapDto }) {
     >
       <Card>
         <form id={formId} onSubmit={submit} aria-label="General">
-          <CardHeader
-            title="General"
-            description="The map's name, its address, what it is for and what auto-mapping adds."
-          />
+          <CardHeader title="General" description="The map's name, its address and what it is for." />
           <CardBody>
             <div className={styles.formStack}>
               <div className={styles.grid}>
@@ -585,31 +654,6 @@ function GeneralSettings({ map }: { map: MapDto }) {
                   onChange={(e) => setDescription(e.target.value)}
                 />
               </Field>
-              <fieldset
-                style={{ border: 0, margin: 0, padding: 0, display: 'grid', gap: 'var(--dbk-space-2)' }}
-              >
-                <legend
-                  className="muted"
-                  style={{
-                    fontSize: 'var(--dbk-font-size-small)',
-                    fontWeight: 500,
-                    marginBottom: 'var(--dbk-space-2)',
-                  }}
-                >
-                  Auto-mapping adds systems in
-                </legend>
-                <div className={styles.grid} style={{ gap: 'var(--dbk-space-3)' }}>
-                  {MapScope.options.map((s) => (
-                    <Checkbox
-                      key={s}
-                      checked={scopes.includes(s)}
-                      onCheckedChange={(on) => setScopes(on ? [...scopes, s] : scopes.filter((x) => x !== s))}
-                      label={SCOPES[s].label}
-                      description={SCOPES[s].hint}
-                    />
-                  ))}
-                </div>
-              </fieldset>
             </div>
           </CardBody>
         </form>

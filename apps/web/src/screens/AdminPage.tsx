@@ -51,7 +51,6 @@ import { useTabParam } from '../lib/useTabParam';
 import { usePageView } from '../lib/useTelemetry';
 import { PluginSlot } from '../plugins/PluginSlot';
 import { useBreadcrumbs } from '../shell/breadcrumbs';
-import { ThemePicker } from '../theme/ThemePicker';
 import { useTheme } from '../theme/ThemeProvider';
 import {
   Avatar,
@@ -89,8 +88,8 @@ import {
   TabsTrigger,
   useToast,
 } from '../ui';
-import { ApiSwitchesCard, MapCreationCard, SignUpCard } from './AdminAccess';
-import { AdminApiAccess } from './AdminApiAccess';
+import { MapCreationCard, SignUpCard } from './AdminAccess';
+import { AdminApiAccess, PublicMapsSettings } from './AdminApiAccess';
 import { AdminCharactersCard } from './AdminCharacters';
 import { AdminMapsTab } from './AdminMaps';
 import { AuditTab } from './AuditTab';
@@ -288,7 +287,7 @@ function InstanceTab() {
       <SignInSettings />
       <SignUpCard />
       <MapCreationCard />
-      <ApiSwitchesCard />
+      <PublicMapsSettings settingsKey={adminKeys.settings} />
       <DefaultMapSettings />
       <DiscordBotSettings />
       {providers.data?.loginMethod === 'discord' && <DiscordAdminSettings />}
@@ -1317,13 +1316,6 @@ function ThemesTab() {
       </Card>
 
       <Catalogue kind="theme" onInstalled={changed} />
-
-      <Card>
-        <CardHeader title="Your theme" description="Just for you, saved to your account." />
-        <CardBody>
-          <ThemePicker />
-        </CardBody>
-      </Card>
 
       <ConfirmDialog
         open={removing !== null}

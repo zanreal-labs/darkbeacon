@@ -77,6 +77,61 @@
   background: none;
 }
 
+/* A search that finds a person's own settings (Tracking, Map view): they follow the sections. */
+.layout .side[data-elsewhere] .nav[data-orientation] {
+  flex: none;
+}
+
+.elsewhere {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 var(--dbk-space-3) var(--dbk-space-3);
+}
+
+.elsewhereItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dbk-space-2);
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--dbk-radius);
+  background: none;
+  color: var(--dbk-color-text-muted);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.elsewhereItem svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.elsewhereItem:hover {
+  background: var(--dbk-color-surface-hover);
+  color: var(--dbk-color-text);
+}
+
+.elsewhereItem:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Tracking and Map view on their own: the same cards, on the page's ground. */
+.personal {
+  display: grid;
+  align-content: start;
+  gap: var(--dbk-space-4);
+  min-height: 0;
+  padding: var(--dbk-space-5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--dbk-color-bg);
+}
+
 /* Deleting the map sits apart, at the foot of the list. */
 .nav [data-section='danger'] {
   margin-top: auto;
@@ -190,6 +245,13 @@
     flex: none;
   }
 
+  .elsewhere {
+    flex-direction: row;
+    padding: 0 var(--dbk-space-4) var(--dbk-space-2);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
   .scroll {
     padding: var(--dbk-space-4);
   }
@@ -202,5 +264,14 @@
   .footer {
     padding: var(--dbk-space-3) var(--dbk-space-4);
     padding-bottom: max(var(--dbk-space-3), env(safe-area-inset-bottom));
+  }
+}
+
+/* In the phone's bottom sheet its body scrolls and keeps the sides. */
+@media (max-width: 760px) {
+  .personal {
+    padding: 0;
+    overflow: visible;
+    background: none;
   }
 }

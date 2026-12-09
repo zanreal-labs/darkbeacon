@@ -116,11 +116,11 @@ export const TelemetrySection = z.enum([
   'routes',
   'bridges',
   'import',
-  /** Admin, API access (service keys, public maps and AI agents switches). */
+  /** Admin, API access (the API and webhook switches, service keys and AI agents). */
   'api',
   /** Map settings, Public link. */
   'public',
-  /** Map settings, Your view (canvas preferences of this browser). */
+  /** Map view, from the layout menu (canvas preferences of this browser). */
   'view',
   /** Map settings, History. */
   'history',
@@ -128,7 +128,7 @@ export const TelemetrySection = z.enum([
   'automap',
   /** Admin, Support (the inbox of a support hub with its own store). */
   'support',
-  /** Map settings, Tracking (my characters on the map). */
+  /** Tracking, from the characters dialog (my characters on the map). */
   'tracking',
 ]);
 /** Map panels (the widget dock); `plugin` for any plugin widget. */

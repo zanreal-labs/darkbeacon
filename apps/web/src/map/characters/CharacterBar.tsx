@@ -69,7 +69,7 @@ export function whereabouts(
  * The map's characters, in the avatar menu's "Characters on this map" (they left the top bar): my
  * characters tracked here (portraits with online, expired, main and followed marks; a click
  * centres the map on one), a mark only while tracking needs a look (a sign-in expired, or tracking
- * cannot read where a character is; it opens Tracking in the map's settings) and, for members,
+ * cannot read where a character is; it opens Tracking) and, for members,
  * everyone tracked here. `inline` lays it out for a dialog, the list open below my characters.
  */
 export function CharacterBar({
@@ -95,7 +95,7 @@ export function CharacterBar({
   /** Members and up see who is on the map (as in Wanderer). */
   canSeeAll: boolean;
   onCenter(solarSystemId: number): void;
-  /** Tracking in the map's settings. */
+  /** Opens Tracking. */
   onOpenTracking(): void;
   /** Anything between my characters and On the map. */
   children?: ReactNode;

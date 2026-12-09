@@ -5,9 +5,11 @@ import { X } from 'lucide-react';
 import {
   buildPath,
   DEFAULT_EXCLUDED_SYSTEMS,
+  MapScope,
   routes,
   type AutoMapRulesDto,
   type MapDto,
+  type MapSettings,
   type UniverseSystemDto,
 } from '@darkbeacon/shared';
 import { api, ApiError } from '../lib/api';
@@ -16,6 +18,7 @@ import {
   Card,
   CardBody,
   CardHeader,
+  Checkbox,
   ChoiceGroup,
   Field,
   IconButton,
@@ -26,6 +29,14 @@ import {
 import styles from './settings.module.css';
 
 type SystemOption = PickerOption & { system: UniverseSystemDto };
+
+const SCOPES: Record<MapScope, { label: string; hint: string }> = {
+  wormhole: { label: 'Wormhole space', hint: 'J-space, Thera and the shattered systems' },
+  high: { label: 'High-sec', hint: 'Security 0.5 and above' },
+  low: { label: 'Low-sec', hint: 'Security 0.1 to 0.4' },
+  null: { label: 'Null-sec', hint: 'Security 0.0 and below' },
+  pochven: { label: 'Pochven', hint: 'Triglavian space' },
+};
 
 const searchSystems = async (text: string) => {
   const found = await api<UniverseSystemDto[]>(
@@ -42,9 +53,9 @@ const searchSystems = async (text: string) => {
 };
 
 /**
- * How auto-mapping treats jumps, next to its scopes in General: systems it never adds, whether a
- * known-space jump needs both ends in scope (Wanderer) or one (Darkbeacon's default), and whether
- * a jump through a known Ansiblex is drawn as a bridge. Changes apply at once.
+ * What auto-mapping adds and how it treats jumps: the kinds of space it adds systems in, systems it
+ * never adds, whether a known-space jump needs both ends in scope (Wanderer) or one (Darkbeacon's
+ * default), and whether a jump through a known Ansiblex is drawn as a bridge. Changes apply at once.
  */
 export function MapAutoMapSettings({ map }: { map: MapDto }) {
   const toast = useToast();
@@ -52,11 +63,12 @@ export function MapAutoMapSettings({ map }: { map: MapDto }) {
   const rules = map.settings.autoMap ?? {};
   const excluded = rules.excludedSystems ?? DEFAULT_EXCLUDED_SYSTEMS;
   const names = useUniverseSystems(excluded);
+  const scopes = map.settings.scopes;
   const save = useMutation({
-    mutationFn: (autoMap: AutoMapRulesDto) =>
+    mutationFn: (settings: Partial<MapSettings>) =>
       api<MapDto>(buildPath(routes.maps.update.path, { mapId: map.id }), {
         method: 'PATCH',
-        json: { settings: { autoMap } },
+        json: { settings },
       }),
     onSuccess: (next) => {
       queryClient.setQueryData(['map', next.slug], next);
@@ -69,10 +81,29 @@ export function MapAutoMapSettings({ map }: { map: MapDto }) {
         tone: 'danger',
       }),
   });
-  const change = (patch: AutoMapRulesDto) => save.mutate({ ...rules, ...patch });
+  const change = (patch: AutoMapRulesDto) => save.mutate({ autoMap: { ...rules, ...patch } });
 
   return (
     <>
+      <Card>
+        <CardHeader title="Auto-mapping adds systems in" />
+        <CardBody>
+          <div className={styles.grid} style={{ gap: 'var(--dbk-space-3)' }}>
+            {MapScope.options.map((s) => (
+              <Checkbox
+                key={s}
+                checked={scopes.includes(s)}
+                disabled={save.isPending}
+                onCheckedChange={(on) =>
+                  save.mutate({ scopes: on ? [...scopes, s] : scopes.filter((x) => x !== s) })
+                }
+                label={SCOPES[s].label}
+                description={SCOPES[s].hint}
+              />
+            ))}
+          </div>
+        </CardBody>
+      </Card>
       <Card>
         <CardHeader
           title="Systems never added"

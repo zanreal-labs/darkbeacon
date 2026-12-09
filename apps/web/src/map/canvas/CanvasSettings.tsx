@@ -30,8 +30,8 @@ const DOTLAN_LABEL: Record<DotlanTarget, string> = {
 };
 
 /**
- * "Map view": how this browser draws the canvas and handles it. Everyone on the map has it; the
- * choices stay in this browser and apply to every map.
+ * "Map view" (the layout menu): how this browser draws the canvas and handles it. Everyone on the
+ * map has it; the choices stay in this browser and apply to every map.
  */
 export function CanvasSettings() {
   const prefs = useCanvasPrefs();

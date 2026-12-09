@@ -12,7 +12,7 @@ A map admin can open a map to anyone with a link: read-only, no sign-in, live. U
   only for maps meant to be found.
 - **New link…** makes a new token; the old link stops working at once and open pages lose their live
   updates. Switching the link off does the same; switching it on again brings the same token back.
-- Instance admins can switch public maps off for the whole instance (**Admin → API access**): every link
+- Instance admins can switch public maps off for the whole instance (**Admin → Instance**): every link
   stops working and none can be switched on.
 - Every change of the link or of what it shows is in the map's history (the link itself is not).
 

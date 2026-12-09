@@ -18,7 +18,7 @@ export const MAP_CHARACTERS_EVENT = 'dbk:map-characters';
  * Everything about characters the map view mounts: "Characters on this map" (my characters and,
  * for members, everyone tracked here), opened from the avatar menu since the top bar keeps only the
  * map's own controls, and follow mode, which selects and centres the followed character's system
- * whenever it jumps. Tracking itself is in the map's settings (`openTracking`).
+ * whenever it jumps. Tracking opens over the map on its own (`openTracking`).
  */
 export function useMapCharacters({
   map,

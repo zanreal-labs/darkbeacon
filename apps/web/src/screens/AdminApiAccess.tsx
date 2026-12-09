@@ -40,6 +40,7 @@ import {
   useOrigin,
   type ShownToken,
 } from './ApiKeyParts';
+import { ApiSwitchesCard } from './AdminAccess';
 import settingsStyles from './settings.module.css';
 
 const errorText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
@@ -48,14 +49,15 @@ const errorText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.m
 const ORIGIN = /^https?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/;
 
 /**
- * Admin, API access: the MCP endpoint, public maps, browser access (CORS), service keys and every
- * key of the instance. `settingsKey` is the admin page's query key of the instance settings.
+ * Admin, API access: the API and webhook switches, the MCP endpoint, browser access (CORS), service
+ * keys and every key of the instance. `settingsKey` is the admin page's query key of the instance
+ * settings.
  */
 export function AdminApiAccess({ settingsKey }: { settingsKey: QueryKey }) {
   return (
     <Stack>
+      <ApiSwitchesCard />
       <McpSettings settingsKey={settingsKey} />
-      <PublicMapsSettings settingsKey={settingsKey} />
       <CorsSettings settingsKey={settingsKey} />
       <ServiceKeys />
       <AllKeys />
@@ -134,7 +136,8 @@ function McpSettings({ settingsKey }: { settingsKey: QueryKey }) {
   );
 }
 
-function PublicMapsSettings({ settingsKey }: { settingsKey: QueryKey }) {
+/** Whether map admins may make maps public (Admin, Instance). */
+export function PublicMapsSettings({ settingsKey }: { settingsKey: QueryKey }) {
   const settings = useSettings(settingsKey);
   const save = useSave(settingsKey);
   return (
