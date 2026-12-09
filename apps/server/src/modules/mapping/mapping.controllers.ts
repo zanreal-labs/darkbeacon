@@ -11,7 +11,7 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
-import { AccessRules } from '@darkbeacon/access';
+import { AccessRules, AccessService } from '@darkbeacon/access';
 import type { Actor } from '@darkbeacon/core';
 import {
   BookmarkNumberUseCases,
@@ -67,7 +67,13 @@ export class MapsController {
   constructor(
     @Inject(MapUseCases) private readonly maps: MapUseCases,
     @Inject(AccessRules) private readonly rules: AccessRules,
+    @Inject(AccessService) private readonly access: AccessService,
   ) {}
+
+  /** The map, marked when the caller sees it only through the read-only admin view. */
+  private async withAdminView<M extends { id: string }>(actor: Actor | null, map: M) {
+    return (await this.access.viewsAsAdmin(actor, map.id)) ? { ...map, adminView: true as const } : map;
+  }
 
   @Get(nestPath(routes.maps.list.path))
   list(@CurrentActor() actor: Actor | null) {
@@ -89,13 +95,13 @@ export class MapsController {
   }
 
   @Get(nestPath(routes.maps.bySlug.path))
-  bySlug(@CurrentActor() actor: Actor | null, @Param('slug') slug: string) {
-    return this.maps.getBySlug(actor, slug);
+  async bySlug(@CurrentActor() actor: Actor | null, @Param('slug') slug: string) {
+    return this.withAdminView(actor, await this.maps.getBySlug(actor, slug));
   }
 
   @Get(nestPath(routes.maps.get.path))
-  get(@CurrentActor() actor: Actor | null, @Param('mapId') mapId: string) {
-    return this.maps.get(actor, mapId);
+  async get(@CurrentActor() actor: Actor | null, @Param('mapId') mapId: string) {
+    return this.withAdminView(actor, await this.maps.get(actor, mapId));
   }
 
   @Patch(nestPath(routes.maps.update.path))

@@ -1,5 +1,6 @@
 import { Controller, Get, Inject, Param, Query, Req, Res } from '@nestjs/common';
 import {
+  asAdminReader,
   mapStream,
   matchesFilter,
   NotFoundError,
@@ -108,7 +109,10 @@ export class EventsController {
   private resolve(request: FastifyRequest, ip: string | null): Promise<Actor | null> {
     const like = { headers: request.headers, ip, url: request.url };
     if (bearerToken(like)) return this.actors.resolve(like);
-    return sameOrigin(request.headers, this.publicOrigin) ? this.actors.session(like) : Promise.resolve(null);
+    // A GET stream: an admin's session reads as an admin, as the guard read it.
+    return sameOrigin(request.headers, this.publicOrigin)
+      ? this.actors.session(like).then(asAdminReader)
+      : Promise.resolve(null);
   }
 
   private async authorize(actor: Actor | null, stream: string): Promise<void> {

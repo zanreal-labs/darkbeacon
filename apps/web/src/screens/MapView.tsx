@@ -14,7 +14,7 @@ import {
   type StreamSnapshotDto,
   type UniverseSystemDto,
 } from '@darkbeacon/shared';
-import { AlertTriangle, Import, PanelRight, Plus, Radio, Waypoints } from 'lucide-react';
+import { AlertTriangle, Eye, Import, PanelRight, Plus, Radio, Waypoints } from 'lucide-react';
 import Link from 'next/link';
 import { ContextMenu, type MenuItem } from '../components/ContextMenu';
 import { chainPresenceHint, useChainPresence } from '../lib/chain-presence';
@@ -86,7 +86,7 @@ import { ProvenanceLine, provenanceText } from '../map/sharing/ProvenanceLine';
 import { SourceFilter, useHiddenSources } from '../map/sharing/SourceFilter';
 import { useSlot } from '../plugins/PluginSlot';
 import { provideMapCounts } from '../lib/support';
-import { Button, EmptyState, IconButton, Spinner, useToast } from '../ui';
+import { Badge, Button, EmptyState, IconButton, Spinner, useToast } from '../ui';
 import { ChecksDialog } from '../map/checks/ChecksDialog';
 import { siteMarks } from '../map/checks/sitesTag';
 import { useSiteChecks } from '../map/checks/useSiteChecks';
@@ -328,8 +328,9 @@ export function MapView({
   // Who may ping: every member unless the map's admins keep it (or strategic pings) for more.
   // An FC of the map pings whatever their role (unless the map keeps pings for admins only).
   const isFc = useIsFc(map.id);
-  const canPing = mayPing(role, shownMap.settings.pings, 'peacetime', isFc);
-  const canStrategic = mayPing(role, shownMap.settings.pings, 'strategic', isFc);
+  // The admin view is read-only: no pings (the server refuses them too).
+  const canPing = !map.adminView && mayPing(role, shownMap.settings.pings, 'peacetime', isFc);
+  const canStrategic = !map.adminView && mayPing(role, shownMap.settings.pings, 'strategic', isFc);
   const systemLabels = useMemo(() => shownMap.systemLabels ?? [], [shownMap]);
   const ids = useMemo(() => [...state.systems.keys()], [state.systems]);
   const universe = useUniverseSystems(ids);
@@ -864,6 +865,17 @@ export function MapView({
             onSelectSystem={(id) => select(id, true)}
             buttonClassName={styles.toolButton}
           />
+          {/* An instance admin without an access rule here: the server shows the map read-only. */}
+          {map.adminView && (
+            <Badge
+              variant="outline"
+              icon={<Eye />}
+              className={styles.adminView}
+              title="Viewing as instance admin, read-only"
+            >
+              <span className={styles.adminViewText}>Viewing as instance admin, read-only</span>
+            </Badge>
+          )}
           {store.pendingCount > 0 && (
             <span className={styles.saving} role="status">
               <Spinner label="Saving" />

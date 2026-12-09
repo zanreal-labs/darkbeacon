@@ -16,6 +16,11 @@ export interface StreamView {
 export interface StreamKind {
   /** May `actor` subscribe to `<kind>:<id>`? Called on subscribe and again after `access.*` events. */
   authorize(actor: Actor | null, id: string): boolean | Promise<boolean>;
+  /**
+   * May `actor` send to `<kind>:<id>` (presence)? Without it, following the stream is enough.
+   * Refused for an admin who only views the map read-only.
+   */
+  mayPublish?(actor: Actor, id: string): boolean | Promise<boolean>;
   /** Only on subscribe (not on re-checks): e.g. a rate limit per client address. */
   admit?(id: string, client: { ip: string | null }): boolean;
   view?: StreamView;

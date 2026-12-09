@@ -368,7 +368,12 @@ describeEachDialect('presence over the realtime hub', (t) => {
     const log = new KyselyEventLog(t.db, bus);
     const registry = new RealtimeRegistry();
     const allowed = new Set(['alice', 'bob']);
-    registry.registerStream('map', { authorize: (actor) => !!actor && allowed.has(actor.id) });
+    // Follow the map read-only (an instance admin without an access rule): no presence to send.
+    const readOnly = new Set(['carol']);
+    registry.registerStream('map', {
+      authorize: (actor) => !!actor && (allowed.has(actor.id) || readOnly.has(actor.id)),
+      mayPublish: (actor) => allowed.has(actor.id),
+    });
     registry.registerSnapshot('map', async () => ({}));
     const settings = new Map<string, PresenceSettingsDto>();
     rooms = new PresenceRooms({ hz: 50 });
@@ -461,6 +466,26 @@ describeEachDialect('presence over the realtime hub', (t) => {
     // Closing the socket leaves too.
     a.close();
     expect(rooms!.here('map:m')).toEqual([]);
+  });
+
+  it('lets a read-only follower see who is there but never shows it to anyone', async () => {
+    const { connect } = setup();
+    const carol: Actor = { kind: 'account', id: 'carol', instanceRole: 'admin', adminView: true };
+    const a = connect(alice);
+    const c = connect(carol);
+    for (const x of [a, c]) {
+      x.send({ op: 'subscribe', stream: 'map:m' });
+      await x.until((m) => m.some((y) => y.op === 'subscribed'));
+    }
+    a.send({ op: 'presence', stream: 'map:m', state: { cursor: { x: 5, y: 5 } } });
+    await a.until(() => a.presence().length === 1);
+    // Carol tries to announce herself and move a cursor: nothing reaches the room.
+    c.send({ op: 'presence', stream: 'map:m', state: { cursor: { x: 9, y: 9 } } });
+    c.send({ op: 'ping' });
+    await c.until((m) => m.some((y) => y.op === 'pong'));
+    expect(rooms!.here('map:m').map((p) => p.accountId)).toEqual(['alice']);
+    expect(c.presence()).toEqual([]);
+    expect(a.presence().every((p) => p.peers.every((x) => x.accountId !== 'carol'))).toBe(true);
   });
 
   it('ignores presence from anonymous sockets and sockets that do not follow the map', async () => {

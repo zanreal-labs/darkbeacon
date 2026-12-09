@@ -21,6 +21,12 @@ export interface AuditChangeLine {
   label: string;
   before: string;
   after: string;
+  /**
+   * For lists (webhook events, exits, the way home, labels): only the items that changed, so a
+   * long list is never printed whole. When set, `before` and `after` are empty.
+   */
+  added?: string[];
+  removed?: string[];
 }
 
 export interface AuditReading {
@@ -230,8 +236,7 @@ function scopesValue(v: unknown[], names: AuditNames): string {
     return list.map((s) => SHARE_SCOPE_TEXT[s as ShareScope]?.label ?? titleCase(s)).join(', ');
   const ids = [...new Set(list.flatMap((s) => /^map:([^:]+):/.exec(s)?.[1] ?? []))];
   const maps = ids.map((id) => ({ id, name: names.map?.(id) ?? 'a map' }));
-  const text = describeScopes(list, maps, { everyMap: 'every map' }).join('; ');
-  return text.length > 120 ? `${text.slice(0, 117)}…` : text;
+  return describeScopes(list, maps, { everyMap: 'every map' }).join('; ');
 }
 
 /** How a change came in when it was not the web app: "via key Spreadsheet", "via MCP (Client)". */
@@ -284,8 +289,35 @@ function value(field: string, v: unknown, names: AuditNames, mapId: string | nul
   if (OPAQUE.has(field)) return Array.isArray(v) ? (v.length ? `${v.length} set` : 'none') : 'set';
   if (Array.isArray(v)) return v.length ? v.map(String).join(', ') : 'none';
   if (typeof v === 'object') return 'changed';
-  const text = String(v);
-  return text.length > 60 ? `${text.slice(0, 57)}…` : text;
+  // Long text (notes, reasons) is cut by the layout, with the full text as its tooltip.
+  return String(v);
+}
+
+/**
+ * The items of a list field, each as a person reads it; null when the field is not a list of
+ * items worth comparing one by one (ids, scopes, mixed objects).
+ */
+function listItems(field: string, v: unknown, names: AuditNames, mapId: string | null): string[] | null {
+  if (v !== null && v !== undefined && !Array.isArray(v)) return null;
+  if (OPAQUE.has(field) || field === 'scopes' || field === 'position' || field === 'settings') return null;
+  const list = (v ?? []) as unknown[];
+  if (field === 'systemLabelIds') return labelNames(list, mapId, names);
+  if (field === 'labels' || field === 'systemLabels' || field === 'views')
+    return list.map((l) => (l as { name?: string }).name ?? '');
+  if (list.some((item) => typeof item === 'object' && item !== null)) return null;
+  return list.map(String);
+}
+
+/** What a list gained and lost, item by item (duplicates counted). */
+function listChange(before: readonly string[], after: readonly string[]) {
+  const left = [...before];
+  const added: string[] = [];
+  for (const item of after) {
+    const at = left.indexOf(item);
+    if (at === -1) added.push(item);
+    else left.splice(at, 1);
+  }
+  return { added, removed: left };
 }
 
 export function changeLines(entry: AuditEntryDto, names: AuditNames = {}): AuditChangeLine[] {
@@ -296,6 +328,17 @@ export function changeLines(entry: AuditEntryDto, names: AuditNames = {}): Audit
         ? 'What the link shows'
         : FIELD_LABELS[field];
     if (HIDDEN.has(field) || label === undefined) continue;
+    const beforeItems = listItems(field, change.before, names, entry.mapId);
+    const afterItems = listItems(field, change.after, names, entry.mapId);
+    if (beforeItems && afterItems && (Array.isArray(change.before) || Array.isArray(change.after))) {
+      const { added, removed } = listChange(beforeItems, afterItems);
+      lines.push(
+        added.length + removed.length === 0
+          ? { label, before: 'changed', after: '' }
+          : { label, before: '', after: '', added, removed },
+      );
+      continue;
+    }
     const before = value(field, change.before, names, entry.mapId);
     const after = value(field, change.after, names, entry.mapId);
     // Opaque values (ids) that changed but read the same ("set" -> "set") still say so.
@@ -473,6 +516,13 @@ export function readEntry(entry: AuditEntryDto, names: AuditNames = {}): AuditRe
       return read('answered a support ticket', 'instance');
     case 'support.ticket_updated':
       return read('changed a support ticket', 'instance');
+    case 'admin.map_viewed': {
+      // Usually a map the admin has no rule on, so not in their own list of maps: the record
+      // keeps its name.
+      const viewed = String(entry.diff.viewedMap?.after ?? '');
+      const name = entry.mapId ? (names.map?.(entry.mapId) ?? (viewed || 'a map')) : viewed || 'a map';
+      return read(`opened ${name} as instance admin, read-only`, 'access');
+    }
     case 'account.discord_changed':
       return read(entry.diff.discord?.after ? 'connected Discord' : 'disconnected Discord', 'access');
     case 'discord_bot.changed':
@@ -696,7 +746,7 @@ export const INSTANCE_AUDIT_KINDS = [
   {
     value: 'access',
     label: 'Roles and access',
-    types: ['access.*', 'character.unlinked', 'account.*', 'api_key.*', 'oauth.*'],
+    types: ['access.*', 'character.unlinked', 'account.*', 'api_key.*', 'oauth.*', 'admin.*'],
   },
   { value: 'plugins', label: 'Plugins', types: ['plugin.*'] },
   { value: 'instance', label: 'Settings and themes', types: ['settings.*', 'theme.*', 'discord_bot.*'] },

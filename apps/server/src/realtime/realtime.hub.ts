@@ -223,13 +223,18 @@ export class RealtimeHub {
 
   /**
    * Presence on a map: only signed-in accounts, only on a map stream this socket follows (so the
-   * same authorization as the map itself, re-checked with it). Anything else is ignored.
+   * same authorization as the map itself, re-checked with it) and only when the stream kind lets
+   * the account send there (`StreamKind.mayPublish`: an admin viewing a map read-only receives
+   * its updates but sends none). Anything else is ignored.
    */
   private async presence(connection: Connection, stream: string, state: PresenceStatePatch): Promise<void> {
     const presence = this.options.presence;
     const actor = connection.actor;
     if (!presence || actor?.kind !== 'account') return;
-    if (parseStream(stream)?.kind !== 'map' || !connection.subscriptions.get(stream)?.active) return;
+    const parsed = parseStream(stream);
+    if (parsed?.kind !== 'map' || !connection.subscriptions.get(stream)?.active) return;
+    const kind = this.options.registry.stream(parsed.kind);
+    if (kind?.mayPublish && !(await kind.mayPublish(actor, parsed.id))) return;
     if (connection.presenceProfile?.accountId !== actor.id) {
       const [identity, settings] = await Promise.all([
         presence.identify(actor.id),

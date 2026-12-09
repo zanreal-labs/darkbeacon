@@ -9,15 +9,8 @@
   margin-bottom: var(--dbk-space-4);
 }
 
-.noticeLink {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  text-decoration: underline;
-  cursor: pointer;
+.noticeActions {
+  margin-top: var(--dbk-space-2);
 }
 
 .tabAlert {

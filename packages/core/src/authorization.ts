@@ -42,6 +42,12 @@ export type Actor =
       instanceRole: InstanceRole;
       /** Set when the account acts through a personal access token. */
       grant?: CredentialGrant;
+      /**
+       * Set by the server, never from input, on reads of an instance admin's own browser session
+       * (GET requests, followed streams): map access then lets the admin view a map no access
+       * rule opens to them, read-only. See `asAdminReader`.
+       */
+      adminView?: true;
     }
   | {
       /** A service key: its own principal with explicit roles, made by an instance admin. */
@@ -95,6 +101,34 @@ export function capMapRole(actor: Actor, mapId: string, role: MapRole | null): M
   const cap = grant.maps[mapId] ?? grant.allMaps;
   if (cap === null || cap === undefined) return null;
   return mapRank[cap] < mapRank[role] ? cap : role;
+}
+
+/**
+ * The actor of a read (a GET request, a followed stream) made by an instance admin in their own
+ * browser session: marked so map access shows them any map read-only. Other actors, and admins
+ * acting through an API key or an OAuth app, pass unchanged. Only ever applied to reads: a write
+ * carries no mark, so it gets nothing beyond the admin's own access rules.
+ */
+export function asAdminReader(actor: Actor | null): Actor | null {
+  if (actor?.kind !== 'account' || actor.grant || !hasInstanceRole(actor.instanceRole, 'admin')) return actor;
+  return actor.adminView ? actor : { ...actor, adminView: true };
+}
+
+/** The actor without the read mark of `asAdminReader`: what it may do with its own rules alone. */
+export function withoutAdminView(actor: Actor): Actor {
+  if (actor.kind !== 'account' || !actor.adminView) return actor;
+  const { adminView: _adminView, ...own } = actor;
+  return own;
+}
+
+/** True when the instance-admin view applies to this actor (see `asAdminReader`). */
+export function readsAsAdmin(actor: Actor | null): actor is AccountActor & { adminView: true } {
+  return (
+    actor?.kind === 'account' &&
+    actor.adminView === true &&
+    !actor.grant &&
+    hasInstanceRole(actor.instanceRole, 'admin')
+  );
 }
 
 export function hasInstanceRole(role: InstanceRole, min: InstanceRole): boolean {

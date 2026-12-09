@@ -347,11 +347,11 @@ function InvitesCard() {
                       {i.maxUses === null ? `Used ${i.uses} times` : `Used ${i.uses} of ${i.maxUses}`}
                       {i.revokedAt === null &&
                         (i.expiresAt === null
-                          ? ' · never expires'
+                          ? ', never expires'
                           : i.expiresAt > now
-                            ? ` · expires ${untilWords(i.expiresAt, now)}`
-                            : ` · expired ${relativeTime(i.expiresAt, now)}`)}
-                      {` · made ${relativeTime(i.createdAt)}`}
+                            ? `, expires ${untilWords(i.expiresAt, now)}`
+                            : `, expired ${relativeTime(i.expiresAt, now)}`)}
+                      {`, made ${relativeTime(i.createdAt)}`}
                     </div>
                   </div>
                   {i.active && (

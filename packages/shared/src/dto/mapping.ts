@@ -169,6 +169,11 @@ export const MapDto = z.object({
   updatedAt: Timestamp,
   /** Set while the map is deleted but can still be restored (instance admins only see it then). */
   deletedAt: Timestamp.nullable().optional(),
+  /**
+   * True when the caller is an instance admin viewing the map with no access rule of their own:
+   * read-only, and recorded in the instance audit. Absent otherwise.
+   */
+  adminView: z.literal(true).optional(),
 });
 export type MapDto = z.infer<typeof MapDto>;
 

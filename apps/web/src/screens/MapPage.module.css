@@ -46,6 +46,22 @@
   pointer-events: none;
 }
 
+/* The read-only line of an instance admin's view: on the bar's own surface, cut on narrow screens. */
+.adminView {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 26px;
+  background: var(--dbk-color-surface);
+  box-shadow: var(--dbk-shadow-small);
+}
+
+.adminViewText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .saving {
   display: inline-flex;
   align-items: center;
@@ -116,6 +132,14 @@
 }
 
 @media (max-width: 760px) {
+  /* Phones: the read-only line sits under the bar, whole, so the search keeps its width. */
+  .adminView {
+    position: absolute;
+    top: calc(100% + var(--dbk-space-2));
+    left: 0;
+    max-width: 100%;
+  }
+
   /* Phones: one row of the map's own controls at full touch size (44 px), the search taking the
      rest of the width; characters are in the avatar menu, views in the layout menu. */
   .topbar {

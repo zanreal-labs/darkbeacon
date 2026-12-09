@@ -49,14 +49,18 @@ describe('AdminMapsTab', () => {
     );
 
     const list = await screen.findByRole('list', { name: 'Maps' });
-    expect(within(list).getByRole('link', { name: 'Home chain' }).getAttribute('href')).toBe('/m/home');
-    expect(list.textContent).toContain('Owned by Alice · 12 systems · 3 access rules');
+    // Each live map opens through a real button-styled link, not its name.
+    expect(within(list).getByRole('link', { name: 'Open Home chain' }).getAttribute('href')).toBe('/m/home');
+    expect(within(list).queryByRole('link', { name: 'Home chain' })).toBeNull();
+    expect(list.textContent).toContain('Owned by Alice, 12 systems, 3 access rules');
+    expect(list.textContent).not.toContain('·');
     expect(list.textContent).not.toContain('Old chain');
 
-    await user.click(screen.getByRole('switch', { name: 'Show deleted (1)' }));
+    await user.click(screen.getByRole('switch', { name: 'Show 1 deleted' }));
     expect(list.textContent).toContain('Old chain');
     expect(list.textContent).toContain('Deleted 1 min ago');
-    expect(within(list).queryByRole('link', { name: 'Old chain' })).toBeNull();
+    // A deleted map cannot be opened until it is restored.
+    expect(within(list).queryByRole('link', { name: 'Open Old chain' })).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'More for Old chain' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Restore' }));

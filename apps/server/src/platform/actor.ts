@@ -6,7 +6,7 @@ import {
   type CanActivate,
   type ExecutionContext,
 } from '@nestjs/common';
-import { ForbiddenError, grantOf, UnauthenticatedError, type Actor } from '@darkbeacon/core';
+import { asAdminReader, ForbiddenError, grantOf, UnauthenticatedError, type Actor } from '@darkbeacon/core';
 import { describeRequirement, scopesAllow, type ScopeRequirement } from '@darkbeacon/shared';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { AppConfig } from '../config/config.js';
@@ -136,6 +136,8 @@ class TooManyRequests extends HttpException {
  *   counted per address and an address with too many is refused for a while (429).
  * - Cookies count only for same-origin requests: a page on another origin never acts with the
  *   visitor's session, even where CORS lets it read answers (Bearer only).
+ * - An instance admin's session reading through a GET route of the contract is marked
+ *   (`asAdminReader`): it views any map read-only. No other method ever carries the mark.
  * Use cases still authorize every call; this only narrows.
  */
 @Injectable()
@@ -171,7 +173,8 @@ export class ActorGuard implements CanActivate {
     }
 
     if (!token) {
-      request.actor = sameOrigin(request.headers, this.publicOrigin) ? await this.actors.session(like) : null;
+      const session = sameOrigin(request.headers, this.publicOrigin) ? await this.actors.session(like) : null;
+      request.actor = isContractRead(request) ? asAdminReader(session) : session;
       return true;
     }
 
@@ -232,6 +235,11 @@ export class ActorGuard implements CanActivate {
 }
 
 const API_OFF = 'API access is turned off on this instance';
+
+/** A GET route of the contract: a read, never a change (plugin and unknown routes are not). */
+function isContractRead(request: GuardedRequest): boolean {
+  return request.method === 'GET' && routeFor('GET', request.routeOptions.url) !== undefined;
+}
 
 function isLoopback(ip: string): boolean {
   return ip === '::1' || ip.startsWith('127.');

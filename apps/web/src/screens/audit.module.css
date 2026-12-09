@@ -78,6 +78,8 @@
 
 .body {
   display: grid;
+  /* One column no wider than the row: long values shrink instead of widening it. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--dbk-space-1);
   min-width: 0;
 }
@@ -100,10 +102,14 @@
   list-style: none;
 }
 
+/* A change never runs past its card: values shrink with an ellipsis (whole on hover), list
+   changes wrap item by item inside the chip. */
 .change {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
+  min-width: 0;
   max-width: 100%;
   padding: 2px 8px;
   border: 1px solid var(--dbk-color-border);
@@ -114,6 +120,8 @@
 }
 
 .change > span {
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -133,6 +141,15 @@
 .after {
   color: var(--dbk-color-text);
   font-weight: 500;
+}
+
+.added {
+  color: var(--dbk-color-success);
+  font-weight: 500;
+}
+
+.removed {
+  color: var(--dbk-color-text-subtle);
 }
 
 .arrow {
@@ -169,17 +186,6 @@
   font-size: var(--dbk-font-size-small);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.retention {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--dbk-space-3);
-}
-
-.retention > :first-child {
-  flex: 0 1 220px;
 }
 
 .broken {

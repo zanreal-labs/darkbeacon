@@ -121,7 +121,13 @@ function HistoryList({
                 <ul className={own.changes}>
                   {reading.changes.slice(0, 4).map((c) => (
                     <li key={c.label}>
-                      {c.label}: {c.before}
+                      {c.label}:{' '}
+                      {c.added || c.removed
+                        ? [
+                            ...(c.added ?? []).map((i) => `+ ${i}`),
+                            ...(c.removed ?? []).map((i) => `− ${i}`),
+                          ].join(', ')
+                        : c.before}
                       {c.after && <> → {c.after}</>}
                     </li>
                   ))}

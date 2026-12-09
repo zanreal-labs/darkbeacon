@@ -137,4 +137,42 @@ describeEachDialect('presence over /ws', (t) => {
       .execute();
     expect(types.some((r) => r.type.startsWith('presence'))).toBe(false);
   });
+  it('an instance admin without a rule follows a map read-only: updates in, no presence out', async () => {
+    // The first account is the instance owner; Bob makes a map and gives her no rule.
+    const owner = await signIn('owner');
+    const bob = await signIn('bob');
+    const zed = await signIn('zed');
+    expect(owner.me.account.instanceRole).toBe('owner');
+    const map = await bob.call<MapDto>('POST', '/api/maps', { name: 'Private chain' });
+    const stream = `map:${map.id}`;
+
+    // A plain user without a rule cannot follow it.
+    const refused = new WebSocket(`ws://${base}/ws`, { headers: { cookie: zed.cookie } });
+    sockets.push(refused);
+    const refusals: ServerMessage[] = [];
+    refused.on('message', (raw) => refusals.push(JSON.parse(String(raw)) as ServerMessage));
+    await new Promise((resolve) => refused.once('open', resolve));
+    refused.send(JSON.stringify({ op: 'subscribe', stream }));
+    await vi.waitFor(() => expect(refusals.some((m) => m.op === 'error')).toBe(true));
+    expect(refusals.some((m) => m.op === 'subscribed')).toBe(false);
+
+    const b = await open(bob.cookie, stream);
+    const o = await open(owner.cookie, stream);
+    b.send({});
+    await vi.waitFor(() => expect(b.presence().length).toBeGreaterThan(0));
+    // The admin sends a cursor: nobody sees her, and she is never in the room.
+    o.send({ cursor: { x: 1, y: 2 } });
+    await bob.call('PATCH', `/api/maps/${map.id}`, { description: 'Staging' });
+    // She receives the map's updates like any follower.
+    await vi.waitFor(() =>
+      expect(o.messages.some((m) => m.op === 'event' && m.event.type.startsWith('map.'))).toBe(true),
+    );
+    expect(
+      b
+        .presence()
+        .flatMap((p) => p.peers)
+        .some((p) => p.name === 'owner'),
+    ).toBe(false);
+    expect(o.presence()).toEqual([]);
+  });
 });
