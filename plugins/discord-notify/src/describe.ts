@@ -65,6 +65,11 @@ export interface Note {
   urgent?: boolean;
   /** Told apart from a copy of itself (the same kill, the same notification) in the outbox. */
   key?: string;
+  /**
+   * What it says (the way home: hubs, jumps, exits and tags), so a notification is not sent the
+   * same thing twice in a row.
+   */
+  contentKey?: string;
 }
 
 /** What describing a map's events needs to know about the map. */
@@ -556,6 +561,19 @@ export interface NewExit {
   inside: number;
 }
 
+/**
+ * What a way home says, without when: each hub's jumps, exit and tag. The same key twice in a row
+ * is not posted again to a notification.
+ */
+export function wayHomeKey(wayHome: WayHomeDto): string {
+  return JSON.stringify([
+    wayHome.home?.solarSystemId ?? null,
+    wayHome.routes
+      .map((r) => [r.hub.solarSystemId, r.hub.name, r.jumps, r.mouth.solarSystemId, SPACE[r.space]] as const)
+      .sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1])),
+  ]);
+}
+
 /** Hubs this near home (jumps from home) come first in each exit's list; the farther ones in italics. */
 export const WAY_HOME_NEAR_JUMPS = 10;
 
@@ -596,6 +614,7 @@ export function wayHomeNote(
   const name = view.systems.get(home)?.customName || wayHome.home.name;
   return {
     kind: newExits.length > 0 ? 'connections' : 'wayHome',
+    contentKey: wayHomeKey(wayHome),
     embed: {
       author: { name: view.map.name.slice(0, 256), url: mapLink(view) },
       title: `Way home to ${name}`.slice(0, 256),

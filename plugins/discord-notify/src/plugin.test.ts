@@ -670,14 +670,33 @@ describeEachDialect('discord-notify plugin', (t) => {
       title: 'Way home to J100001',
       fields: [{ name: 'Amamake 0.4', value: '**Jita** 7J, low/null only' }],
     });
-    // The same way home again: nothing new to say.
-    await s.emit('routes.way_home_changed', wayHome(7));
-    s.advance(20 * 60_000);
+    // The same way home again, after the chain changed and was quiet: nothing new to say, even
+    // when what it does not show differs (through Thera now, the hub's security read again).
+    await s.emit('connection.added', connection('c2', 31000001, 31000002));
+    const same = wayHome(7);
+    same.routes[0] = {
+      ...same.routes[0]!,
+      viaEveScout: true,
+      hub: { ...same.routes[0]!.hub, security: 0.94 },
+    };
+    await s.emit('routes.way_home_changed', same);
+    s.advance(11 * 60_000);
     await s.app.digests();
     expect((await s.state()).status.pending).toBe(0);
+    // A jump more: that is news.
+    await s.emit('routes.way_home_changed', wayHome(8));
+    s.advance(11 * 60_000);
+    await s.app.digests();
+    expect((await s.state()).status.pending).toBe(1);
+    s.advance(10_000);
+    await s.app.flush();
+    expect(s.posts).toHaveLength(2);
+    expect((s.posts[1]!.embeds as Array<{ fields: Array<{ value: string }> }>)[0]!.fields[0]!.value).toBe(
+      '**Jita** 8J, low/null only',
+    );
     // The test button posts it anyway.
     expect((await s.call('POST', '/test-way-home')).body).toEqual({ ok: true, error: null });
-    expect(s.posts).toHaveLength(2);
+    expect(s.posts).toHaveLength(3);
 
     await s.emit('map.removed', { id: 'm1' });
     expect(await s.state()).toMatchObject({ destinations: [], status: { lastSentAt: null } });
