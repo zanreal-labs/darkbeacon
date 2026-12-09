@@ -50,7 +50,15 @@ import { CommentsSection } from './CommentsSection';
 import { ConnectionsSection } from './ConnectionsSection';
 import { HistorySection } from './HistorySection';
 import { KillsSection, KillsSettingsMenu, useKillList, useKillsSettings } from './KillsSection';
-import { CORE_WIDGETS, MAP_WIDGETS, pluginWidgetId, resolveBoxes, sideCover, type Area } from './layout';
+import {
+  CORE_WIDGETS,
+  MAP_WIDGETS,
+  pluginWidgetId,
+  resolveBoxes,
+  sideCover,
+  type Area,
+  type FitRoom,
+} from './layout';
 import { LocalMenu, LocalSection, pilotStanding, usePresence } from './LocalSection';
 import {
   RemoveMissing,
@@ -270,6 +278,15 @@ export function MapWidgets(props: Props) {
   }, []);
 
   const resolved = area ? resolveBoxes(controller.layout, area, visible, heights) : null;
+
+  // "Fit heights to content" gives Signatures the column's free height: what is shown, measured
+  // (a column only on wide screens).
+  const { measure } = controller;
+  useEffect(() => {
+    const room: FitRoom | null = area && !phone ? { area, ids: visible, natural: heights } : null;
+    measure(() => room);
+    return () => measure(null);
+  });
 
   // What the canvas keeps clear: the windows on either side (docked or dragged), the dock on phones.
   const active = shown && visible.length > 0;

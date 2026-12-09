@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 import { buildPath, routes, type ConnectionDto, type SignatureDto } from '@darkbeacon/shared';
@@ -155,9 +155,22 @@ describe('SignaturesSection', () => {
         signatures={[signatureFixture('s1', SYSTEM, 'AAA-100', { group: 'wormhole', type: 'H296' })]}
       />,
     );
-    await user.click(screen.getByRole('button', { name: 'Link AAA-100 to a connection' }));
-    await user.click(await screen.findByRole('menuitem', { name: /J100002/ }));
+    // From the row's menu: no link button on the row.
+    expect(screen.queryByRole('button', { name: 'Link AAA-100 to a connection' })).toBeNull();
+    fireEvent.contextMenu(screen.getByText('AAA-100'));
+    await user.click(await screen.findByRole('menuitem', { name: /Leads to/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: /J100002/ }));
     await waitFor(() => expect(patches).toEqual([{ connectionId: 'c1' }]));
+  });
+
+  it('edits and removes from the row’s menu only, with no buttons on the row', async () => {
+    render(<Section signatures={[signatureFixture('s1', SYSTEM, 'AAA-100', { group: 'gas' })]} />);
+    const row = screen.getByText('AAA-100').closest('tr')!;
+    expect(within(row).queryAllByRole('button')).toEqual([]);
+    fireEvent.contextMenu(row);
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: /^Edit/ })).toBeTruthy();
+    expect(within(menu).getByRole('menuitem', { name: /^Remove/ })).toBeTruthy();
   });
 
   it('shows where a linked wormhole leads and selects it', async () => {
@@ -177,7 +190,7 @@ describe('SignaturesSection', () => {
     expect(onSelectSystem).toHaveBeenCalledWith(OTHER);
   });
 
-  it('names its state icons and row buttons in tooltips', async () => {
+  it('names its state icons in tooltips', async () => {
     const user = userEvent.setup();
     const signatures = [
       signatureFixture('s1', SYSTEM, 'AAA-100', {
@@ -191,7 +204,6 @@ describe('SignaturesSection', () => {
     for (const [role, name, text] of [
       ['img', 'Hole is inside a bubble', 'Hole is inside a bubble'],
       ['img', 'Has notes', 'Bubbled on our side'],
-      ['button', 'Remove AAA-100', 'Remove AAA-100'],
     ] as const) {
       const view = render(<Section signatures={signatures} />);
       await user.hover(screen.getByRole(role, { name }));

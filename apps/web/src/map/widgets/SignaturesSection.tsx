@@ -19,7 +19,6 @@ import {
   ClipboardPaste,
   Clock,
   MessageSquareText,
-  Pencil,
   Radar,
   TriangleAlert,
   Undo2,
@@ -42,7 +41,7 @@ import { ContextMenu } from '../../components/ContextMenu';
 import { api } from '../../lib/api';
 import { copyText } from '../../lib/clipboard';
 import type { MapPermissions } from '../../lib/roles';
-import { Button, Checkbox, CharacterAvatar, IconButton, Kbd, Skeleton, Tooltip, useToast } from '../../ui';
+import { Button, Checkbox, CharacterAvatar, Kbd, Skeleton, Tooltip, useToast } from '../../ui';
 import { openAlertComposer } from '../alerts/api';
 import { openSiteChecks } from '../checks/useSiteChecks';
 import { seedSignatures } from '../mapState';
@@ -53,7 +52,6 @@ import { TypeLabel } from '../signatures/catalog';
 import { TypeReferenceButton } from '../../reference/WormholeReferenceHost';
 import { ageLabel, freshness, GROUP_LABEL, targetOf, visibleSignatures } from '../signatures/facts';
 import { isIdentifiedWormhole, SCAN_COLOR_VARS, scanColor, scanTitle } from '../signatures/scan';
-import { LeadsToMenu } from '../signatures/LeadsToMenu';
 import { announceLink } from '../signatures/onLink';
 import {
   setSignaturePrefs,
@@ -262,7 +260,8 @@ const newCheckId = () =>
  * The signatures of the selected system, as in Wanderer's widget: columns and groups to taste,
  * any column sortable, new rows highlighted, ages ticking. Click selects (Ctrl/⌘ adds, Shift
  * takes a range), Ctrl/⌘+A selects all, Delete removes, Ctrl/⌘+Z puts removals back, a double
- * click (or the pencil) opens the editor, the link button says where a wormhole leads.
+ * click opens the editor. Edit, Remove and where a wormhole leads are in the row's menu (right
+ * click, a long press on touch, the menu key).
  */
 export function SignaturesSection({
   mapId,
@@ -444,7 +443,7 @@ export function SignaturesSection({
   };
 
   const { columns } = prefs;
-  const columnCount = 3 + Object.values(columns).filter(Boolean).length + (can.edit ? 1 : 0);
+  const columnCount = 3 + Object.values(columns).filter(Boolean).length;
   // A link saved here also does what the preferences ask on link (see `useOnLink`).
   const update = async (id: string, patch: UpdateSignatureRequest) => {
     const ok = await store.updateSignature(id, patch);
@@ -469,7 +468,6 @@ export function SignaturesSection({
           {columns.added && header('added', 'Added', `${styles.num} ${sig.colAge}`)}
           {columns.updated && header('updated', 'Upd.', `${styles.num} ${sig.colAge}`)}
           {columns.author && header('author', 'By', sig.colAuthor)}
-          {can.edit && <th aria-label="Actions" className={sig.colActions} />}
         </tr>
       </thead>
       <tbody>
@@ -645,36 +643,6 @@ export function SignaturesSection({
                     />
                   ) : null}
                   <span className={styles.ellipsis}>{s.createdBy?.name ?? '—'}</span>
-                </td>
-              )}
-              {can.edit && (
-                <td className={styles.actionCell}>
-                  <span className={sig.actions}>
-                    {wormhole && target === null && (
-                      <LeadsToMenu
-                        signature={s}
-                        connections={connections}
-                        universe={universe}
-                        systemName={systemName}
-                        linkedTo={target}
-                        onLink={(connectionId) => void update(s.id, { connectionId })}
-                      />
-                    )}
-                    <IconButton
-                      size="sm"
-                      className={styles.rowRemove}
-                      label={`Edit ${s.eveId}`}
-                      icon={<Pencil />}
-                      onClick={() => setEditing(s.id)}
-                    />
-                    <IconButton
-                      size="sm"
-                      className={styles.rowRemove}
-                      label={`Remove ${s.eveId}`}
-                      icon={<X />}
-                      onClick={() => removeSelected(selected.has(s.id) ? [...selected] : [s.id])}
-                    />
-                  </span>
                 </td>
               )}
             </tr>

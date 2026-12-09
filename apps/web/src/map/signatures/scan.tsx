@@ -22,8 +22,9 @@ import type { SignatureDto } from '@darkbeacon/shared';
  *
  * Groups. 119.3 "added icons for each type of exploration site to the Probe Scanner window and
  * solar system map": the group is told by its icon (ours, drawn after the game's: a vortex, a
- * reticle, a chip, a ruin, a cloud, a rock), the colour of the mark says how far it was scanned
- * (a wormhole's aside, below), and the outline what it is (circle: signature, diamond: anomaly).
+ * reticle, a chip, a ruin, a cloud, a rock) and the outline what it is (circle: signature,
+ * diamond: anomaly). The text stays one colour in every row; how far a result was scanned shows in
+ * the row's bar and tint (red: not scanned yet) and the group cell's title.
  *
  * Wormholes. In the game an identified wormhole is told apart from the sites by its own icon in
  * the probe scanner (119.3, above). Its colour is not documented: the CCP posts above and EVE
@@ -32,9 +33,9 @@ import type { SignatureDto } from '@darkbeacon/shared';
  * wormholes in a colour of their own ("Color signatures by type", on by default: wormholes sky
  * blue, sites lime, unscanned rose; assets/js/hooks/Mapper/components/mapInterface/widgets/
  * SystemSignatures/helpers/rowStyles.ts in our fork). So an identified wormhole (group known,
- * whatever its strength) takes its own colour in the ID and Group cells, its mark included (a
- * narrow window shows only the mark of the group), with a bar at the row's start; how far it was
- * probed stays in the group cell's title. An unscanned result stays red: it is no wormhole yet.
+ * whatever its strength) takes its own colour in the Group cell, its mark included (a narrow
+ * window shows only the mark of the group), with a bar at the row's start; how far it was probed
+ * stays in the group cell's title. An unscanned result keeps the red bar: it is no wormhole yet.
  * The hue is ours, as no source gives one: the map's W-space class pill (`pill-wormhole`,
  * #7b93ff), a blue-violet clear of the scan reds, oranges, yellows and greens and of the security
  * colours (1.0 is cyan #2fefef, 0.9 teal); on light themes a darker one (#3550d0, 6.5 : 1 on

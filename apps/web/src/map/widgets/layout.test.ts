@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GUTTER, sideCover } from './layout';
+import { EMPTY_LAYOUT, fitToContent, GUTTER, resolveBoxes, sideCover } from './layout';
 
 const area = { width: 1600, height: 900 };
 
@@ -27,5 +27,32 @@ describe('what the widget windows cover of the map', () => {
     ];
     expect(sideCover(both, area)).toEqual({ left: 0, right: 780 + GUTTER, rightBottom: 300 + GUTTER });
     expect(sideCover([], area)).toEqual({ left: 0, right: 0, rightBottom: 0 });
+  });
+});
+
+describe('Fit heights to content', () => {
+  const ids = ['info', 'signatures', 'routes', 'kills'];
+  const natural = { info: 120, signatures: 200, routes: 150, kills: 140 };
+  const room = { area, ids, natural };
+  const foot = (layout: typeof EMPTY_LAYOUT) => {
+    const r = resolveBoxes(layout, area, ids, natural);
+    return Math.max(...ids.map((id) => r.boxes[id]!.y + r.boxes[id]!.h));
+  };
+
+  it('gives Signatures the free height at the column’s foot; the others fit their content', () => {
+    // Resized by hand before: Routes kept 400 px.
+    const fitted = fitToContent({ ...EMPTY_LAYOUT, caps: { routes: 400 } }, undefined, room);
+    const boxes = resolveBoxes(fitted, area, ids, natural).boxes;
+    expect([boxes.info!.h, boxes.routes!.h, boxes.kills!.h]).toEqual([120, 150, 140]);
+    expect(boxes.signatures!.h).toBeGreaterThan(200);
+    expect(foot(fitted)).toBe(area.height - GUTTER);
+    expect(fitted.caps).toEqual({ signatures: boxes.signatures!.h });
+  });
+
+  it('fits one window or a layout without room to its content only, and leaves a floating Signatures', () => {
+    expect(fitToContent({ ...EMPTY_LAYOUT, caps: { routes: 400 } }, 'routes', room).caps).toBeUndefined();
+    expect(fitToContent(EMPTY_LAYOUT).caps).toBeUndefined();
+    const floating = { ...EMPTY_LAYOUT, boxes: { signatures: { x: 20, y: 20, w: 400, h: 300 } } };
+    expect(fitToContent(floating, undefined, room).caps).toBeUndefined();
   });
 });

@@ -16,6 +16,11 @@
   width: 60px;
 }
 
+/* The last column (no row buttons after it) keeps the window's edge padding: room for "16h 04m". */
+.table th.colAge:last-child {
+  width: 68px;
+}
+
 /* The info cell holds several things; it never pushes into the next column. */
 .table td {
   overflow: hidden;
@@ -23,10 +28,6 @@
 
 .table th.colAuthor {
   width: 96px;
-}
-
-.table th.colActions {
-  width: 86px;
 }
 
 .sortButton {
@@ -92,27 +93,9 @@
 }
 
 /*
- * Scan state in the game's signal colours (see scan.tsx): red under 25 %, orange under 75 %,
- * yellow under 100 %, green scanned down; anomalies are always green. `--scan-*` are set on the
- * section, fixed hex in every theme (darker on light themes).
+ * Not scanned yet (under 25 %, see scan.tsx): the game's low-signal red as a bar and a faint tint,
+ * so what is left stands out. `--scan-*` are set on the section, fixed hex in every theme.
  */
-.table tr[data-scan='red'] {
-  --scan: var(--scan-red);
-}
-
-.table tr[data-scan='orange'] {
-  --scan: var(--scan-orange);
-}
-
-.table tr[data-scan='yellow'] {
-  --scan: var(--scan-yellow);
-}
-
-.table tr[data-scan='green'] {
-  --scan: var(--scan-green);
-}
-
-/* Not scanned yet: the game's low-signal red as a bar and a faint tint, so what is left stands out. */
 .table tbody tr[data-scan='red'] td {
   background: color-mix(in srgb, var(--scan-red) 8%, transparent);
 }
@@ -122,25 +105,12 @@
 }
 
 /*
- * Colour by scan state: a signature's id takes its signal colour. An anomaly's stays plain (it
- * needed no probing; its diamond is green), so a scanned-down signature and an anomaly differ.
+ * One text colour for every row's ID, group and name, whatever the site: the scan state shows in
+ * the row's bar and tint only. An identified wormhole stands out from the sites (see scan.tsx,
+ * Wormholes): its group and mark in the wormhole colour (the mark is all a narrow window shows of
+ * the group), its ID and group bold, with a bar at the row's start. How far it was scanned stays
+ * in the group cell's title.
  */
-[data-color] .table tr[data-kind='signature'] td.id {
-  color: var(--scan);
-}
-
-/*
- * An identified wormhole stands out from the sites (see scan.tsx, Wormholes): its ID, group and
- * mark in the wormhole colour (the mark is all a narrow window shows of the group), the text bold,
- * with a bar at the row's start. How far it was scanned stays in the group cell's title.
- */
-[data-color] .table tr[data-wormhole] td.id,
-[data-color] .table tr[data-wormhole] td.group,
-/* The group word carries the scan colour (the game's red/orange/yellow/green), a wormhole's its own. */
-[data-color] .table td.group {
-  color: var(--scan, var(--dbk-color-text));
-}
-
 [data-color] .table tr[data-wormhole] td.group {
   color: var(--scan-wormhole);
 }
@@ -161,10 +131,6 @@
   align-items: center;
   gap: 5px;
   min-width: 0;
-}
-
-td.group[data-group='unknown'] {
-  color: var(--dbk-color-text-muted);
 }
 
 .groupText {
@@ -335,42 +301,6 @@ td.group[data-group='unknown'] {
   height: 30px;
   color: var(--dbk-color-text-muted);
   font-size: var(--dbk-font-size-small);
-}
-
-.actions {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0;
-}
-
-.linkButton {
-  display: inline-grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--dbk-radius-small);
-  background: none;
-  color: var(--dbk-color-text-subtle);
-  cursor: pointer;
-}
-
-.linkButton svg {
-  width: 14px;
-  height: 14px;
-}
-
-/* Not linked yet: the one action a wormhole row asks for, so it shows. */
-tr[data-group='wormhole'] .linkButton:not([data-linked]) {
-  color: var(--dbk-color-accent-text);
-}
-
-.linkButton:hover,
-.linkButton:focus-visible {
-  background: var(--dbk-color-surface-active);
-  color: var(--dbk-color-text);
 }
 
 .ghost {
