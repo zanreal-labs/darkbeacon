@@ -15,6 +15,7 @@ import {
   type NotificationDto,
   type NotificationsDto,
 } from '@darkbeacon/shared';
+import { DiscordPrompt } from '../components/DiscordPrompt';
 import { api, ApiError } from '../lib/api';
 import { useCachedData } from '../lib/maps';
 import { mapsKey, meKey } from '../lib/session-keys';
@@ -382,6 +383,7 @@ function SendAlertButton({ onClick, returnFocus }: { onClick(): void; returnFocu
   if (!map) return null;
   return (
     <footer className={styles.foot}>
+      <DiscordPrompt mapId={map.id} returnTo={`/m/${map.slug}`} className={styles.discordPrompt} />
       <Button
         variant="inverse"
         size="lg"

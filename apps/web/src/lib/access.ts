@@ -51,50 +51,29 @@ export function lockedFeatures(
   return EVE_ACCESS_FEATURES.filter((f) => !enabled.has(f.id));
 }
 
-/** "1 feature locked", "3 features locked". */
-export function lockedLabel(count: number): string {
-  return `${count} ${count === 1 ? 'feature' : 'features'} locked`;
-}
-
-/** Signed in with only what every link asks for: nothing optional granted yet. */
-export function onlyBaseAccess(character: Pick<CharacterDto, 'tokenValid' | 'extras'>): boolean {
-  return character.tokenValid && character.extras !== undefined && character.extras.length === 0;
-}
-
 /** The character Darkbeacon acts as by default: the account's main, else the first linked. */
 export function activeCharacter(me: MeDto | null | undefined): CharacterDto | null {
   const characters = me?.characters ?? [];
   return characters.find((c) => c.id === me?.account.mainCharacterId) ?? characters[0] ?? null;
 }
 
-/** The extras named in a deep link (`?add=jumps,structures`); anything else is ignored. */
-export function parseAdd(value: string | null | undefined): OptionalEveScope[] {
-  const names = new Set((value ?? '').split(',').map((v) => v.trim()));
-  return OPTIONAL.filter((e) => names.has(e));
-}
+/** Every optional extra: what a Grant access sign-in asks EVE for, on top of the required ones. */
+export const ALL_EXTRAS: readonly OptionalEveScope[] = OPTIONAL;
+
+/** What access unlocks, in a few words, for the one line on the Access page. */
+export const UNLOCKS_LINE = 'Wallet balance, ship mass, citadels, jump planner skills and fatigue';
 
 /**
- * What the page starts with: what the character already granted, and what the link asks to add.
- * Granted ones stay on: this page never drops access (that is Revoke, on its own).
+ * Whether a character's sign-in lacks anything: expired, a required scope missing (linked before
+ * it was asked for) or an optional extra not granted. Characters without an EVE grant (demo, fake)
+ * have nothing to grant.
  */
-export function preselect(
-  granted: readonly OptionalEveScope[],
-  add: readonly OptionalEveScope[],
-): Set<OptionalEveScope> {
-  return new Set([...granted, ...add]);
-}
-
-/**
- * The extras one EVE sign-in asks for: the picked ones and everything already granted, so a
- * sign-in to add access never loses any (EVE replaces the grant with what it is asked for). In a
- * stable order.
- */
-export function authorizeExtras(
-  picked: Iterable<OptionalEveScope>,
-  granted: readonly OptionalEveScope[],
-): OptionalEveScope[] {
-  const all = new Set([...picked, ...granted]);
-  return OPTIONAL.filter((e) => all.has(e));
+export function needsAccess(
+  character: Pick<CharacterDto, 'tokenValid' | 'missingScopes' | 'extras'>,
+): boolean {
+  if (character.extras === undefined) return !character.tokenValid;
+  if (!character.tokenValid || (character.missingScopes ?? []).length > 0) return true;
+  return ALL_EXTRAS.some((e) => !character.extras!.includes(e));
 }
 
 /** Every ESI scope that sign-in asks EVE for: the required ones and those of the extras. */
@@ -105,29 +84,23 @@ export function authorizeScopes(extras: readonly OptionalEveScope[]): string[] {
   ];
 }
 
-/** What revoking optional access stops: the optional features the character has now. */
-export function revokeLoses(granted: readonly OptionalEveScope[]): EveAccessFeature[] {
-  return OPTIONAL_FEATURES.filter((f) => granted.includes(f.extra));
+export const ACCESS_PATH = '/characters/access';
+
+/** The Access page: every character, or one (`characterId`), with its access state. */
+export function accessHref(characterId?: number | null): string {
+  return characterId
+    ? `${ACCESS_PATH}?${new URLSearchParams({ character: String(characterId) })}`
+    : ACCESS_PATH;
 }
 
-/**
- * A character's Access page, with features to add picked (a feature's own prompt) and, after it,
- * the next characters to give the same selection, one sign-in each.
- */
-export function accessHref(
-  characterId: number,
-  add: readonly OptionalEveScope[] = [],
-  next: readonly number[] = [],
-): string {
-  const params = new URLSearchParams({ character: String(characterId) });
-  if (add.length > 0) params.set('add', add.join(','));
-  if (next.length > 0) params.set('next', next.join(','));
-  return `/characters/access?${params}`;
-}
-
-/** Where one EVE sign-in for the page starts, coming back to it. */
+/** Where one EVE sign-in starts, coming back to `returnTo`. */
 export function authorizeHref(returnTo: string, extras: readonly OptionalEveScope[]): string {
   const params = new URLSearchParams({ returnTo });
   if (extras.length > 0) params.set('extras', extras.join(','));
   return `${routes.auth.eveLogin.path}?${params}`;
+}
+
+/** Grant access: one EVE sign-in asking for every optional extra (so nothing granted is lost). */
+export function grantHref(returnTo: string): string {
+  return authorizeHref(returnTo, ALL_EXTRAS);
 }

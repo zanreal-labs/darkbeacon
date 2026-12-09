@@ -44,13 +44,11 @@ import {
   type JumpShipDto,
   type KnownStructureDto,
   type CharacterDto,
-  type OptionalEveScope,
   type TheraDto,
   type WaypointRequest,
 } from '@darkbeacon/shared';
 import { cssVar } from '@darkbeacon/theme-sdk';
 import { api, ApiError } from '../lib/api';
-import { accessHref } from '../lib/access';
 import { AccessPrompt } from '../components/AccessPrompt';
 import { useMe } from '../lib/session';
 import {
@@ -1120,14 +1118,11 @@ const FATIGUE_SCOPE = 'esi-characters.read_fatigue.v1';
 function PilotHint({ pilot: fill }: PanelState) {
   const { pilot, answer } = fill;
   if (!pilot) return null;
-  // The pilot's Access page with that access ticked; others can go in the same sign-in.
-  const linkWith = (extra: OptionalEveScope) => accessHref(pilot.id, [extra]);
   if (!pilot.tokenValid)
     return (
-      <p className={styles.skillsHint}>
-        The EVE login of {pilot.name} expired. <a href={linkWith('jumps')}>Link it again</a> to fill the
-        skills.
-      </p>
+      <AccessPrompt extra="jumps" characterId={pilot.id} className={styles.skillsHint}>
+        The EVE login of {pilot.name} expired. Grant access again to fill the skills.
+      </AccessPrompt>
     );
   const missing = answer?.missingScopes ?? [];
   if (missing.includes(SKILLS_SCOPE))

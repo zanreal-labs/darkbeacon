@@ -45,6 +45,11 @@ export function toast({
   });
 }
 
+/** Closes a toast shown with an `id` (it is no longer true), without calling its `onClose`. */
+export function dismissToast(id: string): void {
+  sonner.dismiss(id);
+}
+
 /** The toaster that hosts pings: bottom left beside the bell on a desktop, under the top bar on a phone. */
 export const PINGS_TOASTER = 'pings';
 

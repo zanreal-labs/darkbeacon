@@ -458,11 +458,11 @@ export function KeyRow({
         <span className={styles.metaLines}>
           <span className={styles.metaLine}>
             <span className={styles.prefix}>{prefix}</span>
-            {showOwner && ` · ${ownerText(k)}`}
+            {showOwner && `. ${ownerText(k)}`}
           </span>
-          {grants.length > 0 && <span className={styles.metaLine}>{grants.join(' · ')}</span>}
-          {scopes.length > 0 && <span className={styles.metaLine}>{scopes.join(' · ')}</span>}
-          <span className={styles.metaLine}>{[lifeText(k), usageText(k), ...limits].join(' · ')}</span>
+          {grants.length > 0 && <span className={styles.metaLine}>{grants.join('. ')}</span>}
+          {scopes.length > 0 && <span className={styles.metaLine}>{scopes.join('. ')}</span>}
+          <span className={styles.metaLine}>{[lifeText(k), usageText(k), ...limits].join('. ')}</span>
         </span>
       }
       actions={

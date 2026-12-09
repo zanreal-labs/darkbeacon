@@ -29,6 +29,7 @@ import {
 import { ARK, META, UNIVERSE } from '../jump/fixtures.test-support';
 import { SETTINGS_KEY } from '../jump/settings';
 import { meFixture } from '../test/fixtures';
+import { catchGrant } from '../test/grant';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../test/setup';
 import { Toaster, TooltipProvider } from '../ui';
 import { JumpPage } from './JumpPage';
@@ -506,11 +507,16 @@ describe('JumpPage', () => {
       await screen.findByRole('region', { name: 'Route' });
       await user.click(screen.getByRole('button', { name: 'Filter: Keepstar' }));
       const filter = await screen.findByRole('menu');
-      // The main's Access page, with structures ticked.
-      const allow = await within(filter).findByRole('menuitem', {
-        name: /Grant access to your alliance/,
+      // EVE's sign-in for the main at once, asking for every access.
+      const grant = catchGrant();
+      await user.click(
+        await within(filter).findByRole('menuitem', { name: /Grant access to your alliance/ }),
+      );
+      expect(grant.signIn()).toMatchObject({
+        path: '/api/auth/eve/login',
+        extras: 'assets,wallet,structures,jumps,fatigue',
       });
-      expect(allow.getAttribute('href')).toMatch(/^\/characters\/access\?character=\d+&add=structures$/);
+      expect(grant.chain()).toMatchObject({ left: [], of: 1 });
       // Nothing passes: the route cannot land anywhere between its points.
       await waitFor(() => expect(requests.at(-1)).toMatchObject({ landOnly: [] }));
     });
@@ -627,12 +633,14 @@ describe('JumpPage', () => {
     expect(skills.hasAttribute('data-warn')).toBe(true);
     await user.click(skills);
     expect(await within(panel).findByText(/Ayla Vex's skills can fill these from EVE/)).toBeTruthy();
-    const link = within(panel).getByRole('link', { name: 'Grant access' });
-    // The pilot's Access page, with the skills ticked.
-    const href = new URL(link.getAttribute('href')!, 'http://x');
-    expect(href.pathname).toBe('/characters/access');
-    expect(href.searchParams.get('character')).toBe('3900000001');
-    expect(href.searchParams.get('add')).toBe('jumps');
+    // EVE's sign-in for the pilot at once, asking for every access, back on the planner.
+    const grant = catchGrant();
+    await user.click(within(panel).getByRole('button', { name: 'Grant access' }));
+    expect(grant.signIn()).toMatchObject({
+      path: '/api/auth/eve/login',
+      extras: 'assets,wallet,structures,jumps,fatigue',
+    });
+    expect(grant.signIn()!.returnTo).toMatch(/^\/jump/);
     // Nothing from ESI: the remembered levels stay, and the card says they are assumed.
     expect(within(panel).getByText('10 ly range · Assumed, not read from EVE')).toBeTruthy();
   });
@@ -662,9 +670,11 @@ describe('JumpPage', () => {
     expect(within(panel).getByText(/From ESI · Ayla Vex/)).toBeTruthy();
     expect(within(panel).getByText(/jump fatigue can come from EVE too/)).toBeTruthy();
     // One prompt: fatigue, not skills.
-    const [fatigue, ...others] = within(panel).getAllByRole('link', { name: 'Grant access' });
+    const [fatigue, ...others] = within(panel).getAllByRole('button', { name: 'Grant access' });
     expect(others).toEqual([]);
-    expect(new URL(fatigue!.getAttribute('href')!, 'http://x').searchParams.get('add')).toBe('fatigue');
+    const grant = catchGrant();
+    await user.click(fatigue!);
+    expect(grant.signIn()).toMatchObject({ extras: 'assets,wallet,structures,jumps,fatigue' });
   });
 
   it('keeps levels picked by hand without warning that they are assumed', async () => {

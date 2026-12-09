@@ -42,6 +42,8 @@ export interface DiscordLoginDeps {
   signUp?: SignUpGate;
   clock: Clock;
   redirectUri: string;
+  /** The bot's welcome DM after a first link; it never holds up or breaks the link. */
+  welcome?: { linked(accountId: string): Promise<unknown> };
 }
 
 /** Sign in with Discord: authorization code with state and PKCE. */
@@ -95,7 +97,7 @@ export class DiscordLogin {
           'Sign in with EVE Online. Discord can be connected on your account page afterwards.',
         );
       }
-      account = known;
+      account = await this.deps.accounts.refreshDiscordProfile(known, grant.profile);
     } else {
       const known = await this.deps.accountRepository?.findByDiscordId(grant.profile.id);
       // A new person: sign-up may be restricted (allowed servers, invites).
@@ -151,6 +153,8 @@ export class DiscordLogin {
     );
     const account = await this.deps.accounts.connectDiscord(caller.id, grant.profile);
     await this.keepGrant(account.id, grant);
+    // In the background: Discord may be slow, and the person is on their way back already.
+    void this.deps.welcome?.linked(account.id).catch(() => undefined);
     return { account, returnTo: pending.returnTo };
   }
 

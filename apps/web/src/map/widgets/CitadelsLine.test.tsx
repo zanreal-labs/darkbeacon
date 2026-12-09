@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import { screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw/http';
 import { routes, type KnownStructuresDto } from '@darkbeacon/shared';
 import { meFixture } from '../../test/fixtures';
+import { catchGrant } from '../../test/grant';
 import { renderWithProviders, setupMockServer } from '../../test/setup';
 import { CitadelsLine } from './SystemDetails';
 
@@ -56,10 +58,11 @@ describe('CitadelsLine', () => {
   it('grants the access in one tap when no character lets EVE tell', async () => {
     renderWithProviders(<CitadelsLine solarSystemId={JITA} name="Jita" />);
     expect((await screen.findByTestId('citadels')).textContent).toBe('Citadels here need Citadels access.');
-    const link = screen.getByRole('link', { name: 'Grant access' });
-    // The main character's Access page with Citadels ticked.
-    await waitFor(() =>
-      expect(link.getAttribute('href')).toBe('/characters/access?character=3900000001&add=structures'),
-    );
+    // EVE's sign-in for the main character at once.
+    const grant = catchGrant();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Grant access' })).toBeTruthy());
+    await userEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    expect(grant.signIn()).toMatchObject({ path: '/api/auth/eve/login' });
+    expect(grant.chain()).toMatchObject({ left: [], of: 1 });
   });
 });

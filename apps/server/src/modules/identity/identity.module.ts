@@ -19,6 +19,7 @@ import {
   DemoLogin,
   DiscordBotService,
   DiscordLogin,
+  DiscordWelcome,
   EveDirectoryService,
   EveLogin,
   GuildRoleSync,
@@ -121,6 +122,7 @@ const AFFILIATION_INTERVAL_MS = 10 * 60 * 1000;
         uow: UnitOfWork,
         events: EventLog,
         clock: Clock,
+        bot: DiscordBotService,
       ) =>
         new AccountService({
           accounts,
@@ -131,8 +133,18 @@ const AFFILIATION_INTERVAL_MS = 10 * 60 * 1000;
           uow,
           events,
           clock,
+          discordUsers: bot,
         }),
-      inject: [ACCOUNTS, CHARACTERS, DISCORD_LINKS, InstanceSettingsService, UNIT_OF_WORK, EVENT_LOG, CLOCK],
+      inject: [
+        ACCOUNTS,
+        CHARACTERS,
+        DISCORD_LINKS,
+        InstanceSettingsService,
+        UNIT_OF_WORK,
+        EVENT_LOG,
+        CLOCK,
+        DiscordBotService,
+      ],
     },
     {
       provide: EveDirectoryService,
@@ -230,6 +242,8 @@ const AFFILIATION_INTERVAL_MS = 10 * 60 * 1000;
         settings: InstanceSettingsService,
         accountRepository: KyselyAccountRepository,
         signUp: SignUpGate,
+        characters: CharacterRepository,
+        bot: DiscordBotService,
       ) =>
         new DiscordLogin({
           discord,
@@ -241,6 +255,15 @@ const AFFILIATION_INTERVAL_MS = 10 * 60 * 1000;
           signUp,
           clock,
           redirectUri: oauthCallbackUrl(config, 'discord'),
+          welcome: new DiscordWelcome({
+            accounts: accountRepository,
+            characters,
+            bot,
+            policy: settings,
+            clock,
+            publicUrl: config.publicUrl,
+            log: (message) => new Logger('DiscordWelcome').warn(message),
+          }),
         }),
       inject: [
         DISCORD,
@@ -252,6 +275,8 @@ const AFFILIATION_INTERVAL_MS = 10 * 60 * 1000;
         InstanceSettingsService,
         ACCOUNTS,
         SignUpGate,
+        CHARACTERS,
+        DiscordBotService,
       ],
     },
     {

@@ -4,9 +4,10 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Laptop, LogOut, Smartphone, Star, Tablet, UserRound, UsersRound } from 'lucide-react';
+import { Laptop, LogOut, Smartphone, Star, Tablet, Unplug, UserRound, UsersRound } from 'lucide-react';
 import { routes, type MeDto, type SessionDto } from '@darkbeacon/shared';
 import { accountImage } from '../lib/account';
+import { linkDiscordHref } from '../lib/notices';
 import { api, ApiError } from '../lib/api';
 import { usePresenceSettings } from '../lib/presence';
 import { useMaps, useSetDefaultMap } from '../lib/maps';
@@ -46,13 +47,14 @@ import { ApiKeysCard } from './ApiKeysCard';
 import { MyPreferences } from './MyPreferences';
 import { ConnectedAppsCard } from './ConnectedAppsCard';
 import styles from './AccountPage.module.css';
+import settings from './settings.module.css';
 
 function errorText(error: unknown): string {
   return error instanceof ApiError ? error.message : 'Something went wrong. Try again.';
 }
 
 const TITLE = 'Account';
-const DESCRIPTION = 'Your sign-in, EVE characters, preferences and API keys.';
+const DESCRIPTION = 'Your sign-in, EVE characters, Discord, preferences and API keys.';
 
 /** The account page as it looks while the account streams in. */
 export function AccountPageSkeleton() {
@@ -68,8 +70,9 @@ export function AccountPageSkeleton() {
 }
 
 /**
- * Sign-in (and Discord on EVE instances), linked EVE characters, the map that opens first, theme
- * and the signed-in devices. `authError`: an EVE SSO or Discord failure (`?auth_error=`).
+ * The account itself: who it is and how it signs in, its EVE characters, the Discord user
+ * connected to it (EVE instances), preferences that apply on every map, sessions and API keys.
+ * Map-specific options live on the map. `authError`: an EVE SSO or Discord failure (`?auth_error=`).
  */
 export function AccountPage({ authError = null }: { authError?: string | null }) {
   const me = useMe();
@@ -86,6 +89,7 @@ export function AccountPage({ authError = null }: { authError?: string | null })
           </Callout>
         )}
         <Identity me={me.data} />
+        <DiscordConnection me={me.data} />
         <CharactersSummary me={me.data} />
         <DefaultMap me={me.data} />
         <Card>
@@ -111,32 +115,18 @@ export function AccountPage({ authError = null }: { authError?: string | null })
   );
 }
 
+/** The Darkbeacon account: its main character's portrait, its name and its role. */
 function Identity({ me }: { me: MeDto }) {
   const providers = useProviders();
-  const queryClient = useQueryClient();
-  const toast = useToast();
-  const [disconnecting, setDisconnecting] = useState(false);
   const { account } = me;
-  const eveMode = providers.data?.loginMethod === 'eve';
-  const canConnect = eveMode && (providers.data?.discord ?? false);
-  const disconnect = useMutation({
-    mutationFn: () => api<void>(routes.accounts.disconnectDiscord.path, { method: 'DELETE' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: meKey });
-      toast({ title: 'Discord disconnected', tone: 'success' });
-    },
-    onError: (error) =>
-      toast({ title: 'Could not disconnect', description: errorText(error), tone: 'danger' }),
-  });
   const how =
     providers.data?.demo && !account.discordId
-      ? 'The shared demo account: everyone exploring the demo uses it.'
-      : eveMode
-        ? 'Signed in with EVE Online: any of your characters opens this account.'
+      ? 'The shared demo account. Everyone exploring the demo uses it.'
+      : providers.data?.loginMethod === 'eve'
+        ? 'Signed in with EVE Online. Any of your characters opens it.'
         : account.discordId
           ? 'Signed in with Discord.'
           : 'A local account, not linked to Discord.';
-  const connectHref = `${routes.auth.discordConnect.path}?${new URLSearchParams({ returnTo: '/account' })}`;
 
   return (
     <Card>
@@ -152,22 +142,81 @@ function Identity({ me }: { me: MeDto }) {
           </Badge>
         </div>
       </CardBody>
-      {canConnect && (
-        <CardFooter>
-          <span className={styles.footerNote}>
-            {account.discordId
-              ? 'Discord is connected: maps can post to servers you manage and mention you.'
-              : 'Connect Discord to sign in with it too, post map notifications to servers you manage and be mentioned in them.'}
-          </span>
-          {account.discordId ? (
-            <Button onClick={() => setDisconnecting(true)}>Disconnect Discord</Button>
-          ) : (
-            <Button asChild>
-              <a href={connectHref}>Connect Discord</a>
-            </Button>
-          )}
-        </CardFooter>
-      )}
+    </Card>
+  );
+}
+
+/**
+ * The Discord user connected to the account (EVE sign-in instances with Discord set up), laid out
+ * like the admin's Discord bot: connected shows who, with a green status; not connected says what
+ * connecting gives, with the button to do it.
+ */
+function DiscordConnection({ me }: { me: MeDto }) {
+  const providers = useProviders();
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const [disconnecting, setDisconnecting] = useState(false);
+  const disconnect = useMutation({
+    mutationFn: () => api<void>(routes.accounts.disconnectDiscord.path, { method: 'DELETE' }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: meKey });
+      toast({ title: 'Discord disconnected', tone: 'success' });
+    },
+    onError: (error) =>
+      toast({ title: 'Could not disconnect', description: errorText(error), tone: 'danger' }),
+  });
+  if (providers.data?.loginMethod !== 'eve' || !providers.data.discord) return null;
+  const { account } = me;
+  const discord = account.discordId
+    ? (account.discord ?? { id: account.discordId, name: null, username: null, avatarUrl: null })
+    : null;
+  const name = discord?.name ?? discord?.username ?? 'Discord user';
+
+  return (
+    <Card>
+      <CardHeader
+        title="Discord"
+        description={
+          discord
+            ? 'Pings can mention you, and maps can post to servers you manage. You can sign in with it too.'
+            : 'Connect it so pings can mention you and maps can post to servers you manage.'
+        }
+      />
+      <CardBody>
+        {discord ? (
+          <div className={settings.botRow}>
+            <Avatar src={discord.avatarUrl} name={name} size={36} />
+            <div className={settings.rowBody}>
+              <div className={settings.rowTitle}>
+                {name}
+                <Badge tone="success" dot>
+                  Connected
+                </Badge>
+              </div>
+              {discord.username && <div className={settings.rowMeta}>@{discord.username}</div>}
+            </div>
+          </div>
+        ) : (
+          <div className={settings.botRow}>
+            <span className={styles.device} aria-hidden>
+              <Unplug />
+            </span>
+            <div className={settings.rowBody}>
+              <div className={settings.rowTitle}>Not connected</div>
+              <div className={settings.rowMeta}>No Discord account is linked to this one.</div>
+            </div>
+          </div>
+        )}
+      </CardBody>
+      <CardFooter>
+        {discord ? (
+          <Button onClick={() => setDisconnecting(true)}>Disconnect</Button>
+        ) : (
+          <Button asChild variant="primary">
+            <a href={linkDiscordHref('/account')}>Connect Discord</a>
+          </Button>
+        )}
+      </CardFooter>
       <ConfirmDialog
         open={disconnecting}
         onOpenChange={setDisconnecting}
@@ -367,7 +416,7 @@ function Sessions() {
                     {s.current && <Badge tone="accent">This device</Badge>}
                   </>
                 }
-                meta={`${s.current ? 'Active now' : `Active ${relativeTime(s.lastSeenAt)}`} · signed in ${relativeTime(s.createdAt)}`}
+                meta={`${s.current ? 'Active now' : `Active ${relativeTime(s.lastSeenAt)}`}, signed in ${relativeTime(s.createdAt)}`}
                 actions={
                   !s.current && (
                     <Button

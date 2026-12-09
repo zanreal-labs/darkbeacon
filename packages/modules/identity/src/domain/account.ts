@@ -5,6 +5,10 @@ export interface Account {
   id: string;
   discordId: string | null;
   name: string;
+  /**
+   * The account's own picture, null for EVE accounts (their main character's portrait is shown).
+   * Discord sign-in instances keep the Discord avatar here; connecting Discord never sets it.
+   */
   avatarUrl: string | null;
   instanceRole: InstanceRole;
   /** Character the account acts as by default; may point at a character unlinked since. */
@@ -19,6 +23,12 @@ export interface Account {
   /** Set while an instance admin has disabled the account: no sign-in, no sessions, no keys, no maps. */
   disabledAt?: number | null;
   disabledReason?: string | null;
+  /** The connected Discord user as Discord last showed it: display name, handle and avatar. */
+  discordName?: string | null;
+  discordUsername?: string | null;
+  discordAvatarUrl?: string | null;
+  /** When the bot sent the welcome DM after the first Discord link; it is never sent twice. */
+  discordWelcomedAt?: number | null;
 }
 
 /** An invite link to sign up while sign-up is restricted; only the token's hash is kept. */

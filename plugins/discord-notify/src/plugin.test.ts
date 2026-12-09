@@ -569,14 +569,16 @@ describeEachDialect('discord-notify plugin', (t) => {
     // Members ask whether their route alerts reach them; viewers set none.
     expect((await s.call('GET', '/route-watches', undefined, 'viewer')).status).toBe(403);
     // No Discord account linked: nothing goes to Discord, and the app says to link one.
-    expect(await watches('a')).toEqual({ posting: false, dm: 'unlinked' });
-    expect(await watches('pilot')).toEqual({ posting: true, dm: 'ok' });
+    expect(await watches('a')).toEqual({ posting: false, dm: 'unlinked', pings: false });
+    expect(await watches('pilot')).toMatchObject({ posting: true, dm: 'ok' });
     // Channels never take route alerts, even settings from before that had them on.
     await s.legacy({
       kinds: ALL,
       mentions: { strategic: { here: true, everyone: false, roles: [] }, peacetime: NOBODY },
     });
     expect((await s.state()).destinations[0]!.kinds).not.toContain('routes');
+    // A notification with ping levels: members without Discord linked are asked to link it.
+    expect(await watches('a')).toMatchObject({ pings: true });
     expect((await s.call('PUT', '', { destinations: [{ id: 'legacy', kinds: ['routes'] }] })).status).toBe(
       400,
     );
@@ -641,7 +643,7 @@ describeEachDialect('discord-notify plugin', (t) => {
     }
     expect(s.dms).toHaveLength(2);
     expect(s.warnings.filter((w) => w.includes('777000111'))).toHaveLength(1);
-    expect(await watches('pilot')).toEqual({ posting: false, dm: 'closed' });
+    expect(await watches('pilot')).toMatchObject({ posting: false, dm: 'closed' });
     expect((await s.state()).status).toMatchObject({ pending: 0, lastError: null });
     // Taken again: sent, and the notice goes away.
     s.dmClosed.delete('777000111');
@@ -649,11 +651,11 @@ describeEachDialect('discord-notify plugin', (t) => {
     s.advance(10_000);
     await s.app.flush();
     expect(s.dms).toHaveLength(3);
-    expect(await watches('pilot')).toEqual({ posting: true, dm: 'ok' });
+    expect(await watches('pilot')).toMatchObject({ posting: true, dm: 'ok' });
 
     // The map's Discord switched off: nothing.
     await s.call('PUT', '', { enabled: false });
-    expect(await watches('pilot')).toEqual({ posting: false, dm: 'ok' });
+    expect(await watches('pilot')).toMatchObject({ posting: false, dm: 'ok' });
     await s.emit(
       'notification.raised',
       routeAlert('pilot', 'Route to Amarr: 3 jumps, any route', '3 jumps.'),

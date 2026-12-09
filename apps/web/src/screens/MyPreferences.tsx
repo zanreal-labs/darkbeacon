@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState, useSyncExternalStore } from 'react';
-import { Download, LayoutGrid, RotateCcw, Upload } from 'lucide-react';
+import { Download, RotateCcw, Upload } from 'lucide-react';
 import { ApiError } from '../lib/api';
 import {
   BROWSER_AREA,
@@ -12,23 +12,18 @@ import {
   useSavePreferences,
   writeBrowserOptions,
 } from '../lib/preferences';
-import { useLocalOptions } from '../map/widgets/LocalSection';
-import { SYSTEM_WIDGETS } from '../map/widgets/layout';
-import { useWidgetsLayout } from '../map/widgets/useWidgetsLayout';
-import { Button, Card, CardBody, CardFooter, CardHeader, ConfirmDialog, Switch, useToast } from '../ui';
+import { Button, Card, CardBody, CardFooter, CardHeader, ConfirmDialog, useToast } from '../ui';
 import styles from './AccountPage.module.css';
 
 /**
- * "My preferences": the options that follow me between browsers in one place, with export,
- * import and reset. Local and the map widgets are set here; the options other parts of the map
- * keep (signature columns, the legend, kills and routes) travel along from wherever they were set.
+ * "My preferences": the options that follow me between browsers, with export, import and reset.
+ * They are set where they apply: the map widgets in the map's Widgets menu, Local in its own
+ * menu, the rest on the map (signature columns, the legend, kills and routes).
  */
 export function MyPreferences() {
   const toast = useToast();
   const preferences = usePreferences();
   const save = useSavePreferences();
-  const [local, setLocal] = useLocalOptions();
-  const widgets = useWidgetsLayout();
   const [resetting, setResetting] = useState(false);
   const [importing, setImporting] = useState<Record<string, unknown> | null>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -85,54 +80,11 @@ export function MyPreferences() {
         description="Options that follow you to every browser you sign in on. Export them to keep a copy or move them to another instance."
       />
       <CardBody>
-        <div className={styles.prefs}>
-          <div className={styles.prefGroup}>
-            <div className={styles.prefRow}>
-              <div className={styles.prefText}>
-                <strong>Map widgets</strong>
-                <span className="muted">
-                  Windows over the map, each with one job. Drag them by the title, resize them from a corner;
-                  where you leave them is kept.
-                </span>
-              </div>
-              <Button size="sm" icon={<LayoutGrid />} onClick={widgets.reset}>
-                Reset layout
-              </Button>
-            </div>
-            {SYSTEM_WIDGETS.map((w) => (
-              <Switch
-                key={w.id}
-                checked={widgets.isVisible(w.id)}
-                onCheckedChange={(on) => widgets.setShown(w.id, on)}
-                label={w.title}
-              />
-            ))}
-          </div>
-          <div className={styles.prefGroup}>
-            <strong>Local</strong>
-            <Switch
-              checked={local.showOffline}
-              onCheckedChange={(showOffline) => setLocal({ showOffline })}
-              label="Show offline pilots"
-            />
-            <Switch
-              checked={local.showShipName}
-              onCheckedChange={(showShipName) => setLocal({ showShipName })}
-              label="Ship names instead of ship types"
-            />
-            <Switch
-              checked={local.compact}
-              onCheckedChange={(compact) => setLocal({ compact })}
-              label="Compact list"
-              description="One short line per pilot, without corporation and alliance."
-            />
-          </div>
-          <p className={styles.prefNote}>
-            {browserCount > 0
-              ? `Also kept: ${browserCount} option${browserCount === 1 ? '' : 's'} set on the map in this browser (signature columns, the legend, kills and routes).`
-              : 'Options you set on the map (signature columns, the legend, kills and routes) are kept here too.'}
-          </p>
-        </div>
+        <p className={styles.prefNote}>
+          {browserCount > 0
+            ? `Also kept: ${browserCount} option${browserCount === 1 ? '' : 's'} set on the map in this browser, such as the widgets, Local, signature columns, the legend, kills and routes.`
+            : 'Options you set on the map, such as the widgets, Local, signature columns, the legend, kills and routes, are kept here too.'}
+        </p>
       </CardBody>
       <CardFooter>
         <Button icon={<Download />} onClick={download} disabled={!preferences.data}>

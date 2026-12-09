@@ -95,9 +95,7 @@ export function accountOption(account: AccountSummaryDto): AccountOption {
   return {
     key: account.id,
     label: account.name,
-    imageUrl:
-      account.avatarUrl ??
-      (account.mainCharacterId ? characterPortraitUrl(account.mainCharacterId, 64) : null),
+    imageUrl: account.mainCharacterId ? characterPortraitUrl(account.mainCharacterId, 64) : account.avatarUrl,
     account,
   };
 }

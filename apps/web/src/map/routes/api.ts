@@ -396,6 +396,19 @@ export function useRouteWatches(mapId: string, enabled = true) {
  * when the Discord plugin is not installed.
  */
 export function useWatchDm(mapId: string, enabled = true) {
+  return useDiscordPosting(mapId, enabled, (d) => d);
+}
+
+/** Whether the map's pings reach Discord (members only; false for viewers and without the plugin). */
+export function usePingsToDiscord(mapId: string | null | undefined, enabled = true) {
+  return useDiscordPosting(mapId ?? '', enabled && !!mapId, (d) => d?.pings === true);
+}
+
+function useDiscordPosting<T>(
+  mapId: string,
+  enabled: boolean,
+  select: (posting: DiscordRouteWatchesDto | null) => T,
+) {
   return useQuery({
     queryKey: routeKeys.watchPosting(mapId),
     queryFn: async () => {
@@ -404,10 +417,12 @@ export function useWatchDm(mapId: string, enabled = true) {
           buildPath(routes.discordNotify.routeWatches.path, { mapId }),
         );
       } catch (error) {
-        if (error instanceof ApiError && error.status === 404) return null;
+        // No plugin (404) or not a member (403): nothing reaches this person.
+        if (error instanceof ApiError && (error.status === 404 || error.status === 403)) return null;
         throw error;
       }
     },
+    select,
     staleTime: 5 * 60_000,
     retry: false,
     enabled,

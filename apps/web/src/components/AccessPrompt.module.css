@@ -15,12 +15,14 @@
   min-width: 0;
 }
 
-.prompt > a {
+.prompt > a,
+.prompt > button {
   flex: none;
 }
 
 @media (pointer: coarse) {
-  .prompt > a {
+  .prompt > a,
+  .prompt > button {
     min-height: 44px;
   }
 }

@@ -7,6 +7,7 @@ import {
   type DiscordGuildDetails,
   type DiscordMessage,
   type DiscordRole,
+  type DiscordUserProfile,
   type PermissionMember,
   type PermissionOverwrite,
 } from '@darkbeacon/identity';
@@ -168,6 +169,22 @@ export class DiscordBotHttp implements DiscordBotApi {
         this.pacer.close(`channel:${channelId}`, this.now() + after * 1000);
     }
     await response.body?.cancel().catch(() => undefined);
+  }
+
+  async user(token: string, userId: string): Promise<DiscordUserProfile | null> {
+    const user = (await this.lookup(token, `/users/${encodeURIComponent(userId)}`)) as {
+      id: string;
+      username: string;
+      global_name?: string | null;
+      avatar?: string | null;
+    } | null;
+    if (!user) return null;
+    return {
+      id: user.id,
+      username: user.username,
+      globalName: user.global_name ?? null,
+      avatarUrl: user.avatar ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png` : null,
+    };
   }
 
   async openDm(token: string, userId: string): Promise<string> {

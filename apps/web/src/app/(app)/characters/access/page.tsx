@@ -8,7 +8,7 @@ import { SkeletonRows } from '../../../../ui';
 
 export const metadata = { title: 'Access · Darkbeacon' };
 
-/** `/characters/access?character=…&add=…&next=…`: what a character's EVE sign-in allows, granted in one go. */
+/** `/characters/access`: each character's EVE access, granted with one sign-in (`?character=` for one). */
 export default function AccessRoute() {
   return (
     <Suspense fallback={<SkeletonRows count={5} />}>

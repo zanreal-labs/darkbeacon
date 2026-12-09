@@ -1,5 +1,5 @@
 import type { AddressInfo } from 'node:net';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { describeEachDialect, type TestDatabase } from '@darkbeacon/db/testing';
 import type {
@@ -152,6 +152,84 @@ describeEachDialect('accounts, EVE sign-in, pickers and the landing map', (t) =>
 
     expect((await owner.request('/api/accounts/me/discord', { method: 'DELETE' })).status).toBe(204);
     expect((await owner.json<MeDto>('/api/accounts/me')).account.discordId).toBeNull();
+  });
+
+  it('keeps the portrait when Discord is connected, and welcomes a first link once by DM', async () => {
+    await start(t.db, {
+      DISCORD_CLIENT_ID: DISCORD_CLIENT.clientId,
+      DISCORD_CLIENT_SECRET: DISCORD_CLIENT.clientSecret,
+    });
+    const owner = browser();
+    await owner.json('/api/auth/dev', { method: 'POST', json: { name: 'owner' } });
+    await owner.json('/api/admin/settings', { method: 'PATCH', json: { loginMethod: 'eve' } });
+    network.botTokens.add('b'.repeat(40));
+    await owner.json('/api/admin/discord-bot', { method: 'PUT', json: { token: 'b'.repeat(40) } });
+
+    const ayla = pilot(2112000001, 'Ayla Vex');
+    const pilotBrowser = browser();
+    await pilotBrowser.oauth('/api/auth/eve/signin', (c) => network.approveEve(ayla, c));
+    const user = { id: '3001', username: 'ayla', global_name: 'Ayla on Discord', avatar: 'abc' };
+    const connect = () =>
+      pilotBrowser.oauth('/api/auth/discord/connect?returnTo=/account', (c) =>
+        network.approveDiscord(user, c),
+      );
+    const dms = () => network.discordMessages.filter((m) => m.to === '93001');
+    const opened = () => network.calls.filter((c) => c.includes('/users/@me/channels')).length;
+
+    // The welcome is off by default: linking sends nothing.
+    expect(await connect()).toBe('/account');
+    const me = await pilotBrowser.json<MeDto>('/api/accounts/me');
+    expect(me.account).toMatchObject({
+      avatarUrl: null,
+      mainCharacterId: ayla.id,
+      discordId: '3001',
+      discord: {
+        id: '3001',
+        name: 'Ayla on Discord',
+        username: 'ayla',
+        avatarUrl: 'https://cdn.discordapp.com/avatars/3001/abc.png',
+      },
+    });
+    // People pickers get the portrait's character, not the Discord avatar.
+    const found = await owner.json<AccountSummaryDto[]>('/api/accounts/search?q=Ayla');
+    expect(found).toEqual([expect.objectContaining({ avatarUrl: null, mainCharacterId: ayla.id })]);
+
+    await owner.json('/api/admin/settings', { method: 'PATCH', json: { discordWelcomeDm: true } });
+    expect((await pilotBrowser.request('/api/accounts/me/discord', { method: 'DELETE' })).status).toBe(204);
+    expect(await connect()).toBe('/account');
+    await vi.waitFor(() => expect(dms()).toHaveLength(1));
+    const [embed] = (dms()[0]!.body as { embeds: Array<{ title: string; description: string }> }).embeds;
+    expect(embed).toMatchObject({ title: 'Welcome to Darkbeacon' });
+    expect(embed!.description).toContain('Ayla Vex');
+    expect(embed!.description).toContain('http://ww.test/account');
+
+    // Unlinking and linking again sends no second welcome.
+    await pilotBrowser.request('/api/accounts/me/discord', { method: 'DELETE' });
+    expect(await connect()).toBe('/account');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(opened()).toBe(1);
+    expect(dms()).toHaveLength(1);
+
+    // Closed DMs: the link stands, and the failure is not tried again.
+    const torren = pilot(2112000002, 'Torren Kade');
+    const other = browser();
+    await other.oauth('/api/auth/eve/signin', (c) => network.approveEve(torren, c));
+    network.dmClosed.add('3002');
+    const closed = { id: '3002', username: 'torren', global_name: null, avatar: null };
+    expect(
+      await other.oauth('/api/auth/discord/connect?returnTo=/account', (c) =>
+        network.approveDiscord(closed, c),
+      ),
+    ).toBe('/account');
+    expect((await other.json<MeDto>('/api/accounts/me')).account.discordId).toBe('3002');
+    await vi.waitFor(() => expect(opened()).toBe(2));
+    await other.request('/api/accounts/me/discord', { method: 'DELETE' });
+    await other.oauth('/api/auth/discord/connect?returnTo=/account', (c) =>
+      network.approveDiscord(closed, c),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(opened()).toBe(2);
+    expect(network.discordMessages.filter((m) => m.to === '93002')).toEqual([]);
   });
 
   it('lists and revokes sessions, marking the current one', async () => {

@@ -16,4 +16,9 @@ export interface AccountRepository {
   touch(id: string, lastSeenAt: number): Promise<void>;
   /** Sets the recently opened maps only (written on every map visit). */
   setRecentMaps(id: string, recentMapIds: string[]): Promise<void>;
+  /**
+   * Marks the Discord welcome as sent, only when it never was: true for the one caller that set
+   * it, false when it was already set (sent before, or by a concurrent link).
+   */
+  claimDiscordWelcome(id: string, at: number): Promise<boolean>;
 }

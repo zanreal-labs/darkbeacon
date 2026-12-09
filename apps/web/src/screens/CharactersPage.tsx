@@ -7,7 +7,6 @@ import {
   Eye,
   EyeOff,
   KeyRound,
-  Lock,
   MoreHorizontal,
   Plus,
   RefreshCw,
@@ -18,7 +17,6 @@ import {
 } from 'lucide-react';
 import {
   buildPath,
-  eveScopeLabel,
   routes,
   type CharacterDto,
   type CharacterLocationDto,
@@ -26,15 +24,9 @@ import {
   type MyTrackingDto,
 } from '@darkbeacon/shared';
 import { api, ApiError } from '../lib/api';
-import {
-  shipIconUrl,
-  useEveEntities,
-  useMyTracking,
-  useSetTracking,
-  useShipTypes,
-  useWallet,
-} from '../lib/characters';
-import { accessHref, lockedFeatures, lockedLabel } from '../lib/access';
+import { useEveEntities, useMyTracking, useSetTracking, useShipTypes, useWallet } from '../lib/characters';
+import { GrantAccessButton } from '../components/AccessPrompt';
+import { accessHref, needsAccess } from '../lib/access';
 import { relinkHref } from '../lib/scope-health';
 import { meKey, useMe, useProviders } from '../lib/session';
 import { relativeTime } from '../lib/time';
@@ -145,19 +137,28 @@ function WalletBalance({ character }: { character: CharacterDto }) {
   );
 }
 
-function whereLine(
+/** "an Amarr Shuttle", "a Heron". */
+function withArticle(name: string): string {
+  return `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
+}
+
+/**
+ * Where a character is: online, its system and ship ("C-J6MT in an Amarr Shuttle"); offline, only
+ * when it was last seen.
+ */
+export function whereLine(
   location: CharacterLocationDto | undefined,
   systemName: (id: number) => string | undefined,
   shipName: (id: number) => string | undefined,
 ): string {
-  if (!location || location.updatedAt === null)
-    return 'Not tracked yet: track it on a map to see where it is.';
+  if (!location || location.updatedAt === null) return 'Not tracked on any map yet';
+  if (!location.online) return `Last seen ${relativeTime(location.updatedAt)}`;
   const system =
-    location.solarSystemId !== null ? (systemName(location.solarSystemId) ?? '…') : 'Unknown system';
-  const ship = location.shipTypeId !== null ? shipName(location.shipTypeId) : null;
-  const parts = [system, ship ?? location.shipName, location.docked ? 'docked' : null].filter(Boolean);
-  const when = location.online ? '' : ` · last seen ${relativeTime(location.updatedAt)}`;
-  return `${parts.join(' · ')}${when}`;
+    location.solarSystemId !== null
+      ? (systemName(location.solarSystemId) ?? 'Unknown system')
+      : 'Unknown system';
+  const ship = (location.shipTypeId !== null ? shipName(location.shipTypeId) : null) ?? location.shipName;
+  return ship ? `${system} in ${withArticle(ship)}` : system;
 }
 
 function CharactersCard({ me, tracking }: { me: MeDto; tracking: MyTrackingDto | undefined }) {
@@ -174,11 +175,7 @@ function CharactersCard({ me, tracking }: { me: MeDto; tracking: MyTrackingDto |
     [...locations.values()].flatMap((l) => (l.solarSystemId === null ? [] : [l.solarSystemId])),
   );
   const ships = useShipTypes([...locations.values()].map((l) => l.shipTypeId));
-  const groupName = (id: number | null) => {
-    if (!id) return null;
-    const e = groups.byId.get(id);
-    return e ? `${e.name}${e.ticker ? ` [${e.ticker}]` : ''}` : null;
-  };
+  const group = (id: number | null) => (id ? (groups.byId.get(id) ?? null) : null);
 
   const setMain = useMutation({
     mutationFn: (characterId: number) =>
@@ -240,13 +237,12 @@ function CharactersCard({ me, tracking }: { me: MeDto; tracking: MyTrackingDto |
             {characters.map((c) => {
               const main = account.mainCharacterId === c.id;
               const location = locations.get(c.id);
-              const missing = c.missingScopes ?? [];
               const extras = c.extras ?? [];
-              // What its Access page could still turn on, one tap away under the character.
-              const locked = eve ? lockedFeatures(c) : [];
-              const affiliation = [groupName(c.corporationId), groupName(c.allianceId)]
-                .filter(Boolean)
-                .join(' · ');
+              const corp = group(c.corporationId);
+              const alliance = group(c.allianceId);
+              const tickers = [corp, alliance].flatMap((e) => (e?.ticker ? [`[${e.ticker}]`] : []));
+              const fullNames = [corp?.name, alliance?.name].filter(Boolean).join(', ');
+              const online = c.tokenValid && location?.online === true;
               // Linking again keeps every extra the character granted.
               const relink = () => relinkHref('/characters', extras);
               return (
@@ -256,71 +252,46 @@ function CharactersCard({ me, tracking }: { me: MeDto; tracking: MyTrackingDto |
                   leading={<CharacterAvatar id={c.id} name={c.name} size={40} />}
                   title={
                     <>
-                      <span>{c.name}</span>
+                      {/* The whole row opens the character's own view; its buttons stay their own. */}
+                      <Link href={accessHref(c.id)} className={styles.rowLink}>
+                        {c.name}
+                      </Link>
                       {main && (
                         <Badge tone="accent" icon={<Star />}>
                           Main
                         </Badge>
                       )}
-                      {c.tokenValid && location?.online != null && (
-                        <span className={styles.online}>
-                          <StatusDot
-                            color={
-                              location.online ? 'var(--dbk-color-success)' : 'var(--dbk-color-text-subtle)'
-                            }
-                          />
-                          {location.online ? 'Online' : 'Offline'}
-                        </span>
-                      )}
                       {!c.tokenValid && <Badge tone="danger">Login expired</Badge>}
-                      {c.tokenValid && missing.length > 0 && (
-                        <Tooltip
-                          content={`Linked before Darkbeacon asked for: ${missing.map(eveScopeLabel).join(', ')}. Link it again to allow them.`}
-                        >
-                          <span tabIndex={0}>
-                            <Badge tone="warning">Needs re-link</Badge>
-                          </span>
-                        </Tooltip>
-                      )}
                     </>
                   }
                   meta={
-                    !c.tokenValid ? (
-                      <span className="error">Link the character again to resume tracking.</span>
-                    ) : (
-                      <span className={styles.meta}>
-                        <span>
-                          {groups.pending && affiliation === '' ? (
-                            <Skeleton width={160} height={10} />
-                          ) : (
-                            affiliation || 'No corporation found'
-                          )}
-                        </span>
-                        <span className={styles.where}>
-                          {location?.shipTypeId != null && location.online && (
-                            <img src={shipIconUrl(location.shipTypeId)} alt="" width={16} height={16} />
-                          )}
-                          {whereLine(
-                            location,
-                            (id) => universe.get(id)?.name,
-                            (id) => ships.get(id)?.name,
-                          )}
-                        </span>
-                        {locked.length > 0 && (
-                          <Link
-                            href={accessHref(c.id)}
-                            className={styles.locked}
-                            title={locked.map((f) => f.title).join(', ')}
-                          >
-                            <Lock aria-hidden />
-                            {lockedLabel(locked.length)}
-                          </Link>
-                        )}
+                    <span className={styles.meta}>
+                      {groups.pending && tickers.length === 0 ? (
+                        <Skeleton width={96} height={10} />
+                      ) : (
+                        tickers.length > 0 && (
+                          <Tooltip content={fullNames}>
+                            <span className={styles.tickers} tabIndex={0}>
+                              {tickers.join(' ')}
+                            </span>
+                          </Tooltip>
+                        )
+                      )}
+                      <span className={styles.where}>
+                        {online && <StatusDot color="var(--dbk-color-success)" label="Online" />}
+                        {c.tokenValid
+                          ? whereLine(
+                              location,
+                              (id) => universe.get(id)?.name,
+                              (id) => ships.get(id)?.name,
+                            )
+                          : 'Grant access again to resume tracking'}
                       </span>
-                    )
+                    </span>
                   }
                   actions={
                     <div className={styles.actions}>
+                      {eve && needsAccess(c) && <GrantAccessButton characterIds={[c.id]} />}
                       {extras.includes('wallet') && c.tokenValid && <WalletBalance character={c} />}
                       <Menu>
                         <MenuTrigger asChild>
@@ -331,13 +302,15 @@ function CharactersCard({ me, tracking }: { me: MeDto; tracking: MyTrackingDto |
                           />
                         </MenuTrigger>
                         <MenuContent align="end">
-                          <MenuItem
-                            icon={<Star />}
-                            disabled={main || setMain.isPending}
-                            onSelect={() => setMain.mutate(c.id)}
-                          >
-                            Make main character
-                          </MenuItem>
+                          {!main && (
+                            <MenuItem
+                              icon={<Star />}
+                              disabled={setMain.isPending}
+                              onSelect={() => setMain.mutate(c.id)}
+                            >
+                              Make main
+                            </MenuItem>
+                          )}
                           {eve && (
                             <>
                               <MenuItem icon={<RefreshCw />} href={relink()}>

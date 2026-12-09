@@ -5,10 +5,27 @@ import { EveId, Id, Timestamp } from './common.js';
 export const InstanceRole = z.enum(['owner', 'admin', 'user']);
 export type InstanceRole = z.infer<typeof InstanceRole>;
 
+/** The Discord user connected to an account, as Discord last showed it. */
+export const DiscordUserDto = z.object({
+  id: z.string(),
+  /** Display name; null until Discord was asked (accounts connected before it was kept). */
+  name: z.string().nullable(),
+  /** The unique handle (`@name`). */
+  username: z.string().nullable(),
+  avatarUrl: z.string().nullable(),
+});
+export type DiscordUserDto = z.infer<typeof DiscordUserDto>;
+
 export const AccountDto = z.object({
   id: Id,
   discordId: z.string().nullable(),
+  /** The connected Discord user; null when none is. */
+  discord: DiscordUserDto.nullable().optional(),
   name: z.string(),
+  /**
+   * The account's own picture: never a Discord avatar on EVE sign-in instances. Show the main
+   * character's portrait first (`mainCharacterId`), this only without one.
+   */
   avatarUrl: z.string().nullable(),
   instanceRole: InstanceRole,
   /** The character the account acts as by default (presence, pings); null until chosen. */

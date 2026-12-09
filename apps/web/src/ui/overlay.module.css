@@ -35,6 +35,8 @@
   cursor: default;
   outline: none;
   user-select: none;
+  /* Items that go somewhere render as links (`href`): no link underline in a menu. */
+  text-decoration: none;
 }
 
 /* A finger's size on touch screens: menus there are tapped, not pointed at. */

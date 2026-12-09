@@ -19,6 +19,7 @@ import type {
   DiscordGuild,
   DiscordGuildDetails,
   DiscordMessage,
+  DiscordUserProfile,
 } from '../ports/discord-bot.js';
 
 export interface DiscordBotDeps {
@@ -306,6 +307,13 @@ export class DiscordBotService {
   async send(channelId: string, message: DiscordMessage, guildId?: string): Promise<void> {
     const token = await this.token();
     await this.deps.api.send(token, channelId, message, guildId);
+  }
+
+  /** A Discord user as the bot sees it; null without a bot or when Discord knows no such user. */
+  async user(userId: string): Promise<DiscordUserProfile | null> {
+    const bot = await this.deps.store.load();
+    if (!bot) return null;
+    return this.deps.api.user(bot.token, userId);
   }
 
   /**

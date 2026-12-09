@@ -90,7 +90,7 @@ import { Button, EmptyState, IconButton, Spinner, useToast } from '../ui';
 import { ChecksDialog } from '../map/checks/ChecksDialog';
 import { siteMarks } from '../map/checks/sitesTag';
 import { useSiteChecks } from '../map/checks/useSiteChecks';
-import { AccessIntro } from '../map/AccessIntro';
+import { MapNotice } from '../map/MapNotice';
 import styles from './MapPage.module.css';
 
 interface OpenMenu {
@@ -1090,7 +1090,7 @@ export function MapView({
           />
         )}
 
-        <AccessIntro />
+        <MapNotice mapId={map.id} returnTo={`/m/${map.slug}`} />
 
         {menu && menuContent && menuContent.items.length > 0 && (
           <ContextMenu x={menu.x} y={menu.y} {...menuContent} onClose={closeMenu} />

@@ -47,6 +47,12 @@ export class MemoryAccounts implements AccountRepository {
     if (row) this.rows.set(id, { ...row, lastSeenAt });
     return Promise.resolve();
   }
+  claimDiscordWelcome(id: string, at: number) {
+    const row = this.rows.get(id);
+    if (!row || row.discordWelcomedAt != null) return Promise.resolve(false);
+    this.rows.set(id, { ...row, discordWelcomedAt: at });
+    return Promise.resolve(true);
+  }
   search(text: string, limit: number) {
     const t = text.toLowerCase();
     return Promise.resolve(

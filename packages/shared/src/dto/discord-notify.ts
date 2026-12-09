@@ -304,5 +304,7 @@ export type DiscordNotifyTestDto = z.infer<typeof DiscordNotifyTestDto>;
 export const DiscordRouteWatchesDto = z.object({
   posting: z.boolean(),
   dm: z.enum(['ok', 'unlinked', 'closed', 'unavailable']).optional(),
+  /** The map's pings are posted to Discord: members without Discord linked are asked to link it. */
+  pings: z.boolean().optional(),
 });
 export type DiscordRouteWatchesDto = z.infer<typeof DiscordRouteWatchesDto>;

@@ -47,7 +47,9 @@ import {
   type SendAlertRequest,
 } from '@darkbeacon/shared';
 import { useQuery } from '@tanstack/react-query';
+import { DiscordPrompt } from '../../components/DiscordPrompt';
 import { api, ApiError } from '../../lib/api';
+import { hereForReturn } from '../../lib/scope-health';
 import { useCachedData } from '../../lib/maps';
 import { meKey } from '../../lib/session-keys';
 import { CopySystemName } from '../copy/CopySystemName';
@@ -574,6 +576,7 @@ function ComposerSteps({
             <SkeletonRows count={3} avatar={false} />
           ) : (
             <>
+              <DiscordPrompt mapId={mapId} returnTo={hereForReturn()} className={styles.discordPrompt} />
               {error && (
                 <p className={styles.pickError} role="alert">
                   {error}

@@ -50,6 +50,10 @@ describeEachDialect('identity repositories', (t) => {
       recentMapIds: [],
       disabledAt: null,
       disabledReason: null,
+      discordName: null,
+      discordUsername: null,
+      discordAvatarUrl: null,
+      discordWelcomedAt: null,
     });
     expect((await repo.findByDiscordId('123'))?.id).toBe('a');
     expect((await repo.findByName('dev-bob'))?.id).toBe('b');
@@ -72,6 +76,15 @@ describeEachDialect('identity repositories', (t) => {
       lastSeenAt: 1_900_000_000_000,
     });
     expect((await repo.list()).map((a) => a.id)).toEqual(['a', 'b']);
+
+    // The Discord welcome is marked once; a full update with a stale copy never clears it.
+    expect(await repo.claimDiscordWelcome('a', 7)).toBe(true);
+    expect(await repo.claimDiscordWelcome('a', 8)).toBe(false);
+    await repo.update({
+      ...account('a', { discordId: '123', name: 'Alice', instanceRole: 'owner' }),
+      updatedAt: 9,
+    });
+    expect((await repo.findById('a'))?.discordWelcomedAt).toBe(7);
   });
 
   it('finds accounts by part of their name, prefixes first', async () => {

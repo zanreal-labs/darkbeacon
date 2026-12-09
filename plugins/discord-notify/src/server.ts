@@ -596,7 +596,8 @@ export class DiscordNotify {
     const user = available ? await this.discordUserOf(accountId) : null;
     const closed = user ? Boolean(await this.store.remember(INSTANCE, `dm-closed:${user}`)) : false;
     const dm = !available ? 'unavailable' : !user ? 'unlinked' : closed ? 'closed' : 'ok';
-    return { posting: on && dm === 'ok', dm };
+    const pings = on && !!config && PING_KINDS.some((kind) => wants(config.settings, kind));
+    return { posting: on && dm === 'ok', dm, pings };
   }
 
   /** Posts one message now to each notification (no batching) and records how it went. */

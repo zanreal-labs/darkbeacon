@@ -12,6 +12,7 @@ import {
   type MeDto,
 } from '@darkbeacon/shared';
 import { MAP_ID, meFixture } from '../../test/fixtures';
+import { catchGrant } from '../../test/grant';
 import { installFlowMocks, renderWithProviders, setupMockServer } from '../../test/setup';
 import { Toaster, TooltipProvider } from '../../ui';
 import { BridgesSettings } from './RoutingSettings';
@@ -77,12 +78,14 @@ describe('finding jump bridges in the map settings', () => {
     me = withExtras(['wallet']);
     wrap();
     expect(await screen.findByText(/Jump bridges Ayla Vex may use need Citadels access/)).toBeTruthy();
-    const link = screen.getByRole('link', { name: 'Grant access' });
-    const href = new URL(link.getAttribute('href')!, 'http://localhost');
-    // The character's Access page with structures ticked (what it has stays: the page keeps it).
-    expect(href.pathname).toBe('/characters/access');
-    expect(href.searchParams.get('character')).toBe(String(me.characters[0]!.id));
-    expect(href.searchParams.get('add')).toBe('structures');
+    // EVE's sign-in at once, asking for every access (what it has stays granted).
+    const grant = catchGrant();
+    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    expect(grant.signIn()).toMatchObject({
+      path: '/api/auth/eve/login',
+      extras: 'assets,wallet,structures,jumps,fatigue',
+    });
+    expect(grant.chain()).toMatchObject({ left: [], of: 1 });
   });
 
   it('finds bridges with the chosen character and says when EVE showed none', async () => {

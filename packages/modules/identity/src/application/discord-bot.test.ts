@@ -115,6 +115,7 @@ function world() {
     },
     send: async () => undefined,
     openDm: async (_t: string, userId: string) => `dm-${userId}`,
+    user: async () => null,
   };
   let now = 0;
   const bot: { token: string; user: DiscordBotUser; error: string | null } = {

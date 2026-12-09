@@ -67,6 +67,16 @@ export interface DiscordBotApi {
   send(token: string, channelId: string, message: DiscordMessage, guildId?: string): Promise<void>;
   /** `POST /users/@me/channels`: the bot's direct-message channel with a Discord user. */
   openDm(token: string, userId: string): Promise<string>;
+  /** `GET /users/{id}`: a Discord user's name, handle and avatar; null when Discord knows none. */
+  user(token: string, userId: string): Promise<DiscordUserProfile | null>;
+}
+
+/** A Discord user as the bot reads it. */
+export interface DiscordUserProfile {
+  id: string;
+  username: string;
+  globalName: string | null;
+  avatarUrl: string | null;
 }
 
 /** The instance's bot. The adapter keeps the token encrypted at rest. */

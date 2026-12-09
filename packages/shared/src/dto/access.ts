@@ -127,6 +127,11 @@ export const InstanceSettingsDto = z.object({
   webhooksEnabled: z.boolean().optional(),
   /** Who may sign up; existing accounts always sign in unless disabled. */
   signIn: SignInPolicy.optional(),
+  /**
+   * The bot sends a welcome DM to someone who connects their Discord user for the first time.
+   * Off by default.
+   */
+  discordWelcomeDm: z.boolean().optional(),
 });
 export type InstanceSettingsDto = z.infer<typeof InstanceSettingsDto>;
 
@@ -160,5 +165,6 @@ export const UpdateInstanceSettingsRequest = z.object({
   apiAccess: z.boolean().optional(),
   webhooksEnabled: z.boolean().optional(),
   signIn: SignInPolicy.optional(),
+  discordWelcomeDm: z.boolean().optional(),
 });
 export type UpdateInstanceSettingsRequest = z.infer<typeof UpdateInstanceSettingsRequest>;

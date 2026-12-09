@@ -56,9 +56,9 @@ function GrantRow({ grant: g, onRevoke }: { grant: OAuthGrantDto; onRevoke(): vo
       }
       meta={
         <span className={styles.metaLines}>
-          {scopes.length > 0 && <span className={styles.metaLine}>{scopes.join(' · ')}</span>}
+          {scopes.length > 0 && <span className={styles.metaLine}>{scopes.join('. ')}</span>}
           <span className={styles.metaLine}>
-            {[host, `Allowed ${relativeTime(g.createdAt)}`, used].filter(Boolean).join(' · ')}
+            {[host, `Allowed ${relativeTime(g.createdAt)}`, used].filter(Boolean).join('. ')}
           </span>
         </span>
       }

@@ -34,6 +34,10 @@ export interface IdentityTables {
     last_seen_at: number | null;
     disabled_at: number | null;
     disabled_reason: string | null;
+    discord_name: string | null;
+    discord_username: string | null;
+    discord_avatar_url: string | null;
+    discord_welcomed_at: number | null;
   };
   invite: {
     id: string;
@@ -108,6 +112,13 @@ function toAccount(row: AccountRow): Account {
     lastSeenAt: row.last_seen_at === null ? null : Number(row.last_seen_at),
     disabledAt: row.disabled_at === null || row.disabled_at === undefined ? null : Number(row.disabled_at),
     disabledReason: row.disabled_reason ?? null,
+    discordName: row.discord_name ?? null,
+    discordUsername: row.discord_username ?? null,
+    discordAvatarUrl: row.discord_avatar_url ?? null,
+    discordWelcomedAt:
+      row.discord_welcomed_at === null || row.discord_welcomed_at === undefined
+        ? null
+        : Number(row.discord_welcomed_at),
   };
 }
 
@@ -126,6 +137,10 @@ function fromAccount(a: Account): AccountRow {
     last_seen_at: a.lastSeenAt,
     disabled_at: a.disabledAt ?? null,
     disabled_reason: a.disabledReason ?? null,
+    discord_name: a.discordName ?? null,
+    discord_username: a.discordUsername ?? null,
+    discord_avatar_url: a.discordAvatarUrl ?? null,
+    discord_welcomed_at: a.discordWelcomedAt ?? null,
   };
 }
 
@@ -184,12 +199,23 @@ export class KyselyAccountRepository implements AccountRepository {
   }
 
   async update(account: Account): Promise<void> {
-    const { id, ...row } = fromAccount(account);
+    // The welcome marker is only ever set by `claimDiscordWelcome`: a stale copy never clears it.
+    const { id, discord_welcomed_at: _welcomed, ...row } = fromAccount(account);
     await this.db.updateTable('account').set(row).where('id', '=', id).execute();
   }
 
   async touch(id: string, lastSeenAt: number): Promise<void> {
     await this.db.updateTable('account').set({ last_seen_at: lastSeenAt }).where('id', '=', id).execute();
+  }
+
+  async claimDiscordWelcome(id: string, at: number): Promise<boolean> {
+    const result = await this.db
+      .updateTable('account')
+      .set({ discord_welcomed_at: at })
+      .where('id', '=', id)
+      .where('discord_welcomed_at', 'is', null)
+      .executeTakeFirst();
+    return Number(result.numUpdatedRows) > 0;
   }
 
   async setRecentMaps(id: string, recentMapIds: string[]): Promise<void> {

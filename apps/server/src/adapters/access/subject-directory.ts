@@ -39,7 +39,10 @@ export class IdentitySubjectDirectory implements AccessSubjectDirectory {
       result.set(subjectKey('account', id), {
         name: account.name,
         detail: null,
-        imageUrl: account.avatarUrl,
+        // The main character's portrait, as everywhere a person is shown.
+        imageUrl: account.mainCharacterId
+          ? `${IMAGE}/characters/${account.mainCharacterId}/portrait?size=64`
+          : account.avatarUrl,
       });
     }
     const discord = subjects.filter((s) => s.kind === 'discordRole' && s.guildId);

@@ -1,30 +1,44 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import Link from 'next/link';
 import { KeyRound } from 'lucide-react';
 import type { OptionalEveScope } from '@darkbeacon/shared';
-import { accessHref, activeCharacter } from '../lib/access';
+import { activeCharacter } from '../lib/access';
+import { startGrant } from '../lib/grant';
 import { useMe } from '../lib/session';
 import { Button, cx } from '../ui';
 import styles from './AccessPrompt.module.css';
 
 /**
- * A character's Access page with one feature ticked: the given character, else the account's main.
- * Other access can go in the same sign-in there.
+ * Starts Grant access for a character (the given one, else the account's main): EVE's sign-in at
+ * once, asking for every optional access, back on this page afterwards.
  */
-export function useGrantHref(extra: OptionalEveScope, characterId?: number | null): string {
+export function useGrant(characterId?: number | null): () => void {
   const me = useMe();
   const id = characterId ?? activeCharacter(me.data)?.id;
-  return id ? accessHref(id, [extra]) : '/characters/access';
+  return () => (id ? startGrant([id]) : undefined);
+}
+
+/** "Grant access": EVE's sign-in for these characters at once, one after the other. */
+export function GrantAccessButton({
+  characterIds,
+  variant = 'secondary',
+}: {
+  characterIds: readonly number[];
+  variant?: 'primary' | 'secondary';
+}) {
+  return (
+    <Button size="sm" variant={variant} icon={<KeyRound />} onClick={() => startGrant(characterIds)}>
+      Grant access
+    </Button>
+  );
 }
 
 /**
- * Where a feature would show what a missing EVE access keeps from it: one line saying so and a
- * "Grant access" button to the character's Access page with that feature ticked.
+ * Where a feature would show what a missing EVE access keeps from it: one line saying so and
+ * "Grant access". `extra` names the access the feature needs; the sign-in asks for all of it.
  */
 export function AccessPrompt({
-  extra,
   characterId,
   children,
   className,
@@ -35,13 +49,12 @@ export function AccessPrompt({
   children: ReactNode;
   className?: string;
 }) {
-  const href = useGrantHref(extra, characterId);
+  const me = useMe();
+  const id = characterId ?? activeCharacter(me.data)?.id;
   return (
     <p className={cx(styles.prompt, className)}>
       <span className={styles.text}>{children}</span>
-      <Button asChild size="sm" icon={<KeyRound />}>
-        <Link href={href}>Grant access</Link>
-      </Button>
+      {id && <GrantAccessButton characterIds={[id]} />}
     </p>
   );
 }

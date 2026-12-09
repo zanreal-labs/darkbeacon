@@ -15,47 +15,55 @@
   white-space: nowrap;
 }
 
-.where img {
-  flex: none;
-}
-
-/* "3 features locked": the character's Access page, where they are granted in one sign-in. */
-.locked {
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
-  gap: 6px;
-  color: var(--dbk-color-accent-text);
-  font-size: var(--dbk-font-size-small);
-  text-decoration: none;
-}
-
-.locked:hover {
-  text-decoration: underline;
-}
-
-.locked svg {
-  flex: none;
-  width: 13px;
-  height: 13px;
-}
-
-@media (pointer: coarse) {
-  .locked {
-    min-height: 44px;
+/* Phones: where it is wraps under the name instead of hiding behind the buttons. */
+@media (max-width: 640px) {
+  .where {
+    white-space: normal;
   }
 }
 
-.online {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+/* "[SHCK] [CONDI]": full names in the tooltip. */
+.tickers {
+  position: relative;
+  z-index: 1;
+  justify-self: start;
   color: var(--dbk-color-text-muted);
-  font-size: var(--dbk-font-size-small);
-  font-weight: 400;
+}
+
+/* The whole row is one link to the character (its name, stretched over the row), as the map list
+   rows are; the wallet, Grant access and the menu sit above it and stay their own buttons. */
+.character {
+  position: relative;
+  transition: background var(--dbk-motion-fast) var(--dbk-motion-easing);
+}
+
+.character:has(.rowLink:hover) {
+  background: var(--dbk-color-surface-hover);
+}
+
+.rowLink {
+  color: inherit;
+  text-decoration: none;
+}
+
+.rowLink::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.rowLink:focus-visible {
+  outline: none;
+}
+
+.rowLink:focus-visible::after {
+  outline: 2px solid var(--dbk-color-focus);
+  outline-offset: -2px;
 }
 
 .actions {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex: none;
   align-items: center;

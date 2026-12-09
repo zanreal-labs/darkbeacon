@@ -97,6 +97,8 @@ export class FakeNetwork {
   /** Direct-message channels the bot opened, by Discord user; users who take none. */
   readonly dmChannels = new Map<string, string>();
   readonly dmClosed = new Set<string>();
+  /** Discord users the bot can look up (`GET /users/{id}`). */
+  readonly discordUsers = new Map<string, DiscordUser>();
   /** Channel webhooks Discord knows: `<id>/<token>` -> channel and guild. */
   readonly discordWebhooks = new Map<string, { channelId: string; guildId: string; name: string }>();
   private counter = 0;
@@ -268,6 +270,13 @@ export class FakeNetwork {
     if (path === '/users/@me')
       return json({ id: '7001', username: 'darkbeacon', global_name: 'Beacon', avatar: null });
     if (path === '/users/@me/guilds') return json(this.botGuilds);
+    const user = /^\/users\/(\d+)$/.exec(path);
+    if (user && method === 'GET') {
+      const known = this.discordUsers.get(user[1]!);
+      return known
+        ? json({ global_name: null, avatar: null, ...known })
+        : json({ message: 'Unknown User', code: 10013 }, 404);
+    }
     const member = /^\/guilds\/(\d+)\/members\/(\d+)$/.exec(path);
     if (member) {
       if (!this.botGuilds.some((g) => g.id === member[1]))

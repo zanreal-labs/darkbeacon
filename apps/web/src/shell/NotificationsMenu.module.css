@@ -128,8 +128,13 @@ a.link:hover {
   border-top: 1px solid var(--dbk-color-border);
 }
 
-.foot button {
+.foot > button {
   width: 100%;
+}
+
+/* Link Discord above Ping, on a map whose pings go to Discord, for someone without it linked. */
+.discordPrompt {
+  padding-bottom: var(--dbk-space-2);
 }
 
 /* A ping: the same card as on the map, its title a link stretched over it. */

@@ -283,6 +283,11 @@
   color: var(--dbk-color-text-muted);
 }
 
+/* Link Discord, on a map whose pings go to Discord, for someone without it linked. */
+.discordPrompt {
+  padding: var(--dbk-space-2) var(--dbk-space-3) 0;
+}
+
 .pickError {
   margin: 0;
   padding: var(--dbk-space-2) var(--dbk-space-3) 0;

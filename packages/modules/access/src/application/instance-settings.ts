@@ -100,6 +100,11 @@ export class InstanceSettingsService {
     return (await this.current()).signIn ?? DEFAULT_INSTANCE_SETTINGS.signIn!;
   }
 
+  /** Whether the bot welcomes people who connect Discord with a DM (identity's `WelcomePolicy`). */
+  async discordWelcomeDm(): Promise<boolean> {
+    return (await this.current()).discordWelcomeDm === true;
+  }
+
   /** Discord roles grant map access and instance admin only where people sign in with Discord. */
   async discordRoles(): Promise<boolean> {
     return (await this.loginMethod()) === 'discord';

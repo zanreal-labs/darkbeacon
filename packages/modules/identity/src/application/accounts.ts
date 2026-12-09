@@ -37,6 +37,7 @@ import {
 import type { AccountRepository } from '../ports/account-repository.js';
 import type { CharacterRepository } from '../ports/character-repository.js';
 import type { DiscordGuildPolicy, DiscordLinkRepository } from '../ports/discord-link-repository.js';
+import type { DiscordUserProfile } from '../ports/discord-bot.js';
 import type { DiscordProfile } from '../ports/identity-provider.js';
 import type { LoginPolicy } from '../ports/login-policy.js';
 import { accountChanged } from './events.js';
@@ -51,6 +52,27 @@ export interface AccountDeps {
   uow: UnitOfWork;
   events: EventLog;
   clock: Clock;
+  /**
+   * Reads a Discord user through the instance bot: fills in the name of a Discord user connected
+   * before names were kept. Without one, such accounts show no Discord name until they connect again.
+   */
+  discordUsers?: { user(discordUserId: string): Promise<DiscordUserProfile | null> };
+}
+
+/** A failed Discord name lookup is not tried again for this long. */
+const DISCORD_LOOKUP_RETRY_MS = 60 * 60 * 1000;
+/** `me` waits this long at most for a Discord name lookup. */
+const DISCORD_LOOKUP_WAIT_MS = 3_000;
+
+/** The Discord fields of an account, from what Discord says about its user. */
+export function discordFields(
+  profile: Pick<DiscordProfile, 'username' | 'globalName' | 'avatarUrl'>,
+): Pick<Account, 'discordName' | 'discordUsername' | 'discordAvatarUrl'> {
+  return {
+    discordName: (profile.globalName ?? profile.username).slice(0, 64),
+    discordUsername: profile.username.slice(0, 64),
+    discordAvatarUrl: profile.avatarUrl,
+  };
 }
 
 /** Everything an account can be matched by in map access rules. */
@@ -68,6 +90,14 @@ export function toAccountDto(account: Account, instanceRole: InstanceRole): Acco
   return {
     id: account.id,
     discordId: account.discordId,
+    discord: account.discordId
+      ? {
+          id: account.discordId,
+          name: account.discordName ?? null,
+          username: account.discordUsername ?? null,
+          avatarUrl: account.discordAvatarUrl ?? null,
+        }
+      : null,
     name: account.name,
     avatarUrl: account.avatarUrl,
     instanceRole,
@@ -94,6 +124,9 @@ export function toCharacterDto(character: LinkedCharacter, scopes?: readonly str
 
 /** Accounts, their instance roles and what they can be matched by. */
 export class AccountService {
+  /** Discord user id -> when its name lookup last failed. */
+  private readonly lookupFailed = new Map<string, number>();
+
   constructor(private readonly deps: AccountDeps) {}
 
   /** The stored role, raised to admin by a Discord guild role configured in the instance settings. */
@@ -114,8 +147,9 @@ export class AccountService {
 
   async me(actor: Actor | null): Promise<MeDto> {
     const { id, instanceRole } = requireAccount(actor);
-    const account = await this.deps.accounts.findById(id);
-    if (!account) throw new NotFoundError('Account');
+    const found = await this.deps.accounts.findById(id);
+    if (!found) throw new NotFoundError('Account');
+    const account = await this.withDiscordName(found);
     const characters = await this.deps.characters.listForAccount(id);
     const scopes = await this.deps.characters.scopesOf(characters.map((c) => c.id));
     // A main character that was unlinked since no longer counts.
@@ -195,7 +229,8 @@ export class AccountService {
 
   /**
    * Connects a Discord user to an existing account (EVE sign-in instances). One Discord user
-   * belongs to one account; the account takes over its avatar.
+   * belongs to one account. Its name and avatar are kept as the Discord user's: the account's
+   * own picture stays (its main character's portrait).
    */
   async connectDiscord(accountId: string, profile: DiscordProfile): Promise<Account> {
     return this.deps.uow.transaction(async () => {
@@ -210,7 +245,7 @@ export class AccountService {
       const updated: Account = {
         ...account,
         discordId: profile.id,
-        avatarUrl: profile.avatarUrl ?? account.avatarUrl,
+        ...discordFields(profile),
         updatedAt: this.deps.clock.now(),
       };
       await this.deps.accounts.update(updated);
@@ -231,7 +266,14 @@ export class AccountService {
       const account = await this.deps.accounts.findById(id);
       if (!account) throw new NotFoundError('Account');
       if (!account.discordId) return;
-      await this.deps.accounts.update({ ...account, discordId: null, updatedAt: this.deps.clock.now() });
+      await this.deps.accounts.update({
+        ...account,
+        discordId: null,
+        discordName: null,
+        discordUsername: null,
+        discordAvatarUrl: null,
+        updatedAt: this.deps.clock.now(),
+      });
       await this.deps.discordLinks.remove(id);
       await this.deps.events.append([accountChanged(id, { kind: 'account', id }, this.deps.clock.now())]);
     });
@@ -340,17 +382,79 @@ export class AccountService {
     });
   }
 
-  /** Finds or creates the account of a Discord user and refreshes its name and avatar. */
+  /**
+   * Finds or creates the account of a Discord user (Discord sign-in instances) and refreshes its
+   * name and avatar: there the Discord user is who the account is.
+   */
   async upsertDiscordAccount(profile: DiscordProfile): Promise<Account> {
     const name = (profile.globalName ?? profile.username).slice(0, 64);
+    const discord = discordFields(profile);
     return this.withCreateRetry(async () => {
       const existing = await this.deps.accounts.findByDiscordId(profile.id);
-      if (!existing) return this.create({ discordId: profile.id, name, avatarUrl: profile.avatarUrl });
-      if (existing.name === name && existing.avatarUrl === profile.avatarUrl) return existing;
-      const updated = { ...existing, name, avatarUrl: profile.avatarUrl, updatedAt: this.deps.clock.now() };
+      if (!existing)
+        return this.create({ discordId: profile.id, name, avatarUrl: profile.avatarUrl, ...discord });
+      if (
+        existing.name === name &&
+        existing.avatarUrl === profile.avatarUrl &&
+        sameDiscord(existing, discord)
+      )
+        return existing;
+      const updated = {
+        ...existing,
+        name,
+        avatarUrl: profile.avatarUrl,
+        ...discord,
+        updatedAt: this.deps.clock.now(),
+      };
       await this.deps.accounts.update(updated);
       return updated;
     });
+  }
+
+  /**
+   * Refreshes the connected Discord user's name, handle and avatar (EVE sign-in instances, when
+   * someone signs in with it). The account's own name and picture stay.
+   */
+  async refreshDiscordProfile(account: Account, profile: DiscordProfile): Promise<Account> {
+    const discord = discordFields(profile);
+    if (account.discordId !== profile.id || sameDiscord(account, discord)) return account;
+    const updated = { ...account, ...discord, updatedAt: this.deps.clock.now() };
+    await this.deps.accounts.update(updated);
+    return updated;
+  }
+
+  /** The account with its Discord user's name read through the bot, when it was never kept. */
+  private async withDiscordName(account: Account): Promise<Account> {
+    const lookup = this.deps.discordUsers;
+    const discordId = account.discordId;
+    if (!lookup || !discordId || account.discordName) return account;
+    const now = this.deps.clock.now();
+    const failedAt = this.lookupFailed.get(discordId);
+    if (failedAt !== undefined && now - failedAt < DISCORD_LOOKUP_RETRY_MS) return account;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const profile = await Promise.race([
+        lookup.user(discordId),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), DISCORD_LOOKUP_WAIT_MS);
+        }),
+      ]);
+      if (!profile) {
+        this.lookupFailed.set(discordId, now);
+        return account;
+      }
+      const latest = (await this.deps.accounts.findById(account.id)) ?? account;
+      if (latest.discordId !== discordId) return latest;
+      const updated = { ...latest, ...discordFields(profile) };
+      await this.deps.accounts.update(updated);
+      this.lookupFailed.delete(discordId);
+      return updated;
+    } catch {
+      this.lookupFailed.set(discordId, now);
+      return account;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** The local account of a dev login (no Discord id), created on first use. */
@@ -379,7 +483,10 @@ export class AccountService {
     };
   }
 
-  private async create(input: Pick<Account, 'discordId' | 'name' | 'avatarUrl'>): Promise<Account> {
+  private async create(
+    input: Pick<Account, 'discordId' | 'name' | 'avatarUrl'> &
+      Pick<Partial<Account>, 'discordName' | 'discordUsername' | 'discordAvatarUrl'>,
+  ): Promise<Account> {
     const now = this.deps.clock.now();
     const account: Account = {
       id: newId(),
@@ -431,4 +538,15 @@ export class AccountService {
       }),
     ]);
   }
+}
+
+function sameDiscord(
+  account: Account,
+  discord: Pick<Account, 'discordName' | 'discordUsername' | 'discordAvatarUrl'>,
+): boolean {
+  return (
+    (account.discordName ?? null) === discord.discordName &&
+    (account.discordUsername ?? null) === discord.discordUsername &&
+    (account.discordAvatarUrl ?? null) === discord.discordAvatarUrl
+  );
 }

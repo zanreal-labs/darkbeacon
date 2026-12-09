@@ -1,18 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { CharacterDto, MeDto } from '@darkbeacon/shared';
 import {
+  ACCESS_PATH,
   accessHref,
   activeCharacter,
-  authorizeExtras,
+  ALL_EXTRAS,
   authorizeHref,
   authorizeScopes,
   enabledFeatures,
+  grantHref,
   lockedFeatures,
-  lockedLabel,
-  onlyBaseAccess,
-  parseAdd,
-  preselect,
-  revokeLoses,
+  needsAccess,
+  UNLOCKS_LINE,
 } from './access';
 
 const character = (over: Partial<CharacterDto> = {}) => ({
@@ -40,46 +39,6 @@ describe('character access', () => {
     expect(enabledFeatures(character({ tokenValid: false, extras: ['wallet'] })).size).toBe(0);
   });
 
-  it('preselects what is granted and what a feature asked to add, and reads only known extras', () => {
-    expect(parseAdd('structures, nope,jumps')).toEqual(['structures', 'jumps']);
-    expect(parseAdd(null)).toEqual([]);
-    expect([...preselect(['wallet'], parseAdd('structures'))]).toEqual(['wallet', 'structures']);
-  });
-
-  it('asks EVE once for the picked access and everything already granted, so none is lost', () => {
-    expect(authorizeExtras(['fatigue', 'structures'], ['wallet'])).toEqual([
-      'wallet',
-      'structures',
-      'fatigue',
-    ]);
-    // Unticking a granted one here does not drop it: that is Revoke's job.
-    expect(authorizeExtras([], ['wallet', 'assets'])).toEqual(['assets', 'wallet']);
-    const scopes = authorizeScopes(['wallet', 'jumps']);
-    expect(scopes).toContain('esi-location.read_location.v1');
-    expect(scopes).toContain('esi-wallet.read_character_wallet.v1');
-    expect(scopes).toContain('esi-skills.read_skills.v1');
-    expect(scopes).not.toContain('esi-assets.read_assets.v1');
-    expect(new Set(scopes).size).toBe(scopes.length);
-  });
-
-  it('says exactly which features revoking stops', () => {
-    expect(revokeLoses(['wallet', 'fatigue']).map((f) => f.title)).toEqual([
-      'Wallet balance',
-      'Jump fatigue',
-    ]);
-    expect(revokeLoses([])).toEqual([]);
-  });
-
-  it('links to the page with features picked and the next characters, and signs in coming back to it', () => {
-    expect(accessHref(9001, ['structures'], [9002, 9003])).toBe(
-      '/characters/access?character=9001&add=structures&next=9002%2C9003',
-    );
-    expect(accessHref(9001)).toBe('/characters/access?character=9001');
-    expect(authorizeHref('/characters/access?character=9001', ['wallet', 'jumps'])).toBe(
-      '/api/auth/eve/login?returnTo=%2Fcharacters%2Faccess%3Fcharacter%3D9001&extras=wallet%2Cjumps',
-    );
-  });
-
   it('counts the features still locked: optional ones not granted and required ones linked before', () => {
     const ids = (c: Parameters<typeof lockedFeatures>[0]) => lockedFeatures(c).map((f) => f.id);
     expect(ids(character())).toEqual(['wallet', 'assets', 'structures', 'jumps', 'fatigue']);
@@ -97,15 +56,37 @@ describe('character access', () => {
     // An expired sign-in is the top bar's Re-link; a fake character has no grant to extend.
     expect(ids(character({ tokenValid: false }))).toEqual([]);
     expect(ids({ tokenValid: true })).toEqual([]);
-    expect(lockedLabel(1)).toBe('1 feature locked');
-    expect(lockedLabel(5)).toBe('5 features locked');
   });
 
-  it('knows a character signed in with only the basics, and which character is active', () => {
-    expect(onlyBaseAccess(character())).toBe(true);
-    expect(onlyBaseAccess(character({ extras: ['wallet'] }))).toBe(false);
-    expect(onlyBaseAccess(character({ tokenValid: false }))).toBe(false);
-    expect(onlyBaseAccess({ tokenValid: true })).toBe(false);
+  it('grants with one sign-in asking for every optional access and the required ones', () => {
+    const href = new URL(grantHref('/m/home'), 'http://localhost');
+    expect(href.pathname).toBe('/api/auth/eve/login');
+    expect(href.searchParams.get('returnTo')).toBe('/m/home');
+    expect(href.searchParams.get('extras')?.split(',')).toEqual([...ALL_EXTRAS]);
+    const scopes = authorizeScopes(ALL_EXTRAS);
+    expect(scopes).toContain('esi-location.read_location.v1');
+    expect(scopes).toContain('esi-wallet.read_character_wallet.v1');
+    expect(scopes).toContain('esi-skills.read_skills.v1');
+    expect(new Set(scopes).size).toBe(scopes.length);
+    expect(authorizeHref('/x', [])).toBe('/api/auth/eve/login?returnTo=%2Fx');
+    expect(accessHref(9001)).toBe('/characters/access?character=9001');
+    expect(accessHref()).toBe(ACCESS_PATH);
+    expect(UNLOCKS_LINE).toBe('Wallet balance, ship mass, citadels, jump planner skills and fatigue');
+  });
+
+  it('knows a character lacking access: expired, linked before a scope was asked for, or an extra not granted', () => {
+    const all = [...ALL_EXTRAS];
+    expect(needsAccess(character({ extras: all }))).toBe(false);
+    expect(needsAccess(character({ extras: ['wallet'] }))).toBe(true);
+    expect(needsAccess(character({ extras: all, missingScopes: ['esi-alliances.read_contacts.v1'] }))).toBe(
+      true,
+    );
+    expect(needsAccess(character({ extras: all, tokenValid: false }))).toBe(true);
+    // A character without an EVE grant (demo) has nothing to grant.
+    expect(needsAccess({ tokenValid: true })).toBe(false);
+  });
+
+  it('knows which character is active', () => {
     const me = (mainCharacterId: number | null) =>
       ({
         account: { mainCharacterId },
@@ -117,15 +98,5 @@ describe('character access', () => {
     expect(activeCharacter(me(2))?.name).toBe('Main');
     expect(activeCharacter(me(null))?.name).toBe('Alt');
     expect(activeCharacter(null)).toBeNull();
-  });
-
-  it('opens the page from a feature with only that feature added to what is granted', () => {
-    const href = new URL(accessHref(9001, ['fatigue']), 'http://localhost');
-    expect(href.pathname).toBe('/characters/access');
-    expect(href.searchParams.get('character')).toBe('9001');
-    const ticked = preselect(['wallet', 'jumps'], parseAdd(href.searchParams.get('add')));
-    expect([...ticked]).toEqual(['wallet', 'jumps', 'fatigue']);
-    // One sign-in for it asks for the union: what was granted and the feature.
-    expect(authorizeExtras(ticked, ['wallet', 'jumps'])).toEqual(['wallet', 'jumps', 'fatigue']);
   });
 });
