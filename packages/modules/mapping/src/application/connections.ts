@@ -101,6 +101,7 @@ export class ConnectionUseCases extends MappingUseCases {
         patch.lifetime = lifetime === null ? null : { mark: lifetime, at: now };
       if (patch.locked === false && !current.locked) delete patch.locked;
       if (patch.note === '' && !current.note) delete patch.note;
+      if (patch.rolling === false && !current.rolling) delete patch.rolling;
       if (!changes(current, patch) && written.length === 0) return current;
       await this.guardLock(who, mapId, current, patch.locked);
       const next: Connection = compactConnection({ ...current, ...patch, updatedAt: now });
@@ -187,6 +188,7 @@ export class ConnectionUseCases extends MappingUseCases {
         bookmarkParent: removed.bookmarkParent ?? null,
         ...(removed.locked ? { locked: true } : {}),
         ...(removed.note ? { note: removed.note } : {}),
+        ...(removed.rolling ? { rolling: true } : {}),
         ...(removed.lifetime ? { lifetime: removed.lifetime } : {}),
         createdAt: Math.min(removed.createdAt ?? now, now),
         updatedAt: now,

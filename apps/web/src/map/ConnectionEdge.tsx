@@ -8,7 +8,7 @@ import {
   type EdgeProps,
   type InternalNode,
 } from '@xyflow/react';
-import { PiggyBank } from 'lucide-react';
+import { PiggyBank, RefreshCw } from 'lucide-react';
 import type { ConnectionDto } from '@darkbeacon/shared';
 import { PluginSlot } from '../plugins/PluginSlot';
 import { edgeCurve } from './edgePath';
@@ -123,6 +123,7 @@ function EdgeDetails({ data, visual, at }: { data: ConnectionEdgeData; visual: E
         : `Bubble at ${name(end)}`;
     }),
     ...(state('saved') ? ['Mass saved'] : []),
+    ...(state('rolling') ? ['Rolling'] : []),
     ...(c.locked ? ['Locked'] : []),
   ];
   return (
@@ -258,6 +259,12 @@ export const ConnectionEdge = memo(function ConnectionEdge({
             >
               <PiggyBank aria-hidden />
               <span aria-hidden>Save mass</span>
+            </span>
+          )}
+          {state(visual, 'rolling') && (
+            <span className={styles.rolling} role="img" aria-label="Rolling" title="Rolling">
+              <RefreshCw aria-hidden />
+              <span aria-hidden>Rolling</span>
             </span>
           )}
           <PluginSlot slot="edgeBadge" props={{ mapId: data.mapId, connectionId: c.id }} />

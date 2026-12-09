@@ -84,6 +84,7 @@ export interface MappingTables {
     bookmark_parent: number | null;
     note: string;
     locked: number;
+    rolling: number;
     lifetime_mark: string | null;
     lifetime_at: number | null;
     created_at: number;
@@ -884,6 +885,7 @@ function connectionToRow(c: Connection): Omit<ConnectionRow, 'field_times'> {
     bookmark_parent: c.bookmarkParent ?? null,
     note: c.note ?? '',
     locked: bool.encode(c.locked ?? false),
+    rolling: bool.encode(c.rolling ?? false),
     lifetime_mark: c.lifetime?.mark ?? null,
     lifetime_at: c.lifetime?.at ?? null,
     created_at: c.createdAt,
@@ -913,6 +915,7 @@ function connectionFromRow(row: ConnectionRow): Connection {
     // Defaults stay absent, so a connection reads the same as before these fields existed.
     ...(bool.decode(row.locked) ? { locked: true } : {}),
     ...(row.note ? { note: row.note } : {}),
+    ...(bool.decode(row.rolling) ? { rolling: true } : {}),
     ...(row.lifetime_mark && row.lifetime_at != null
       ? { lifetime: { mark: row.lifetime_mark as LifetimeMark, at: Number(row.lifetime_at) } }
       : {}),

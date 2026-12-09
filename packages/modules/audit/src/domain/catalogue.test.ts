@@ -581,6 +581,24 @@ describe('audit catalogue', () => {
     expect(fieldDiff({ a: { y: 1, x: 2 } }, { a: { x: 2, y: 1 } })).toEqual({});
   });
 
+  it('writes a connection marked as rolling to the history', () => {
+    const { record } = buildAuditRecord(
+      newEvent({
+        stream: 'map:m',
+        type: 'connection.updated',
+        actor: { kind: 'account', id: 'a' },
+        data: { ...connection, rolling: true, updatedAt: 9 },
+        before: connection,
+        occurredAt: 1,
+      }),
+      {},
+      facts,
+    );
+    expect(record).toMatchObject({ op: 'update', entity: { kind: 'connection', id: 'c1' } });
+    expect(Object.keys(record.diff)).toEqual(['rolling']);
+    expect(record.diff.rolling).toMatchObject({ after: true });
+  });
+
   it('finds connection changes by both systems, and tracking by the character', () => {
     const removed = buildAuditRecord(
       newEvent({

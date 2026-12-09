@@ -757,7 +757,7 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller): McpServer {
       {
         title: 'Update a connection',
         description:
-          'Set mass, time (EOL), lifetime left, size, mass saved, danger, bubbles or the note of a connection, or lock it (managers).',
+          'Set mass, time (EOL), lifetime left, size, mass saved, rolling, danger, bubbles or the note of a connection, or lock it (managers).',
         inputSchema: z.object({
           map: MapArg,
           connection: z.string().min(4).max(64).describe('Connection id (short id from get_map)'),
@@ -765,6 +765,7 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller): McpServer {
           timeStatus: z.enum(['normal', 'eol']).optional(),
           shipSize: z.enum(['small', 'medium', 'large', 'xlarge']).optional(),
           massSaved: z.boolean().optional(),
+          rolling: z.boolean().optional().describe('Someone is rolling it (closing it on purpose)'),
           dangerous: z.boolean().optional(),
           bubbled: z.enum(['none', 'source', 'target', 'both']).optional(),
           lifetime: LifetimeMark.nullable()

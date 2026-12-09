@@ -509,6 +509,8 @@ export const ConnectionDto = z.object({
   lockedOn: z.array(LockHolderDto).optional(),
   /** Free text about the hole (who rolled it, what is behind it). Absent means none. */
   note: z.string().max(CONNECTION_NOTE_MAX).optional(),
+  /** Someone is rolling it (closing it on purpose). Absent means not. */
+  rolling: z.boolean().optional(),
   /** The last lifetime mark ("less than 16 h left") and when it was set; absent or null: none. */
   lifetime: ConnectionLifetimeDto.nullable().optional(),
   createdAt: Timestamp,
@@ -538,6 +540,7 @@ export const UpdateConnectionRequest = ConnectionDto.pick({
     /** Managers only. */
     locked: z.boolean(),
     note: z.string().max(CONNECTION_NOTE_MAX),
+    rolling: z.boolean(),
     /** A new mark is stamped with the time it was set; null clears it. */
     lifetime: LifetimeMark.nullable(),
   })

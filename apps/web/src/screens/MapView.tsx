@@ -77,6 +77,7 @@ import { SignatureLayer } from '../map/signatures/SignatureLayer';
 import {
   filterableSources,
   lockedHere,
+  lockView,
   permissionsFor,
   sourceManager,
   withoutSources,
@@ -105,11 +106,15 @@ function RollDialog({
   mapId,
   connectionId,
   merged,
+  rolling,
+  onRolling,
   onClose,
 }: {
   mapId: string;
   connectionId: string;
   merged: boolean;
+  rolling: boolean;
+  onRolling?(rolling: boolean): void;
   onClose(): void;
 }) {
   const intel = useConnectionIntel(mapId, connectionId, merged);
@@ -120,6 +125,8 @@ function RollDialog({
       mapId={mapId}
       connectionId={connectionId}
       intel={intel.data}
+      rolling={rolling}
+      {...(onRolling ? { onRolling } : {})}
     />
   );
 }
@@ -212,6 +219,15 @@ export function MapView({
     () => sourceManager(state.sources, myMaps.data),
     [state.sources, myMaps.data],
   );
+  // The rolling planner marks its connection as rolling where the viewer may change it.
+  const rollTarget =
+    connectionDialog?.kind === 'roll' ? state.connections.get(connectionDialog.connectionId) : undefined;
+  const rollCan = rollTarget ? permissionsFor(can, rollTarget.provenance) : null;
+  const rollEditable =
+    !!rollTarget &&
+    !!rollCan?.edit &&
+    rollTarget.type === 'wormhole' &&
+    lockView(rollTarget, rollCan.manage, managesSource).canOverride;
   useLivePassages(map.id);
   const intel = useMapIntel(map.id);
   // What the viewer looks for here (site checks), counted from their home over the map as shown.
@@ -1048,6 +1064,13 @@ export function MapView({
             mapId={map.id}
             connectionId={connectionDialog.connectionId}
             merged={merged}
+            rolling={state.connections.get(connectionDialog.connectionId)?.rolling === true}
+            {...(rollEditable
+              ? {
+                  onRolling: (rolling: boolean) =>
+                    void store.updateConnection(connectionDialog.connectionId, { rolling }),
+                }
+              : {})}
             onClose={() => setConnectionDialog(null)}
           />
         )}

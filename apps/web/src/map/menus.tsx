@@ -40,6 +40,7 @@ import {
   PiggyBank,
   Plus,
   Puzzle,
+  RefreshCw,
   Route,
   ScanSearch,
   Ship,
@@ -563,6 +564,14 @@ export function connectionMenu(ctx: ConnectionMenuContext): MenuItem[] {
         icon: <PiggyBank />,
         checked: c.massSaved,
         onSelect: () => update({ massSaved: !c.massSaved }),
+      });
+    if (wormhole)
+      flags.push({
+        kind: 'check',
+        label: 'Rolling',
+        icon: <RefreshCw />,
+        checked: c.rolling === true,
+        onSelect: () => update({ rolling: !c.rolling }),
       });
   }
   flags.push(...lockItems(c, can, ctx.managesSource, (locked) => update({ locked }), 'connection'));

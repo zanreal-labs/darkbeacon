@@ -213,6 +213,7 @@ export function connectionDto(object: MergedObject, ctx: ViewContext, lock: Merg
     massStatusAt: num(mass?.at),
     ...(isLocked(lock) ? { locked: true, ...lockFields(lock, ctx) } : {}),
     ...(str(f.note) ? { note: str(f.note)! } : {}),
+    ...(f.rolling === true ? { rolling: true } : {}),
     ...lifetimeOf(f.lifetime),
     createdAt: object.born,
     updatedAt: object.updatedAt,

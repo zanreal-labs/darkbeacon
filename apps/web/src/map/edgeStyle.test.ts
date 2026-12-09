@@ -99,6 +99,10 @@ describe('edge visual language', () => {
     const v = edgeVisual({ ...base, dangerous: true, massStatus: 'critical', massSaved: true });
     expect(v.size).toBeNull();
     expect(v.states.map((s) => s.kind)).toEqual(['dangerous', 'critical', 'saved']);
+    expect(edgeVisual({ ...base, rolling: true }).states.map((s) => s.kind)).toContain('rolling');
+    expect(edgeVisual({ ...base, type: 'gate', rolling: true }).states.map((s) => s.kind)).not.toContain(
+      'rolling',
+    );
   });
 
   it('counts EOL down from when it was marked', () => {

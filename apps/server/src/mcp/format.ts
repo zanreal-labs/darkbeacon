@@ -78,6 +78,7 @@ export function connectionLine(catalog: UniverseCatalog, c: ConnectionDto, withS
       `size ${c.shipSize}`,
     );
     if (c.massSaved) parts.push('mass saved');
+    if (c.rolling) parts.push('rolling');
     if (c.lifetime && c.lifetime.mark !== 'expired')
       parts.push(`marked <${c.lifetime.mark} left at ${new Date(c.lifetime.at).toISOString()}`);
   }

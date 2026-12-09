@@ -11,7 +11,14 @@ import { formatTonnes } from './format';
  * A fit pasted as the game copies it (Fitting window, Copy to clipboard): weighed on the server
  * from the SDE (plates, subsystems, Higgs Anchor; hot with its largest prop module).
  */
-export function FitPaste({ onWeighed }: { onWeighed(fit: { text: string; mass: FitMassDto } | null): void }) {
+export function FitPaste({
+  onWeighed,
+  describe,
+}: {
+  onWeighed(fit: { text: string; mass: FitMassDto } | null): void;
+  /** The line under the fit once it is weighed, when the caller says it its own way. */
+  describe?(mass: FitMassDto): string;
+}) {
   const [text, setText] = useState('');
   const [result, setResult] = useState<FitMassDto | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -44,9 +51,11 @@ export function FitPaste({ onWeighed }: { onWeighed(fit: { text: string; mass: F
     <Field
       label="Fit"
       hint={
-        result
-          ? `${result.ship.name}${result.name ? ` (${result.name})` : ''}: ${formatTonnes(result.cold)} cold, ${formatTonnes(result.hot)} hot${result.prop ? ` with the ${result.prop}` : ''}`
-          : 'Paste it as the game copies it: [Ship, Name] and one module per line'
+        result && describe
+          ? describe(result)
+          : result
+            ? `${result.ship.name}${result.name ? ` (${result.name})` : ''}: ${formatTonnes(result.cold)} cold, ${formatTonnes(result.hot)} hot${result.prop ? ` with the ${result.prop}` : ''}`
+            : 'Paste it as the game copies it: [Ship, Name] and one module per line'
       }
       error={error ?? undefined}
     >

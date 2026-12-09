@@ -15,7 +15,7 @@ export function shipOption(ship: ShipTypeDto): ShipOption {
   return {
     key: String(ship.id),
     label: ship.name,
-    detail: `${ship.group} · ${tonnes(ship.mass)}`,
+    detail: tonnes(ship.mass),
     imageUrl: shipIcon(ship.id, 64),
     shape: 'rounded',
     ship,
@@ -43,7 +43,7 @@ export function ShipPicker({
         value={value}
         onChange={onChange}
         cacheKey={['ships']}
-        placeholder="Search a ship: Megathron, Orca, Onyx…"
+        placeholder="Search a ship"
         aria-label={label ?? 'Ship'}
         search={async (q) => ({ options: (await searchShips(q)).map(shipOption) })}
         empty="No ship with that name"

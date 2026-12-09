@@ -95,11 +95,12 @@ export function defined<T extends object>(patch: T): Partial<T> {
  * A connection without the fields at their defaults (unlocked, no note, no lifetime mark), so
  * one that never had them reads, compares and stamps the same as before they existed.
  */
-export function compactConnection<T extends { locked?: boolean; note?: string; lifetime?: unknown }>(
-  c: T,
-): T {
+export function compactConnection<
+  T extends { locked?: boolean; note?: string; rolling?: boolean; lifetime?: unknown },
+>(c: T): T {
   const out = { ...c };
   if (!out.locked) delete out.locked;
+  if (!out.rolling) delete out.rolling;
   if (!out.note) delete out.note;
   if (out.lifetime == null) delete out.lifetime;
   return out;

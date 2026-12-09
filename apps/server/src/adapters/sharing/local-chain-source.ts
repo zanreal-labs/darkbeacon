@@ -581,6 +581,7 @@ function connectionEntry(c: Connection, times: FieldTimes, linked: readonly Sign
     // Made from the systems' classes, the same everywhere: it counts from when the hole was made.
     size: stamp(c.shipSize, at(times, 'shipSize', born)),
     massSaved: stamp(c.massSaved, at(times, 'massSaved', born, !c.massSaved)),
+    rolling: stamp(c.rolling ?? false, at(times, 'rolling', born, !c.rolling)),
     dangerous: stamp(c.dangerous, at(times, 'dangerous', born, !c.dangerous)),
     bubbled: stamp(bubbledByEnd(c), at(times, 'bubbled', born, c.bubbled === 'none')),
     lifetime: stamp(c.lifetime ?? null, at(times, 'lifetime', born, isEmpty(c.lifetime))),
@@ -687,6 +688,7 @@ function connectionRequest(f: Record<string, unknown>, current: Connection): Upd
   if (mass?.status) r.massStatus = mass.status;
   if (typeof f.size === 'string') r.shipSize = f.size as Connection['shipSize'];
   if (typeof f.massSaved === 'boolean') r.massSaved = f.massSaved;
+  if (typeof f.rolling === 'boolean') r.rolling = f.rolling;
   if (typeof f.dangerous === 'boolean') r.dangerous = f.dangerous;
   if (typeof f.bubbled === 'string') r.bubbled = bubbledToDirection(f.bubbled, current);
   if (typeof f.note === 'string') r.note = f.note;
