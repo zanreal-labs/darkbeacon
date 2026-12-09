@@ -49,6 +49,26 @@ describe('Fit heights to content', () => {
     expect(fitted.caps).toEqual({ signatures: boxes.signatures!.h });
   });
 
+  it('puts Routes first: whole even past its share, Signatures the rest and scrolling', () => {
+    // Routes' and Signatures' content together are taller than the column.
+    const tall = { info: 120, signatures: 600, routes: 300 };
+    const three = ['info', 'signatures', 'routes'];
+    const fitted = fitToContent(EMPTY_LAYOUT, undefined, { area, ids: three, natural: tall });
+    const { boxes } = resolveBoxes(fitted, area, three, tall);
+    expect(boxes.routes!.h).toBe(300);
+    expect(boxes.info!.h).toBe(120);
+    expect(boxes.signatures!.h).toBeLessThan(600);
+    expect(Math.max(...three.map((id) => boxes[id]!.y + boxes[id]!.h))).toBe(area.height - GUTTER);
+  });
+
+  it('shrinks Signatures first when the column runs past the bottom', () => {
+    const tall = { info: 300, signatures: 405, routes: 180, kills: 190 };
+    const { boxes } = resolveBoxes(EMPTY_LAYOUT, area, ids, tall);
+    expect([boxes.info!.h, boxes.routes!.h, boxes.kills!.h]).toEqual([300, 180, 190]);
+    expect(boxes.signatures!.h).toBeLessThan(405);
+    expect(boxes.kills!.y + boxes.kills!.h).toBe(area.height - GUTTER);
+  });
+
   it('fits one window or a layout without room to its content only, and leaves a floating Signatures', () => {
     expect(fitToContent({ ...EMPTY_LAYOUT, caps: { routes: 400 } }, 'routes', room).caps).toBeUndefined();
     expect(fitToContent(EMPTY_LAYOUT).caps).toBeUndefined();

@@ -9,16 +9,20 @@
 }
 
 .table th.colGroup {
-  width: 88px;
+  width: 56px;
 }
 
 .table th.colAge {
   width: 60px;
 }
 
-/* The last column (no row buttons after it) keeps the window's edge padding: room for "16h 04m". */
+/* The last column keeps the window's edge padding: room for "16h 04m" on one line, on phones too. */
 .table th.colAge:last-child {
-  width: 68px;
+  width: 76px;
+}
+
+.table td:last-child {
+  white-space: nowrap;
 }
 
 /* The info cell holds several things; it never pushes into the next column. */
@@ -125,52 +129,42 @@
   box-shadow: inset 3px 0 0 var(--scan-wormhole);
 }
 
-/* The group's icon in its outline (circle: signature, diamond: anomaly), neutral when colour is off. */
+/* The group's icon, named in its tooltip and label. */
 .groupLabel {
   display: flex;
   align-items: center;
-  gap: 5px;
   min-width: 0;
 }
 
-.groupText {
-  overflow: hidden;
-  /* Optically centred on the icon (the line box sits low for this font). */
-  padding-top: 1px;
-  line-height: 1.2;
-  text-overflow: ellipsis;
+/*
+ * A group as CCP's bracket icon at its native 16 px, drawn in the text colour through it (a mask):
+ * muted, an identified wormhole in the wormhole colour. An unknown result is a plain "?".
+ */
+.groupIcon {
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background-color: currentColor;
+  color: var(--dbk-color-text-muted);
+  mask: var(--group-icon) center / 16px 16px no-repeat;
 }
 
-/* The short group word shows only in a narrow window, in place of the full name. */
-.groupShort {
-  display: none;
-  font-size: var(--dbk-font-size-xs);
+.groupIcon[data-group='wormhole'] {
+  color: var(--scan-wormhole, var(--dbk-pill-wormhole));
+}
+
+.groupIcon[data-unknown] {
+  background: none;
   font-weight: 700;
-  letter-spacing: 0.02em;
+  line-height: 16px;
+  text-align: center;
+  mask: none;
 }
 
-/* A narrow window keeps the icon and a short word (the full group is in the cell's title). */
-@container signatures (width < 460px) {
-  .table th.colGroup {
-    width: 74px;
-  }
-
-  .groupShort {
-    display: inline;
-  }
-
-  .table th.colGroup .sortButton {
-    font-size: 0;
-  }
-
-  .groupText {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
+/* In the list the cell decides: muted, a wormhole's in its colour while colour is on. */
+.table td.group .groupIcon {
+  color: inherit;
 }
 
 /* Added cell of new rows: bright under a minute, strong under ten. */
@@ -184,13 +178,18 @@
   font-weight: 600;
 }
 
-/* What kind of site it is, always shown: plain text, an unknown one muted. */
+/* What kind of site it is, always shown: its icon, muted. */
 .group {
   overflow: hidden;
-  color: var(--dbk-color-text);
+  color: var(--dbk-color-text-muted);
   font-size: var(--dbk-font-size-small);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A site's name ("Collapsed Drifter Cache"): muted, under the ID. */
+.siteName {
+  color: var(--dbk-color-text-muted);
 }
 
 .info {

@@ -46,6 +46,7 @@ import { openAlertComposer } from '../alerts/api';
 import { openSiteChecks } from '../checks/useSiteChecks';
 import { seedSignatures } from '../mapState';
 import { useMapPreferences } from '../useMapPreferences';
+import { GroupIcon } from '../signatures/GroupIcon';
 import { useLongPress } from '../signatures/longPress';
 import { signatureMenu } from '../signatures/SignatureMenu';
 import { TypeLabel } from '../signatures/catalog';
@@ -68,17 +69,6 @@ import styles from './widgets.module.css';
 import sig from '../signatures/signatures.module.css';
 
 export { GROUP_LABEL };
-
-/** The group in a word or two letters, for narrow windows. */
-const GROUP_SHORT: Record<keyof typeof GROUP_LABEL, string> = {
-  unknown: '?',
-  wormhole: 'WH',
-  combat: 'Combat',
-  relic: 'Relic',
-  data: 'Data',
-  gas: 'Gas',
-  ore: 'Ore',
-};
 
 /** "3 new / 1 updated", and what else the paste did. */
 export function pasteSummary(r: PasteSignaturesResult): { title: string; description?: string } {
@@ -521,18 +511,13 @@ export function SignaturesSection({
               <td className={`${styles.sigId} ${sig.id}`} title={s.eveId}>
                 {s.eveId}
               </td>
-              <td
-                className={sig.group}
-                data-group={s.group}
-                title={[GROUP_LABEL[s.group], scanTitle(s)].filter(Boolean).join(' · ')}
-              >
-                <span className={sig.groupLabel}>
-                  <span className={sig.groupText}>{GROUP_LABEL[s.group]}</span>
-                  {/* In a narrow window: a short word, so groups still read apart at a glance. */}
-                  <span className={sig.groupShort} aria-hidden>
-                    {GROUP_SHORT[s.group]}
+              <td className={sig.group} data-group={s.group}>
+                {/* The game's icon; its name, and how far it was scanned, on hover and focus. */}
+                <Tooltip content={[GROUP_LABEL[s.group], scanTitle(s)].filter(Boolean).join('. ')}>
+                  <span className={sig.groupLabel} role="img" aria-label={GROUP_LABEL[s.group]} tabIndex={0}>
+                    <GroupIcon group={s.group} />
                   </span>
-                </span>
+                </Tooltip>
               </td>
               <td>
                 <span className={sig.info}>
@@ -570,7 +555,7 @@ export function SignaturesSection({
                       !resolved && <span className="subtle">?</span>
                     )
                   ) : (
-                    <span className={`${styles.ellipsis} ${sig.grow}`}>
+                    <span className={`${styles.ellipsis} ${sig.grow} ${sig.siteName}`}>
                       {s.name ?? <span className="subtle">—</span>}
                     </span>
                   )}

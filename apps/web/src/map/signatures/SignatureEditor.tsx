@@ -26,6 +26,7 @@ import {
 } from '../../ui';
 import { systemClass } from '../../lib/universe';
 import { typeFacts, TypeLabel, useWormholeCatalog } from './catalog';
+import { GroupIcon } from './GroupIcon';
 import {
   DESTINATION_LABEL,
   destinationChoices,
@@ -160,7 +161,11 @@ export function SignatureEditor({
             <Select
               value={group}
               onValueChange={(v) => setGroup(v as SignatureGroup)}
-              options={GROUP_ORDER.map((g) => ({ value: g, label: GROUP_LABEL[g] }))}
+              options={GROUP_ORDER.map((g) => ({
+                value: g,
+                label: GROUP_LABEL[g],
+                icon: <GroupIcon group={g} />,
+              }))}
             />
           </Field>
 

@@ -89,13 +89,14 @@ const DOCK_SHARE: Record<string, number> = {
 const OTHER_SHARE = 0.25;
 
 /**
- * Who gives way first when the column runs past the bottom: the extra widgets, Kills and Routes,
- * then the message of the day, Signatures (it scrolls anyway), then Local, then
- * System info, each down to its minimum.
+ * Who gives way first when the column runs past the bottom: Signatures (it scrolls anyway, and
+ * Routes matters more), then the extra widgets, Kills and Routes, then the message of the day,
+ * then Local, then System info, each down to its minimum.
  */
 function giveWayOrder(order: readonly string[]): number[] {
   const rank = (id: string) => {
-    const i = ['kills', 'routes', 'motd', 'signatures', 'local', 'info'].indexOf(id);
+    if (id === 'signatures') return -2;
+    const i = ['kills', 'routes', 'motd', 'local', 'info'].indexOf(id);
     return i === -1 ? -1 : i;
   };
   return order
@@ -531,24 +532,39 @@ export function fitToContent(layout: WidgetsLayout, id?: string, room?: FitRoom)
 }
 
 /**
- * Signatures, docked, as tall as its content plus the free height below the column's last window,
- * kept as its height (its content scrolls past it); the column then reaches the map's foot.
+ * Signatures, docked, takes what the column leaves: every other window first gets its whole
+ * content (Routes is never cut or scrolled for Signatures, even past its usual share of the map),
+ * then Signatures the rest down to its foot, scrolling past it, never below its minimum. When even
+ * that overflows, the others keep their usual shares and Signatures gives way first. The heights
+ * are kept (fitted again next time).
  */
 function fillColumn(layout: WidgetsLayout, { area, ids, natural }: FitRoom): WidgetsLayout {
   if (!ids.includes(FILLS) || layout.boxes[FILLS]) return layout;
   const foot = area.height - GUTTER;
+  const least = minSize(FILLS).h;
   const lowest = (r: Resolved) => Math.max(...[...r.docked].map((d) => r.boxes[d]!.y + r.boxes[d]!.h));
-  const now = resolveBoxes(layout, area, ids, natural);
-  const free = foot - lowest(now);
-  if (free <= 0) return layout;
-  const grow = (h: number): WidgetsLayout => ({
-    ...layout,
-    caps: { ...layout.caps, [FILLS]: Math.round(h) },
+  const withCaps = (base: WidgetsLayout, caps: Record<string, number>): WidgetsLayout => ({
+    ...base,
+    caps: { ...base.caps, ...caps },
   });
-  const taller = now.boxes[FILLS]!.h + free;
+  // The others whose content is taller than their share of the map: kept whole.
+  const whole: Record<string, number> = {};
+  for (const id of ids) {
+    const content = natural[id];
+    if (id === FILLS || layout.boxes[id] || content === undefined) continue;
+    if (content > windowHeight(id, area, content)) whole[id] = Math.round(content);
+  }
+  const roomy = (base: WidgetsLayout) =>
+    lowest(resolveBoxes(withCaps(base, { [FILLS]: least }), area, ids, natural)) <= foot;
+  const base =
+    Object.keys(whole).length > 0 && roomy(withCaps(layout, whole)) ? withCaps(layout, whole) : layout;
+  const now = resolveBoxes(base, area, ids, natural);
+  // No room left: Signatures stays sized by the column, which shrinks it first.
+  if (lowest(now) >= foot) return base;
+  const rest = now.boxes[FILLS]!.h + foot - lowest(now);
   // A window floating over the column can stack the rest differently: never past the foot.
-  const over = lowest(resolveBoxes(grow(taller), area, ids, natural)) - foot;
-  return grow(over > 0 ? Math.max(minSize(FILLS).h, taller - over) : taller);
+  const over = lowest(resolveBoxes(withCaps(base, { [FILLS]: rest }), area, ids, natural)) - foot;
+  return withCaps(base, { [FILLS]: Math.round(over > 0 ? Math.max(least, rest - over) : rest) });
 }
 
 /** The nearest candidate within the snap distance, or null. */
