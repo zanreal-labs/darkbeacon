@@ -356,7 +356,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0 6px;
-  border: 1px solid color-mix(in oklab, var(--dbk-color-text) 45%, var(--dbk-color-border));
+  border: 1px solid var(--dbk-color-border-strong);
   border-radius: var(--dbk-radius-small);
   background: color-mix(in oklab, var(--dbk-color-text) 9%, transparent);
   color: var(--dbk-color-text);

@@ -304,7 +304,7 @@
 
 /* The free-text custom label stays a plain neutral chip. */
 .systemLabel[data-custom] {
-  border-color: color-mix(in oklab, var(--dbk-node-text) 45%, var(--dbk-node-border));
+  border-color: var(--dbk-node-border);
   background: var(--dbk-node-bg);
   color: var(--dbk-node-text);
 }

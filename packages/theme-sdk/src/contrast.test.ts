@@ -162,7 +162,7 @@ describe('contrast', () => {
     },
   );
 
-  it.each([darkTheme].map((t) => [t.name, t] as const))(
+  it.each([lightTheme, darkTheme].map((t) => [t.name, t] as const))(
     'keeps input edges visible on panels, menus and dialogs (%s)',
     (_, theme) => {
       const t = (name: TokenName) => theme.tokens[name];
@@ -177,10 +177,12 @@ describe('contrast', () => {
     (_, theme) => {
       const t = (name: TokenName) => theme.tokens[name];
       // A Label above a node (WH1) and the size letter on a connection: their text at 7:1 or
-      // more, and the chip standing off the node and the canvas it sits by.
+      // more, and the chip standing off the node and the canvas it sits by: clearly in the dark,
+      // as a light grey shade on the white of a light theme (its dark text carries it).
+      const apart = theme.colorScheme === 'dark' ? 3 : 1.15;
       expect(contrastRatio(t('node-label-text'), t('node-label'))).toBeGreaterThanOrEqual(7);
-      expect(contrastRatio(t('node-label'), t('node-bg'))).toBeGreaterThanOrEqual(3);
-      expect(contrastRatio(t('node-label'), t('color-canvas'))).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(t('node-label'), t('node-bg'))).toBeGreaterThanOrEqual(apart);
+      expect(contrastRatio(t('node-label'), t('color-canvas'))).toBeGreaterThanOrEqual(apart);
     },
   );
 

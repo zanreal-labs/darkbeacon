@@ -41,10 +41,10 @@
   pointer-events: none;
 }
 
+/* The view on the map: a translucent grey wash over the chain, no outline. */
 .minimapFrame {
-  fill: none;
-  stroke: var(--dbk-color-accent);
-  stroke-width: 2;
+  fill: var(--dbk-minimap-view);
+  stroke: none;
   pointer-events: none;
 }
 

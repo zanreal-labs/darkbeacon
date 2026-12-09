@@ -20,8 +20,12 @@ import { pingPlace, type PlaceMap } from './place.js';
  * run Discord dark). A test keeps them equal to `@darkbeacon/theme-sdk`.
  */
 export const COLORS = {
-  /** color-accent */
-  connection: 0xededed,
+  /**
+   * Connections and peacetime pings: a neutral mid grey of the embeds' own (Geist gray-600 of the
+   * dark scale), not the app's accent, which is near-white in the dark and near-black in the light.
+   * It reads 3:1 or more on Discord's dark and light embed backgrounds alike.
+   */
+  connection: 0x878787,
   /** security-high: a way out to known space */
   exit: 0x4dcbf5,
   /** edge-time-eol */

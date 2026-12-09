@@ -143,38 +143,57 @@ export const DARK_ACCENTS = {
 const darkAccent = DARK_ACCENTS.neutral;
 
 /**
+ * The light accent, neutral as Vercel's light theme: a near-black primary (gray-1000) with white
+ * text, a dark grey hover, and Geist's light focus blue (blue-700) as the focus ring; my own
+ * pilots in blue-900, the text step of the same blue.
+ */
+const lightAccent = {
+  fill: '#171717',
+  hover: '#383838',
+  contrast: '#ffffff',
+  text: '#171717',
+  focus: '#0072f5',
+  mine: '#0068d6',
+} as const;
+
+/**
  * Every colour as a `[light, dark]` pair: the light and dark built-in themes are two readings of
  * the same palette, so they stay in step.
  */
 const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
-  // Surfaces: neutral light. The dark is Vercel's (Geist, vercel.com/geist/colors): black and
-  // pure greys, no hue. Page background-200, panels background-100, menus gray-100, hover
-  // gray-200, pressed gray-300, borders gray-400 and -500, text gray-1000, -900 and -700.
-  'color-bg': ['#f7f8fa', '#000000'],
-  'color-bg-subtle': ['#f0f2f5', '#000000'],
+  // Surfaces: Vercel's (Geist, vercel.com/geist/colors), white or black and pure greys, no hue.
+  // The rail and other frames take the page background (bg-subtle = bg), set apart by hairlines.
+  // Light: page background-200, panels and menus background-100, hover gray-100, pressed
+  // gray-300, borders gray-400 (gray-alpha-400 over white) and -500. Dark: page background-200,
+  // panels background-100, menus gray-100, hover gray-200, pressed gray-300, borders gray-200
+  // and -400. Text gray-1000 and -900; hints in the light #666666, Geist's former gray-900 and the
+  // lightest grey that keeps 4.5:1 on every light surface (gray-700 has 3.3:1).
+  'color-bg': ['#fafafa', '#000000'],
+  'color-bg-subtle': ['#fafafa', '#000000'],
   'color-surface': ['#ffffff', '#0a0a0a'],
   'color-surface-raised': ['#ffffff', '#1a1a1a'],
-  'color-surface-hover': ['#f1f3f6', '#1f1f1f'],
-  'color-surface-active': ['#e8ebf0', '#292929'],
-  'color-border': ['#e2e5ea', '#1f1f1f'],
-  'color-border-strong': ['#c9ced7', '#2e2e2e'],
-  // Inputs and selects: in the dark gray-400, as Vercel's gray-alpha-400 input edges (1.46:1 on
-  // panels, 1.3:1 in menus and dialogs), never brighter than the strong border.
-  'color-border-input': ['#e2e5ea', '#2e2e2e'],
+  'color-surface-hover': ['#f2f2f2', '#1f1f1f'],
+  'color-surface-active': ['#e6e6e6', '#292929'],
+  'color-border': ['#ebebeb', '#1f1f1f'],
+  'color-border-strong': ['#c9c9c9', '#2e2e2e'],
+  // Inputs and selects: gray-500 in the light (1.7:1 on panels), gray-400 in the dark as Vercel's
+  // gray-alpha-400 input edges (1.46:1 on panels, 1.3:1 in menus and dialogs); never brighter
+  // than the strong border.
+  'color-border-input': ['#c9c9c9', '#2e2e2e'],
   // A switch that is off: a grey track and a light thumb, 3:1 or more apart; on, it takes the
   // accent with the accent's text colour as the thumb (contrast test).
   'switch-track-off': ['#8f8f8f', '#2e2e2e'],
   'switch-thumb-off': ['#ffffff', '#a1a1a1'],
-  'color-text': ['#14171f', '#ededed'],
-  'color-text-muted': ['#596170', '#a1a1a1'],
-  'color-text-subtle': ['#646b79', '#8f8f8f'],
-  // One accent: a muted teal in the light theme, `darkAccent` in the dark. Every signal colour
-  // below is a calmer reading of its hue (players found the saturated set loud on a second
-  // screen); they stay apart from each other by hue.
-  'color-accent': ['#2d7a86', darkAccent.fill],
-  'color-accent-hover': ['#256a74', darkAccent.hover],
-  'color-accent-contrast': ['#ffffff', darkAccent.contrast],
-  'color-accent-text': ['#2a6f7a', darkAccent.text],
+  'color-text': ['#171717', '#ededed'],
+  'color-text-muted': ['#4d4d4d', '#a1a1a1'],
+  'color-text-subtle': ['#666666', '#8f8f8f'],
+  // One accent: `lightAccent` and `darkAccent`, neutral in both. Every signal colour below is a
+  // calmer reading of its hue (players found the saturated set loud on a second screen); they
+  // stay apart from each other by hue.
+  'color-accent': [lightAccent.fill, darkAccent.fill],
+  'color-accent-hover': [lightAccent.hover, darkAccent.hover],
+  'color-accent-contrast': [lightAccent.contrast, darkAccent.contrast],
+  'color-accent-text': [lightAccent.text, darkAccent.text],
   // In the dark, Geist's text steps (red-, amber- and green-900), no pastels.
   'color-danger': ['#b4454f', '#ff6166'],
   // Text on a danger fill (the danger button, the unread count): white on the deep light red,
@@ -185,10 +204,12 @@ const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
   // A Strategic ping keeps its own red (the danger red from before the Geist steps), set apart
   // from errors so it does not move when the signal colours do.
   'ping-strategic': ['#b4454f', '#e07079'],
-  'color-focus': ['#2d7a86', darkAccent.focus],
-  'color-overlay': ['rgba(15, 18, 25, 0.36)', 'rgba(0, 0, 0, 0.7)'],
-  'color-canvas': ['#f3f5f8', '#000000'],
-  'color-canvas-grid': ['#a4adba', '#525252'],
+  'color-focus': [lightAccent.focus, darkAccent.focus],
+  'color-overlay': ['rgba(0, 0, 0, 0.36)', 'rgba(0, 0, 0, 0.7)'],
+  'color-canvas': ['#fafafa', '#000000'],
+  'color-canvas-grid': ['#a8a8a8', '#525252'],
+  // The view's rectangle in the minimap: a translucent grey wash, no outline.
+  'minimap-view': ['rgba(0, 0, 0, 0.06)', 'rgba(255, 255, 255, 0.08)'],
   // Text colours of high, low and null-sec (static codes, "HS LS NS"): the client's 0.8, 0.4 and
   // 0.0 (security.ts) where they read as text (at least 4.5:1), else the same hue lighter (dark
   // mode's bordeaux) or darker (light mode's cyan and orange).
@@ -216,14 +237,14 @@ const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
   'effect-red-giant': ['#a84444', '#d87a7a'],
   'effect-wolf-rayet': ['#9c6a2c', '#d4ad55'],
   'node-bg': ['#ffffff', '#1a1a1a'],
-  'node-border': ['#b9c0cb', '#2e2e2e'],
-  'node-text': ['#14171f', '#ededed'],
-  'node-selected-border': ['#2d7a86', darkAccent.fill],
-  // The inverted chips (a Label such as WH1, a connection's size letter): the node text in the
-  // light theme; in the dark a light grey between the old white and gray-900, bright enough to
-  // read first without glaring, with near-black text (11.7:1).
-  'node-label': ['#14171f', '#c7c7c7'],
-  'node-label-text': ['#ffffff', '#0a0a0a'],
+  'node-border': ['#c9c9c9', '#2e2e2e'],
+  'node-text': ['#171717', '#ededed'],
+  'node-selected-border': [lightAccent.fill, darkAccent.fill],
+  // The label chips (a Label such as WH1, a connection's size letter): light grey with near-black
+  // text in both, Geist gray-300 in the light (14.4:1); in the dark a light grey between the old
+  // white and gray-900, bright enough to read first without glaring (11.7:1).
+  'node-label': ['#e6e6e6', '#c7c7c7'],
+  'node-label-text': ['#171717', '#0a0a0a'],
   // How much of the status colour tints a node (its strongest edge; the rest fades to half).
   'node-tint': ['16%', '22%'],
   // The same for the holder's standing on an unmarked system: stronger, because the game's
@@ -234,10 +255,10 @@ const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
   'node-pill-text': ['#0a0c10', '#0a0c10'],
   // Icons and live counts in a node: nearer the name than secondary text, so a lock or pilots
   // read on every tint (6.3:1 and up) and still stay under the name (contrast test).
-  'node-icon': ['#2f3540', '#cccccc'],
+  'node-icon': ['#2e2e2e', '#cccccc'],
   // The count of my own pilots in a node: the accent text in the light theme, `darkAccent.mine`
   // in the dark.
-  'node-pilots-mine': ['#2a6f7a', darkAccent.mine],
+  'node-pilots-mine': [lightAccent.mine, darkAccent.mine],
   // Kills in the last hour: an orange tag that reads as an alert in both themes, white on the
   // deeper light orange, near-black on the brighter dark one.
   'node-kills': ['#c2410c', '#f0883e'],
@@ -255,17 +276,17 @@ const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
   // A fresh core is the canvas side of the outer colour (dark on dark, light on light), so a
   // normal line reads as two fine rails and a core in a state that matters stands out. Gates are
   // the same line in green, bridges dotted lime.
-  'edge-color': ['#607a92', '#8f8f8f'],
+  'edge-color': ['#7d7d7d', '#8f8f8f'],
   'edge-gate': ['#3a7f60', '#5aab85'],
   'edge-bridge': ['#6a8a3a', '#a3c46a'],
-  'edge-mass-fresh': ['#e3e9f0', '#2e2e2e'],
+  'edge-mass-fresh': ['#ebebeb', '#2e2e2e'],
   'edge-time-eol': ['#8259a8', '#a275c4'],
   'edge-time-critical': ['#c25587', '#d9709f'],
   'edge-mass-reduced': ['#d4a443', '#d6a850'],
   'edge-mass-critical': ['#c84848', '#e05a5a'],
   'edge-dangerous': ['#bf4a4a', '#d86464'],
   'edge-bubble': ['#b0782e', '#d9a252'],
-  'edge-selected': ['#2d7a86', darkAccent.fill],
+  'edge-selected': [lightAccent.fill, darkAccent.fill],
   // People on the map: eight hues that stay apart from each other and readable on the canvas.
   'presence-0': ['#2563eb', '#60a5fa'],
   'presence-1': ['#c026d3', '#e879f9'],
@@ -275,13 +296,13 @@ const paired: Record<PairedToken, readonly [light: string, dark: string]> = {
   'presence-5': ['#be123c', '#fb7185'],
   'presence-6': ['#4d7c0f', '#a3e635'],
   'presence-7': ['#a16207', '#facc15'],
-  'shadow-small': ['0 1px 2px rgba(16, 24, 40, 0.06)', '0 1px 2px rgba(0, 0, 0, 0.4)'],
+  'shadow-small': ['0 1px 2px rgba(0, 0, 0, 0.06)', '0 1px 2px rgba(0, 0, 0, 0.4)'],
   'shadow-medium': [
-    '0 4px 12px rgba(16, 24, 40, 0.08), 0 1px 3px rgba(16, 24, 40, 0.06)',
+    '0 4px 12px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.06)',
     '0 6px 20px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.4)',
   ],
   'shadow-large': [
-    '0 18px 48px rgba(16, 24, 40, 0.16), 0 2px 6px rgba(16, 24, 40, 0.06)',
+    '0 18px 48px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.06)',
     '0 24px 64px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.45)',
   ],
 };
@@ -344,6 +365,7 @@ export const contrastTheme: Theme = {
     'color-overlay': 'rgba(0, 0, 0, 0.8)',
     'color-canvas': '#000000',
     'color-canvas-grid': '#3a3a3a',
+    'minimap-view': 'rgba(255, 212, 0, 0.3)',
     'security-high': '#00ff6a',
     'security-low': '#ffa000',
     'security-null': '#ff3030',

@@ -109,16 +109,18 @@ are round, corporation and alliance logos and Discord server icons rounded squar
 ## Colour
 
 Only theme tokens (`--dbk-*`). Map states keep their meaning everywhere, Discord embeds included:
-accent for connections and selection, `security-high` green for ways out to known space,
+accent for selection (in Discord, connections take a mid grey of their own that reads on its dark
+and light themes), `security-high` green for ways out to known space,
 `edge-time-eol` purple for end of life, `edge-mass-critical` and `status-hostile` red for critical
 and danger, `status-warning` amber for pings and stars, `status-friendly` green for arrivals.
 
 The palette is calm: the map sits on a second screen for hours, so the chrome and every signal
 colour is a muted reading of its hue (accent a muted teal, effects, statuses and connection states
 desaturated), and the states stay apart by hue, not by loudness (a test checks the connection
-states differ). The dark theme is Vercel's (Geist): black and pure greys with no hue, a light-grey
-accent (`DARK_ACCENTS` in theme-sdk holds the muted blue and teal alternatives), and Geist's text
-steps for danger, warning and success. Calmer or louder is a token change, never a component's.
+states differ). Both themes are Vercel's (Geist): white or black and pure greys with no hue, and a
+neutral accent, near-black in the light and light grey in the dark (`DARK_ACCENTS` in theme-sdk
+holds a muted blue and teal for the dark); the dark takes Geist's text steps for danger, warning
+and success. Calmer or louder is a token change, never a component's.
 
 System security is the exception: it is the EVE client's own scale (`security-1-0` ...
 `security-0-0`: blue at 1.0, cyan, green, yellow, orange, red, and the bordeaux of 0.1 and 0.0 and

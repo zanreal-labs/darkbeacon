@@ -59,6 +59,7 @@ export const TOKENS = {
   'color-overlay': { group: 'color', description: 'Backdrop behind dialogs and sheets' },
   'color-canvas': { group: 'color', description: 'Map canvas background' },
   'color-canvas-grid': { group: 'color', description: 'Map canvas dots/grid' },
+  'minimap-view': { group: 'color', description: "Fill of the view's rectangle in the minimap" },
 
   'brand-discord': { group: 'brand', description: 'Discord sign-in button' },
   'brand-discord-hover': { group: 'brand', description: 'Hovered Discord sign-in button' },

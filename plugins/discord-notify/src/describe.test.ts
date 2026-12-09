@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ConnectionDto, MapSystemDto, UniverseSystemDto } from '@darkbeacon/plugin-sdk';
-import { builtInThemes } from '@darkbeacon/theme-sdk';
+import { builtInThemes, contrastRatio } from '@darkbeacon/theme-sdk';
 import { messageBody } from './deliver.js';
 import {
   COLORS,
@@ -372,7 +372,11 @@ describe('what notifications say', () => {
     expect(hex(COLORS.kill)).toBe(dark['status-occupied']);
     expect(hex(COLORS.ping)).toBe(dark['status-warning']);
     expect(hex(COLORS.arrival)).toBe(dark['status-friendly']);
-    expect(hex(COLORS.connection)).toBe(dark['color-accent']);
+    // Connections have a grey of their own that reads on Discord's dark and light embeds.
+    expect(hex(COLORS.connection)).toBe('#878787');
+    for (const embed of ['#2b2d31', '#f2f3f5', '#ffffff']) {
+      expect(contrastRatio(hex(COLORS.connection), embed), embed).toBeGreaterThanOrEqual(3);
+    }
   });
 
   it('mentions exactly the chosen mix, and allows nothing else', () => {
