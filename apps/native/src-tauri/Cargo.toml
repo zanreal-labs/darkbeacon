@@ -31,3 +31,7 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+# iOS: the web view's own scroll-edge blur off (src/lib.rs, hide_edge_effects).
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "0.6"

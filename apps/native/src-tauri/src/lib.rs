@@ -36,6 +36,7 @@ const PLATFORM: &str = if cfg!(target_os = "ios") { "ios" } else { "macos" };
 /// What the page may call: the app's one command, and the notifications plugin's push commands.
 const SITE_PERMISSIONS: &[&str] = &[
     "allow-open-external",
+    "allow-set-status-bar-colour",
     "notifications:allow-register-for-push-notifications",
     "notifications:allow-is-permission-granted",
     "notifications:allow-register-listener",
@@ -53,6 +54,33 @@ fn open_external(app: AppHandle, url: String) -> Result<(), String> {
     app.opener()
         .open_url(url.as_str(), None::<&str>)
         .map_err(|error| error.to_string())
+}
+
+/// The strip behind the iPhone's status bar, in the page's background (`rgb(…)` from bridge.js):
+/// the window itself starts below it (fit_web_view). Nothing elsewhere.
+#[tauri::command]
+fn set_status_bar_colour(app: AppHandle, colour: String) -> Result<(), String> {
+    let Some((red, green, blue)) = parse_rgb(&colour) else {
+        return Err("not a colour".into());
+    };
+    #[cfg(target_os = "ios")]
+    {
+        let window = app.get_webview_window(MAIN).ok_or("no window")?;
+        window
+            .with_webview(move |platform| unsafe { paint_behind(platform.inner(), red, green, blue) })
+            .map_err(|error| error.to_string())?;
+    }
+    #[cfg(not(target_os = "ios"))]
+    let _ = (app, red, green, blue);
+    Ok(())
+}
+
+/// `rgb(r, g, b)` or `rgba(r, g, b, a)`, as getComputedStyle gives a colour.
+fn parse_rgb(colour: &str) -> Option<(u8, u8, u8)> {
+    let inner = colour.trim().strip_prefix("rgba(").or_else(|| colour.trim().strip_prefix("rgb("))?.strip_suffix(')')?;
+    let mut parts = inner.split(|c| c == ',' || c == ' ' || c == '/').filter(|p| !p.is_empty());
+    let mut next = || parts.next()?.parse::<f64>().ok().map(|v| v.clamp(0.0, 255.0).round() as u8);
+    Some((next()?, next()?, next()?))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -74,7 +102,7 @@ pub fn run() {
         log::warn!("not a bundled .app: no notifications (tauri dev)");
     }
     builder
-        .invoke_handler(tauri::generate_handler![open_external])
+        .invoke_handler(tauri::generate_handler![open_external, set_status_bar_colour])
         .setup(setup)
         .run(tauri::generate_context!())
         .expect("Darkbeacon could not start");
@@ -164,6 +192,89 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
             })
     };
 
-    builder.build()?;
+    let window = builder.build()?;
+    #[cfg(target_os = "ios")]
+    if let Err(error) = window.with_webview(|platform| unsafe { fit_web_view(platform.inner()) }) {
+        log::warn!("could not set up the web view: {error}");
+    }
+    #[cfg(not(target_os = "ios"))]
+    let _ = window;
     Ok(())
+}
+
+/// The iPhone's window, as Zanek's shell lays it out: the web view starts below the status bar
+/// (the Dynamic Island) and runs to the screen's bottom edge (the site keeps its bottom bar clear
+/// of the home indicator itself); the strip above it takes the page's background
+/// (set_status_bar_colour). The scroll view's own edge blur (iOS 26 and later) is off: it smudged
+/// the status bar's items.
+#[cfg(target_os = "ios")]
+unsafe fn fit_web_view(web_view: *mut std::ffi::c_void) {
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyObject, Sel};
+    use objc2::{class, msg_send};
+    let Some(web) = (unsafe { (web_view as *mut AnyObject).as_ref() }) else {
+        return;
+    };
+    unsafe {
+        let Some(parent): Option<Retained<AnyObject>> = msg_send![web, superview] else {
+            return;
+        };
+        let scroll: Retained<AnyObject> = msg_send![web, scrollView];
+        // UIScrollViewContentInsetAdjustmentNever: the page lays itself out in the area it is given.
+        let _: () = msg_send![&*scroll, setContentInsetAdjustmentBehavior: 2isize];
+        let _: () = msg_send![&*scroll, setBounces: false];
+        for name in [c"topEdgeEffect", c"bottomEdgeEffect", c"leftEdgeEffect", c"rightEdgeEffect"] {
+            let selector = Sel::register(name);
+            let responds: bool = msg_send![&*scroll, respondsToSelector: selector];
+            if !responds {
+                continue;
+            }
+            let effect: Option<Retained<AnyObject>> = msg_send![&*scroll, performSelector: selector];
+            if let Some(effect) = effect {
+                let _: () = msg_send![&*effect, setHidden: true];
+            }
+        }
+        // Dark until the page says otherwise (the site's dark background is the default).
+        let dark: Retained<AnyObject> = msg_send![class!(UIColor), colorWithRed: 0.04f64, green: 0.04f64, blue: 0.05f64, alpha: 1.0f64];
+        let _: () = msg_send![&*parent, setBackgroundColor: &*dark];
+
+        let _: () = msg_send![web, setTranslatesAutoresizingMaskIntoConstraints: false];
+        let safe: Retained<AnyObject> = msg_send![&*parent, safeAreaLayoutGuide];
+        let pin = |mine: Retained<AnyObject>, theirs: Retained<AnyObject>| -> Retained<AnyObject> {
+            msg_send![&*mine, constraintEqualToAnchor: &*theirs]
+        };
+        let constraints = [
+            pin(msg_send![web, topAnchor], msg_send![&*safe, topAnchor]),
+            pin(msg_send![web, leadingAnchor], msg_send![&*parent, leadingAnchor]),
+            pin(msg_send![web, trailingAnchor], msg_send![&*parent, trailingAnchor]),
+            pin(msg_send![web, bottomAnchor], msg_send![&*parent, bottomAnchor]),
+        ];
+        for constraint in constraints {
+            let _: () = msg_send![&*constraint, setActive: true];
+        }
+    }
+}
+
+/// The status bar's strip (the web view's superview) in the page's background.
+#[cfg(target_os = "ios")]
+unsafe fn paint_behind(web_view: *mut std::ffi::c_void, red: u8, green: u8, blue: u8) {
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    let Some(web) = (unsafe { (web_view as *mut AnyObject).as_ref() }) else {
+        return;
+    };
+    unsafe {
+        let Some(parent): Option<Retained<AnyObject>> = msg_send![web, superview] else {
+            return;
+        };
+        let colour: Retained<AnyObject> = msg_send![
+            class!(UIColor),
+            colorWithRed: red as f64 / 255.0,
+            green: green as f64 / 255.0,
+            blue: blue as f64 / 255.0,
+            alpha: 1.0f64
+        ];
+        let _: () = msg_send![&*parent, setBackgroundColor: &*colour];
+    }
 }

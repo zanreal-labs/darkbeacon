@@ -641,6 +641,7 @@ name = "darkbeacon"
 version = "0.1.0"
 dependencies = [
  "log",
+ "objc2",
  "tauri",
  "tauri-build",
  "tauri-plugin-log",
