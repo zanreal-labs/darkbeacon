@@ -73,7 +73,7 @@ describeEachDialect('presence over /ws', (t) => {
     await alice.call('POST', `/api/maps/${map.id}/access-rules`, {
       subjectKind: 'account',
       subjectId: bob.me.account.id,
-      role: 'viewer',
+      role: 'member',
     });
     expect(await bob.call<PresenceSettingsDto>('GET', '/api/accounts/me/presence')).toEqual({
       shareCursor: true,
@@ -89,7 +89,7 @@ describeEachDialect('presence over /ws', (t) => {
     b.send({
       cursor: { x: 100, y: 50 },
       editing: { kind: 'system', id: '31000005', field: 'status' },
-      activity: { verb: 'editing', target: { kind: 'system', id: '31000005' }, label: 'J014348' },
+      activity: { verb: 'editing', target: { kind: 'system', id: '31000005' }, label: 'ABC-123' },
     });
 
     await vi.waitFor(() =>
@@ -104,7 +104,7 @@ describeEachDialect('presence over /ws', (t) => {
           name: 'bob',
           characterName: 'bob Main',
           cursor: { x: 100, y: 50 },
-          activity: { verb: 'editing', target: { kind: 'system', id: '31000005' }, label: 'J014348' },
+          activity: { verb: 'editing', target: { kind: 'system', id: '31000005' }, label: 'ABC-123' },
           editing: { kind: 'system', id: '31000005', field: 'status' },
         }),
       ),
@@ -137,6 +137,57 @@ describeEachDialect('presence over /ws', (t) => {
       .execute();
     expect(types.some((r) => r.type.startsWith('presence'))).toBe(false);
   });
+  it('a viewer is seen on the map but never says what they change, and labels are a known set (RT-6)', async () => {
+    const alice = await signIn('alice');
+    const vera = await signIn('vera');
+    const mike = await signIn('mike');
+    const map = await alice.call<MapDto>('POST', '/api/maps', { name: 'Chain' });
+    for (const [who, role] of [
+      [vera, 'viewer'],
+      [mike, 'member'],
+    ] as const)
+      await alice.call('POST', `/api/maps/${map.id}/access-rules`, {
+        subjectKind: 'account',
+        subjectId: who.me.account.id,
+        role,
+      });
+    const stream = `map:${map.id}`;
+    const a = await open(alice.cookie, stream);
+    const v = await open(vera.cookie, stream);
+    const m = await open(mike.cookie, stream);
+    a.send({});
+    await vi.waitFor(() => expect(a.presence().length).toBeGreaterThan(0));
+    v.send({
+      cursor: { x: 100, y: 50 },
+      editing: { kind: 'system', id: '31000005', field: 'status' },
+      activity: { verb: 'editing', target: { kind: 'system', id: '31000005' }, label: 'ABC-123' },
+    });
+    // A member's free text after the verb is dropped; what they change still shows.
+    m.send({
+      activity: { verb: 'editing', target: { kind: 'system', id: '31000005' }, label: 'fleet is leaving' },
+    });
+    const peer = (name: string) =>
+      a
+        .presence()
+        .flatMap((p) => p.peers)
+        .filter((p) => p.name === name)
+        .at(-1);
+    await vi.waitFor(() => expect(peer('vera')).toBeTruthy());
+    await vi.waitFor(() =>
+      expect(peer('mike')).toMatchObject({
+        activity: { verb: 'editing', target: { kind: 'system', id: '31000005' } },
+      }),
+    );
+    expect(peer('mike')!.activity).not.toHaveProperty('label');
+    expect(peer('vera')).toMatchObject({ activity: null, editing: null, cursor: null });
+    expect(
+      a
+        .presence()
+        .flatMap((p) => p.peers)
+        .some((p) => p.name === 'vera' && (p.activity || p.editing || p.cursor)),
+    ).toBe(false);
+  });
+
   it('an instance admin without a rule follows a map read-only: updates in, no presence out', async () => {
     // The first account is the instance owner; Bob makes a map and gives her no rule.
     const owner = await signIn('owner');

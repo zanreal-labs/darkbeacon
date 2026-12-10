@@ -195,6 +195,9 @@ export class AccessModule implements OnModuleInit {
       // receives its updates and shows up for nobody.
       mayPublish: async (actor, mapId) =>
         hasMapRole(await this.access.roleOf(withoutAdminView(actor), mapId), 'viewer'),
+      // Only those who may edit the map say what they change on it; a viewer changes nothing.
+      mayEdit: async (actor, mapId) =>
+        hasMapRole(await this.access.roleOf(withoutAdminView(actor), mapId), 'member'),
     });
     // Access rules, shares, the public link and others' route alerts go only to those who may
     // read them over REST, on the WebSocket, SSE and the map's event log alike.

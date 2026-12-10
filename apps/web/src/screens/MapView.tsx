@@ -351,18 +351,14 @@ export function MapView({
     (solarSystemId: number) => chainPresenceHint(chainPresence(solarSystemId)),
     [chainPresence],
   );
-  // While Edit system is open the others see "editing J014348" and the system outlined.
+  // While Edit system is open the others see "editing J014348" (named on their side) and the
+  // system outlined.
   const reportActivity = presence.publish.activity;
-  const editedName = editing !== null ? (universe.get(editing)?.name ?? null) : null;
   useEffect(() => {
     if (editing === null) return;
-    reportActivity.begin('edit-system', {
-      verb: 'editing',
-      target: { kind: 'system', id: String(editing) },
-      ...(editedName ? { label: editedName.slice(0, 40) } : {}),
-    });
+    reportActivity.begin('edit-system', { verb: 'editing', target: { kind: 'system', id: String(editing) } });
     return () => reportActivity.end('edit-system');
-  }, [reportActivity, editing, editedName]);
+  }, [reportActivity, editing]);
   const onMap = useMemo(() => new Set(ids), [ids]);
   const system = selected !== null ? state.systems.get(selected) : undefined;
   // The widgets never go away: with nothing selected they show home.

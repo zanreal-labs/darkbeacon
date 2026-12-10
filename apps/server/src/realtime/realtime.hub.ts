@@ -267,7 +267,9 @@ export class RealtimeHub {
    * Presence on a map: only signed-in accounts, only on a map stream this socket follows (so the
    * same authorization as the map itself, re-checked with it) and only when the stream kind lets
    * the account send there (`StreamKind.mayPublish`: an admin viewing a map read-only receives
-   * its updates but sends none). Anything else is ignored.
+   * its updates but sends none). Anything else is ignored. What someone changes (`activity`,
+   * `editing`) is kept only from those who may edit the map (`StreamKind.mayEdit`): a viewer is
+   * in the room, with a cursor kept but never relayed, and says nothing about changing anything.
    */
   private async presence(connection: Connection, stream: string, state: PresenceStatePatch): Promise<void> {
     const presence = this.options.presence;
@@ -277,6 +279,11 @@ export class RealtimeHub {
     if (parsed?.kind !== 'map' || !connection.subscriptions.get(stream)?.active) return;
     const kind = this.options.registry.stream(parsed.kind);
     if (kind?.mayPublish && !(await kind.mayPublish(actor, parsed.id))) return;
+    const editsSomething = !!state.activity || !!state.editing;
+    const patch =
+      editsSomething && kind?.mayEdit && !(await kind.mayEdit(actor, parsed.id))
+        ? { ...state, activity: null, editing: null }
+        : state;
     if (connection.presenceProfile?.accountId !== actor.id) {
       const [identity, settings] = await Promise.all([
         presence.identify(actor.id),
@@ -296,7 +303,7 @@ export class RealtimeHub {
         settings,
         send: (message, text) => connection.send(message, text),
       },
-      state,
+      patch,
     );
   }
 

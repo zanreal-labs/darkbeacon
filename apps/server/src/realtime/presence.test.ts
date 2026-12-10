@@ -367,12 +367,15 @@ describeEachDialect('presence over the realtime hub', (t) => {
     const bus = new InProcessEventBus();
     const log = new KyselyEventLog(t.db, bus);
     const registry = new RealtimeRegistry();
-    const allowed = new Set(['alice', 'bob']);
+    const allowed = new Set(['alice', 'bob', 'vera']);
+    // Vera only views the map: she is in the room but changes nothing.
+    const editors = new Set(['alice', 'bob']);
     // Follow the map read-only (an instance admin without an access rule): no presence to send.
     const readOnly = new Set(['carol']);
     registry.registerStream('map', {
       authorize: (actor) => !!actor && (allowed.has(actor.id) || readOnly.has(actor.id)),
       mayPublish: (actor) => allowed.has(actor.id),
+      mayEdit: (actor) => editors.has(actor.id),
     });
     registry.registerSnapshot('map', async () => ({}));
     const settings = new Map<string, PresenceSettingsDto>();
@@ -486,6 +489,58 @@ describeEachDialect('presence over the realtime hub', (t) => {
     expect(rooms!.here('map:m').map((p) => p.accountId)).toEqual(['alice']);
     expect(c.presence()).toEqual([]);
     expect(a.presence().every((p) => p.peers.every((x) => x.accountId !== 'carol'))).toBe(true);
+  });
+
+  it('keeps a viewer in the room but never relays what they claim to change (RT-6)', async () => {
+    const { connect } = setup();
+    const vera: Actor = { kind: 'account', id: 'vera', instanceRole: 'user' };
+    const a = connect(alice);
+    const v = connect(vera);
+    for (const x of [a, v]) {
+      x.send({ op: 'subscribe', stream: 'map:m' });
+      await x.until((m) => m.some((y) => y.op === 'subscribed'));
+    }
+    a.send({ op: 'presence', stream: 'map:m', state: {} });
+    await a.until(() => a.presence().length === 1);
+    v.send({
+      op: 'presence',
+      stream: 'map:m',
+      state: {
+        cursor: { x: 3, y: 4 },
+        editing: { kind: 'system', id: '31000005', field: 'status' },
+        activity: { verb: 'editing', target: { kind: 'system', id: '31000005' }, label: 'ABC-123' },
+      },
+    });
+    await a.until(() => a.presence().some((p) => p.peers.some((x) => x.accountId === 'vera')));
+    // A later try changes nothing either.
+    v.send({ op: 'presence', stream: 'map:m', state: { activity: { verb: 'moving' } } });
+    v.send({ op: 'ping' });
+    await v.until((m) => m.some((y) => y.op === 'pong'));
+    rooms!.flush();
+    const seen = a.presence().flatMap((p) => p.peers.filter((x) => x.accountId === 'vera'));
+    expect(seen.length).toBeGreaterThan(0);
+    for (const peer of seen) {
+      expect(peer.activity ?? null).toBeNull();
+      expect(peer.editing ?? null).toBeNull();
+      expect(peer.cursor ?? null).toBeNull();
+    }
+    expect(rooms!.here('map:m').find((p) => p.accountId === 'vera')).toMatchObject({ editing: null });
+
+    // Alice may edit: hers is relayed.
+    const b = connect(bob);
+    b.send({ op: 'subscribe', stream: 'map:m' });
+    await b.until((m) => m.some((y) => y.op === 'subscribed'));
+    a.send({
+      op: 'presence',
+      stream: 'map:m',
+      state: { activity: { verb: 'editing', target: { kind: 'system', id: '31000005' }, label: 'ABC-123' } },
+    });
+    b.send({ op: 'presence', stream: 'map:m', state: {} });
+    await b.until(() =>
+      b
+        .presence()
+        .some((p) => p.peers.some((x) => x.accountId === 'alice' && x.activity?.label === 'ABC-123')),
+    );
   });
 
   it('ignores presence from anonymous sockets and sockets that do not follow the map', async () => {
