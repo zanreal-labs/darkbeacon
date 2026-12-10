@@ -6,3 +6,4 @@ export * from './bridges.js';
 export * from './options.js';
 export * from './structures.js';
 export * from './watches.js';
+export * from './chain-key.js';

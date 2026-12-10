@@ -40,13 +40,22 @@ its settings, access rules, webhooks, pings, history and the people looking at i
 
 These scopes are the same vocabulary shares between maps use (`packages/shared/src/share-scope.ts`).
 
-## Composite maps
+## Maps that merge others
 
-A composite map (or any map that merges shares) publishes what its own members see: the merged chain,
-built from its sources and cut by each share's scopes first, then by the link's scopes. A field a source
-does not share with the composite cannot reach its public link either. Provenance (which map an object
-came from) is never sent. Writes by API keys and agents on a composite go through sharing's write-through
-to the source maps like any edit there; read-only sources refuse them (403), and conflicts are 409.
+A map that merges others, a composite or a map that accepted shares, publishes only its own objects:
+its own systems, connections and signatures, where the map itself has them. Nothing that came in through
+a share reaches the link, whatever its scopes: no system, connection, signature or pilot of another map,
+no other map's notes or status on a system both maps hold, and no connection between one of the map's
+own systems and a shared one. Its members still see the merged chain; only the link is cut.
+
+The cut covers everything the link serves: the page and its snapshot, live updates, exits and routes
+(worked out over the map's own chain), killmails and system intel (for its own systems) and anonymous AI
+agents. Systems keep the places the map's own rows give them, so moving a system on the merged view does
+not move it on the public page. A composite holds no objects of its own, so its public link shows an
+empty map.
+
+Writes by API keys and agents on a merged map go through sharing's write-through to the source maps like
+any edit there; read-only sources refuse them (403), and conflicts are 409.
 
 ## The public page
 

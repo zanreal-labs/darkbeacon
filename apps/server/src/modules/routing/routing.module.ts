@@ -194,8 +194,9 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
   private toldNoReaders = false;
 
   onModuleInit(): void {
-    this.registry.registerSnapshot('map', async (mapId) => ({
-      exits: await this.queries.sharedExits(mapId),
+    // A public link's visitors get the exits of the map's own chain (nothing shared into it).
+    this.registry.registerSnapshot('map', async (mapId, actor) => ({
+      exits: await this.queries.sharedExits(mapId, { own: actor?.kind === 'public' }),
     }));
     // Every new map has the trade hubs; added after any an import set first, never twice.
     this.consumers.register({

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { INSTANCE_STREAM, type Actor, type DomainEvent } from '@darkbeacon/core';
+import type { SystemIntelDto } from '@darkbeacon/shared';
 
 /**
  * A stream that shows another stream through a filter (public maps: `public:<token>` shows
@@ -11,6 +12,11 @@ export interface StreamView {
   source(id: string): Promise<string | null>;
   /** The event as subscribers of `stream` receive it, or null when they do not. */
   project(id: string, event: DomainEvent, stream: string): Promise<DomainEvent | null>;
+  /**
+   * The system intel of an ephemeral `intel` message as subscribers receive it (null: none of
+   * it). Without it they get the message as the source's followers do.
+   */
+  intel?(id: string, systems: readonly SystemIntelDto[]): Promise<SystemIntelDto[] | null>;
 }
 
 export interface StreamKind {

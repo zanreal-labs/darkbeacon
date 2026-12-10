@@ -1,5 +1,6 @@
 import type { ConnectionDto, MapSystemDto, RouteMode, RouteSkip } from '@darkbeacon/shared';
 import { mayUseBridge, type BridgePilot } from '../domain/bridges.js';
+import { chainOf, ownChain } from '../domain/chain-key.js';
 import { RouteGraph, StargateGraph, jumpsTo } from '../domain/graph.js';
 import { largestAllowedRegion, nearestStaging } from '../domain/hubs.js';
 import { policyFor, type RouteNode, type RoutePolicy } from '../domain/modes.js';
@@ -88,8 +89,10 @@ export class Router {
     return this.stargates;
   }
 
+  /** Drops a map's state: the chain its members see and its own chain (see `ownChain`). */
   invalidate(mapId: string): void {
     this.maps.delete(mapId);
+    this.maps.delete(ownChain(mapId));
   }
 
   /**
@@ -113,6 +116,7 @@ export class Router {
   /** Drops what `derived` keeps for a map (its hubs changed), keeping the route tables. */
   forgetDerived(mapId: string): void {
     this.maps.get(mapId)?.memo?.clear();
+    this.maps.get(ownChain(mapId))?.memo?.clear();
   }
 
   /** Drops every map's state (an edge source changed for all of them). */
@@ -122,7 +126,7 @@ export class Router {
 
   /** Maps with routing state right now (the ones people look at). */
   activeMaps(): string[] {
-    return [...this.maps.keys()];
+    return [...new Set([...this.maps.keys()].map((key) => chainOf(key).mapId))];
   }
 
   /** The chain of a map as the router sees it; null when the map does not exist. */
@@ -260,8 +264,10 @@ export class Router {
     return state;
   }
 
-  private async loadChain(mapId: string): Promise<ChainState | null> {
-    const chain = await this.deps.chains.chain(mapId);
+  /** `key`: a map id (the chain its members see) or `ownChain(mapId)` (its own objects only). */
+  private async loadChain(key: string): Promise<ChainState | null> {
+    const { mapId, own } = chainOf(key);
+    const chain = await this.deps.chains.chain(mapId, { own });
     if (!chain) return null;
     const shown = chain.systems.filter((s) => s.visible);
     const visible = new Set(shown.map((s) => s.solarSystemId));
@@ -281,7 +287,7 @@ export class Router {
           bubbled: c.bubbled,
         },
       }));
-    const extra = (await Promise.all(this.edgeSources.map((s) => s.edges(mapId)))).flat();
+    const extra = (await Promise.all(this.edgeSources.map((s) => s.edges(mapId, { own })))).flat();
     return {
       visible,
       systems: shown.map((s) => ({ solarSystemId: s.solarSystemId, status: s.status })),

@@ -1,12 +1,13 @@
 import type { DomainEvent } from '@darkbeacon/core';
-import type {
-  CharacterPresenceDto,
-  ConnectionDto,
-  MapExitDto,
-  MapSystemDto,
-  PublicSnapshotDto,
-  ShareScope,
-  SignatureDto,
+import {
+  isMergeEvent,
+  type CharacterPresenceDto,
+  type ConnectionDto,
+  type MapExitDto,
+  type MapSystemDto,
+  type PublicSnapshotDto,
+  type ShareScope,
+  type SignatureDto,
 } from '@darkbeacon/shared';
 
 /**
@@ -16,7 +17,8 @@ import type {
  * canvas renders it as it renders any map, but the value never leaves. Fields belong to the same
  * scopes as in shares between maps (sharing's `FIELD_SCOPES`); what sharing keeps on its map
  * (label assignments, the owning account) never leaves, nor do locks (shared between maps only, so
- * a merged map honours them).
+ * a merged map honours them). A map that merges others publishes its own objects only: the
+ * snapshot is read from its own rows, and the merged view's events never pass (`fromShares`).
  */
 export type Scopes = ReadonlySet<ShareScope>;
 
@@ -137,11 +139,28 @@ export function projectSnapshot(data: Record<string, unknown>, scopes: Scopes): 
 /** The actor public viewers see on every event: nobody in particular. */
 export const PUBLIC_EVENT_ACTOR = { kind: 'system' as const, id: 'darkbeacon' };
 
+/** Events about a map's objects. */
+const OBJECT_EVENTS = /^(system|connection|signature|character)\./;
+
+/**
+ * An event of a merged map's view rather than of its own rows: written by the merge (`sharing`,
+ * `sharing-copy`), or a merged object (it carries a provenance, as a move on the merged layout
+ * does). Merged objects mix in what came in through shares, so a public link never passes them;
+ * the map's own rows have events of their own.
+ */
+export function fromShares(event: Pick<DomainEvent, 'type' | 'actor' | 'data'>): boolean {
+  if (!OBJECT_EVENTS.test(event.type)) return false;
+  if (isMergeEvent(event)) return true;
+  const data = event.data as { provenance?: unknown } | null;
+  return typeof data === 'object' && data !== null && data.provenance !== undefined;
+}
+
 /**
  * A map event as a public viewer receives it on `stream`, or null when the scopes do not share
- * it. Unknown event types are never forwarded.
+ * it. Unknown event types are never forwarded, nor are a merged map's merged objects (`fromShares`).
  */
 export function projectEvent(event: DomainEvent, scopes: Scopes, stream: string): DomainEvent | null {
+  if (fromShares(event)) return null;
   const forward = (data: unknown): DomainEvent => ({
     id: event.id,
     seq: event.seq,

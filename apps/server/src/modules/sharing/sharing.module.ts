@@ -155,8 +155,10 @@ export class SharingModule implements OnModuleInit, OnApplicationBootstrap, OnMo
       passages: (mapId, connection) => this.merger.passages(mapId, connection),
     });
     // After mapping's and tracking's parts, so merged characters replace the map's own list;
-    // cut the same way for the follower (offline characters for managers only).
+    // cut the same way for the follower (offline characters for managers only). A public link
+    // shows the map's own objects only: no sources and no merged characters.
     this.registry.registerSnapshot('map', async (mapId, actor) => {
+      if (actor?.kind === 'public') return {};
       const part = await this.merger.snapshot(mapId);
       if (!part.characters) return part;
       const characters = part.characters as CharacterPresenceDto[];

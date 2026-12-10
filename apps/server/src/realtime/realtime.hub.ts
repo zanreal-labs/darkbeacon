@@ -19,6 +19,7 @@ import {
   type PresenceStatePatch,
   type ScopeRequirement,
   type ServerMessage,
+  type SystemIntelDto,
   type WsErrorCode,
 } from '@darkbeacon/shared';
 import type { PresenceIdentity, PresenceRooms } from './presence.js';
@@ -76,6 +77,8 @@ class Subscription {
     readonly source: string = stream,
     /** Filters events of a view stream. */
     readonly project: ((event: DomainEvent) => Promise<DomainEvent | null>) | null = null,
+    /** Filters the system intel of ephemeral messages for a view stream (see `StreamView.intel`). */
+    readonly intel: ((systems: readonly SystemIntelDto[]) => Promise<SystemIntelDto[] | null>) | null = null,
   ) {}
 
   enqueue(task: () => Promise<void>, onError: (error: unknown) => void): void {
@@ -199,11 +202,24 @@ export class RealtimeHub {
    * Sends an ephemeral message (not an event: no seq, never stored or replayed) to everyone who
    * follows the stream, so it reaches exactly those the stream's authorization lets in, views of
    * it included (public links), each under the name of the stream it follows. Only public data
-   * travels this way (system intel), so views need no projection.
+   * travels this way (system intel); a view may still narrow it to the systems it shows (a public
+   * link of a merged map does not name the systems that came in through shares).
    */
   broadcast(stream: string, message: Extract<ServerMessage, { op: 'intel' }>): void {
     for (const sub of this.byStream.get(stream) ?? []) {
-      if (sub.active) sub.connection.send({ ...message, stream: sub.stream });
+      if (!sub.active) continue;
+      const filter = sub.intel;
+      if (!filter) {
+        sub.connection.send({ ...message, stream: sub.stream });
+        continue;
+      }
+      sub.enqueue(
+        async () => {
+          const systems = await filter(message.systems);
+          if (systems && sub.active) sub.connection.send({ ...message, stream: sub.stream, systems });
+        },
+        (error) => this.fail(sub, error),
+      );
     }
   }
 
@@ -328,6 +344,7 @@ export class RealtimeHub {
     }
     let source = stream;
     let project: Subscription['project'] = null;
+    let intel: Subscription['intel'] = null;
     if (parsed && kind?.view) {
       const view = kind.view;
       const resolved = await view.source(parsed.id);
@@ -337,6 +354,10 @@ export class RealtimeHub {
       }
       source = resolved;
       project = (event) => view.project(parsed.id, event, stream);
+      if (view.intel) {
+        const filter = view.intel.bind(view);
+        intel = (systems) => filter(parsed.id, systems);
+      }
     } else if (parsed) {
       // Per-follower filters (offline characters for managers only...), with the actor as it is
       // now: re-checks update `connection.actor`.
@@ -352,7 +373,7 @@ export class RealtimeHub {
         };
     }
     this.drop(connection, stream);
-    const sub = new Subscription(stream, connection, sinceSeq ?? 0, source, project);
+    const sub = new Subscription(stream, connection, sinceSeq ?? 0, source, project, intel);
     connection.subscriptions.set(stream, sub);
     let set = this.byStream.get(source);
     if (!set) this.byStream.set(source, (set = new Set()));

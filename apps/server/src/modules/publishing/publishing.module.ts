@@ -24,8 +24,9 @@ import {
   type UnitOfWork,
 } from '@darkbeacon/core';
 import { Database } from '@darkbeacon/db';
-import type { MapRepository, UniverseCatalog } from '@darkbeacon/mapping';
+import type { MappingPorts, MapRepository, UniverseCatalog } from '@darkbeacon/mapping';
 import { MapPublishing } from '@darkbeacon/publishing';
+import { RouteQueries } from '@darkbeacon/routing';
 import {
   isEventOfType,
   nestPath,
@@ -42,7 +43,8 @@ import {
 import type { AppConfig } from '../../config/config.js';
 import { ClientIp, CurrentActor } from '../../platform/actor.js';
 import { MappingModule } from '../mapping/mapping.module.js';
-import { MAP_REPOSITORY } from '../mapping/mapping.tokens.js';
+import { MAP_REPOSITORY, MAPPING_PORTS } from '../mapping/mapping.tokens.js';
+import { RoutingModule } from '../routing/routing.module.js';
 import { EventConsumers } from '../../platform/event-consumers.js';
 import { ZodPipe } from '../../platform/http.js';
 import { LIMITS, RateLimiter } from '../../platform/rate-limiter.js';
@@ -125,11 +127,12 @@ export class PublicMapsController {
  * Public maps: a map admin switches on a link (`/p/<token>`) that anyone can open read-only,
  * choosing what it shows. Visitors read the map as a `public` actor through the same use cases,
  * cut down by the projection; they follow it live on `public:<token>` streams (anonymous,
- * read-only, no presence). Without this module there are no public links.
+ * read-only, no presence). A map that merges others shows its own objects only (mapping's rows,
+ * routing's exits of its own chain). Without this module there are no public links.
  */
 @Global()
 @Module({
-  imports: [MappingModule],
+  imports: [MappingModule, RoutingModule],
   controllers: [PublicLinkController, PublicMapsController],
   providers: [
     {
@@ -144,6 +147,8 @@ export class PublicMapsController {
         clock: Clock,
         config: AppConfig,
         maps: MapRepository,
+        mapping: MappingPorts,
+        routes: RouteQueries,
       ) =>
         new MapPublishing({
           shares: new KyselyPublicLinkRepository(db),
@@ -155,6 +160,13 @@ export class PublicMapsController {
           },
           secrets: cryptoLinkSecrets,
           snapshots: { read: (actor, mapId) => hub.readSnapshot(mapStream(mapId), actor) },
+          own: {
+            systems: async (mapId) =>
+              new Set(
+                (await mapping.systems.list(mapId)).filter((s) => s.visible).map((s) => s.solarSystemId),
+              ),
+            exits: (mapId) => routes.sharedExits(mapId, { own: true }),
+          },
           uow,
           events,
           clock,
@@ -170,6 +182,8 @@ export class PublicMapsController {
         CLOCK,
         APP_CONFIG,
         MAP_REPOSITORY,
+        MAPPING_PORTS,
+        RouteQueries,
       ],
     },
   ],
@@ -196,6 +210,10 @@ export class PublishingModule implements OnModuleInit {
         project: async (id, event, stream) => {
           const access = await this.sharing.resolve(id);
           return access ? this.sharing.project(access, event, stream) : null;
+        },
+        intel: async (id, systems) => {
+          const access = await this.sharing.resolve(id);
+          return access ? this.sharing.projectIntel(access, systems) : null;
         },
       },
     });

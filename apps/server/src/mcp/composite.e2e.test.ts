@@ -40,8 +40,9 @@ const { Client, StreamableHTTPClientTransport } = (await import(CLIENT_PACKAGE))
 const textOf = (result: unknown) => (result as ToolResult).content.map((c) => c.text ?? '').join('\n');
 
 /**
- * External access to a composite map: its public link and agents see the merged chain cut by the
- * shares' scopes and then by the link's, and keys write through to the maps it merges.
+ * External access to a composite map: keys write through to the maps it merges within the shares,
+ * and its public link (and anonymous agents) show only the composite's own objects, never what
+ * came in through a share.
  */
 describeEachDialect('external access on a composite map', (t) => {
   let app: NestFastifyApplication;
@@ -146,36 +147,27 @@ describeEachDialect('external access on a composite map', (t) => {
     return { alice, bob, carol, corpA, corpB, alliance };
   };
 
-  it('publishes the merged chain, cut by the shares and then by the link', async () => {
+  it('publishes none of what its shares bring in', async () => {
     const { carol, alliance } = await setup();
     const link = await carol.json<PublicLinkDto>(`/api/maps/${alliance.id}/public-link`, {
       method: 'PATCH',
-      json: { enabled: true },
+      json: { enabled: true, scopes: ['intel', 'signatures', 'characters', 'labels'] },
     });
-    const read = async () => {
-      const response = await fetch(`http://${base}/api/public/maps/${link.token}`);
-      expect(response.status).toBe(200);
-      return response.text();
-    };
-    const body = await read();
+    const response = await fetch(`http://${base}/api/public/maps/${link.token}`);
+    expect(response.status).toBe(200);
+    const body = await response.text();
     const view = JSON.parse(body) as PublicMapViewDto;
-    expect(view.snapshot.systems.map((s) => s.solarSystemId).sort()).toEqual([C2, C5, C1].sort());
-    expect(view.snapshot.connections).toHaveLength(2);
-    expect(view.snapshot.connections).toContainEqual(expect.objectContaining({ massStatus: 'critical' }));
-    // Which map an object came from, and the sources themselves, stay with the composite.
+    // A composite holds nothing of its own: its members see the merged chain, its link nothing.
+    expect(view.snapshot.systems).toEqual([]);
+    expect(view.snapshot.connections).toEqual([]);
+    expect(view.snapshot.exits ?? []).toEqual([]);
+    for (const id of [C2, C5, C1]) expect(body).not.toContain(String(id));
     expect(body).not.toContain('Corp A');
     expect(body).not.toContain('Corp B');
     expect(body).not.toContain('provenance');
     expect(body).not.toContain(NOTE);
-
-    // The link may share intel, but the shares never gave the composite any: nothing more leaves.
-    await carol.json(`/api/maps/${alliance.id}/public-link`, {
-      method: 'PATCH',
-      json: { scopes: ['intel', 'signatures'] },
-    });
-    const wider = await read();
-    expect(wider).not.toContain(NOTE);
-    expect(wider).not.toContain('hostile');
+    expect(body).not.toContain('hostile');
+    expect((await snapshotOf(carol, alliance.id)).systems).toHaveLength(3);
   });
 
   it('lets keys and agents write through to the merged maps, within the shares', async () => {
@@ -257,7 +249,9 @@ describeEachDialect('external access on a composite map', (t) => {
     });
     const anonymous = await connect();
     const open = textOf(await anonymous.callTool({ name: 'get_map', arguments: { map: 'alliance-public' } }));
-    expect(open).toContain('J130256');
+    // The composite's own objects only, and it has none: nothing of Corp A's or Corp B's chain.
+    expect(open).not.toContain('J130256');
+    expect(open).not.toContain('J121158');
     expect(open).not.toContain(NOTE);
     expect(open).not.toContain('Corp A');
   });

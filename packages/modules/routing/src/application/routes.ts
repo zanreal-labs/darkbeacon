@@ -36,6 +36,7 @@ import {
 } from '@darkbeacon/shared';
 import { findRoute, routesFrom, type RouteGraph, type RouteStep, type RouteTree } from '../domain/graph.js';
 import type { BridgePilot } from '../domain/bridges.js';
+import { ownChain } from '../domain/chain-key.js';
 import { isLowSec, MAX_HUBS, TRADE_HUBS } from '../domain/hubs.js';
 import { isWormholeSpace, policyFor, routeSpace, type RouteNode, type RoutePolicy } from '../domain/modes.js';
 import { DEFAULT_ROUTE_OPTIONS, routeOptions, withAvoidance, type RouteOptions } from '../domain/options.js';
@@ -110,7 +111,7 @@ export class RouteQueries {
     this.system(query.from);
     this.system(query.to);
     const { policy, securityStatus, options, pilot } = await this.request(actor, mapId, query);
-    const graph = await this.deps.router.graphFor(mapId, options, pilot);
+    const graph = await this.deps.router.graphFor(chainFor(actor, mapId), options, pilot);
     if (!graph) throw new NotFoundError('Map');
     const steps = findRoute(graph, query.from, query.to, policy);
     return {
@@ -159,7 +160,9 @@ export class RouteQueries {
       mode: query.mode,
       routes,
       limit: MAX_HUBS,
-      ...(none ? { unreachable: await this.unreachable(mapId, query.from, graph, tree) } : {}),
+      ...(none
+        ? { unreachable: await this.unreachable(chainFor(actor, mapId), query.from, graph, tree) }
+        : {}),
     };
   }
 
@@ -169,7 +172,7 @@ export class RouteQueries {
    */
   private async hubTree(actor: Actor | null, mapId: string, from: number, query: OptionQuery) {
     const { policy, options, pilot } = await this.request(actor, mapId, query);
-    const graph = await this.deps.router.graphFor(mapId, options, pilot);
+    const graph = await this.deps.router.graphFor(chainFor(actor, mapId), options, pilot);
     if (!graph) throw new NotFoundError('Map');
     return { graph, tree: routesFrom(graph, from, policy), options };
   }
@@ -180,13 +183,13 @@ export class RouteQueries {
    * every hub out of reach.
    */
   private async unreachable(
-    mapId: string,
+    chainKey: string,
     fromId: number,
     graph: RouteGraph,
     tree: RouteTree,
   ): Promise<HubsUnreachable> {
     const at = graph.base.index.get(fromId);
-    const chain = await this.deps.router.chain(mapId);
+    const chain = await this.deps.router.chain(chainKey);
     const linked = chain?.connections.some((c) => c.source === fromId || c.target === fromId) ?? false;
     if (!linked && at !== undefined && graph.links(at).next().done) return 'isolated';
     const known = (node: RouteNode) => !isWormholeSpace(node) && node.whClass !== 25;
@@ -198,7 +201,7 @@ export class RouteQueries {
     await requireMapRole(this.deps.access, actor, mapId, 'viewer');
     this.system(query.from);
     const { policy, options, pilot } = await this.request(actor, mapId, query);
-    const graph = await this.deps.router.graphFor(mapId, options, pilot);
+    const graph = await this.deps.router.graphFor(chainFor(actor, mapId), options, pilot);
     if (!graph) throw new NotFoundError('Map');
     const tree = routesFrom(graph, query.from, policy);
     const entries: RoutesByEntryDto[] = [];
@@ -223,7 +226,7 @@ export class RouteQueries {
   /** The map's way home, for anyone who may view the map. */
   async viewWayHome(actor: Actor | null, mapId: string): Promise<WayHomeDto> {
     await requireMapRole(this.deps.access, actor, mapId, 'viewer');
-    return this.wayHome(mapId);
+    return this.wayHome(mapId, actor?.kind === 'public' ? actor : null);
   }
 
   /**
@@ -234,14 +237,14 @@ export class RouteQueries {
    * high-sec has its high-sec way too, as a route of its own, when there is one and it is longer
    * (when it is as short, it is the only one). Hubs with no connection are left out.
    */
-  async wayHome(mapId: string): Promise<WayHomeDto> {
-    const chain = await this.deps.router.chain(mapId);
+  async wayHome(mapId: string, viewer: Actor | null = null): Promise<WayHomeDto> {
+    const chain = await this.deps.router.chain(chainFor(viewer, mapId));
     if (!chain) throw new NotFoundError('Map');
     const home = chain.systems.find((s) => s.status === 'home');
     const homeSystem = home && this.deps.universe.getSystem(home.solarSystemId);
     if (!home || !homeSystem) return { home: null, routes: [] };
     const hubs = (await this.mapHubs(mapId)).filter((h) => h.solarSystemId !== home.solarSystemId);
-    const { graph, tree, options } = await this.hubTree(null, mapId, home.solarSystemId, PANEL_DEFAULTS);
+    const { graph, tree, options } = await this.hubTree(viewer, mapId, home.solarSystemId, PANEL_DEFAULTS);
     let highSec: RouteTree | null = null;
     const routes: WayHomeRouteDto[] = [];
     for (const hub of hubs) {
@@ -303,7 +306,7 @@ export class RouteQueries {
     this.system(query.from);
     const { policy, options, pilot } = await this.request(actor, mapId, query);
     const hubs = await this.hubsFor(mapId, policy, actor);
-    return this.distances(mapId, query.from, hubs, policy, options, pilot);
+    return this.distances(chainFor(actor, mapId), query.from, hubs, policy, options, pilot);
   }
 
   /**
@@ -315,20 +318,28 @@ export class RouteQueries {
     const policy = policyFor('shortest');
     return {
       mode: 'shortest',
-      exits: await this.exitsOf(mapId, policy, await this.hubsFor(mapId, policy, actor), GATES_ONLY, null),
+      exits: await this.exitsOf(
+        chainFor(actor, mapId),
+        policy,
+        await this.hubsFor(mapId, policy, actor),
+        GATES_ONLY,
+        null,
+      ),
     };
   }
 
   /**
    * Exits for everyone on the map (trade and map hubs, stargates only, the shortest way): what
    * `routes.exits_changed` and map snapshots carry. No authorization; callers decide who sees it.
+   * `own`: the exits of the map's own chain (what its public link shows), never of the maps it merges.
    */
-  sharedExits(mapId: string): Promise<MapExitDto[]> {
+  sharedExits(mapId: string, { own = false }: { own?: boolean } = {}): Promise<MapExitDto[]> {
+    const chainKey = own ? ownChain(mapId) : mapId;
     // Every map snapshot carries them, and each exit's route space is a search over the universe:
     // computed once per state of the chain and its hubs, not once per snapshot.
-    return this.deps.router.derived(mapId, 'sharedExits', async () => {
+    return this.deps.router.derived(chainKey, 'sharedExits', async () => {
       const policy = policyFor('shortest');
-      return this.exitsOf(mapId, policy, await this.hubsFor(mapId, policy, null), GATES_ONLY, null);
+      return this.exitsOf(chainKey, policy, await this.hubsFor(mapId, policy, null), GATES_ONLY, null);
     });
   }
 
@@ -364,7 +375,7 @@ export class RouteQueries {
   }
 
   private async distances(
-    mapId: string,
+    chainKey: string,
     fromId: number,
     hubs: HubDto[],
     policy: RoutePolicy,
@@ -375,7 +386,7 @@ export class RouteQueries {
     for (const hub of hubs) {
       result.push({
         ...hub,
-        jumps: await this.deps.router.jumps(mapId, fromId, hub.solarSystemId, policy, options, pilot),
+        jumps: await this.deps.router.jumps(chainKey, fromId, hub.solarSystemId, policy, options, pilot),
       });
     }
     return result.sort(
@@ -390,14 +401,14 @@ export class RouteQueries {
    * Rens is 27 gates from it), and the owner wants the autopilot's way, not Thera's.
    */
   private async exitsOf(
-    mapId: string,
+    chainKey: string,
     policy: RoutePolicy,
     hubs: HubDto[],
     options: RouteOptions,
     pilot: BridgePilot,
   ): Promise<MapExitDto[]> {
-    const chain = await this.deps.router.chain(mapId);
-    const graph = await this.deps.router.graphFor(mapId, options, pilot);
+    const chain = await this.deps.router.chain(chainKey);
+    const graph = await this.deps.router.graphFor(chainKey, options, pilot);
     if (!chain || !graph) throw new NotFoundError('Map');
     const { universe } = this.deps;
     const connected: MapExitDto[] = [];
@@ -611,4 +622,12 @@ function classDestination(whClass: number | null): WormholeDestination | null {
   if (whClass === 8) return 'ls';
   if (whClass === 9) return 'ns';
   return null;
+}
+
+/**
+ * The chain a viewer routes over (the router's key): a public link's visitors the map's own chain,
+ * since the link shows nothing that came in through a share; everyone else the chain they see.
+ */
+function chainFor(actor: Actor | null, mapId: string): string {
+  return actor?.kind === 'public' ? ownChain(mapId) : mapId;
 }

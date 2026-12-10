@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { AUDIT_STREAM, newEvent, type Actor } from '@darkbeacon/core';
 import type { Database } from '@darkbeacon/db';
 import { describeEachDialect } from '@darkbeacon/db/testing';
-import type { ServerMessage } from '@darkbeacon/shared';
+import type { ServerMessage, SystemIntelDto } from '@darkbeacon/shared';
 import { InProcessEventBus } from '../adapters/events/in-process-event-bus.js';
 import { KyselyEventLog } from '../adapters/events/kysely-event-log.js';
 import { RealtimeHub } from './realtime.hub.js';
@@ -292,5 +292,37 @@ describeEachDialect('RealtimeHub', (t) => {
     expect(member.messages.at(-1)).toEqual({ op: 'intel', stream: 'map:m1', systems: [] });
     // The public view never learns the map's stream name.
     expect(visitor.messages.at(-1)).toEqual({ op: 'intel', stream: 'public:tok', systems: [] });
+  });
+
+  it('lets a view narrow ephemeral intel to the systems it shows', async () => {
+    const { hub, connect } = setup(t.db);
+    const registry = (hub as unknown as { options: { registry: RealtimeRegistry } }).options.registry;
+    // A public link of a merged map shows its own systems only (31000001 here).
+    registry.registerStream('public', {
+      authorize: () => true,
+      view: {
+        source: async () => 'map:m1',
+        project: async (_id, event) => event,
+        intel: async (_id, systems) => {
+          const own = systems.filter((s) => s.solarSystemId === 31000001);
+          return own.length > 0 ? own : null;
+        },
+      },
+    });
+    const member = connect();
+    const visitor = connect(null);
+    member.send({ op: 'subscribe', stream: 'map:m1' });
+    visitor.send({ op: 'subscribe', stream: 'public:tok' });
+    await member.until((m) => m.some((x) => x.op === 'subscribed'));
+    await visitor.until((m) => m.some((x) => x.op === 'subscribed'));
+    const intel = (solarSystemId: number) =>
+      ({ solarSystemId, sovereignty: null }) as unknown as SystemIntelDto;
+    // Only merged systems: the members hear of them, the public view hears nothing.
+    hub.broadcast('map:m1', { op: 'intel', stream: 'map:m1', systems: [intel(31000002)] });
+    hub.broadcast('map:m1', { op: 'intel', stream: 'map:m1', systems: [intel(31000001), intel(31000002)] });
+    await visitor.until((m) => m.some((x) => x.op === 'intel'));
+    expect(member.messages.filter((x) => x.op === 'intel')).toHaveLength(2);
+    const seen = visitor.messages.filter((x) => x.op === 'intel');
+    expect(seen).toEqual([{ op: 'intel', stream: 'public:tok', systems: [intel(31000001)] }]);
   });
 });
