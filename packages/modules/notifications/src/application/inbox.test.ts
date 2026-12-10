@@ -342,12 +342,25 @@ describe('the bell', () => {
   });
 
   it('lets FCs ping whatever their role, and alone with admins under "FCs and admins"', async () => {
-    const { inbox } = setup({ A: { send: 'fc' } }, ['bob']);
+    const { inbox } = setup({ A: { send: 'fc' } }, ['alice']);
     const ping = (who: string) => inbox.alert(account(who), 'A', { title: 'x' });
-    // Bob only views the map, but he is one of its FCs.
-    await expect(ping('bob')).resolves.toMatchObject({ fields: { fc: 'Pilot bob' } });
+    // Alice is only a member, but she is one of its FCs.
+    await expect(ping('alice')).resolves.toMatchObject({ fields: { fc: 'Pilot alice' } });
     await expect(ping('mia')).rejects.toMatchObject({ message: 'Only FCs and admins may ping this map' });
     await expect(ping('ada')).resolves.toBeTruthy();
+  });
+
+  it('never lets an FC who only views the map ping it, at either level (REST-ACL-8)', async () => {
+    const ping = (inbox: Inbox, level: 'strategic' | 'peacetime') =>
+      inbox.alert(account('bob'), 'A', { title: 'x', level });
+    // Bob only views the map; being one of its FCs does not make him a member.
+    const choices: Array<Record<string, PingRoles>> = [{}, { A: { send: 'fc' } }, { A: { send: 'manager' } }];
+    for (const pings of choices) {
+      const { inbox, notifications } = setup(pings, ['bob']);
+      await expect(ping(inbox, 'peacetime')).rejects.toMatchObject({ code: 'forbidden' });
+      await expect(ping(inbox, 'strategic')).rejects.toMatchObject({ code: 'forbidden' });
+      expect(notifications.rows).toEqual([]);
+    }
   });
 
   it('lets its sender alone take a ping back, only within the undo window', async () => {

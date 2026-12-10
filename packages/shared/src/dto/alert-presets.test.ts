@@ -216,8 +216,11 @@ describe('who may ping a map', () => {
     expect(mayPing('manager', fcs)).toBe(false);
     expect(mayPing('admin', fcs)).toBe(true);
     expect(mayPing('member', fcs, 'strategic', true)).toBe(true);
-    // An FC below the threshold still pings; a viewer FC too, but not someone blocked.
-    expect(mayPing('viewer', { send: 'manager' }, 'peacetime', true)).toBe(true);
+    // An FC below the threshold still pings, but only from member up: never a viewer or someone blocked.
+    expect(mayPing('member', { send: 'manager' }, 'peacetime', true)).toBe(true);
+    expect(mayPing('viewer', { send: 'manager' }, 'peacetime', true)).toBe(false);
+    expect(mayPing('viewer', undefined, 'peacetime', true)).toBe(false);
+    expect(mayPing('viewer', undefined, 'strategic', true)).toBe(false);
     expect(mayPing('blocked', undefined, 'peacetime', true)).toBe(false);
     expect(mayPing('member', { send: 'admin' }, 'peacetime', true)).toBe(false);
     expect(pingRefusal(fcs)).toBe('Only FCs and admins may ping this map');

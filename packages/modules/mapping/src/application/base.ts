@@ -67,7 +67,7 @@ export interface MappingPorts {
   pings?: PingRepository;
   /** Who called a ping, with which character; absent: pings carry no names. */
   pingAuthors?: PingAuthorDirectory;
-  /** True for an FC of the map, who may ping it whatever their role; absent: nobody is. */
+  /** True for an FC of the map, who may ping it from member up (`mayPing`); absent: nobody is. */
   pingFcs?: { isFc(actor: Actor, mapId: string): Promise<boolean> };
   /**
    * Tells each account that set a connection to notify when EOL that it turned end of life or
