@@ -3,6 +3,7 @@ import {
   INSTANCE_STREAM,
   grantOf,
   newId,
+  BELL_STREAM_KIND,
   parseStream,
   type Actor,
   type DomainEvent,
@@ -16,6 +17,7 @@ import {
   scopesAllow,
   type PresenceSettingsDto,
   type PresenceStatePatch,
+  type ScopeRequirement,
   type ServerMessage,
   type WsErrorCode,
 } from '@darkbeacon/shared';
@@ -113,6 +115,20 @@ class Connection {
  * transport serializes `message` itself.
  */
 export type Send = (message: ServerMessage, text?: string) => void;
+
+/**
+ * What a credential (API key, OAuth token) needs to follow each kind of stream, as the REST
+ * routes for the same data need it. A map stream carries every kind of map event, so it needs read
+ * on everything there; public links are open to anyone. Kinds not listed (imports, which are
+ * managed from a session only, and any added later) are refused to credentials.
+ */
+const CREDENTIAL_STREAM_SCOPES: Readonly<Record<string, ScopeRequirement>> = {
+  map: { resource: '*', action: 'read' },
+  [INSTANCE_STREAM]: { resource: 'account', action: 'read' },
+  audit: { resource: 'admin', action: 'read' },
+  [BELL_STREAM_KIND]: { resource: 'account', action: 'read' },
+  public: 'none',
+};
 
 /** What the transport (ws gateway) holds per socket. */
 export interface HubConnection {
@@ -397,19 +413,13 @@ export class RealtimeHub {
     const parsed = parseStream(stream);
     const kind = parsed && this.options.registry.stream(parsed.kind);
     if (!parsed || !kind) return { code: 'unknown_stream', message: `Unknown stream ${stream}` };
-    // A credential follows a map stream only with read scopes on everything there (the stream
-    // carries every kind of map event), the instance stream with `account:read`.
+    // A credential follows only the kinds of stream its scopes grant (`CREDENTIAL_STREAM_SCOPES`).
     const grant = grantOf(actor);
     if (grant) {
-      const allowed =
-        parsed.kind === 'map'
-          ? scopesAllow(grant.scopes, { resource: '*', action: 'read' }, parsed.id)
-          : parsed.kind === 'instance'
-            ? scopesAllow(grant.scopes, { resource: 'account', action: 'read' }, null)
-            : parsed.kind === 'audit'
-              ? scopesAllow(grant.scopes, { resource: 'admin', action: 'read' }, null)
-              : true;
-      if (!allowed) return { code: 'forbidden', message: 'This API key lacks the scopes for this stream' };
+      const requirement = CREDENTIAL_STREAM_SCOPES[parsed.kind] ?? 'session';
+      const mapId = parsed.kind === 'map' ? parsed.id : null;
+      if (!scopesAllow(grant.scopes, requirement, mapId))
+        return { code: 'forbidden', message: 'This API key lacks the scopes for this stream' };
     }
     if (await kind.authorize(actor, parsed.id)) return null;
     return actor
