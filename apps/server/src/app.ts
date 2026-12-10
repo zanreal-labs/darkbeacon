@@ -7,6 +7,7 @@ import { InstanceSettingsService } from '@darkbeacon/access';
 import { AppModule } from './app.module.js';
 import type { AppConfig } from './config/config.js';
 import { installCors } from './platform/cors.js';
+import { installNulByteGuard } from './platform/http.js';
 import { installMaintenanceGate, MaintenanceMode } from './platform/maintenance.js';
 import { installNulGuard } from './platform/nul-guard.js';
 import type { PlatformOptions } from './platform/platform.module.js';
@@ -67,6 +68,7 @@ export async function createApp(
   // The gateway reads frames itself (RealtimeHub); Nest's own parse of every frame is skipped.
   app.useWebSocketAdapter(new WsAdapter(app, { messageParser: () => undefined }));
   app.enableShutdownHooks();
+  installNulByteGuard(app);
   // Before the web proxy: in maintenance, page loads are answered here.
   installMaintenanceGate(app, app.get(MaintenanceMode));
   const logger = new Logger('Web');
