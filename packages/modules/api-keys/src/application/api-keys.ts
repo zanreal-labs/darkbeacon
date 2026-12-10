@@ -6,6 +6,7 @@ import {
   ValidationError,
   actorRef,
   grantOf as grantOfActor,
+  hasInstanceRole,
   hasMapRole,
   isInstanceAdmin,
   newEvent,
@@ -20,6 +21,7 @@ import {
   type UnitOfWork,
 } from '@darkbeacon/core';
 import {
+  DEFAULT_KEY_RATE_LIMIT,
   isReservedScope,
   parseScope,
   scopesNeedAdmin,
@@ -80,6 +82,7 @@ export class ApiKeys {
 
   async createPersonal(actor: Actor | null, request: CreateApiKeyRequest): Promise<CreatedApiKeyDto> {
     const account = this.sessionAccount(actor);
+    this.checkRateLimit(account, request.rateLimitPerMinute);
     await this.checkScopes(account, request.scopes, request.readOnly);
     this.checkExpiry(request.expiresAt ?? null);
     return this.create(account, {
@@ -188,10 +191,15 @@ export class ApiKeys {
     if (refused) throw new UnauthenticatedError(refused);
 
     let actor: Actor;
+    let rateLimitPerMinute = key.rateLimitPerMinute;
     if (key.kind === 'pat') {
       const owner = key.ownerAccountId ? await this.deps.owners.find(key.ownerAccountId) : null;
       if (!owner) throw new UnauthenticatedError('Invalid API key');
       actor = personalActor(key, owner, context.channel);
+      // A limit raised before only admins could raise it (or by someone no longer an admin) counts
+      // up to the default.
+      if (!hasInstanceRole(owner.instanceRole, 'admin') && rateLimitPerMinute !== null)
+        rateLimitPerMinute = Math.min(rateLimitPerMinute, DEFAULT_KEY_RATE_LIMIT);
     } else actor = serviceActor(key, context.channel);
 
     if (key.lastUsedAt === null || now - key.lastUsedAt >= TOUCH_EVERY_MS || key.lastUsedIp !== context.ip) {
@@ -199,7 +207,7 @@ export class ApiKeys {
         // Only bookkeeping; the request goes on.
       });
     }
-    return { actor, keyId: key.id, rateLimitPerMinute: key.rateLimitPerMinute };
+    return { actor, keyId: key.id, rateLimitPerMinute };
   }
 
   // ---- internals ---------------------------------------------------------------------------
@@ -209,6 +217,14 @@ export class ApiKeys {
     const account = requireAccount(actor);
     if (account.grant) throw new ForbiddenError('API keys are managed from the web app, not with an API key');
     return account;
+  }
+
+  /** Only instance admins give a key more requests a minute than the instance default. */
+  private checkRateLimit(by: AccountActor, limit: number | null | undefined): void {
+    if (limit != null && limit > DEFAULT_KEY_RATE_LIMIT && !isInstanceAdmin(by))
+      throw new ValidationError(
+        `At most ${DEFAULT_KEY_RATE_LIMIT} requests a minute; an instance admin can allow more`,
+      );
   }
 
   private sessionAdmin(actor: Actor | null): AccountActor {
@@ -303,6 +319,7 @@ export class ApiKeys {
 
   private async update(by: AccountActor, key: ApiKey, request: UpdateApiKeyRequest): Promise<ApiKeyDto> {
     if (key.revokedAt !== null) throw new ValidationError('This key was revoked');
+    this.checkRateLimit(by, request.rateLimitPerMinute);
     const next: ApiKey = {
       ...key,
       name: request.name ?? key.name,

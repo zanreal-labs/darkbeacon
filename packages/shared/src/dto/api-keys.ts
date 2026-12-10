@@ -69,6 +69,13 @@ const ScopeList = z
   .max(64)
   .refine((scopes) => !scopes.some(isReservedScope), { message: 'federation scopes are reserved for later' });
 
+/**
+ * Requests a minute of a key without its own limit, and the most an account that is not an
+ * instance admin may give its own keys. Admins may set up to `MAX_KEY_RATE_LIMIT`.
+ */
+export const DEFAULT_KEY_RATE_LIMIT = 300;
+export const MAX_KEY_RATE_LIMIT = 10_000;
+
 export const CreateApiKeyRequest = z.object({
   name: z.string().trim().min(1).max(64),
   scopes: ScopeList,
@@ -76,7 +83,7 @@ export const CreateApiKeyRequest = z.object({
   /** Epoch ms; null or absent: never expires. */
   expiresAt: Timestamp.nullable().optional(),
   allowedIps: z.array(Cidr).max(20).default([]),
-  rateLimitPerMinute: z.number().int().min(1).max(10_000).nullable().optional(),
+  rateLimitPerMinute: z.number().int().min(1).max(MAX_KEY_RATE_LIMIT).nullable().optional(),
 });
 export type CreateApiKeyRequest = z.infer<typeof CreateApiKeyRequest>;
 
@@ -91,6 +98,6 @@ export type CreateServiceKeyRequest = z.infer<typeof CreateServiceKeyRequest>;
 export const UpdateApiKeyRequest = z.object({
   name: z.string().trim().min(1).max(64).optional(),
   allowedIps: z.array(Cidr).max(20).optional(),
-  rateLimitPerMinute: z.number().int().min(1).max(10_000).nullable().optional(),
+  rateLimitPerMinute: z.number().int().min(1).max(MAX_KEY_RATE_LIMIT).nullable().optional(),
 });
 export type UpdateApiKeyRequest = z.infer<typeof UpdateApiKeyRequest>;

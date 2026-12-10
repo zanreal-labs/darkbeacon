@@ -1,3 +1,4 @@
+import { DEFAULT_KEY_RATE_LIMIT } from '@darkbeacon/shared';
 import { TokenBuckets } from '../adapters/rate-limit/token-buckets.js';
 
 /**
@@ -11,8 +12,8 @@ export class RateLimiter extends TokenBuckets {}
 export const LIMITS = {
   /** Requests from one client address, signed in or not (loopback is not counted). */
   perAddress: 600,
-  /** Requests of one API key without its own limit. */
-  keyDefault: 300,
+  /** Requests of one API key without its own limit (and the most a non-admin may give a key). */
+  keyDefault: DEFAULT_KEY_RATE_LIMIT,
   /** Failed bearer tokens from one address before it is refused for a while (brute force). */
   authFailures: 10,
   /** Anonymous public map and MCP reads from one address. */

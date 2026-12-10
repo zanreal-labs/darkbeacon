@@ -46,8 +46,9 @@ Both kinds have:
 
 - **Scopes** (below), required.
 - **Expiry** (optional), an **IP allow-list** of addresses and CIDR ranges (optional, IPv4 and IPv6), a
-  **rate limit** in requests a minute (default 300) and a **read-only** switch (only `GET` requests and
-  read tools, whatever the scopes say).
+  **rate limit** in requests a minute (default 300; up to 300 on your own keys, up to 10000 when an instance
+  admin sets it) and a **read-only** switch (only `GET` requests and read tools, whatever the scopes say).
+  A personal key whose owner is not an admin counts at most 300 a minute, whatever was set before.
 - **Last used** time and address, shown in the lists. **Rotate** replaces the secret (the old one stops
   working at once, everything else stays); **revoke** ends the key. Admins can revoke any key.
 

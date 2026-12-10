@@ -137,4 +137,24 @@ describe('ApiKeysCard', () => {
       'universe:read',
     ]);
   });
+
+  it('offers its own keys up to the instance default of requests a minute', async () => {
+    const bodies = serve();
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    renderCard();
+    await user.click(await screen.findByRole('button', { name: 'New key' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New API key' });
+    await user.type(within(dialog).getByLabelText('Name'), 'Bot');
+    const rate = within(dialog).getByLabelText(/Requests a minute/);
+    expect(rate.getAttribute('max')).toBe('300');
+    await user.type(rate, '301');
+    await user.click(within(dialog).getByRole('button', { name: 'Make key' }));
+    expect(await within(dialog).findByText('A whole number from 1 to 300.')).toBeTruthy();
+    expect(bodies).toHaveLength(0);
+    await user.clear(rate);
+    await user.type(rate, '300');
+    await user.click(within(dialog).getByRole('button', { name: 'Make key' }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]!.rateLimitPerMinute).toBe(300);
+  });
 });
