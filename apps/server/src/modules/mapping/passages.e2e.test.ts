@@ -180,6 +180,12 @@ describeEachDialect('passages, rolling and the sweeper over HTTP', (t) => {
     });
 
     const alliance = await carol.call<MapDto>('POST', '/api/maps', { name: 'Alliance', kind: 'composite' });
+    // Alice may open the alliance: a map is offered only to one its admin can see.
+    await carol.call('POST', `/api/maps/${alliance.id}/access-rules`, {
+      subjectKind: 'account',
+      subjectId: alice.me.account.id,
+      role: 'viewer',
+    });
     const offer = await alice.call<MapShareDto>('POST', `/api/maps/${corp.id}/shares`, {
       targetSlug: alliance.slug,
       level: 'read-write',

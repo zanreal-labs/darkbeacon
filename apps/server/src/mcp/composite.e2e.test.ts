@@ -133,6 +133,12 @@ describeEachDialect('external access on a composite map', (t) => {
       [alice, corpA, 'read-write'],
       [bob, corpB, 'read'],
     ] as const) {
+      // Each may open the alliance chain: a map is offered only to one its admin can see.
+      const { account } = await owner.json<MeDto>('/api/accounts/me');
+      await carol.json(`/api/maps/${alliance.id}/access-rules`, {
+        method: 'POST',
+        json: { subjectKind: 'account', subjectId: account.id, role: 'viewer' },
+      });
       const offer = await owner.json<MapShareDto>(`/api/maps/${map.id}/shares`, {
         method: 'POST',
         json: { targetSlug: alliance.slug, level },
