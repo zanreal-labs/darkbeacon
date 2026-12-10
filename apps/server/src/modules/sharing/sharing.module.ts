@@ -26,6 +26,7 @@ import {
   SharingUseCases,
   type SharingPorts,
 } from '@darkbeacon/sharing';
+import type { CharacterPresenceDto } from '@darkbeacon/shared';
 import { ListMapCharacters } from '@darkbeacon/tracking';
 import {
   KyselyChainLayoutRepository,
@@ -48,6 +49,7 @@ import { RealtimeRegistry } from '../../realtime/realtime.registry.js';
 import { MaintenanceMode } from '../../platform/maintenance.js';
 import { MappingModule } from '../mapping/mapping.module.js';
 import { CHAIN_OVERLAY, MAPPING_PORTS } from '../mapping/mapping.tokens.js';
+import { OfflineVisibility } from '../tracking/offline-visibility.js';
 import { TrackingModule } from '../tracking/tracking.module.js';
 import { SharesController } from './sharing.controllers.js';
 
@@ -137,6 +139,7 @@ export class SharingModule implements OnModuleInit, OnApplicationBootstrap, OnMo
     @Inject(MaintenanceMode) private readonly maintenance: MaintenanceMode,
     @Inject(MAPPING_PORTS) private readonly mapping: MappingPorts,
     @Inject(LEADERSHIP) private readonly leadership: Leadership,
+    @Inject(OfflineVisibility) private readonly offline: OfflineVisibility,
   ) {
     this.feed = new SharingFeed(this.ports, this.merger);
   }
@@ -151,8 +154,14 @@ export class SharingModule implements OnModuleInit, OnApplicationBootstrap, OnMo
       view: (mapId) => this.merger.chain(mapId),
       passages: (mapId, connection) => this.merger.passages(mapId, connection),
     });
-    // After mapping's and tracking's parts, so merged characters replace the map's own list.
-    this.registry.registerSnapshot('map', (mapId) => this.merger.snapshot(mapId));
+    // After mapping's and tracking's parts, so merged characters replace the map's own list;
+    // cut the same way for the follower (offline characters for managers only).
+    this.registry.registerSnapshot('map', async (mapId, actor) => {
+      const part = await this.merger.snapshot(mapId);
+      if (!part.characters) return part;
+      const characters = part.characters as CharacterPresenceDto[];
+      return { ...part, characters: await this.offline.filterList(actor, mapId, characters) };
+    });
     this.unsubscribe = this.bus.subscribe((event) => this.onEvent(event));
     // A restore replaces the database: what is kept in memory goes, merged maps build again.
     this.maintenance.register({
