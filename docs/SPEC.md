@@ -152,6 +152,8 @@ interface DomainEvent<T = unknown> {
 - A map's admin shares it with another map (`read` or `read-write`, with scopes from `shareScope`:
   topology, connection status, signatures, intel, characters, labels); the target's admin
   accepts (consent), either side revokes; audited as `map.share.*` on both maps' streams.
+  An admin offers only to a map they can see (at least viewer); any other map is the same 404 as
+  one that does not exist. Sharing between corporations needs someone who can see both maps.
 - A composite map has no objects of its own and merges the maps shared with it (an alliance chain);
   a standard map may merge shared maps too. Viewers of a merged map gain no access to its sources.
 - Merge: systems by solar system id, connections by unordered pair (+ wormhole type when known),

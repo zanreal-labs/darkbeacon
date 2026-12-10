@@ -397,7 +397,7 @@ export function MapSharing({ map }: { map: MapDto }) {
   );
 }
 
-/** Offers this map to another map: picked from the maps the admin can see, or by its address. */
+/** Offers this map to another map the admin can open: picked from their maps, or by its address. */
 function OfferShare({ map, onOffered }: { map: MapDto; onOffered(): void }) {
   const toast = useToast();
   const maps = useQuery({
@@ -459,7 +459,7 @@ function OfferShare({ map, onOffered }: { map: MapDto; onOffered(): void }) {
                 />
               </Field>
               {target === OTHER && (
-                <Field label="Address" hint="The part after /m/ in the map’s link.">
+                <Field label="Address" hint="The part after /m/ in the link of a map you can open.">
                   <Input
                     mono
                     required
@@ -489,7 +489,9 @@ function OfferShare({ map, onOffered }: { map: MapDto; onOffered(): void }) {
         <CardFooter>
           {offer.error && (
             <span className={styles.footerNote} role="alert">
-              {errorText(offer.error, 'Could not share the map.')}
+              {target === OTHER && offer.error instanceof ApiError && offer.error.status === 404
+                ? 'No map you can open has that address.'
+                : errorText(offer.error, 'Could not share the map.')}
             </span>
           )}
           <Button

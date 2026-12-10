@@ -68,9 +68,9 @@ export type ArrangeChainsDto = z.infer<typeof ArrangeChainsDto>;
 /** POST /api/maps/:mapId/shares: the source's admin offers the map to another map. */
 export const OfferShareRequest = z
   .object({
-    /** A map the caller can see, by id ... */
+    /** A map the caller can see (at least viewer), by id ... */
     targetMapId: Id.optional(),
-    /** ... or by its address. */
+    /** ... or by its address. Any other map is 404, the same as one that does not exist. */
     targetSlug: Slug.optional(),
     level: ShareLevel.default('read'),
     scopes: z.array(shareScope).max(16).optional(),

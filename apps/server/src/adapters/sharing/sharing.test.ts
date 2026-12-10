@@ -64,8 +64,10 @@ describeEachDialect('sharing and merged chains', (t) => {
     alliance = await env.maps.create(carol, { name: 'Alliance chain', kind: 'composite' });
     env.access.grant('dave', alliance.id, 'member');
     env.access.grant('vic', alliance.id, 'viewer');
-    // Alice may see the alliance chain (to pick it), but administers only Corp A.
+    // Alice and Bob may see the alliance chain (offers go only to maps one can see), but each
+    // administers only their own corporation's map.
     env.access.grant('alice', alliance.id, 'viewer');
+    env.access.grant('bob', alliance.id, 'viewer');
 
     // Corp A: C2 - C5 - C1. Corp B: C5 - C1 - shattered. They overlap on C5 - C1.
     for (const id of [c2, c5, c1]) await env.systems.add(alice, corpA.id, { solarSystemId: id });
@@ -129,34 +131,49 @@ describeEachDialect('sharing and merged chains', (t) => {
     expect(direct.status).toBe('active');
   });
 
-  it('tells an admin offering by address nothing of a map they cannot see until its admins accept', async () => {
+  it('offers only to a map the admin can see: any other is not found and gets nothing', async () => {
     // Bob administers Corp B and sees nothing of Corp A.
-    const secret = JSON.stringify((await env.maps.get(alice, corpA.id)).name);
-    await expect(
-      env.sharing.offer(bob, corpB.id, { targetMapId: corpA.id, level: 'read' }),
-    ).rejects.toMatchObject({ code: 'not_found' });
+    const refusal = async (request: { targetMapId: string } | { targetSlug: string }) => {
+      const error = await env.sharing.offer(bob, corpB.id, { ...request, level: 'read' }).then(
+        () => null,
+        (e: unknown) => e as { code?: string; message?: string },
+      );
+      return { code: error?.code, message: error?.message };
+    };
+    const unknown = await refusal({ targetSlug: 'no-such-map' });
+    expect(unknown.code).toBe('not_found');
+    const corpAEvents = (await env.events(corpA.id)).length;
+    const corpBEvents = (await env.events(corpB.id)).length;
+    // By address and by id: the same answer as for a map that does not exist.
+    expect(await refusal({ targetSlug: corpA.slug })).toEqual(unknown);
+    expect(await refusal({ targetMapId: corpA.id })).toEqual(unknown);
+    // Nothing is left on Corp A, and Corp B has no offer either.
+    expect((await env.sharing.list(alice, corpA.id)).incoming).toEqual([]);
+    expect((await env.sharing.list(bob, corpB.id)).outgoing).toEqual([]);
+    expect(await env.events(corpA.id)).toHaveLength(corpAEvents);
+    expect(await env.events(corpB.id)).toHaveLength(corpBEvents);
 
+    // A map in the trash is not found, even for one who could see it before.
+    const gone = await env.maps.create(alice, { name: 'Old chain' });
+    env.access.grant('bob', gone.id, 'viewer');
+    await env.maps.remove(alice, gone.id);
+    expect(await refusal({ targetSlug: gone.slug })).toEqual(unknown);
+    expect(await refusal({ targetMapId: gone.id })).toEqual(unknown);
+
+    // Once Bob can see Corp A, he offers to it by its address, and it reads by its name.
+    env.access.grant('bob', corpA.id, 'viewer');
     const offered = await env.sharing.offer(bob, corpB.id, { targetSlug: corpA.slug, level: 'read' });
-    expect(offered).toMatchObject({ status: 'offered', sourceName: 'Corp B', targetName: corpA.slug });
-    expect((await env.sharing.list(bob, corpB.id)).outgoing.map((s) => s.targetName)).toEqual([corpA.slug]);
-    // Nor do the offer's events on Corp B, which its members read.
-    expect(JSON.stringify(await env.events(corpB.id))).not.toContain(secret);
-    // Corp A's admins see their own map by name.
-    expect((await env.sharing.list(alice, corpA.id)).incoming.map((s) => s.targetName)).toEqual(['Corp A']);
+    expect(offered).toMatchObject({ status: 'offered', sourceName: 'Corp B', targetName: 'Corp A' });
+    expect((await env.sharing.list(alice, corpA.id)).incoming.map((s) => s.id)).toEqual([offered.id]);
 
-    // Accepting tells Bob which map merges his.
+    // An offer made while he could see it stays when that ends; Corp B then shows it by its
+    // address until Corp A's admins accept, and they still can.
+    env.access.grant('bob', corpA.id, 'blocked');
+    expect((await env.sharing.list(bob, corpB.id)).outgoing.map((s) => s.targetName)).toEqual([corpA.slug]);
+    // The offer's events on Corp B, which its members read, never named it.
+    expect(JSON.stringify(await env.events(corpB.id))).not.toContain(JSON.stringify('Corp A'));
     await env.sharing.accept(alice, corpA.id, offered.id, {});
     expect((await env.sharing.list(bob, corpB.id)).outgoing.map((s) => s.targetName)).toEqual(['Corp A']);
-
-    // A deleted map is not found by its address, the same as one that does not exist.
-    const gone = await env.maps.create(alice, { name: 'Old chain' });
-    await env.maps.remove(alice, gone.id);
-    await expect(
-      env.sharing.offer(bob, corpB.id, { targetSlug: gone.slug, level: 'read' }),
-    ).rejects.toMatchObject({ code: 'not_found' });
-    await expect(
-      env.sharing.offer(bob, corpB.id, { targetSlug: 'no-such-map', level: 'read' }),
-    ).rejects.toMatchObject({ code: 'not_found' });
     await env.settle();
   });
 
@@ -555,6 +572,7 @@ describeEachDialect('sharing and merged chains', (t) => {
   });
 
   it('merges shared maps into a map of its own, and goes back to its own objects when the last share ends', async () => {
+    env.access.grant('bob', corpA.id, 'viewer');
     const offered = await env.sharing.offer(bob, corpB.id, { targetSlug: corpA.slug, level: 'read' });
     await env.sharing.accept(alice, corpA.id, offered.id, {});
     await env.settle();

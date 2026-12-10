@@ -64,10 +64,9 @@ export class SharingUseCases {
   }
 
   /**
-   * The map's admin offers it to another map, found by id (one the admin can see) or address.
-   * A map offered to by address tells the admin nothing of itself until its admins accept: the
-   * offer names it by that address. Deleted maps, and maps the admin cannot see named by id, are
-   * not found.
+   * The map's admin offers it to another map they can see (at least viewer), found by id or by
+   * address. A map they cannot see, one in the trash and one that does not exist are the same
+   * "Target map not found", by id and by address alike, and nothing is left on them.
    */
   async offer(actor: Actor | null, mapId: string, request: OfferShareRequest): Promise<MapShareDto> {
     const account = requireAccount(actor);
@@ -77,8 +76,7 @@ export class SharingUseCases {
     const target = request.targetSlug
       ? await this.ports.sources.findLocalBySlug(request.targetSlug)
       : await this.ports.sources.describe(local(request.targetMapId!));
-    if (!target || target.deleted) throw new NotFoundError('Target map');
-    if (!request.targetSlug && !(await this.canView(account, target.origin)))
+    if (!target || target.deleted || !(await this.canView(account, target.origin)))
       throw new NotFoundError('Target map');
     const existing = await this.ports.shares.listForMap(local(mapId));
     checkOffer({ ...source.origin, kind: source.kind }, { ...target.origin, kind: target.kind }, existing);
@@ -226,7 +224,9 @@ export class SharingUseCases {
   /**
    * The share as `viewer` sees it (without one: as the events on both maps carry it). The target
    * shows its name once its admins accepted, or to someone who can see it; until then an offer
-   * reads by the address it went to, so offering tells the source nothing of a map it cannot see.
+   * reads by the target's address. New offers go only to maps the offering admin can see, but a
+   * pending offer stays when that access ends, and older ones went to any address: their source
+   * side learns nothing of the target before its admins accept.
    */
   private async toDto(share: Share, viewer?: Actor): Promise<MapShareDto> {
     const [source, target] = await Promise.all([

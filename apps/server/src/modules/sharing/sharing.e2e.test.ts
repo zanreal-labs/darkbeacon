@@ -119,6 +119,12 @@ describeEachDialect('merged chains over HTTP and /ws', (t) => {
       subjectId: dave.me.account.id,
       role: 'member',
     });
+    // Alice may open the alliance chain: a map is offered only to one its admin can see.
+    await carol.call('POST', `/api/maps/${alliance.id}/access-rules`, {
+      subjectKind: 'account',
+      subjectId: alice.me.account.id,
+      role: 'viewer',
+    });
 
     const offered = await alice.call<MapShareDto>('POST', `/api/maps/${corp.id}/shares`, {
       targetSlug: alliance.slug,
@@ -242,6 +248,12 @@ describeEachDialect('merged chains over HTTP and /ws', (t) => {
       [alice, corp],
       [bob, intel],
     ] as const) {
+      // Each may open the alliance chain: a map is offered only to one its admin can see.
+      await carol.call('POST', `/api/maps/${alliance.id}/access-rules`, {
+        subjectKind: 'account',
+        subjectId: who.me.account.id,
+        role: 'viewer',
+      });
       const offered = await who.call<MapShareDto>('POST', `/api/maps/${map.id}/shares`, {
         targetSlug: alliance.slug,
         level: 'read-write',

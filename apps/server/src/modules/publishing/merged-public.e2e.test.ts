@@ -120,6 +120,12 @@ describeEachDialect('public link of a merged map', (t) => {
       json: { eveId: 'CAN-001', name: CANARY.sig },
     });
 
+    // Bob may open Alpha: a map is offered only to one its admin can see.
+    const { account: bobAccount } = await bob.json<MeDto>('/api/accounts/me');
+    await alice.json(`${a}/access-rules`, {
+      method: 'POST',
+      json: { subjectKind: 'account', subjectId: bobAccount.id, role: 'viewer' },
+    });
     const offer = await bob.json<MapShareDto>(`${b}/shares`, {
       method: 'POST',
       json: {
