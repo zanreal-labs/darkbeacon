@@ -1,4 +1,5 @@
 import {
+  AUDIT_STREAM,
   INSTANCE_STREAM,
   grantOf,
   newId,
@@ -41,7 +42,8 @@ export interface HubOptions {
   maxSubscriptions?: number;
   /**
    * How often every connection's actor and subscriptions are checked again, besides the
-   * `access.*` events (catches expired sessions and anything that changed without an event).
+   * `access.*` events, key and OAuth changes and every subscribe (catches expired sessions and
+   * anything that changed without an event).
    */
   recheckMs?: number;
   onError?: (error: unknown) => void;
@@ -50,6 +52,14 @@ export interface HubOptions {
 }
 
 const REPLAY_PAGE = 500;
+
+/** Audit events (`data.id` is the credential) after which the credential's sockets are re-checked. */
+const CREDENTIAL_CHANGES = new Set([
+  'api_key.updated',
+  'api_key.rotated',
+  'api_key.revoked',
+  'oauth.grant_revoked',
+]);
 
 /** One client stream subscription. Work for it runs strictly in order. */
 class Subscription {
@@ -292,6 +302,9 @@ export class RealtimeHub {
       });
       return;
     }
+    // The actor as it is now, not as the socket opened: a key revoked or narrowed since then
+    // gets neither a snapshot nor a replay.
+    if (!(await this.refreshActor(connection))) return;
     const denied = await this.denial(connection, stream);
     if (denied) {
       connection.send({ op: 'error', stream, ...denied });
@@ -459,6 +472,13 @@ export class RealtimeHub {
         if (connection.actor?.kind === 'account' && connection.actor.id === accountId)
           this.reauthorize(connection);
       }
+    } else if (event.stream === AUDIT_STREAM && CREDENTIAL_CHANGES.has(event.type)) {
+      // A key or an OAuth approval was revoked, rotated or changed: the sockets it opened are
+      // checked at once, not on the next timer tick.
+      const { id } = event.data as { id?: unknown };
+      for (const connection of this.connections) {
+        if (grantOf(connection.actor)?.credentialId === id) this.reauthorize(connection);
+      }
     } else if (event.type.startsWith('access.') || event.type === 'map.trashed') {
       // A deleted map has nobody on it any more: its followers are checked like after a rule change.
       for (const connection of this.connections) {
@@ -485,13 +505,7 @@ export class RealtimeHub {
   private reauthorize(connection: Connection): void {
     this.serialize(connection, async () => {
       if (!this.connections.has(connection)) return;
-      const before = connection.actor;
-      connection.actor = await connection.resolveActor();
-      if (before !== null && connection.actor === null) {
-        this.disconnect(connection);
-        connection.end();
-        return;
-      }
+      if (!(await this.refreshActor(connection))) return;
       for (const sub of [...connection.subscriptions.values()]) {
         if (!sub.active) continue;
         const denied = await this.denial(connection, sub.stream);
@@ -501,6 +515,23 @@ export class RealtimeHub {
         }
       }
     });
+  }
+
+  /**
+   * Resolves the connection's actor again. A connection that was signed in and no longer is
+   * (logout, expired session, revoked key) is closed, and false is returned; also false when the
+   * transport closed meanwhile.
+   */
+  private async refreshActor(connection: Connection): Promise<boolean> {
+    const before = connection.actor;
+    connection.actor = await connection.resolveActor();
+    if (!this.connections.has(connection)) return false;
+    if (before !== null && connection.actor === null) {
+      this.disconnect(connection);
+      connection.end();
+      return false;
+    }
+    return true;
   }
 
   private fail(sub: Subscription, error: unknown): void {
