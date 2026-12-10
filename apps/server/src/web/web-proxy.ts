@@ -7,6 +7,7 @@ import {
 } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { clientAddress, isLoopback } from '../platform/client-address.js';
 
 /** Where the web app's server (Next.js) answers, e.g. `http://127.0.0.1:41234`. */
 export interface WebUpstream {
@@ -219,10 +220,22 @@ export function forwardUpgrade(
   outgoing.end();
 }
 
+/** Takes one page request from a client address's budget (the rate limiter's `take`). */
+export type PageLimit = (ip: string) => { ok: true } | { ok: false; retryAfterSeconds: number };
+
+/** Content-hashed build output: cheap to serve, many per page, never rendered. Not counted. */
+export function isBuildAsset(url: string): boolean {
+  return url.startsWith('/_next/static/');
+}
+
 /**
  * Makes Nest the one front door: `/api` and the server's other routes stay with Nest, `/ws`
  * with the realtime gateway, and everything else (pages, their assets, streamed HTML and the
  * dev server's hot reload) goes to the web server. Without an upstream only the API is served.
+ *
+ * Page requests (renders, route handlers, RSC payloads) count against `limit` per client address
+ * like API requests do: Nest's guards never see them, and the API calls a render makes come from
+ * loopback, which is not counted. Build assets and the server's own loopback requests are free.
  *
  * Call before `app.init()`; `installUpgradeRouting` runs after it, once the gateway listens.
  */
@@ -230,6 +243,7 @@ export function installWebProxy(
   app: NestFastifyApplication,
   upstream: WebUpstream | null,
   onError?: (error: Error) => void,
+  limit: PageLimit | null = null,
 ): void {
   if (!upstream) return;
   app
@@ -238,6 +252,19 @@ export function installWebProxy(
     .addHook('onRequest', (request, reply, done) => {
       // Routes of this server (the API, /metrics) answer here; everything no route matches goes on.
       if (isApiPath(request.url) || !request.is404) return done();
+      if (limit && !isBuildAsset(request.url)) {
+        const ip = clientAddress(request.raw.socket.remoteAddress, request.headers['x-forwarded-for']);
+        const budget = ip && !isLoopback(ip) ? limit(ip) : null;
+        if (budget && !budget.ok) {
+          void reply
+            .status(429)
+            .header('retry-after', String(budget.retryAfterSeconds))
+            .header('cache-control', 'no-store')
+            .type('text/plain; charset=utf-8')
+            .send('Too many requests from this address; slow down');
+          return;
+        }
+      }
       // The request body is not parsed: it is streamed to the web server untouched.
       void reply.hijack();
       forwardRequest(request.raw, reply.raw, upstream, onError);

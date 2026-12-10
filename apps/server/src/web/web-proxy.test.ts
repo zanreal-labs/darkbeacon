@@ -86,9 +86,10 @@ describeEachDialect('web proxy', (t) => {
   let web: ReturnType<typeof fakeWebServer>;
   let app: NestFastifyApplication;
   let base: string;
+  let origin: string;
 
-  const start = async (origin: string) => {
-    const config = { ...parseEnv({ NODE_ENV: 'test' }), secretKey: 'x'.repeat(32) };
+  const start = async (origin: string, env: Record<string, string> = {}) => {
+    const config = { ...parseEnv({ NODE_ENV: 'test', ...env }), secretKey: 'x'.repeat(32) };
     app = await createApp(config, { database: t.db, logger: false, web: { origin } });
     await app.listen({ port: 0, host: '127.0.0.1' });
     base = `127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
@@ -96,7 +97,8 @@ describeEachDialect('web proxy', (t) => {
 
   beforeEach(async () => {
     web = fakeWebServer();
-    await start(await web.listen());
+    origin = await web.listen();
+    await start(origin);
   });
 
   afterEach(async () => {
@@ -159,6 +161,26 @@ describeEachDialect('web proxy', (t) => {
     expect(starting.status).toBe(503);
     expect(starting.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
     expect(starting.headers.get('strict-transport-security')).toBe('max-age=63072000');
+  });
+
+  it('limits page requests per client address, as the API does', async () => {
+    await app.close();
+    // A small budget, so the test does not race the refill.
+    await start(origin, { RATE_LIMIT_PER_ADDRESS: '10' });
+    const from = (ip: string) => ({ headers: { 'x-forwarded-for': ip, cookie: 'dbk_session=garbage' } });
+    const statuses: number[] = [];
+    for (let i = 0; i < 12; i++)
+      statuses.push((await fetch(`http://${base}/maps`, from('198.51.100.64'))).status);
+    expect(statuses).toEqual([...Array(10).fill(200), 429, 429]);
+    const refused = await fetch(`http://${base}/healthz`, from('198.51.100.64'));
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
+    const rendered = web.seen.filter((r) => r.url === '/maps' || r.url === '/healthz').length;
+    expect(rendered).toBe(10);
+    // Build assets are not counted; another address and the server's own loopback calls are not affected.
+    expect((await fetch(`http://${base}/_next/static/chunks/a.js`, from('198.51.100.64'))).status).toBe(200);
+    expect((await fetch(`http://${base}/maps`, from('198.51.100.65'))).status).toBe(200);
+    expect((await fetch(`http://${base}/maps`)).status).toBe(200);
   });
 
   it('passes request bodies through untouched', async () => {

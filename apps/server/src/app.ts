@@ -11,6 +11,7 @@ import { installNulByteGuard } from './platform/http.js';
 import { installMaintenanceGate, MaintenanceMode } from './platform/maintenance.js';
 import { installNulGuard } from './platform/nul-guard.js';
 import type { PlatformOptions } from './platform/platform.module.js';
+import { LIMITS, RateLimiter } from './platform/rate-limiter.js';
 import { rewriteVersionedUrl } from './platform/route-index.js';
 import { OtelBridgeLogger } from './adapters/observability/otel-logger.js';
 import { telemetryRuntime } from './adapters/observability/runtime.js';
@@ -72,7 +73,15 @@ export async function createApp(
   // Before the web proxy: in maintenance, page loads are answered here.
   installMaintenanceGate(app, app.get(MaintenanceMode));
   const logger = new Logger('Web');
-  installWebProxy(app, web, (error) => logger.warn(`web server did not answer: ${error.message}`));
+  // Pages have a budget per client address of their own, as large as the API's.
+  const limiter = app.get(RateLimiter);
+  const perAddress = config.rateLimitPerAddress ?? LIMITS.perAddress;
+  installWebProxy(
+    app,
+    web,
+    (error) => logger.warn(`web server did not answer: ${error.message}`),
+    perAddress > 0 ? (ip) => limiter.take(`pages:${ip}`, perAddress) : null,
+  );
   const seen: Array<{ method: string; url: string }> = [];
   ROUTES.set(app, seen);
   app
