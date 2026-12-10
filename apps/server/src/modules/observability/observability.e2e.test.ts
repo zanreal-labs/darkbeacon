@@ -123,7 +123,7 @@ describeEachDialect('observability', (t) => {
     });
     expect(await status.json()).toMatchObject({ enabled: false, prometheus: { enabled: false } });
 
-    const ready = await fetch(`${base}/api/ready`);
+    const ready = await fetch(`${base}/api/ready`, { headers: { 'x-test-actor': 'admin' } });
     expect(ready.status).toBe(200);
     expect(await ready.json()).toMatchObject({
       status: 'ready',

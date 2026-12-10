@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { Controller, Get, Inject, ServiceUnavailableException } from '@nestjs/common';
+import { isInstanceAdmin, type Actor } from '@darkbeacon/core';
 import { Database } from '@darkbeacon/db';
 import { nestPath, routes, type HealthDto, type ReadyDto } from '@darkbeacon/shared';
+import { CurrentActor } from '../platform/actor.js';
 import { WEB_UPSTREAM } from '../platform/tokens.js';
 import { webServerAnswers } from '../web/web-server.js';
 import type { WebUpstream } from '../web/web-proxy.js';
@@ -26,7 +28,9 @@ const WEB_BUILD = (() => {
 
 /**
  * `/api/health`: healthy when the database answers and, if this process fronts the web app, its
- * server does too. `/api/ready`: the database answers and every migration is applied.
+ * server does too. `/api/ready`: the database answers and every migration is applied. Both answer
+ * anyone with the status (and health with the build the pages compare theirs with); what runs and
+ * how (version, database, web server, migrations) only instance admins.
  */
 @Controller()
 export class HealthController {
@@ -36,23 +40,23 @@ export class HealthController {
   ) {}
 
   @Get(nestPath(routes.health.path))
-  async health(): Promise<HealthDto> {
+  async health(@CurrentActor() actor: Actor | null): Promise<HealthDto> {
     await this.database.ping();
     if (this.web && !(await webServerAnswers(this.web))) {
       throw new ServiceUnavailableException('The web app server is not answering');
     }
     return {
       status: 'ok',
-      version,
-      database: this.database.dialect,
-      web: this.web ? 'ok' : 'off',
+      ...(isInstanceAdmin(actor)
+        ? { version, database: this.database.dialect, web: this.web ? 'ok' : 'off' }
+        : {}),
       ...(WEB_BUILD ? { build: WEB_BUILD } : {}),
     };
   }
 
   /** Ready for traffic: the database answers and no migration is pending. */
   @Get(nestPath(routes.ready.path))
-  async ready(): Promise<ReadyDto> {
+  async ready(@CurrentActor() actor: Actor | null): Promise<ReadyDto> {
     let migrations: ReadyDto['migrations'];
     try {
       await this.database.ping();
@@ -64,6 +68,8 @@ export class HealthController {
     if (migrations.pending > 0) {
       throw new ServiceUnavailableException(`${migrations.pending} database migrations are not applied yet`);
     }
-    return { status: 'ready', database: this.database.dialect, migrations };
+    return isInstanceAdmin(actor)
+      ? { status: 'ready', database: this.database.dialect, migrations }
+      : { status: 'ready' };
   }
 }

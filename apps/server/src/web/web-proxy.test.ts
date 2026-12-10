@@ -117,8 +117,10 @@ describeEachDialect('web proxy', (t) => {
   });
 
   it('keeps /api with Nest and sends every other path to the web server', async () => {
+    // Healthy means the web server answers too (its state is for admins; anyone sees the status).
     const health = await fetch(`http://${base}/api/health`);
-    expect(await health.json()).toMatchObject({ status: 'ok', web: 'ok' });
+    expect(health.status).toBe(200);
+    expect(await health.json()).toMatchObject({ status: 'ok' });
     const missing = await fetch(`http://${base}/api/nope`);
     expect(missing.status).toBe(404);
     expect(await missing.json()).toMatchObject({ error: { code: 'not_found' } });

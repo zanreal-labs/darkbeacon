@@ -25,15 +25,19 @@ export const ApiErrorBody = z.object({
 });
 export type ApiErrorBody = z.infer<typeof ApiErrorBody>;
 
+/**
+ * `/api/health`. Anyone gets the status and the build (the pages' check for a new version); the
+ * rest (version, database, web server) only instance admins: a scanner learns nothing to aim at.
+ */
 export const HealthDto = z.object({
   status: z.literal('ok'),
-  version: z.string(),
-  database: z.enum(['sqlite', 'postgres']),
+  version: z.string().optional(),
+  database: z.enum(['sqlite', 'postgres']).optional(),
   /**
    * The web app's server behind the API: `ok` when it answers, `off` when this process serves the
    * API only (tests, API-only deployments). While it does not answer, health is a 503 instead.
    */
-  web: z.enum(['ok', 'off']),
+  web: z.enum(['ok', 'off']).optional(),
   /**
    * The web app build this server serves; a page built from another one is out of date and
    * offers a reload. Absent when unknown (development, API-only).
@@ -42,11 +46,16 @@ export const HealthDto = z.object({
 });
 export type HealthDto = z.infer<typeof HealthDto>;
 
-/** `/api/ready`: the instance can serve requests (database reachable, migrations applied). */
+/**
+ * `/api/ready`: the instance can serve requests (database reachable, migrations applied). The
+ * database and the migration counts only for instance admins.
+ */
 export const ReadyDto = z.object({
   status: z.literal('ready'),
-  database: z.enum(['sqlite', 'postgres']),
-  migrations: z.object({ applied: z.number().int().nonnegative(), pending: z.number().int().nonnegative() }),
+  database: z.enum(['sqlite', 'postgres']).optional(),
+  migrations: z
+    .object({ applied: z.number().int().nonnegative(), pending: z.number().int().nonnegative() })
+    .optional(),
 });
 export type ReadyDto = z.infer<typeof ReadyDto>;
 

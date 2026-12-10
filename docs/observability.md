@@ -190,9 +190,12 @@ happened during a traced request, `trace_id` and `span_id`. The console output s
 ## Health and readiness
 
 - `GET /api/health`: the process answers, the database answers and the web app's server answers (503
-  otherwise). The image's `HEALTHCHECK` uses it.
+  otherwise). The image's `HEALTHCHECK` uses it. Anyone gets `{ status, build }` (the build is how pages
+  notice a new version); the version, the database and the web server's state only instance admins (a session
+  or an admin key).
 - `GET /api/ready`: the database answers and every migration is applied (503 otherwise), for orchestrators
-  that hold traffic until an instance is ready.
+  that hold traffic until an instance is ready. Anyone gets `{ status }`; the database and the migration
+  counts only instance admins.
 
 ## How it works
 

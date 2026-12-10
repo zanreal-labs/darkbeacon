@@ -65,9 +65,10 @@ async function run() {
     : null;
 
   await check('health reflects the API and the web server', async () => {
-    const health = await (await fetch(`${BASE}/api/health`)).json();
-    assert.equal(health.status, 'ok');
-    assert.equal(health.web, 'ok');
+    // 503 while the web server does not answer; what runs is for admins only.
+    const response = await fetch(`${BASE}/api/health`);
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).status, 'ok');
   });
 
   await check('/ goes straight to the map, signed in, before any HTML', async () => {
