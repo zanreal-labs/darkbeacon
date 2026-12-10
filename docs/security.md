@@ -54,15 +54,27 @@ characters leaves nothing behind in the browser's cache storage. `/sw.js` is ser
 `Service-Worker-Allowed: /`. `PWA=off` replaces any installed worker with one that deletes its caches and
 unregisters itself.
 
-Every page answer carries `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`: no
-other site may frame a page, a sibling subdomain included (it is the same site, so the session cookie would go
-along). Over HTTPS (as the reverse proxy reports it in `X-Forwarded-Proto`) pages also send
-`Strict-Transport-Security: max-age=63072000`, without `includeSubDomains`. Redirecting plain HTTP to HTTPS is
-the reverse proxy's job. Besides `frame-ancestors`, Darkbeacon sends no Content-Security-Policy for its pages
-(the API reference at `/api/docs` has its own, which the worker never touches). A reverse proxy that adds one
-must allow `worker-src 'self'` and
-`manifest-src 'self'` (or a `default-src 'self'` covering both), besides what the pages already need (inline
-scripts: Next.js's streamed payloads, the theme head script, the offline page's retry button).
+Every page answer carries `X-Frame-Options: DENY` and an enforcing Content-Security-Policy (built per request
+in `apps/server/src/web/web-proxy.ts`):
+
+- `script-src 'self' 'nonce-<per request>' 'sha256-<theme head script>'`, plus `https://*.googletagmanager.com`
+  where `GA_MEASUREMENT_ID` is set; `'unsafe-eval'` only behind the development server (`WEB_UPSTREAM`). The
+  pages are Partial Prerendering shells built once, so they cannot carry a per-request nonce: Next.js runs with
+  `experimental.externalBrowserRuntime`, which turns its and React's inline scripts into an external runtime
+  and `<template>` data, and the one inline script left (the theme, before the first paint) is allowed by its
+  hash. Next.js still gets the nonce (the policy is in the request it renders) for anything it writes during
+  the request. Zod's eval probe is off in the browser (`apps/web/src/instrumentation-client.ts`).
+- `style-src 'self' 'unsafe-inline'` (React `style` attributes, Sonner's and Vaul's style tags, a theme
+  package's CSS), `img-src 'self' data: blob:` with CCP's image server and Discord's CDN, `font-src 'self'
+data:`, `connect-src 'self'` with the socket's `ws(s)://` origin, the support hub, Google Analytics where it
+  is on and the native apps' IPC (`ipc:`), `worker-src 'self'`, `manifest-src 'self'`.
+- `object-src 'none'`, `base-uri 'self'`, `form-action 'self'` and `frame-ancestors 'none'`: no other site
+  may frame a page, a sibling subdomain included (it is the same site, so the session cookie would go along).
+
+A reverse proxy must not add a second, narrower policy. Over HTTPS (as the reverse proxy reports it in
+`X-Forwarded-Proto`) pages also send `Strict-Transport-Security: max-age=63072000`, without
+`includeSubDomains`. Redirecting plain HTTP to HTTPS is the reverse proxy's job. The API reference at
+`/api/docs` has its own, stricter policy.
 
 ## What is out of scope here
 

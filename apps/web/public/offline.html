@@ -130,11 +130,7 @@
       <p>Darkbeacon needs a connection to the map.</p>
       <button type="button" id="retry">Retry</button>
     </main>
-    <script>
-      // The address is the page that failed; loading it again is the retry. Also when the
-      // connection comes back on its own.
-      document.getElementById('retry').addEventListener('click', () => location.reload());
-      window.addEventListener('online', () => location.reload());
-    </script>
+    <!-- A file, not inline: the page carries the app's Content-Security-Policy, which refuses inline scripts. -->
+    <script src="/offline.js"></script>
   </body>
 </html>

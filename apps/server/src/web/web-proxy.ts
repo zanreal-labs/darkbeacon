@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from 'node:crypto';
 import {
   request as httpRequest,
   type IncomingHttpHeaders,
@@ -7,6 +8,7 @@ import {
 } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { themeHeadScript } from '@darkbeacon/theme-sdk';
 import { clientAddress, isLoopback } from '../platform/client-address.js';
 
 /** Where the web app's server (Next.js) answers, e.g. `http://127.0.0.1:41234`. */
@@ -57,10 +59,15 @@ const HOP_BY_HOP = [
   'upgrade',
 ];
 
-function forwardedHeaders(req: IncomingMessage, keepUpgrade: boolean): IncomingHttpHeaders {
+function forwardedHeaders(req: IncomingMessage, keepUpgrade: boolean, policy?: string): IncomingHttpHeaders {
   const headers: IncomingHttpHeaders = { ...req.headers };
   for (const name of HOP_BY_HOP)
     if (!(keepUpgrade && (name === 'upgrade' || name === 'connection'))) delete headers[name];
+  // Next.js takes the nonce for the scripts it writes from the policy in the request; never
+  // from one the client sent.
+  delete headers['content-security-policy'];
+  delete headers['content-security-policy-report-only'];
+  if (policy) headers['content-security-policy'] = policy;
   const address = req.socket.remoteAddress;
   const prior = req.headers['x-forwarded-for'];
   if (address) headers['x-forwarded-for'] = prior ? `${String(prior)}, ${address}` : address;
@@ -88,20 +95,108 @@ function requestScheme(req: IncomingMessage): 'http' | 'https' {
 export const HSTS = 'max-age=63072000';
 
 /**
- * Headers every page answer carries. No other site may frame a page (clickjacking): a sibling
- * subdomain is the same site, so the session cookie (SameSite=Lax) would go along and the framed
- * map or admin page would be signed in. The app frames nothing of its own. A page served over
- * HTTPS also tells the browser to use HTTPS only for this host from then on (HSTS; browsers
- * ignore it over plain HTTP). A Content-Security-Policy of the web server is kept beside this one.
+ * What the pages load from beyond their own origin, from the instance's environment. Everything
+ * else (scripts, styles, fonts, the service worker, the socket) comes from the origin itself.
+ */
+export interface PagePolicy {
+  /** Google Analytics is on (`GA_MEASUREMENT_ID`): gtag.js and where it reports, after consent. */
+  analytics?: boolean;
+  /** Other origins the pages fetch from: the support hub's unread count. */
+  connect?: readonly string[];
+  /** The development server (`next dev`): React evaluates code there to rebuild server stacks. */
+  dev?: boolean;
+}
+
+/**
+ * The one inline script of the static shells (the theme, applied before the first paint), allowed
+ * by its hash: the shells are built once, so they cannot carry a per-request nonce. Next.js writes
+ * no inline script of its own (`experimental.externalBrowserRuntime` in apps/web/next.config.ts).
+ */
+export const THEME_SCRIPT_HASH = `'sha256-${createHash('sha256').update(themeHeadScript).digest('base64')}'`;
+
+/** CCP's image server (portraits, logos, ship renders) and Discord's (avatars, server icons). */
+const IMAGE_HOSTS = ['https://images.evetech.net', 'https://cdn.discordapp.com'];
+
+/** Google Analytics 4 as Google documents it for a Content-Security-Policy. */
+const GOOGLE_ANALYTICS = {
+  script: ['https://*.googletagmanager.com'],
+  image: ['https://*.google-analytics.com', 'https://*.googletagmanager.com'],
+  connect: [
+    'https://*.google-analytics.com',
+    'https://*.analytics.google.com',
+    'https://*.googletagmanager.com',
+  ],
+};
+
+/** The native apps' bridge to the app around the page (Tauri's IPC, docs/native.md). */
+const NATIVE_IPC = ['ipc:', 'http://ipc.localhost'];
+
+/** A Host header fit to name the socket's origin in the policy (and nothing else). */
+const HOST = /^(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?$/;
+
+/** A fresh nonce for one page answer. */
+export function pageNonce(): string {
+  return randomBytes(16).toString('base64');
+}
+
+/**
+ * The Content-Security-Policy of a page: scripts only from this origin, the nonce Next.js puts on
+ * what it writes during the request and the theme script's hash (plus gtag.js where Google
+ * Analytics is on); no eval outside the development server. Styles may be inline (React's
+ * `style` attributes, Sonner's and Vaul's style tags, a theme package's CSS). Images from this
+ * origin, data and blob URLs, CCP and Discord. Fetches and the socket go to this origin only, the
+ * support hub and Google Analytics aside. No plugins, no `<base>`, forms post here, and no other
+ * site may frame a page.
+ */
+export function contentSecurityPolicy(req: IncomingMessage, nonce: string, policy: PagePolicy = {}): string {
+  const ga = policy.analytics === true;
+  const host = String(req.headers.host ?? '');
+  // 'self' covers the socket in current browsers; older WebKit needs its ws(s) origin named.
+  const socket = HOST.test(host) ? [`${requestScheme(req) === 'https' ? 'wss' : 'ws'}://${host}`] : [];
+  const list = (...parts: ReadonlyArray<readonly string[] | string>) => parts.flat().join(' ');
+  return [
+    "default-src 'self'",
+    `script-src ${list(
+      "'self'",
+      `'nonce-${nonce}'`,
+      THEME_SCRIPT_HASH,
+      ga ? GOOGLE_ANALYTICS.script : [],
+      policy.dev ? ["'unsafe-eval'"] : [],
+    )}`,
+    "style-src 'self' 'unsafe-inline'",
+    `img-src ${list("'self'", 'data:', 'blob:', IMAGE_HOSTS, ga ? GOOGLE_ANALYTICS.image : [])}`,
+    "font-src 'self' data:",
+    `connect-src ${list(
+      "'self'",
+      socket,
+      policy.connect ?? [],
+      ga ? GOOGLE_ANALYTICS.connect : [],
+      NATIVE_IPC,
+    )}`,
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+
+/**
+ * Headers every page answer carries: the Content-Security-Policy above (which also says no other
+ * site may frame a page: a sibling subdomain is the same site, so the session cookie would go
+ * along and the framed map or admin page would be signed in). A page served over HTTPS also tells
+ * the browser to use HTTPS only for this host from then on (HSTS; browsers ignore it over plain
+ * HTTP). A Content-Security-Policy of the web server is kept beside this one.
  */
 export function pageSecurityHeaders(
   req: IncomingMessage,
+  policy: string,
   upstreamPolicy?: string | string[],
 ): Record<string, string | string[]> {
-  const frames = "frame-ancestors 'none'";
   const headers: Record<string, string | string[]> = {
     'x-frame-options': 'DENY',
-    'content-security-policy': upstreamPolicy ? [upstreamPolicy, frames].flat() : frames,
+    'content-security-policy': upstreamPolicy ? [policy, upstreamPolicy].flat() : policy,
   };
   if (requestScheme(req) === 'https') headers['strict-transport-security'] = HSTS;
   return headers;
@@ -119,20 +214,22 @@ export function forwardRequest(
   res: ServerResponse,
   upstream: WebUpstream,
   onError: (error: Error) => void = () => {},
+  pagePolicy: PagePolicy = {},
 ): void {
   const target = new URL(upstream.origin);
+  const policy = contentSecurityPolicy(req, pageNonce(), pagePolicy);
   const outgoing = httpRequest(
     {
       hostname: target.hostname,
       port: target.port,
       method: req.method,
       path: req.url,
-      headers: forwardedHeaders(req, false),
+      headers: forwardedHeaders(req, false, policy),
     },
     (answer) => {
       const headers = { ...answer.headers };
       for (const name of HOP_BY_HOP) delete headers[name];
-      Object.assign(headers, pageSecurityHeaders(req, answer.headers['content-security-policy']));
+      Object.assign(headers, pageSecurityHeaders(req, policy, answer.headers['content-security-policy']));
       res.writeHead(answer.statusCode ?? 502, answer.statusMessage, headers);
       // Push every chunk out at once: the shell must not wait for the streamed parts.
       res.flushHeaders();
@@ -147,7 +244,7 @@ export function forwardRequest(
       return;
     }
     res.writeHead(503, {
-      ...pageSecurityHeaders(req),
+      ...pageSecurityHeaders(req, policy),
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
       'retry-after': '2',
@@ -244,6 +341,7 @@ export function installWebProxy(
   upstream: WebUpstream | null,
   onError?: (error: Error) => void,
   limit: PageLimit | null = null,
+  pagePolicy: PagePolicy = {},
 ): void {
   if (!upstream) return;
   app
@@ -267,7 +365,7 @@ export function installWebProxy(
       }
       // The request body is not parsed: it is streamed to the web server untouched.
       void reply.hijack();
-      forwardRequest(request.raw, reply.raw, upstream, onError);
+      forwardRequest(request.raw, reply.raw, upstream, onError, pagePolicy);
     });
 }
 

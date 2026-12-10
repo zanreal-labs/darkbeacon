@@ -3,8 +3,10 @@ import { swCacheable, swStrategy } from './sw-routing';
 /** Every cache this worker owns starts with this; nothing else on the origin is touched. */
 export const CACHE_PREFIX = 'darkbeacon-';
 export const OFFLINE_PAGE = '/offline.html';
+/** The offline page's script (a file: pages allow no inline script). */
+export const OFFLINE_SCRIPT = '/offline.js';
 /** Fetched when the worker installs, so the offline page works the first time the network goes. */
-export const PRECACHE = [OFFLINE_PAGE, '/icons/mark.svg', '/favicon.svg'] as const;
+export const PRECACHE = [OFFLINE_PAGE, OFFLINE_SCRIPT, '/icons/mark.svg', '/favicon.svg'] as const;
 /** What a device notification shows next to the text. */
 export const PUSH_ICON = '/icons/icon-192.png';
 export const PUSH_BADGE = '/icons/mark.svg';
