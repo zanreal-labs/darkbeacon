@@ -184,42 +184,6 @@ describeEachDialect('MCP endpoint', (t) => {
     expect(recent).toContain('via mcp (Claude)');
   });
 
-  it('counts every call of a JSON-RPC batch against the rate limit of the key', async () => {
-    const { alice, map } = await setup();
-    await alice.json('/api/admin/settings', { method: 'PATCH', json: { mcpMode: 'authenticated' } });
-    const { token } = await alice.json<CreatedApiKeyDto>('/api/accounts/me/api-keys', {
-      method: 'POST',
-      json: { name: 'Batch', scopes: [`map:${map.id}:*`], rateLimitPerMinute: 5, allowedIps: [] },
-    });
-    const batch = (size: number) =>
-      fetch(`http://${base}/mcp`, {
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${token}`,
-          'content-type': 'application/json',
-          accept: 'application/json, text/event-stream',
-        },
-        body: JSON.stringify(
-          Array.from({ length: size }, (_, i) => ({
-            jsonrpc: '2.0',
-            id: i + 1,
-            method: 'tools/call',
-            params: { name: 'get_map', arguments: { map: map.id } },
-          })),
-        ),
-      });
-
-    // Three calls in one request take three of the five a minute.
-    const first = await batch(3);
-    expect(first.status).toBe(200);
-    expect((await first.text()).match(/"result"/g)).toHaveLength(3);
-    const second = await batch(3);
-    expect(second.status).toBe(429);
-    expect(second.headers.get('retry-after')).toBeTruthy();
-    // A batch bigger than the whole limit never runs.
-    expect((await batch(100)).status).toBe(429);
-  });
-
   it('refuses what the scopes do not cover and hides writes from read-only keys', async () => {
     const { alice, map, secret } = await setup();
     await alice.json('/api/admin/settings', { method: 'PATCH', json: { mcpMode: 'authenticated' } });
@@ -272,6 +236,42 @@ describeEachDialect('MCP endpoint', (t) => {
     await alice.json(`/api/maps/${map.id}/public-link`, { method: 'PATCH', json: { mcpMode: 'off' } });
     const closed = await client.callTool({ name: 'get_map', arguments: { map: map.id } });
     expect(textOf(closed)).toMatch(/closed to AI agents/);
+  });
+
+  it('counts every call of a JSON-RPC batch against the rate limit of the key', async () => {
+    const { alice, map } = await setup();
+    await alice.json('/api/admin/settings', { method: 'PATCH', json: { mcpMode: 'authenticated' } });
+    const { token } = await alice.json<CreatedApiKeyDto>('/api/accounts/me/api-keys', {
+      method: 'POST',
+      json: { name: 'Batch', scopes: [`map:${map.id}:*`], rateLimitPerMinute: 5, allowedIps: [] },
+    });
+    const batch = (size: number) =>
+      fetch(`http://${base}/mcp`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+        },
+        body: JSON.stringify(
+          Array.from({ length: size }, (_, i) => ({
+            jsonrpc: '2.0',
+            id: i + 1,
+            method: 'tools/call',
+            params: { name: 'get_map', arguments: { map: map.id } },
+          })),
+        ),
+      });
+
+    // Three calls in one request take three of the five a minute.
+    const first = await batch(3);
+    expect(first.status).toBe(200);
+    expect((await first.text()).match(/"result"/g)).toHaveLength(3);
+    const second = await batch(3);
+    expect(second.status).toBe(429);
+    expect(second.headers.get('retry-after')).toBeTruthy();
+    // A batch bigger than the whole limit never runs.
+    expect((await batch(100)).status).toBe(429);
   });
 
   it('lets anonymous agents read only public maps opened to them, never write', async () => {
