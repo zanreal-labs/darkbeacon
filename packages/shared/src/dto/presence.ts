@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { EveId, Id } from './common.js';
+import { SignatureEveId } from './mapping.js';
 
 /** A point in map coordinates (the canvas' flow coordinates, not screen pixels). */
 export const MapPoint = z.object({ x: z.number().finite(), y: z.number().finite() });
@@ -13,14 +14,25 @@ export const PresenceDrag = z.object({
 });
 export type PresenceDrag = z.infer<typeof PresenceDrag>;
 
+/** A solar system, connection, signature or map id in presence: letters, digits, `-` and `_`. */
+const PresenceTargetId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+
 /** What someone has open for editing: a system, connection, signature or the map, maybe one field. */
 export const PresenceEditing = z.object({
   kind: z.enum(['system', 'connection', 'signature', 'map']),
   /** Solar system id, connection id, signature id or map id, as a string. */
-  id: z.string().min(1).max(64),
-  field: z.string().min(1).max(40).optional(),
+  id: PresenceTargetId,
+  /** A field's name (`status`, `note`), never free text. */
+  field: z
+    .string()
+    .regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/)
+    .optional(),
 });
 export type PresenceEditing = z.infer<typeof PresenceEditing>;
+
+/** The words after the verb a client may send: `note`, or a signature's id. */
+export const PresenceActivityLabel = z.union([z.literal('note'), SignatureEveId]);
+export type PresenceActivityLabel = z.infer<typeof PresenceActivityLabel>;
 
 /**
  * What someone is changing right now. Their cursor reaches the others only while there is one
@@ -31,11 +43,15 @@ export const PresenceActivity = z.object({
   verb: z.enum(['moving', 'linking', 'editing', 'pasting']),
   /** The system or connection being changed (a signature: its system); outlined for the others. */
   target: z
-    .object({ kind: z.enum(['system', 'connection']), id: z.string().min(1).max(64) })
+    .object({ kind: z.enum(['system', 'connection']), id: PresenceTargetId })
     .nullable()
     .optional(),
-  /** Words after the verb, e.g. the system's name in "editing J014348". */
-  label: z.string().min(1).max(40).optional(),
+  /**
+   * What is edited on the target, from a known set: `note` (a connection's note) or a signature's
+   * id ("editing ABC-123"). Without it the others name the target system themselves ("editing
+   * J014348"). Anything else, free text or a system's name from an older client, is dropped.
+   */
+  label: PresenceActivityLabel.optional().catch(undefined),
 });
 export type PresenceActivity = z.infer<typeof PresenceActivity>;
 
@@ -49,7 +65,8 @@ export type PresenceSelection = z.infer<typeof PresenceSelection>;
 /**
  * What a client shares about itself on a map. The cursor and drag preview reach the others only
  * while `activity` is set: idle positions are never relayed, and clients from before `activity`
- * (which never send one) show no cursor.
+ * (which never send one) show no cursor. `activity` and `editing` are kept only from those who
+ * may edit the map; a viewer's are cleared by the server.
  */
 export const PresenceState = z.object({
   cursor: MapPoint.nullable(),

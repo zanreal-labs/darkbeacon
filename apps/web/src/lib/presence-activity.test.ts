@@ -112,5 +112,14 @@ describe('activityText', () => {
     expect(activityText({ verb: 'pasting' })).toBe('pasting scan');
     expect(activityText({ verb: 'editing', label: 'J014348' })).toBe('editing J014348');
     expect(activityText({ verb: 'editing' })).toBe('editing');
+    // The system's name is never sent: whoever sees it names the target system.
+    const system = { kind: 'system' as const, id: '31000005' };
+    expect(activityText({ verb: 'editing', target: system }, 'J014348')).toBe('editing J014348');
+    expect(activityText({ verb: 'editing', target: system, label: 'ABC-123' }, 'J014348')).toBe(
+      'editing ABC-123',
+    );
+    expect(activityText({ verb: 'editing', target: { kind: 'connection', id: 'c1' } }, 'J014348')).toBe(
+      'editing',
+    );
   });
 });

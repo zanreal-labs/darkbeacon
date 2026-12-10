@@ -122,8 +122,11 @@ export function sameActivity(a: PresenceActivity | null, b: PresenceActivity | n
   );
 }
 
-/** "moving", "linking", "editing J014348", "pasting scan". */
-export function activityText(activity: PresenceActivity): string {
+/**
+ * "moving", "linking", "editing J014348", "pasting scan". `systemName` names the target system
+ * when the activity has no label of its own (the system's name is never sent).
+ */
+export function activityText(activity: PresenceActivity, systemName?: string | null): string {
   switch (activity.verb) {
     case 'moving':
       return 'moving';
@@ -131,7 +134,9 @@ export function activityText(activity: PresenceActivity): string {
       return 'linking';
     case 'pasting':
       return 'pasting scan';
-    case 'editing':
-      return activity.label ? `editing ${activity.label}` : 'editing';
+    case 'editing': {
+      const what = activity.label ?? (activity.target?.kind === 'system' ? systemName : null);
+      return what ? `editing ${what}` : 'editing';
+    }
   }
 }

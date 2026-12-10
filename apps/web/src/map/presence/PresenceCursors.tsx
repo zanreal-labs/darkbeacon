@@ -67,7 +67,7 @@ function PeerActivity({ peer, ending, zoom }: { peer: Active; ending: boolean; z
   const target = peer.activity.target ?? null;
   const vars = { '--who': `var(--dbk-presence-${peer.color})` } as CSSProperties;
   // Where they point, else on what they change.
-  const tag = (at: MapPoint | null) => {
+  const tag = (at: MapPoint | null, systemName?: string | null) => {
     const point = peer.cursor ?? at;
     if (!point) return null;
     return (
@@ -84,7 +84,7 @@ function PeerActivity({ peer, ending, zoom }: { peer: Active; ending: boolean; z
         <span className={styles.tag}>
           <span className={styles.name}>{peer.characterName ?? peer.name}</span>
           <span className={styles.verb} data-presence-verb>
-            {activityText(peer.activity)}
+            {activityText(peer.activity, systemName)}
           </span>
         </span>
       </div>
@@ -118,10 +118,11 @@ function SystemMark({
   peer: Active;
   ending: boolean;
   vars: CSSProperties;
-  tag(at: MapPoint | null): ReactNode;
+  tag(at: MapPoint | null, systemName?: string | null): ReactNode;
 }) {
   const node = useInternalNode(id);
   if (!node) return tag(null);
+  const name = (node.data as { info?: { name?: string } }).info?.name ?? null;
   const rect = rectOf(node);
   const dragged = peer.drag?.systems.find((s) => String(s.solarSystemId) === id);
   if (dragged) {
@@ -142,7 +143,7 @@ function SystemMark({
           height: rect.height,
         }}
       />
-      {tag({ x: rect.x + rect.width - 10, y: rect.y + rect.height - 8 })}
+      {tag({ x: rect.x + rect.width - 10, y: rect.y + rect.height - 8 }, name)}
     </>
   );
 }

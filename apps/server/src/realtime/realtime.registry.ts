@@ -27,6 +27,11 @@ export interface StreamKind {
    * Refused for an admin who only views the map read-only.
    */
   mayPublish?(actor: Actor, id: string): boolean | Promise<boolean>;
+  /**
+   * May `actor` say over presence what they change on `<kind>:<id>` (`activity`, `editing`)?
+   * Without it, whoever may publish may. Refused for a map's viewers: they change nothing.
+   */
+  mayEdit?(actor: Actor, id: string): boolean | Promise<boolean>;
   /** Only on subscribe (not on re-checks): e.g. a rate limit per client address. */
   admit?(id: string, client: { ip: string | null }): boolean;
   view?: StreamView;
