@@ -107,6 +107,27 @@ describeEachDialect('web proxy', (t) => {
     expect(web.seen.find((r) => r.url === '/account')!.headers['x-forwarded-proto']).toBe('http');
   });
 
+  it('forbids framing every page and sends HSTS over HTTPS', async () => {
+    // A sibling subdomain is the same site: the cookie would go along into its frame.
+    for (const path of ['/m/home', '/admin', '/login']) {
+      const page = await fetch(`http://${base}${path}`);
+      expect(page.headers.get('x-frame-options')).toBe('DENY');
+      expect(page.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+      // Plain HTTP: no HSTS (browsers ignore it there anyway).
+      expect(page.headers.get('strict-transport-security')).toBeNull();
+    }
+    const secure = await fetch(`http://${base}/login`, { headers: { 'x-forwarded-proto': 'https' } });
+    expect(secure.headers.get('strict-transport-security')).toBe('max-age=63072000');
+    expect(secure.headers.get('x-frame-options')).toBe('DENY');
+
+    // The starting page too.
+    await web.close();
+    const starting = await fetch(`http://${base}/`, { headers: { 'x-forwarded-proto': 'https' } });
+    expect(starting.status).toBe(503);
+    expect(starting.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+    expect(starting.headers.get('strict-transport-security')).toBe('max-age=63072000');
+  });
+
   it('passes request bodies through untouched', async () => {
     const body = JSON.stringify({ hello: 'world' });
     await fetch(`http://${base}/m/home`, {
