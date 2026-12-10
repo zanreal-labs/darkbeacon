@@ -184,6 +184,43 @@ describeEachDialect('MCP endpoint', (t) => {
     expect(recent).toContain('via mcp (Claude)');
   });
 
+  it('refuses NUL characters in text with a 400, never a database error', async () => {
+    const { alice, map, m } = await setup();
+    await alice.json('/api/admin/settings', { method: 'PATCH', json: { mcpMode: 'authenticated' } });
+    const { token } = await alice.json<CreatedApiKeyDto>('/api/accounts/me/api-keys', {
+      method: 'POST',
+      json: { name: 'Nul', scopes: [`map:${map.id}:*`], readOnly: false, allowedIps: [] },
+    });
+    const mcp = await fetch(`http://${base}/mcp`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'add_signature',
+          arguments: { map: map.id, system: String(JITA), eveId: 'NUL-001', name: 'nul\u0000byte' },
+        },
+      }),
+    });
+    expect(mcp.status).toBe(400);
+    expect(await mcp.json()).toMatchObject({
+      error: { code: -32602, message: 'Text cannot contain NUL characters' },
+    });
+    const rest = await alice.request(`${m}/systems/${JITA}/signatures`, {
+      method: 'POST',
+      json: { eveId: 'NUL-002', name: 'nul\u0000byte' },
+    });
+    expect(rest.status).toBe(400);
+    expect(await rest.json()).toMatchObject({ error: { code: 'validation' } });
+    expect(await alice.json<unknown[]>(`${m}/systems/${JITA}/signatures`)).toEqual([]);
+  });
+
   it('refuses what the scopes do not cover and hides writes from read-only keys', async () => {
     const { alice, map, secret } = await setup();
     await alice.json('/api/admin/settings', { method: 'PATCH', json: { mcpMode: 'authenticated' } });

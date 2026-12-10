@@ -8,6 +8,7 @@ import { AppModule } from './app.module.js';
 import type { AppConfig } from './config/config.js';
 import { installCors } from './platform/cors.js';
 import { installMaintenanceGate, MaintenanceMode } from './platform/maintenance.js';
+import { installNulGuard } from './platform/nul-guard.js';
 import type { PlatformOptions } from './platform/platform.module.js';
 import { rewriteVersionedUrl } from './platform/route-index.js';
 import { OtelBridgeLogger } from './adapters/observability/otel-logger.js';
@@ -78,6 +79,7 @@ export async function createApp(
     .addHook('onRoute', (route) => {
       for (const method of [route.method].flat()) seen.push({ method: String(method), url: route.url });
     });
+  installNulGuard(app);
   const settings = app.get(InstanceSettingsService);
   installCors(app, config.publicUrl, async () => (await settings.current()).apiCorsOrigins ?? []);
   await app.init();

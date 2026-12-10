@@ -124,6 +124,11 @@ Resource: `darkbeacon://maps/{map}/snapshot` (JSON). Prompts: `summarise_chain` 
 Every write is in the map's history as the key's owner "via MCP (<key name>)". Requests count towards the
 key's rate limit; anonymous clients are limited per address.
 
+A tool that fails says why when it is a refusal or invalid input; any other failure (a database error, a
+bug) is logged on the server and answered only `Internal error`, never with its text. Text with a NUL
+character is refused before any tool runs (HTTP 400, JSON-RPC error `-32602`), as the REST API refuses it
+with a 400.
+
 ## Public mode
 
 Anonymous agents see only maps whose admin opened them to agents (map MCP mode `public`) while their
