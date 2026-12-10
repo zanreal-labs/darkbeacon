@@ -217,3 +217,7 @@ origins may call the API and `/mcp` from a browser with an API key. Credentials 
 cross-origin and the server ignores cookies on cross-origin requests, so a visitor's session can never be
 used from another site. Sessions keep their protection (SameSite=Lax, same-origin checks); nothing about
 them changed.
+
+The event streams follow the same list: `/api/streams/:stream/sse` and the Wanderer-compatible
+`/api/maps/:id/events/stream` answer `Access-Control-Allow-Origin` only to an allowed origin. Server-side
+clients (Wanderer notifiers, bots) send no `Origin` and are not affected.

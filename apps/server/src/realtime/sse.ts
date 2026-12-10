@@ -23,7 +23,7 @@ export interface SseOpenOptions {
   frame(message: ServerMessage): string | null;
   /** Written once before anything else (Wanderer's `connected`). */
   preamble?: string;
-  /** Headers besides the SSE ones (Wanderer's open CORS). */
+  /** Headers besides the SSE ones. */
   headers?: Record<string, string>;
   /** The comment sent while idle; `: keepalive` by default. */
   keepalive?: string;
@@ -88,9 +88,17 @@ export class SseStreams implements OnModuleInit, OnModuleDestroy {
     for (const key of keys) this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
 
     const { reply } = options;
+    // What the CORS hook (platform/cors.ts) answered for this request: the same allow-list as the
+    // rest of the API. A hijacked reply no longer writes the headers set on it, so they go here.
+    const cors = Object.fromEntries(
+      Object.entries(reply.getHeaders())
+        .filter(([name]) => name.startsWith('access-control-') || name === 'vary')
+        .map(([name, value]) => [name, String(value)]),
+    );
     reply.hijack();
     const raw = reply.raw;
     raw.writeHead(200, {
+      ...cors,
       'content-type': 'text/event-stream; charset=utf-8',
       'cache-control': 'no-cache, no-transform',
       connection: 'keep-alive',

@@ -191,7 +191,6 @@ export class WandererCompatController {
       sinceSeq: head,
       resolveActor: () => this.resolve(request, ip),
       preamble: connected + backfill,
-      headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'Cache-Control' },
       frame: (message) => {
         if (message.op !== 'event') return null;
         const envelope = wandererEvent(message.event, ctx, state);
