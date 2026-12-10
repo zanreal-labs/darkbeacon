@@ -232,7 +232,7 @@ export class MappingReverter implements ChangeReverter {
             mapId,
             updatedAt: event.occurredAt,
           } as SignatureDto;
-          const back = await this.uc.signatures.restore(actor, mapId, [snapshot]);
+          const back = await this.uc.signatures.restore(actor, mapId, [snapshot], { recorded: true });
           if (back.length === 0) throw new ConflictError('The signature cannot come back');
           return;
         }

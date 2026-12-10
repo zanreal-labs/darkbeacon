@@ -14,6 +14,7 @@ import {
   type MapSystem,
   type Passage,
   type PassageRepository,
+  type RemovedSignature,
   type Signature,
   type SignatureRepository,
   type SignatureTombstone,
@@ -135,6 +136,10 @@ export interface MappingTables {
     reason: string | null;
     /** For expiries: when the signature was last seen or changed (what the expiry counted from). */
     expired_from: number | null;
+    /** Signatures: the id of the one deleted, when its deletion recorded it. */
+    signature_id: string | null;
+    /** Signatures: JSON `AuthorDto` of who had written it. */
+    created_by: string | null;
   };
   map_connection_passages: {
     id: string;
@@ -723,13 +728,34 @@ export class KyselyChangeStamps extends Repository implements ChangeStamps {
     key: string,
     at: number,
     expired?: { from: number | null },
+    removed?: RemovedSignature,
   ): Promise<void> {
-    const what = { reason: expired ? 'expired' : null, expired_from: expired?.from ?? null };
+    const what = {
+      reason: expired ? 'expired' : null,
+      expired_from: expired?.from ?? null,
+      signature_id: removed?.id ?? null,
+      created_by: removed?.createdBy ? json.encode(removed.createdBy) : null,
+    };
     await this.db
       .insertInto('map_tombstones')
       .values({ map_id: mapId, kind, key, deleted_at: at, ...what })
       .onConflict((oc) => oc.columns(['map_id', 'kind', 'key']).doUpdateSet({ deleted_at: at, ...what }))
       .execute();
+  }
+
+  async removedSignatures(mapId: string, keys: readonly string[]): Promise<Map<string, RemovedSignature>> {
+    if (keys.length === 0) return new Map();
+    const rows = await this.db
+      .selectFrom('map_tombstones')
+      .select(['key', 'signature_id', 'created_by'])
+      .where('map_id', '=', mapId)
+      .where('kind', '=', 'signature')
+      .where('key', 'in', [...keys])
+      .where('signature_id', 'is not', null)
+      .execute();
+    return new Map(
+      rows.map((r) => [r.key, { id: r.signature_id!, createdBy: json.decode<AuthorDto>(r.created_by) }]),
+    );
   }
 
   async pruneTombstones(before: number): Promise<number> {

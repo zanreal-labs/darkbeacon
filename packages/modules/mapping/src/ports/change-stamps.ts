@@ -1,4 +1,4 @@
-import type { PassageDto } from '@darkbeacon/shared';
+import type { AuthorDto, PassageDto } from '@darkbeacon/shared';
 import type { Connection } from '../domain/map.js';
 import type { ChainView, FieldTimes, StampedKind } from '../domain/stamps.js';
 
@@ -29,7 +29,9 @@ export interface ChangeStamps {
   /**
    * Records (or moves forward) the deletion of `key` at `at`. `expired`: the sweeper let it
    * expire, counting from `from` (last seen or changed); without it the deletion is on purpose,
-   * and one on purpose replaces an earlier expiry of the same key.
+   * and one on purpose replaces an earlier expiry of the same key. `removed`: the signature that
+   * went, for putting it back (see `removedSignatures`); a deletion without it forgets the one
+   * recorded before.
    */
   putTombstone(
     mapId: string,
@@ -37,9 +39,18 @@ export interface ChangeStamps {
     key: string,
     at: number,
     expired?: { from: number | null },
+    removed?: RemovedSignature,
   ): Promise<void>;
+  /** The signatures last deleted under these `<system>:<code>` keys, as recorded by `putTombstone`. */
+  removedSignatures(mapId: string, keys: readonly string[]): Promise<Map<string, RemovedSignature>>;
   /** Forgets deletions older than `before`; returns how many. */
   pruneTombstones(before: number): Promise<number>;
+}
+
+/** Which signature a signature's tombstone is of, and who had written it. */
+export interface RemovedSignature {
+  id: string;
+  createdBy: AuthorDto | null;
 }
 
 /** When a signature was deleted, and whether on purpose. */

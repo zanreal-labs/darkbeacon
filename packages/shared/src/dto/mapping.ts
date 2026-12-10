@@ -714,7 +714,8 @@ export type RemovedSignaturesDto = z.infer<typeof RemovedSignaturesDto>;
 /**
  * POST /api/maps/:mapId/signatures/restore (member+): puts removed signatures back as they were
  * (an undo). Signatures whose code is in use again in their system are skipped; links to
- * connections that are gone are dropped.
+ * connections that are gone are dropped. The id and author are the ones this map recorded when it
+ * removed the signature; one it has no such record of comes back as a new signature of the caller.
  */
 export const RestoreSignaturesRequest = z.object({ signatures: z.array(SignatureDto).min(1).max(500) });
 export type RestoreSignaturesRequest = z.infer<typeof RestoreSignaturesRequest>;

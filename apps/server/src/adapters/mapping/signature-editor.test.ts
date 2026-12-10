@@ -142,6 +142,34 @@ describeEachDialect('signatures, comments and structures', (t) => {
     expect((await env.ports.signatures.findById(map.id, forward.id))?.connectionId).toBeNull();
   });
 
+  it('puts back only what this map removed: an id or author from elsewhere is never taken', async () => {
+    // Another map, of someone else, with a signature of its own.
+    const other = await maps.create(bob, { name: 'Other' });
+    await systems.add(bob, other.id, { solarSystemId: SYSTEMS.c2 });
+    const foreign = await signatures.add(bob, other.id, SYSTEMS.c2, { eveId: 'FOR-001' });
+
+    const mine = await signatures.add(alice, map.id, SYSTEMS.c2, { eveId: 'OWN-001' });
+    const second = await signatures.add(alice, map.id, SYSTEMS.c2, { eveId: 'OWN-002' });
+    const removed = (await signatures.removeMany(alice, map.id, SYSTEMS.c2, { ids: [mine.id, second.id] }))
+      .signatures;
+    const sent = removed.find((s) => s.id === mine.id);
+    const other2 = removed.find((s) => s.id === second.id);
+
+    // Another map's id: no conflict that would tell it exists, just a new signature of the caller.
+    const [asNew] = await signatures.restore(bob, map.id, [{ ...other2!, id: foreign.id }]);
+    expect(asNew!.id).not.toBe(foreign.id);
+    expect(asNew!.id).not.toBe(second.id);
+    expect(asNew!.createdBy?.accountId).toBe('bob');
+    expect((await env.ports.signatures.findById(other.id, foreign.id))?.eveId).toBe('FOR-001');
+
+    // The removed one: its id, with the author this map recorded, whatever the request says.
+    const forged = { ...sent!, createdBy: { accountId: 'bob', characterId: 90000002, name: 'bob Main' } };
+    const [back] = await signatures.restore(bob, map.id, [forged]);
+    expect(back!.id).toBe(mine.id);
+    expect(back!.createdBy).toMatchObject({ accountId: 'alice', name: 'alice Main' });
+    expect((await env.ports.signatures.findById(map.id, mine.id))?.createdBy?.accountId).toBe('alice');
+  });
+
   it('removes several at once with cascades and puts them back', async () => {
     const here = await signatures.add(bob, map.id, SYSTEMS.c2, { eveId: 'AAA-111', type: 'H296' });
     const there = await signatures.add(bob, map.id, SYSTEMS.c5, { eveId: 'BBB-222', type: 'K162' });
