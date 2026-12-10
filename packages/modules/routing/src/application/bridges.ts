@@ -408,7 +408,8 @@ function uniqueStructures(gates: readonly AnsiblexStructure[]): AnsiblexStructur
 /**
  * A map's bridges as router edges (ship size does not limit a bridge; mass does, but no hull class).
  * A map that merges others (a composite) routes over its sources' bridges too (`sourcesOf`); a
- * bridge listed on more than one counts once, the map's own first.
+ * bridge listed on more than one counts once, the map's own first. Its own chain (`own`, what its
+ * public link shows) has the map's own bridges only.
  */
 export class BridgeEdgeSource implements RouteEdgeSource {
   constructor(
@@ -416,8 +417,9 @@ export class BridgeEdgeSource implements RouteEdgeSource {
     private readonly sourcesOf: (mapId: string) => Promise<readonly string[]> = async () => [],
   ) {}
 
-  async edges(mapId: string): Promise<RoutedEdge[]> {
-    const maps = [mapId, ...(await this.sourcesOf(mapId)).filter((m) => m !== mapId)];
+  async edges(mapId: string, { own = false }: { own?: boolean } = {}): Promise<RoutedEdge[]> {
+    const sources = own ? [] : await this.sourcesOf(mapId);
+    const maps = [mapId, ...sources.filter((m) => m !== mapId)];
     const seen = new Set<string>();
     const all = (await Promise.all(maps.map((m) => this.bridges.list(m)))).flat().filter((b) => {
       const key = b.a < b.b ? `${b.a}-${b.b}` : `${b.b}-${b.a}`;

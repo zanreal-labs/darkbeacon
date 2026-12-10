@@ -1,5 +1,5 @@
 import type { Actor } from '@darkbeacon/core';
-import type { McpMode } from '@darkbeacon/shared';
+import type { MapExitDto, McpMode } from '@darkbeacon/shared';
 import type { PublicLink } from '../domain/link.js';
 
 export type { Clock, EventLog, MapAccess, UnitOfWork } from '@darkbeacon/core';
@@ -38,4 +38,15 @@ export interface LinkSecrets {
  */
 export interface MapSnapshotReader {
   read(actor: Actor, mapId: string): Promise<{ seq: number; data: Record<string, unknown> }>;
+}
+
+/**
+ * The map's own chain, which is all its public link shows: on a map that merges others, nothing
+ * that came in through a share (composed in the server from mapping's rows and routing).
+ */
+export interface OwnChain {
+  /** Systems the map shows on its own rows. */
+  systems(mapId: string): Promise<ReadonlySet<number>>;
+  /** The exits of the map's own chain (trade and map hubs, as map snapshots carry them). */
+  exits(mapId: string): Promise<MapExitDto[]>;
 }

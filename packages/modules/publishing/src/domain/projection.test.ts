@@ -258,6 +258,52 @@ describe('public projection', () => {
     });
   });
 
+  it('never forwards the merged view of a map that merges others, only its own rows', () => {
+    const event = (type: string, data: unknown, actor = { kind: 'account', id: 'a1' }): DomainEvent => ({
+      id: 'e',
+      seq: 8,
+      stream: 'map:m',
+      type,
+      occurredAt: 1,
+      actor: actor as DomainEvent['actor'],
+      data,
+      v: 1,
+    });
+    const s = scopes('intel', 'signatures', 'characters', 'labels');
+    const merge = { kind: 'system', id: 'sharing' };
+    const copy = { kind: 'system', id: 'sharing-copy' };
+    const provenance = { sources: ['self', 'share-1'], updatedBy: 'share-1', updatedAt: 2, writable: true };
+    // What the merge writes: a composite's own news, or copies on a map with rows of its own.
+    for (const actor of [merge, copy]) {
+      for (const [type, data] of [
+        ['system.added', system],
+        ['system.updated', system],
+        ['system.removed', { solarSystemId: system.solarSystemId }],
+        ['connection.added', connection],
+        ['connection.removed', { id: 'c:30000142-31000005' }],
+        ['signature.added', signature],
+        ['signature.removed', { id: 's:31000005:ABC-123', solarSystemId: 31000005 }],
+        ['character.tracked', character],
+        ['character.moved', { characterId: 1, solarSystemId: 31000005 }],
+      ] as const) {
+        expect(projectEvent(event(type, data, actor), s, 'public:tok'), `${actor.id} ${type}`).toBeNull();
+      }
+    }
+    // A move on the merged layout carries the merged object (its provenance): never forwarded.
+    expect(projectEvent(event('system.updated', { ...system, provenance }), s, 'public:tok')).toBeNull();
+    expect(
+      projectEvent(event('connection.updated', { ...connection, provenance }), s, 'public:tok'),
+    ).toBeNull();
+    // The map's own rows still go out, as on any map.
+    expect(projectEvent(event('system.updated', system), s, 'public:tok')).not.toBeNull();
+    expect(projectEvent(event('connection.added', connection), s, 'public:tok')).not.toBeNull();
+    expect(projectEvent(event('character.tracked', character), s, 'public:tok')).not.toBeNull();
+    // News about the merge itself only says "read the view again".
+    expect(projectEvent(event('map.sources_changed', { sources: [] }, merge), s, 'public:tok')!.data).toEqual(
+      {},
+    );
+  });
+
   it('normalizes scopes and narrows the MCP reach', () => {
     expect(normalizeScopes(['labels', 'intel', 'labels'])).toEqual(['topology', 'intel', 'labels']);
     expect(effectiveMcpMode('authenticated', 'public')).toBe('authenticated');

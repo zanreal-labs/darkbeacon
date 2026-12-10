@@ -18,9 +18,10 @@ import type {
   PublicMapDto,
   PublicSnapshotDto,
   ShareScope,
+  SystemIntelDto,
   UpdatePublicLinkRequest,
 } from '@darkbeacon/shared';
-import { projectEvent, projectSnapshot } from '../domain/projection.js';
+import { projectEvent, projectExit, projectSnapshot } from '../domain/projection.js';
 import {
   LINK_TOKEN_LENGTH,
   defaultLink,
@@ -34,6 +35,7 @@ import type {
   MapAddresses,
   MapSnapshotReader,
   LinkSecrets,
+  OwnChain,
   PublishingPolicy,
 } from '../ports/index.js';
 
@@ -44,6 +46,8 @@ export interface MapPublishingDeps {
   policy: PublishingPolicy;
   secrets: LinkSecrets;
   snapshots: MapSnapshotReader;
+  /** The map's own systems and exits, for events and intel the projection cannot judge alone. */
+  own: OwnChain;
   uow: UnitOfWork;
   events: EventLog;
   clock: Clock;
@@ -68,7 +72,8 @@ export interface PublicView {
  * Public maps. Map admins switch a map's link on and choose what it shows; anonymous visitors
  * read it through the same use cases as everyone else, as a `public` actor that is a viewer of
  * that one map, and every answer goes through the projection, so what a scope does not share
- * never leaves the server.
+ * never leaves the server. A map that merges others publishes only its own objects: the public
+ * actor reads its own rows, and nothing that came in through a share is sent, live or not.
  */
 export class MapPublishing {
   constructor(private readonly deps: MapPublishingDeps) {}
@@ -160,8 +165,36 @@ export class MapPublishing {
   }
 
   /** A map event as the visitors of a public stream receive it (null: not for them). */
-  project(access: PublicAccess, event: DomainEvent, stream: string): DomainEvent | null {
-    return projectEvent(event, access.scopes, stream);
+  async project(access: PublicAccess, event: DomainEvent, stream: string): Promise<DomainEvent | null> {
+    const shown = projectEvent(event, access.scopes, stream);
+    if (!shown) return null;
+    const mapId = access.share.mapId;
+    if (event.type === 'kill.reported') {
+      // Reported for every system the map's members see, merged ones too: only its own pass.
+      const { solarSystemId } = event.data as { solarSystemId?: unknown };
+      return typeof solarSystemId === 'number' && (await this.deps.own.systems(mapId)).has(solarSystemId)
+        ? shown
+        : null;
+    }
+    if (event.type === 'routes.exits_changed') {
+      // The members' exits may lead out of merged systems: the link sends its own chain's.
+      const exits = await this.deps.own.exits(mapId);
+      return { ...shown, data: { exits: exits.map((e) => projectExit(e, access.scopes)) } };
+    }
+    return shown;
+  }
+
+  /**
+   * System intel (public game data) pushed to a public view: for the systems the link shows only,
+   * so the systems a merged map sees through its shares are not named. Null: nothing to send.
+   */
+  async projectIntel(
+    access: PublicAccess,
+    systems: readonly SystemIntelDto[],
+  ): Promise<SystemIntelDto[] | null> {
+    const own = await this.deps.own.systems(access.share.mapId);
+    const shown = systems.filter((s) => own.has(s.solarSystemId));
+    return shown.length > 0 ? shown : null;
   }
 
   /** Maps anonymous AI agents may read: public, and opened to agents by the instance and the map. */

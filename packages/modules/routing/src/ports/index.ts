@@ -27,8 +27,14 @@ export interface RoutingUniverse {
 
 /** A map's chain as mapping stores it (composed from mapping in the server). */
 export interface ChainSource {
-  /** Null when the map does not exist. */
-  chain(mapId: string): Promise<{
+  /**
+   * Null when the map does not exist. `own`: the map's own rows only, also on a map that merges
+   * others (what its public link shows); else the chain its members see.
+   */
+  chain(
+    mapId: string,
+    options?: { own?: boolean },
+  ): Promise<{
     systems: Array<Pick<MapSystemDto, 'solarSystemId' | 'visible'> & Partial<Pick<MapSystemDto, 'status'>>>;
     connections: ConnectionDto[];
   } | null>;
@@ -40,7 +46,8 @@ export interface ChainSource {
  * already link are ignored. Each edge says what route options look at (`state`, `origin`).
  */
 export interface RouteEdgeSource {
-  edges(mapId: string): Promise<RoutedEdge[]>;
+  /** `own`: for the map's own chain (see `ChainSource`), so nothing of the maps it merges. */
+  edges(mapId: string, options?: { own?: boolean }): Promise<RoutedEdge[]>;
 }
 
 /** Hubs chosen by a map's managers and by each account, in their chosen order. */
