@@ -12,6 +12,7 @@ import {
   type UpdateSignatureRequest,
 } from '@darkbeacon/shared';
 import type { Connection, Signature } from '../domain/map.js';
+import type { RemovedSignature } from '../ports/change-stamps.js';
 import { signatureTypeCode } from '../domain/intel.js';
 import { changes, compactSignature, defined } from '../domain/rules.js';
 import { pairKey, signatureKey } from '../domain/stamps.js';
@@ -229,21 +230,38 @@ export class SignatureUseCases extends MappingUseCases {
   }
 
   /**
-   * Puts removed signatures back as they were (an undo): same id, code, fields and author. A
-   * signature whose code is in use again in its system, or whose system is gone, is skipped; a
-   * link to a connection that is gone is dropped.
+   * Puts removed signatures back as they were (an undo): same code and fields, and the same id
+   * and author when this map's record of the removal (the signature's tombstone) names that id;
+   * the author is then the recorded one, never the request's. Otherwise it comes back as a new
+   * signature of the caller's, so an id or author from anywhere else is never taken. A signature
+   * whose code is in use again in its system, or whose system is gone, is skipped; a link to a
+   * connection that is gone is dropped. `recorded`: the signatures come from this map's own audit
+   * trail (a revert), so their ids are taken as they are.
    */
   async restore(
     actor: Actor | null,
     mapId: string,
     signatures: readonly SignatureDto[],
+    options: { recorded?: boolean } = {},
   ): Promise<Signature[]> {
     const who = await this.authorizeEdit(actor, mapId);
     const author = await this.author(who);
     return this.write(who, mapId, async (events) => {
       const now = this.ports.clock.now();
       const restored: Signature[] = [];
-      for (const removed of signatures) {
+      const removals = options.recorded
+        ? new Map<string, RemovedSignature>()
+        : await this.ports.stamps.removedSignatures(
+            mapId,
+            signatures.map((s) => signatureKey(s.solarSystemId, s.eveId)),
+          );
+      for (const request of signatures) {
+        const record = removals.get(signatureKey(request.solarSystemId, request.eveId));
+        const removed: SignatureDto = options.recorded
+          ? request
+          : record?.id === request.id
+            ? { ...request, createdBy: record.createdBy }
+            : { ...request, id: newId(), createdBy: author };
         const system = await this.ports.systems.find(mapId, removed.solarSystemId);
         if (!system?.visible) continue;
         const siblings = await this.ports.signatures.listForSystem(mapId, removed.solarSystemId);
@@ -490,6 +508,7 @@ export class SignatureUseCases extends MappingUseCases {
       signatureKey(signature.solarSystemId, signature.eveId),
       at,
       expired,
+      { id: signature.id, createdBy: signature.createdBy ?? null },
     );
   }
 
