@@ -42,6 +42,14 @@ export function isMcpPath(url: string | undefined): boolean {
   return url === '/mcp' || !!url?.startsWith('/mcp?');
 }
 
+/**
+ * How many requests one HTTP request counts as against the rate limits: every message of a
+ * JSON-RPC batch on `/mcp` is one (a batch would otherwise run hundreds of tool calls for one).
+ */
+export function requestCost(request: { url?: string; body?: unknown }): number {
+  return isMcpPath(request.url) && Array.isArray(request.body) ? Math.max(1, request.body.length) : 1;
+}
+
 /** `Authorization: Bearer <token>`, or null. */
 export function bearerToken(request: RequestLike): string | null {
   const raw = request.headers.authorization;
@@ -166,10 +174,11 @@ export class ActorGuard implements CanActivate {
     request.clientIp = ip;
     const like: RequestLike = { headers: request.headers, ip, url: request.url };
     const token = bearerToken(like);
+    const cost = requestCost(request);
     // Every address has a budget of requests a minute, whoever it is (the server's own page
     // renderer on loopback excepted).
     if (ip && this.perAddress > 0 && !isLoopback(ip)) {
-      const budget = this.limiter.take(`address:${ip}`, this.perAddress);
+      const budget = this.limiter.take(`address:${ip}`, this.perAddress, cost);
       if (!budget.ok) {
         reply.header('retry-after', String(budget.retryAfterSeconds));
         throw new TooManyRequests('Too many requests from this address; slow down');
@@ -201,6 +210,7 @@ export class ActorGuard implements CanActivate {
     const limit = this.limiter.take(
       `key:${resolved.credentialId}`,
       resolved.rateLimitPerMinute ?? LIMITS.keyDefault,
+      cost,
     );
     if (!limit.ok) {
       reply.header('retry-after', String(limit.retryAfterSeconds));

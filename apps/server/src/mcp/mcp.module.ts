@@ -30,6 +30,7 @@ import { MapPublishing } from '@darkbeacon/publishing';
 import { IntelQueries } from '@darkbeacon/intel';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { AppConfig } from '../config/config.js';
+import { requestCost } from '../platform/actor.js';
 import { LIMITS, RateLimiter } from '../platform/rate-limiter.js';
 import { APP_CONFIG, UNIVERSE_CATALOG } from '../platform/tokens.js';
 import { RealtimeHub } from '../realtime/realtime.hub.js';
@@ -129,7 +130,11 @@ export class McpController implements OnModuleDestroy {
           .send({ error: { code: 'unauthenticated', message: 'Sign in (OAuth) or use an API key' } });
         return;
       }
-      const limit = this.limiter.take(`mcp-public:${request.clientIp ?? 'unknown'}`, LIMITS.publicReads);
+      const limit = this.limiter.take(
+        `mcp-public:${request.clientIp ?? 'unknown'}`,
+        LIMITS.publicReads,
+        requestCost(request),
+      );
       if (!limit.ok) {
         void reply
           .status(429)
