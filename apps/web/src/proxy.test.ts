@@ -14,6 +14,9 @@ const request = (
     headers: { 'sec-fetch-dest': 'document', ...(cookie ? { cookie } : {}), ...init.headers },
   });
 
+/** A navigation from a page of this site (the app's own redirect, a link on its pages). */
+const SAME_ORIGIN = { 'sec-fetch-site': 'same-origin' };
+
 function fakeApi(answer: () => Response) {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => answer());
   vi.stubGlobal('fetch', fetch);
@@ -155,7 +158,9 @@ describe('proxy', () => {
     const demo = await proxy(request('/m/demo-chain'));
     later.mockRestore();
     expect(demo.headers.get('x-middleware-request-cookie')).toBe('__Host-dbk_session=demo');
-    const reset = await proxy(request('/login?reset=1&next=%2Fadmin', '__Host-dbk_session=stale'));
+    const reset = await proxy(
+      request('/login?reset=1&next=%2Fadmin', '__Host-dbk_session=stale', { headers: SAME_ORIGIN }),
+    );
     const dropped = reset.headers.getSetCookie().find((c) => c.startsWith('__Host-dbk_session='))!;
     expect(dropped).toMatch(/Max-Age=0/);
     expect(dropped).toMatch(/Path=\//);
@@ -168,12 +173,44 @@ describe('proxy', () => {
     expect((await proxy(request('/login?next=%2Fadmin', 'dbk_session=x'))).headers.get('location')).toBe(
       'http://darkbeacon.test/admin',
     );
-    const reset = await proxy(request('/login?reset=1&next=%2Fadmin', 'dbk_session=stale'));
+    const reset = await proxy(
+      request('/login?reset=1&next=%2Fadmin', 'dbk_session=stale', { headers: SAME_ORIGIN }),
+    );
     expect(reset.headers.get('location')).toBe('http://darkbeacon.test/admin');
     expect(reset.headers.getSetCookie().join('\n')).toMatch(
       /dbk_session=;.*(Max-Age=0|Expires=Thu, 01 Jan 1970)/,
     );
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('drops the session cookie only when a page of this site asks, never from a link elsewhere', async () => {
+    fakeApi(() => new Response(null, { status: 500 }));
+    const reset = (headers: Record<string, string>) =>
+      proxy(request('/login?reset=1&next=%2Fadmin', '__Host-dbk_session=s; dbk_session=s', { headers }));
+    for (const headers of [
+      { 'sec-fetch-site': 'cross-site' },
+      { 'sec-fetch-site': 'same-site' },
+      { 'sec-fetch-site': 'none' },
+      // Fetch metadata wins over a Referer that names this host.
+      { 'sec-fetch-site': 'cross-site', referer: 'http://darkbeacon.test/m/home' },
+      // Without fetch metadata, only a Referer of this host counts.
+      {},
+      { referer: 'https://evil.example/' },
+      { referer: 'not a url' },
+    ] as Array<Record<string, string>>) {
+      const response = await reset(headers);
+      expect(response.headers.getSetCookie(), JSON.stringify(headers)).toEqual([]);
+      // The sign-in page, not a redirect back to `next`: a stale cookie cannot loop.
+      expect(response.headers.get('location'), JSON.stringify(headers)).toBeNull();
+      expect(response.headers.get('x-middleware-next'), JSON.stringify(headers)).toBe('1');
+    }
+    for (const headers of [SAME_ORIGIN, { referer: 'http://darkbeacon.test/m/home' }]) {
+      const response = await reset(headers);
+      expect(response.headers.get('location'), JSON.stringify(headers)).toBe('http://darkbeacon.test/admin');
+      expect(response.headers.getSetCookie().join('\n'), JSON.stringify(headers)).toMatch(
+        /__Host-dbk_session=;.*Max-Age=0/,
+      );
+    }
   });
 
   it('lets the support page take its own signed-out visits, and comes back to it after sign-in', async () => {
@@ -189,7 +226,9 @@ describe('proxy', () => {
     // The page's sign-in link drops a stale cookie first, then shows the sign-in page.
     const login = `/login?${new URLSearchParams({ next })}`;
     const reset = await proxy(
-      request(`/login?${new URLSearchParams({ reset: '1', next: login })}`, 'dbk_session=stale'),
+      request(`/login?${new URLSearchParams({ reset: '1', next: login })}`, 'dbk_session=stale', {
+        headers: SAME_ORIGIN,
+      }),
     );
     expect(reset.headers.get('location')).toBe(`http://darkbeacon.test${login}`);
     expect(reset.headers.getSetCookie().join('\n')).toMatch(/dbk_session=;/);
@@ -220,7 +259,9 @@ describe('proxy', () => {
       '/a/..//evil.example',
     ]) {
       for (const cookie of [undefined, 'dbk_session=x']) {
-        const response = await proxy(request(`/login?reset=1&next=${next}`, cookie));
+        const response = await proxy(
+          request(`/login?reset=1&next=${next}`, cookie, { headers: SAME_ORIGIN }),
+        );
         expect(new URL(response.headers.get('location')!).host).toBe('darkbeacon.test');
         const signedIn = await proxy(request(`/login?next=${next}`, 'dbk_session=x'));
         expect(new URL(signedIn.headers.get('location')!).host).toBe('darkbeacon.test');
