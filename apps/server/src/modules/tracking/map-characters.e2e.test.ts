@@ -76,4 +76,39 @@ describeEachDialect('the map characters page', (t) => {
     };
     expect(history.entries.find((e) => e.type === 'character.untracked')?.actor.accountId).toBe(alice);
   }, 20_000);
+
+  it('hides offline characters from viewers on a merged map too', async () => {
+    const alice = await signUp('alice', 95000001);
+    const vic = await signUp('vic', 95000003);
+    const map = (await s.call('POST', '/api/maps', alice, { name: 'Home' })).body as MapDto;
+    const base = `/api/maps/${map.id}`;
+    await s.call('POST', `${base}/access-rules`, alice, {
+      subjectKind: 'account',
+      subjectId: vic,
+      role: 'viewer',
+    });
+    await s.call('PATCH', base, alice, { settings: { offlineForManagersOnly: true } });
+    await s.call('PUT', `${base}/tracking`, alice, { characterId: 95000001, tracked: true });
+    const tracking = s.app.get<TrackingRepository>(TRACKING_REPOSITORY);
+    const presence = (await tracking.getPresence(95000001))!;
+    await tracking.savePresence({ ...presence, online: false, solarSystemId: 30000142, shipName: 'Parked' });
+
+    // Alice shares another map of hers into Home (accepted at once: she administers both), so
+    // Home's snapshot carries the merged characters.
+    const scouts = (await s.call('POST', '/api/maps', alice, { name: 'Scouts' })).body as MapDto;
+    const offered = await s.call('POST', `/api/maps/${scouts.id}/shares`, alice, { targetSlug: map.slug });
+    expect(offered.body).toMatchObject({ status: 'active' });
+
+    const snapshot = async (who: string) =>
+      (
+        (await s.call('GET', `/api/streams/map:${map.id}/snapshot`, who)).body as {
+          data: { sources?: unknown[]; characters: CharacterPresenceDto[] };
+        }
+      ).data;
+    const managers = await snapshot(alice);
+    expect(managers.sources).toBeDefined();
+    expect(managers.characters.map((c) => c.characterId)).toEqual([95000001]);
+    expect((await snapshot(vic)).characters).toEqual([]);
+    expect((await s.call('GET', `${base}/characters`, vic)).body).toEqual([]);
+  }, 20_000);
 });

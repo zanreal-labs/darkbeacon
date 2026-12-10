@@ -38,6 +38,7 @@ function setup(leader: boolean) {
     { register: () => {} } as never,
     {} as never,
     leadership,
+    {} as never,
   );
   module.onModuleInit();
   const moved = newEvent({

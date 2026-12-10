@@ -323,6 +323,6 @@ const { version } = JSON.parse(readFileSync(new URL('../../../package.json', imp
     },
     TrackingRuntime,
   ],
-  exports: [ListMapCharacters, TRACKING_REPOSITORY],
+  exports: [ListMapCharacters, TRACKING_REPOSITORY, OfflineVisibility],
 })
 export class TrackingModule {}
