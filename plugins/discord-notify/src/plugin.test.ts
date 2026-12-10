@@ -17,6 +17,7 @@ import { up } from './migrations/0001_init.js';
 import { up as upMentions } from './migrations/0002_user_mentions.js';
 import { up as upPublicBot } from './migrations/0003_public_bot.js';
 import { up as upDestinations } from './migrations/0004_destinations.js';
+import { COLORS } from './describe.js';
 import { DiscordNotify, VERIFY_EVERY_MS } from './server.js';
 
 const HOOK = 'https://discord.com/api/webhooks/123/abcdefghijklmnopqrstuvwxyz';
@@ -787,6 +788,124 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect(await s.state()).toMatchObject({ destinations: [], status: { lastSentAt: null } });
   });
 
+  it("posts every destination of the map's Routes with a connection, nearest first, on change", async () => {
+    const s = await setup();
+    // A channel for the way home and one for kills: only the first gets it.
+    expect((await s.add('601', ['wayHome'])).status).toBe(200);
+    expect((await s.add('602', ['kills'])).status).toBe(200);
+    const hub = (solarSystemId: number, name: string, security: number) => ({
+      solarSystemId,
+      name,
+      security,
+      kind: 'map',
+      near: null,
+    });
+    const trosquesere = { solarSystemId: 30002668, name: 'Trosquesere', security: 0.871457 };
+    const tama = { solarSystemId: 30002813, name: 'Tama', security: 0.282556 };
+    const k6 = { solarSystemId: 30000773, name: 'K-6K16', security: -0.3 };
+    type Space = 'high' | 'low' | 'null';
+    const route = (h: ReturnType<typeof hub>, jumps: number, mouth: typeof tama, spaces: Space[]) => ({
+      hub: h,
+      jumps,
+      mouth,
+      space: spaces.every((k) => k === 'high') ? 'high' : spaces.includes('high') ? 'mixed' : 'low',
+      spaces,
+      viaEveScout: false,
+    });
+    // The map's Routes, Map tab: Amarr, C-J6MT, Dodixie, Hek, Jita, Rens and UALX-3. Hek and Jita
+    // say "No connection", so the way home routed for the map leaves them out; Amarr's shortest
+    // way goes through low-sec, and its longer high-sec way is a route of its own.
+    const amarr = hub(30002187, 'Amarr', 0.949);
+    const cj = hub(30000772, 'C-J6MT', -0.288745);
+    const dodixie = hub(30002659, 'Dodixie', 0.868407);
+    const rens = hub(30002510, 'Rens', 0.894582);
+    const ualx = hub(30004807, 'UALX-3', -0.186762);
+    const routes = [
+      route(ualx, 14, tama, ['low', 'null']),
+      route(amarr, 11, trosquesere, ['high']),
+      route(rens, 9, tama, ['high', 'low']),
+      route(dodixie, 5, trosquesere, ['high']),
+      route(cj, 8, k6, ['null']),
+      route(amarr, 6, tama, ['high', 'low']),
+    ];
+    const home = { solarSystemId: 31000001, name: 'J100001' };
+    await s.emit('routes.way_home_changed', { home, routes });
+    s.advance(11 * 60_000);
+    await s.app.digests();
+    s.advance(10_000);
+    await s.app.flush();
+
+    expect(s.posts).toHaveLength(0);
+    expect(s.botPosts.map((p) => p.channelId)).toEqual(['601']);
+    const embeds = s.botPosts[0]!.body.embeds as Array<{ fields: Array<{ name: string; value: string }> }>;
+    expect(embeds).toEqual([
+      {
+        author: { name: 'Home chain', url: 'https://beacon.example/m/home-chain' },
+        title: 'Way home to J100001',
+        url: 'https://beacon.example/m/home-chain?system=31000001',
+        color: COLORS.exit,
+        fields: [
+          { name: 'Dodixie', value: '5J - Trosquesere (HS)' },
+          { name: 'Amarr', value: '6J - Tama (HS, LS)' },
+          { name: 'C-J6MT', value: '8J - K-6K16 (NS)' },
+          { name: 'Rens', value: '9J - Tama (HS, LS)' },
+          { name: 'Amarr', value: '11J - Trosquesere (HS)' },
+          { name: 'UALX-3', value: '14J - Tama (LS, NS)' },
+        ],
+        timestamp: new Date(s.now() - 10_000).toISOString(),
+      },
+    ]);
+    // As Discord shows it: a hub, and under it its line; nothing side by side.
+    expect(embeds[0]!.fields.map((f) => `${f.name}\n${f.value}`).join('\n')).toBe(
+      [
+        'Dodixie',
+        '5J - Trosquesere (HS)',
+        'Amarr',
+        '6J - Tama (HS, LS)',
+        'C-J6MT',
+        '8J - K-6K16 (NS)',
+        'Rens',
+        '9J - Tama (HS, LS)',
+        'Amarr',
+        '11J - Trosquesere (HS)',
+        'UALX-3',
+        '14J - Tama (LS, NS)',
+      ].join('\n'),
+    );
+    expect(JSON.stringify(embeds)).not.toMatch(/[·…]|inline|Hek|Jita/);
+
+    // The same routes again, in another order: nothing new to say.
+    await s.emit('routes.way_home_changed', { home, routes: [...routes].reverse() });
+    s.advance(11 * 60_000);
+    await s.app.digests();
+    expect((await s.state()).status.pending).toBe(0);
+
+    // No destination has a connection: nothing is posted; when they come back, that is news.
+    await s.emit('routes.way_home_changed', { home, routes: [] });
+    s.advance(11 * 60_000);
+    await s.app.digests();
+    expect((await s.state()).status.pending).toBe(0);
+    await s.emit('routes.way_home_changed', { home, routes });
+    s.advance(11 * 60_000);
+    await s.app.digests();
+    s.advance(10_000);
+    await s.app.flush();
+    expect(s.botPosts).toHaveLength(2);
+
+    // One route a jump longer: posted again, to the way-home channel only.
+    await s.emit('routes.way_home_changed', {
+      home,
+      routes: [...routes.slice(0, 2), route(rens, 10, tama, ['high', 'low']), ...routes.slice(3)],
+    });
+    s.advance(11 * 60_000);
+    await s.app.digests();
+    s.advance(10_000);
+    await s.app.flush();
+    expect(s.botPosts.map((p) => p.channelId)).toEqual(['601', '601', '601']);
+    const last = s.botPosts[2]!.body.embeds as Array<{ fields: Array<{ value: string }> }>;
+    expect(last[0]!.fields[3]!.value).toBe('10J - Tama (HS, LS)');
+  });
+
   it('tells new exits as the way home through them, one list for exits opened together', async () => {
     const s = await setup();
     await s.legacy({ kinds: { connections: true, wayHome: true } });
@@ -835,8 +954,11 @@ describeEachDialect('discord-notify plugin', (t) => {
       'New connection: J100001 (Home) ↔ J100002',
       'Way home to J100001',
     ]);
-    // Within 10 jumps only: Hek, not Rens.
-    expect(embeds[1]!.fields).toEqual([{ name: 'Hek', value: '6J - Amamake (HS)' }]);
+    // Every hub with a way in, however far.
+    expect(embeds[1]!.fields).toEqual([
+      { name: 'Hek', value: '6J - Amamake (HS)' },
+      { name: 'Rens', value: '12J - Amamake (LS, NS)' },
+    ]);
     // The quiet-period way home does not post the same list again.
     s.advance(11 * 60_000);
     await s.app.digests();

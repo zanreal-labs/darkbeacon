@@ -90,12 +90,14 @@ Doctrine, each only when set. The FC's portrait from CCP's image server sits on 
 an FC), and "Sent by <character>" with the sender's portrait is the footer, the time Discord's own. Strategic
 pings are urgent: they are posted in quiet hours too, without mentions. Peacetime pings wait quiet hours out.
 
-The way home lists, for each exit, its nearest hub when within 10 jumps of home, nearest first, each as a
-field: the hub, and under it "6J - Trosquesere (HS)": the jumps from home, the exit where the trip leaves known
-space, and the kinds of space the route goes through, high-sec first (HS, LS, NS: "HS, LS"). With none within 10
-jumps it says so in one line and names the nearest. A new exit is posted the same way once the way home through
-it is routed; exits opened within one batch window are posted together. A notification gets a way home only when
-what it lists changed.
+The way home lists every destination of the map's Routes (the Map tab, the map's hubs) that has a connection,
+nearest first, however far, each as a field: the hub, and under it "6J - Trosquesere (HS)": the jumps from home,
+the exit where the trip leaves the chain for known space, and the kinds of space the route goes through, high-sec
+first (HS, LS, NS: "HS, LS"). The routes are the Routes panel's from home, with the route options every member
+starts with (Thera and Turnur when the map allows them). A destination whose shortest way leaves high-sec and that
+also has a longer high-sec way gets a line for each. Destinations without a connection are left out; with none,
+nothing is posted. A new exit is posted the same way once the way home through it is routed; exits opened within
+one batch window are posted together. A notification gets a way home only when what it lists changed.
 
 What is meant for one person (a route alert they set) never goes to a channel: the bot sends it as a direct
 message to their linked Discord account. Without a linked account nothing goes to Discord, and setting a route

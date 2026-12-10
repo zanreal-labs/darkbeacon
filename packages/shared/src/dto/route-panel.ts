@@ -223,10 +223,16 @@ export const WayHomeRouteDto = z.object({
 });
 export type WayHomeRouteDto = z.infer<typeof WayHomeRouteDto>;
 
-/** The way home from each hub: what `routes.way_home_changed` carries. */
+/**
+ * The way home from each hub of the map's Routes panel (Map tab): what `routes.way_home_changed`
+ * carries.
+ */
 export const WayHomeDto = z.object({
   home: z.object({ solarSystemId: EveId, name: z.string() }).nullable(),
-  /** Nearest first; hubs without a way home are left out. */
+  /**
+   * Nearest first; hubs without a way home are left out. A hub whose shortest way leaves high-sec
+   * is listed twice when a longer high-sec way exists: the shortest, then the high-sec one.
+   */
   routes: z.array(WayHomeRouteDto),
 });
 export type WayHomeDto = z.infer<typeof WayHomeDto>;

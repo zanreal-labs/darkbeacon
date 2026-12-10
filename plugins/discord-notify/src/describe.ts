@@ -70,7 +70,7 @@ export interface Note {
   /** Told apart from a copy of itself (the same kill, the same notification) in the outbox. */
   key?: string;
   /**
-   * What it says (the way home: hubs, jumps, exits and tags), so a notification is not sent the
+   * What it says (the way home: hubs, jumps, exits and spaces), so a notification is not sent the
    * same thing twice in a row.
    */
   contentKey?: string;
@@ -559,9 +559,6 @@ export interface NewExit {
   inside: number;
 }
 
-/** Only hubs this near home (jumps from home) are listed in the way home. */
-export const WAY_HOME_NEAR_JUMPS = 10;
-
 type WayHomeRoute = WayHomeDto['routes'][number];
 
 const SPACE_SHORT = { high: 'HS', low: 'LS', null: 'NS' } as const;
@@ -580,41 +577,32 @@ function spacesOf(r: WayHomeRoute): string {
     .join(', ');
 }
 
+/** Nearest first; at the same jumps by hub, then by space. */
 const byJumps = (a: WayHomeRoute, b: WayHomeRoute) =>
-  a.jumps - b.jumps || a.hub.name.localeCompare(b.hub.name);
+  a.jumps - b.jumps || a.hub.name.localeCompare(b.hub.name) || spacesOf(a).localeCompare(spacesOf(b));
 
-/** Per exit, the nearest hub through it when within 10 jumps of home; nearest first. */
-const nearHubs = (wayHome: WayHomeDto): WayHomeRoute[] => {
-  const best = new Map<number, WayHomeRoute>();
-  for (const r of [...wayHome.routes].sort(byJumps))
-    if (!best.has(r.mouth.solarSystemId)) best.set(r.mouth.solarSystemId, r);
-  return [...best.values()].filter((r) => r.jumps <= WAY_HOME_NEAR_JUMPS).sort(byJumps);
-};
-
-/** The nearest hub when none is within 10 jumps. */
-const nearest = (wayHome: WayHomeDto): WayHomeRoute | undefined => [...wayHome.routes].sort(byJumps)[0];
+/** Every route of the way home that has a connection, nearest first; Discord takes 25 fields. */
+const listed = (wayHome: WayHomeDto): WayHomeRoute[] => [...wayHome.routes].sort(byJumps).slice(0, 25);
 
 /**
- * What a way home says, without when: each listed hub's jumps, exit and space (or the nearest
- * hub when none is within 10 jumps). The same key twice in a row is not posted again to a
- * notification.
+ * What a way home says, without when: each listed route's hub, jumps, exit and space. The same
+ * key twice in a row is not posted again to a notification.
  */
 export function wayHomeKey(wayHome: WayHomeDto): string {
-  const listed = nearHubs(wayHome);
-  const said = listed.length > 0 ? listed : wayHome.routes.length > 0 ? [nearest(wayHome)!] : [];
   return JSON.stringify([
     wayHome.home?.solarSystemId ?? null,
-    listed.length > 0,
-    said.map((r) => [r.hub.name, r.jumps, r.mouth.name, spacesOf(r)]),
+    listed(wayHome).map((r) => [r.hub.name, r.jumps, r.mouth.name, spacesOf(r)]),
   ]);
 }
 
 /**
- * The way home in the corp's format: "Way home to Whatever Bay", then a field per exit's nearest
- * hub within 10 jumps of home, nearest first: the hub, and under it "6J - Trosquesere (HS)": the
- * jumps from home, the exit where the trip leaves known space, and the kinds of space the route
- * goes through (HS, LS, NS in that order: "HS, LS"). None within 10 jumps: one line naming the nearest. New exits that just opened make it a
- * `connections` post. The map is the author; Discord shows the time.
+ * The way home in the corp's format: "Way home to Whatever Bay", then a field per route of the
+ * map's Routes (Map tab) that has a connection, nearest first, however far: the hub, and under
+ * it "6J - Trosquesere (HS)": the jumps from home, the exit where the trip leaves the chain for
+ * known space, and the kinds of space the route goes through (HS, LS, NS in that order: "HS, LS").
+ * A hub whose shortest way leaves high-sec and that has a longer high-sec way gets a field for
+ * each. Without any connection there is nothing to post (null). New exits that just opened make
+ * it a `connections` post. The map is the author; Discord shows the time.
  */
 export function wayHomeNote(
   view: MapView,
@@ -623,11 +611,9 @@ export function wayHomeNote(
   newExits: readonly NewExit[] = [],
 ): Note | null {
   if (!wayHome.home) return null;
+  const routes = listed(wayHome);
+  if (routes.length === 0) return null;
   const home = wayHome.home.solarSystemId;
-  const fields = nearHubs(wayHome)
-    .slice(0, 25)
-    .map((r) => ({ name: r.hub.name, value: `${r.jumps}J - ${r.mouth.name} (${spacesOf(r)})` }));
-  const closest = nearest(wayHome);
   const name = view.systems.get(home)?.customName || wayHome.home.name;
   return {
     kind: newExits.length > 0 ? 'connections' : 'wayHome',
@@ -635,13 +621,10 @@ export function wayHomeNote(
     embed: {
       author: { name: view.map.name.slice(0, 256), url: mapLink(view) },
       title: `Way home to ${name}`.slice(0, 256),
-      ...(fields.length > 0
-        ? { fields }
-        : {
-            description: closest
-              ? `No hub within ${WAY_HOME_NEAR_JUMPS} jumps. Nearest: ${closest.hub.name} ${closest.jumps}J via ${closest.mouth.name}`
-              : 'No hub of the map has a way into the chain right now.',
-          }),
+      fields: routes.map((r) => ({
+        name: r.hub.name,
+        value: `${r.jumps}J - ${r.mouth.name} (${spacesOf(r)})`,
+      })),
       url: mapLink(view, home),
       color: COLORS.exit,
       timestamp: when(at),
