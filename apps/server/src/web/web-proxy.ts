@@ -69,16 +69,40 @@ function forwardedHeaders(req: IncomingMessage, keepUpgrade: boolean): IncomingH
   // as http or https: it cannot point anywhere else.
   if (req.headers.host) headers['x-forwarded-host'] = req.headers.host;
   else delete headers['x-forwarded-host'];
+  headers['x-forwarded-proto'] = requestScheme(req);
+  return headers;
+}
+
+/** The scheme the visitor used: what a TLS-terminating proxy reports (http or https only), else the socket's. */
+function requestScheme(req: IncomingMessage): 'http' | 'https' {
   const proto = String(req.headers['x-forwarded-proto'] ?? '')
     .split(',')[0]
     ?.trim()
     .toLowerCase();
-  headers['x-forwarded-proto'] =
-    proto === 'https' || proto === 'http'
-      ? proto
-      : (req.socket as { encrypted?: boolean }).encrypted
-        ? 'https'
-        : 'http';
+  if (proto === 'https' || proto === 'http') return proto;
+  return (req.socket as { encrypted?: boolean }).encrypted ? 'https' : 'http';
+}
+
+/** Two years, as the apex site sends; no includeSubDomains, so other hosts of the domain are not bound. */
+export const HSTS = 'max-age=63072000';
+
+/**
+ * Headers every page answer carries. No other site may frame a page (clickjacking): a sibling
+ * subdomain is the same site, so the session cookie (SameSite=Lax) would go along and the framed
+ * map or admin page would be signed in. The app frames nothing of its own. A page served over
+ * HTTPS also tells the browser to use HTTPS only for this host from then on (HSTS; browsers
+ * ignore it over plain HTTP). A Content-Security-Policy of the web server is kept beside this one.
+ */
+export function pageSecurityHeaders(
+  req: IncomingMessage,
+  upstreamPolicy?: string | string[],
+): Record<string, string | string[]> {
+  const frames = "frame-ancestors 'none'";
+  const headers: Record<string, string | string[]> = {
+    'x-frame-options': 'DENY',
+    'content-security-policy': upstreamPolicy ? [upstreamPolicy, frames].flat() : frames,
+  };
+  if (requestScheme(req) === 'https') headers['strict-transport-security'] = HSTS;
   return headers;
 }
 
@@ -107,6 +131,7 @@ export function forwardRequest(
     (answer) => {
       const headers = { ...answer.headers };
       for (const name of HOP_BY_HOP) delete headers[name];
+      Object.assign(headers, pageSecurityHeaders(req, answer.headers['content-security-policy']));
       res.writeHead(answer.statusCode ?? 502, answer.statusMessage, headers);
       // Push every chunk out at once: the shell must not wait for the streamed parts.
       res.flushHeaders();
@@ -121,6 +146,7 @@ export function forwardRequest(
       return;
     }
     res.writeHead(503, {
+      ...pageSecurityHeaders(req),
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
       'retry-after': '2',

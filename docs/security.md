@@ -54,8 +54,13 @@ characters leaves nothing behind in the browser's cache storage. `/sw.js` is ser
 `Service-Worker-Allowed: /`. `PWA=off` replaces any installed worker with one that deletes its caches and
 unregisters itself.
 
-Darkbeacon sends no Content-Security-Policy for its pages (only the API reference at `/api/docs` has one,
-which the worker never touches). A reverse proxy that adds one must allow `worker-src 'self'` and
+Every page answer carries `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`: no
+other site may frame a page, a sibling subdomain included (it is the same site, so the session cookie would go
+along). Over HTTPS (as the reverse proxy reports it in `X-Forwarded-Proto`) pages also send
+`Strict-Transport-Security: max-age=63072000`, without `includeSubDomains`. Redirecting plain HTTP to HTTPS is
+the reverse proxy's job. Besides `frame-ancestors`, Darkbeacon sends no Content-Security-Policy for its pages
+(the API reference at `/api/docs` has its own, which the worker never touches). A reverse proxy that adds one
+must allow `worker-src 'self'` and
 `manifest-src 'self'` (or a `default-src 'self'` covering both), besides what the pages already need (inline
 scripts: Next.js's streamed payloads, the theme head script, the offline page's retry button).
 
