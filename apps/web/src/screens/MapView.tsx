@@ -336,7 +336,7 @@ export function MapView({
   const labels = (state.map ?? map).labels;
   const shownMap = state.map ?? map;
   // Who may ping: every member unless the map's admins keep it (or strategic pings) for more.
-  // An FC of the map pings whatever their role (unless the map keeps pings for admins only).
+  // An FC of the map pings from member up (unless the map keeps pings for admins only).
   const isFc = useIsFc(map.id);
   // The admin view is read-only: no pings (the server refuses them too).
   const canPing = !map.adminView && mayPing(role, shownMap.settings.pings, 'peacetime', isFc);

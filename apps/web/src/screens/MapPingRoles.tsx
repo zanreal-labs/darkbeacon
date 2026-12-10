@@ -122,8 +122,8 @@ const FC_KINDS: Array<{ value: MapFcSubjectKind; label: string }> = [
 
 /**
  * The map's FCs, a row of the Roles list under who may ping: characters or people its admins
- * name. They may ping the map whatever their role (unless pings are kept for admins only) and
- * lead the pings they send.
+ * name. Those who are at least members may ping the map whatever is chosen (unless pings are
+ * kept for admins only) and lead the pings they send; an FC who only views the map pings nothing.
  */
 export function MapFcsRow({ map }: { map: MapDto }) {
   const toast = useToast();
@@ -217,7 +217,7 @@ export function MapFcsRow({ map }: { map: MapDto }) {
       <Dialog open={adding} onOpenChange={(open) => !open && close()}>
         <DialogContent
           title="Add an FC"
-          description="They may ping the map whatever their role, unless pings are for admins only, and lead the pings they send."
+          description="If they are members of the map, they may ping it unless pings are for admins only, and lead the pings they send."
           width={480}
           footer={
             <>

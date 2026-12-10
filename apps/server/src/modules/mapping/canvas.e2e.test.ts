@@ -172,6 +172,34 @@ describeEachDialect('the canvas: pings and pasting systems', (t) => {
     expect((await rally(mike, 0)).status).toBe(201);
   });
 
+  it('lets an FC who only views the map ping it no way at all: no rally, alert or preset (REST-ACL-8)', async () => {
+    const { browser: alice } = await signIn('alice');
+    const { browser: vera, me: veraMe } = await signIn('vera');
+    const map = await alice.json<MapDto>('/api/maps', { method: 'POST', json: { name: 'Chain' } });
+    const m = `/api/maps/${map.id}`;
+    await share(alice, map.id, veraMe.account.id, 'viewer');
+    await alice.json(`${m}/systems`, { method: 'POST', json: { solarSystemId: JITA } });
+    const named = await alice.request(`${m}/fcs`, {
+      method: 'POST',
+      json: { subjectKind: 'account', subjectId: veraMe.account.id, name: 'Vera' },
+    });
+    expect(named.status).toBe(201);
+
+    // Being an FC never lifts a viewer into pinging, whichever way she tries.
+    const rally = await vera.request(`${m}/pings`, { method: 'POST', json: { solarSystemId: JITA } });
+    expect(rally.status).toBe(403);
+    for (const level of ['peacetime', 'strategic']) {
+      const alert = await vera.request(`${m}/notifications`, { method: 'POST', json: { title: 'x', level } });
+      expect(alert.status).toBe(403);
+    }
+    const preset = await vera.request(`${m}/alert-presets`, {
+      method: 'POST',
+      json: { title: 'Hostiles', message: '', level: 'strategic', requiresSystem: false },
+    });
+    expect(preset.status).toBe(403);
+    expect(await alice.json<MapPingDto[]>(`${m}/pings`)).toEqual([]);
+  });
+
   it('pastes copied systems with their attributes, Labels and Tags by name, and their connections', async () => {
     const { browser: alice } = await signIn('alice');
     const { browser: mike, me: mikeMe } = await signIn('mike');

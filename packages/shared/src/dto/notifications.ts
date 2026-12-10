@@ -348,10 +348,10 @@ export function renderAlertPreset(
   };
 }
 
-/** The lowest role that may ping a map: members (the default), managers or admins. */
 /**
  * The lowest role that may ping a map: members (the default), managers or admins; or `fc`, the
- * map's FCs and its admins. A map's FCs (`MapFcDto`) may ping whatever is chosen but admins only.
+ * map's FCs and its admins. A map's FCs (`MapFcDto`) who are at least members may ping whatever
+ * is chosen but admins only.
  */
 export const PingRole = z.enum(['member', 'manager', 'fc', 'admin']);
 export type PingRole = z.infer<typeof PingRole>;
@@ -382,7 +382,9 @@ export function pingRoleFor(roles: PingRoles | null | undefined, level: AlertLev
 
 /**
  * True when someone with `role` (an FC of the map when `fc`) may send a ping of `level` on a map
- * with these rules. FCs ping whatever their role, unless the map keeps it for admins only.
+ * with these rules. The one rule for every way to ping (alerts, their presets, rally pings): an FC
+ * pings whatever their role, unless the map keeps it for admins only, but only from member up.
+ * Being an FC never lifts a viewer (or someone blocked) into pinging.
  */
 export function mayPing(
   role: MapRole | null | undefined,
@@ -390,7 +392,7 @@ export function mayPing(
   level: AlertLevel = 'peacetime',
   fc = false,
 ): boolean {
-  if (role == null || role === 'blocked') return false;
+  if (role == null || ROLE_RANK[role] < ROLE_RANK.member) return false;
   const need = pingRoleFor(roles, level);
   if (fc && need !== 'admin') return true;
   return ROLE_RANK[role] >= (need === 'fc' ? ROLE_RANK.admin : ROLE_RANK[need]);
@@ -415,7 +417,7 @@ export function pingRefusal(roles: PingRoles | null | undefined, level: AlertLev
 export const MapFcSubjectKind = z.enum(['character', 'account']);
 export type MapFcSubjectKind = z.infer<typeof MapFcSubjectKind>;
 
-/** An FC of a map: may ping it (see `mayPing`), and leads the pings they send (FC). */
+/** An FC of a map: may ping it from member up (see `mayPing`), and leads the pings they send (FC). */
 export const MapFcDto = z.object({
   mapId: Id,
   subjectKind: MapFcSubjectKind,

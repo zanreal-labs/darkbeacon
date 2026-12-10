@@ -41,7 +41,7 @@ class MemoryPresets implements AlertPresetRepository {
 
 const account = (id: string): Actor => ({ kind: 'account', id, instanceRole: 'user' });
 
-function setup(pings: Record<string, PingRoles> = {}) {
+function setup(pings: Record<string, PingRoles> = {}, fcs: string[] = []) {
   const roles: Record<string, Record<string, MapRole>> = {
     alice: { m1: 'member' },
     vera: { m1: 'viewer' },
@@ -57,7 +57,13 @@ function setup(pings: Record<string, PingRoles> = {}) {
   return {
     presets,
     clock,
-    use: new AlertPresets({ presets, access, clock, pingRoles: async (mapId) => pings[mapId] ?? null }),
+    use: new AlertPresets({
+      presets,
+      access,
+      clock,
+      pingRoles: async (mapId) => pings[mapId] ?? null,
+      isFc: async (actor) => fcs.includes(actor.id),
+    }),
   };
 }
 
@@ -148,6 +154,15 @@ describe('ping presets', () => {
     await expect(use.create(account('alice'), 'm1', hostiles)).rejects.toMatchObject({ code: 'forbidden' });
     expect(await use.list(account('mo'), 'm1')).toHaveLength(DEFAULT_ALERT_PRESETS.length);
     await use.create(account('ada'), 'm1', hostiles);
+  });
+
+  it('are kept by FCs from member up, never by an FC who only views the map (REST-ACL-8)', async () => {
+    const { use } = setup({ m1: { send: 'manager' } }, ['alice', 'vera']);
+    // Alice is a member and an FC: under "managers and admins" she still keeps presets.
+    await use.create(account('alice'), 'm1', hostiles);
+    // Vera only views the map: being an FC does not let her read or change them.
+    await expect(use.list(account('vera'), 'm1')).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(use.create(account('vera'), 'm1', hostiles)).rejects.toMatchObject({ code: 'forbidden' });
   });
 
   it(`keeps at most ${ALERT_PRESETS_MAX} on a map`, async () => {
