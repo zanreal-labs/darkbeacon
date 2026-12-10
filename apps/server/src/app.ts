@@ -6,6 +6,7 @@ import { Logger, RequestMethod, type LogLevel } from '@nestjs/common';
 import { InstanceSettingsService } from '@darkbeacon/access';
 import { AppModule } from './app.module.js';
 import type { AppConfig } from './config/config.js';
+import { supportSettings } from './modules/support/support.settings.js';
 import { installCors } from './platform/cors.js';
 import { installNulByteGuard } from './platform/http.js';
 import { installMaintenanceGate, MaintenanceMode } from './platform/maintenance.js';
@@ -19,6 +20,7 @@ import {
   WELL_KNOWN_PATHS,
   installUpgradeRouting,
   installWebProxy,
+  type PagePolicy,
   type WebUpstream,
 } from './web/web-proxy.js';
 
@@ -29,6 +31,23 @@ export interface CreateAppOptions extends PlatformOptions {
    * (tests, API-only) only the API is served. A `stop()` is called on shutdown.
    */
   web?: (WebUpstream & { stop?(): Promise<void> }) | null;
+}
+
+/**
+ * What the pages may load from elsewhere, from the same environment the web server reads: Google
+ * Analytics where the operator set `GA_MEASUREMENT_ID` (apps/web/src/analytics/ga.ts), the
+ * support hub's unread count, and eval for the development server (`WEB_UPSTREAM`, `next dev`).
+ */
+export function pagePolicy(
+  config: Pick<AppConfig, 'publicUrl' | 'eve' | 'demoMode'>,
+  env: NodeJS.ProcessEnv,
+): PagePolicy {
+  const hub = supportSettings(env, config).hubUrl;
+  return {
+    analytics: /^G-[A-Z0-9]+$/.test((env.GA_MEASUREMENT_ID ?? '').trim()),
+    connect: hub && hub !== new URL(config.publicUrl).origin ? [hub] : [],
+    dev: Boolean(env.WEB_UPSTREAM),
+  };
 }
 
 const ROUTES = new WeakMap<NestFastifyApplication, Array<{ method: string; url: string }>>();
@@ -81,6 +100,7 @@ export async function createApp(
     web,
     (error) => logger.warn(`web server did not answer: ${error.message}`),
     perAddress > 0 ? (ip) => limiter.take(`pages:${ip}`, perAddress) : null,
+    pagePolicy(config, process.env),
   );
   const seen: Array<{ method: string; url: string }> = [];
   ROUTES.set(app, seen);

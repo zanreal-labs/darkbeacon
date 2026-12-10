@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConflictError } from '@darkbeacon/core';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { isApiPath, pageSecurityHeaders } from '../web/web-proxy.js';
+import { contentSecurityPolicy, isApiPath, pageNonce, pageSecurityHeaders } from '../web/web-proxy.js';
 
 /** Something that keeps database state in memory or works in the background. */
 export interface MaintenanceParticipant {
@@ -147,7 +147,7 @@ export function installMaintenanceGate(app: NestFastifyApplication, maintenance:
       if (reading && (request.headers['sec-fetch-dest'] === 'document' || accept.includes('text/html'))) {
         void reply
           .status(503)
-          .headers(pageSecurityHeaders(request.raw))
+          .headers(pageSecurityHeaders(request.raw, contentSecurityPolicy(request.raw, pageNonce())))
           .header('retry-after', '5')
           .header('cache-control', 'no-store')
           .type('text/html; charset=utf-8')

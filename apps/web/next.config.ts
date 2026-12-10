@@ -21,6 +21,12 @@ const config: NextConfig = {
   outputFileTracingRoot: root,
   turbopack: { root },
   poweredByHeader: false,
+  experimental: {
+    // React's and Next.js's inline scripts (Suspense reveals, the RSC payload, the Turbopack
+    // bootstrap) become an external runtime and <template> data, so the pages' Content-Security-Policy
+    // needs no unsafe-inline: the static shells (Partial Prerendering) cannot carry a nonce.
+    externalBrowserRuntime: true,
+  },
   // OpenTelemetry (src/instrumentation.node.ts) loads exporters at runtime; keep it out of the bundle.
   serverExternalPackages: ['@opentelemetry/sdk-node', '@opentelemetry/instrumentation-undici'],
   env: { DBK_BUILD_ID: buildId },

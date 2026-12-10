@@ -56,7 +56,8 @@ export function swStrategy(request: SwRequestLike, origin: string): SwStrategy {
     return 'network';
   if (headers.get('authorization') || headers.get('range')) return 'network';
   if (path.startsWith('/_next/static/')) return 'static';
-  if (path.startsWith('/icons/') || path === '/favicon.svg' || path === '/offline.html') return 'static';
+  if (path.startsWith('/icons/') || ['/favicon.svg', '/offline.html', '/offline.js'].includes(path))
+    return 'static';
   return 'network';
 }
 

@@ -57,6 +57,17 @@ const PAGE = `<!doctype html>
 </html>
 `;
 
+/**
+ * Zod inside Scalar's bundle tries `new Function('')` once to see whether it may compile parsers.
+ * The CSP above refuses it (no eval), and the browser reports that refusal as a violation on every
+ * visit. The bundle served here answers the question itself: no, as Zod's own `jitless` setting.
+ */
+const EVAL_PROBE = /try\{return Function\(``\),!0\}catch(?:\(\w+\))?\{return!1\}/g;
+
+export function withoutEvalProbe(script: string): string {
+  return script.replace(EVAL_PROBE, 'return!1');
+}
+
 /** Starts the reference: the instance's own description, Bearer auth, nothing phoned home. */
 const INIT = `Scalar.createApiReference('#app', {
   url: '/api/openapi.json',
@@ -80,6 +91,7 @@ export class DocsController {
   private openapi: string | null = null;
   private asyncapi: string | null = null;
   private readonly assets = scalarDir();
+  private entry: string | null = null;
 
   constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {}
 
@@ -124,7 +136,10 @@ export class DocsController {
     const path = normalize(join(this.assets, file));
     if (!path.startsWith(this.assets + sep)) throw new NotFoundError('File');
     try {
-      const body = await readFile(path);
+      const body =
+        file === 'standalone.js'
+          ? (this.entry ??= withoutEvalProbe(await readFile(path, 'utf8')))
+          : await readFile(path);
       reply.header('content-type', type);
       // Chunks carry a content hash in their name; the entry does not.
       reply.header(

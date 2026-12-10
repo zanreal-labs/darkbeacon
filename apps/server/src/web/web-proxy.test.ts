@@ -1,13 +1,15 @@
-import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
+import { createHash } from 'node:crypto';
+import { createServer, type IncomingHttpHeaders, type IncomingMessage, type Server } from 'node:http';
 import { connect, type AddressInfo, type Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { describeEachDialect } from '@darkbeacon/db/testing';
 import WebSocket, { WebSocketServer } from 'ws';
-import { createApp } from '../app.js';
+import { themeHeadScript } from '@darkbeacon/theme-sdk';
+import { createApp, pagePolicy } from '../app.js';
 import { parseEnv } from '../config/config.js';
-import { forwardUpgrade } from './web-proxy.js';
+import { contentSecurityPolicy, forwardUpgrade, THEME_SCRIPT_HASH } from './web-proxy.js';
 
 /** A stand-in for the Next.js server: records what reached it and streams on request. */
 function fakeWebServer() {
@@ -20,6 +22,10 @@ function fakeWebServer() {
     req.on('end', () => {
       seen.push({ method: req.method!, url: req.url!, headers: req.headers, body });
       if (req.url === '/healthz') return res.end('ok');
+      if (req.url === '/csp') {
+        res.writeHead(200, { 'content-security-policy': "img-src 'none'" });
+        return res.end('own policy');
+      }
       if (req.url === '/stream') {
         // The shell goes out first; the rest only once the test saw it arrive.
         res.writeHead(200, { 'content-type': 'text/html', 'set-cookie': 'a=1; Path=/' });
@@ -147,7 +153,7 @@ describeEachDialect('web proxy', (t) => {
     for (const path of ['/m/home', '/admin', '/login']) {
       const page = await fetch(`http://${base}${path}`);
       expect(page.headers.get('x-frame-options')).toBe('DENY');
-      expect(page.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+      expect(page.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
       // Plain HTTP: no HSTS (browsers ignore it there anyway).
       expect(page.headers.get('strict-transport-security')).toBeNull();
     }
@@ -159,7 +165,8 @@ describeEachDialect('web proxy', (t) => {
     await web.close();
     const starting = await fetch(`http://${base}/`, { headers: { 'x-forwarded-proto': 'https' } });
     expect(starting.status).toBe(503);
-    expect(starting.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+    expect(starting.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+    expect(starting.headers.get('content-security-policy')).toContain("default-src 'self'");
     expect(starting.headers.get('strict-transport-security')).toBe('max-age=63072000');
   });
 
@@ -181,6 +188,51 @@ describeEachDialect('web proxy', (t) => {
     expect((await fetch(`http://${base}/_next/static/chunks/a.js`, from('198.51.100.64'))).status).toBe(200);
     expect((await fetch(`http://${base}/maps`, from('198.51.100.65'))).status).toBe(200);
     expect((await fetch(`http://${base}/maps`)).status).toBe(200);
+  });
+
+  it('sends every page an enforcing Content-Security-Policy with a fresh nonce Next.js also gets', async () => {
+    const nonces: string[] = [];
+    for (const path of ['/m/home', '/account']) {
+      const page = await fetch(`http://${base}${path}`, {
+        // A policy the client sends is never what Next.js takes its nonce from.
+        headers: { 'content-security-policy': "script-src 'nonce-chosen-by-client'" },
+      });
+      const policy = page.headers.get('content-security-policy')!;
+      expect(page.headers.get('content-security-policy-report-only')).toBeNull();
+      const directives = Object.fromEntries(
+        policy.split('; ').map((d) => [d.split(' ')[0], d.split(' ').slice(1).join(' ')]),
+      );
+      const nonce = /'nonce-([A-Za-z0-9+/=]+)'/.exec(directives['script-src']!)![1]!;
+      nonces.push(nonce);
+      expect(directives['script-src']).toBe(`'self' 'nonce-${nonce}' ${THEME_SCRIPT_HASH}`);
+      expect(directives['style-src']).toBe("'self' 'unsafe-inline'");
+      expect(directives['img-src']).toBe(
+        "'self' data: blob: https://images.evetech.net https://cdn.discordapp.com",
+      );
+      // The support hub (the maintainers' by default) is the one other origin pages fetch from.
+      const hub = pagePolicy(parseEnv({ NODE_ENV: 'test' }), process.env).connect!;
+      expect(directives['connect-src']).toBe(
+        ["'self'", `ws://${base}`, ...hub, 'ipc:', 'http://ipc.localhost'].join(' '),
+      );
+      for (const [name, value] of [
+        ['default-src', "'self'"],
+        ['object-src', "'none'"],
+        ['base-uri', "'self'"],
+        ['form-action', "'self'"],
+        ['frame-ancestors', "'none'"],
+      ] as const)
+        expect(directives[name], name).toBe(value);
+      // The web server renders with the same policy, so its scripts carry the same nonce.
+      const forwarded = web.seen.find((r) => r.url === path)!;
+      expect(forwarded.headers['content-security-policy']).toBe(policy);
+    }
+    expect(nonces[0]).not.toBe(nonces[1]);
+    expect(nonces.every((n) => Buffer.from(n, 'base64').length === 16)).toBe(true);
+  });
+
+  it("passes on the web server's own policy beside its own", async () => {
+    const page = await fetch(`http://${base}/csp`);
+    expect(page.headers.get('content-security-policy')).toMatch(/frame-ancestors 'none', img-src 'none'$/);
   });
 
   it('passes request bodies through untouched', async () => {
@@ -312,5 +364,64 @@ describe('forwardUpgrade', () => {
     expect(closed).toBe(true);
     expect(answer).toBe('');
     await vi.waitFor(() => expect(web.ended.has(web.held[0]!)).toBe(true), { timeout: 2_000 });
+  });
+});
+
+describe('contentSecurityPolicy', () => {
+  const request = (headers: Record<string, string>) =>
+    ({ headers, socket: {} }) as unknown as IncomingMessage;
+
+  it('allows the theme script by the hash of the very script the layout inlines', () => {
+    const hash = createHash('sha256').update(themeHeadScript).digest('base64');
+    expect(THEME_SCRIPT_HASH).toBe(`'sha256-${hash}'`);
+  });
+
+  it('never allows inline scripts or eval outside the development server', () => {
+    const policy = contentSecurityPolicy(request({ host: 'map.example.com' }), 'bm9uY2U=', {
+      analytics: true,
+      connect: ['https://hub.example.com'],
+    });
+    const scripts = policy.split('; ').find((d) => d.startsWith('script-src '))!;
+    expect(scripts).not.toMatch(/unsafe-inline|unsafe-eval|strict-dynamic|\*(?!\.)/);
+    expect(scripts).toBe(
+      `script-src 'self' 'nonce-bm9uY2U=' ${THEME_SCRIPT_HASH} https://*.googletagmanager.com`,
+    );
+    expect(policy).toContain(
+      "connect-src 'self' ws://map.example.com https://hub.example.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com ipc: http://ipc.localhost",
+    );
+    expect(policy).toContain(
+      "img-src 'self' data: blob: https://images.evetech.net https://cdn.discordapp.com https://*.google-analytics.com https://*.googletagmanager.com",
+    );
+    const dev = contentSecurityPolicy(request({ host: 'localhost:3000' }), 'bm9uY2U=', { dev: true });
+    expect(dev).toContain(`script-src 'self' 'nonce-bm9uY2U=' ${THEME_SCRIPT_HASH} 'unsafe-eval';`);
+  });
+
+  it('names the socket over wss behind TLS, and ignores a Host header that is not one', () => {
+    const tls = contentSecurityPolicy(
+      request({ host: 'map.example.com', 'x-forwarded-proto': 'https' }),
+      'bm9uY2U=',
+    );
+    expect(tls).toContain("connect-src 'self' wss://map.example.com ipc:");
+    const odd = contentSecurityPolicy(request({ host: "x; script-src 'unsafe-inline'" }), 'bm9uY2U=');
+    expect(odd).toContain("connect-src 'self' ipc:");
+    expect(odd).not.toContain('unsafe-inline;');
+  });
+
+  it('reads Google Analytics, the support hub and the development server from the environment', () => {
+    const config = { ...parseEnv({ NODE_ENV: 'test', PUBLIC_URL: 'https://map.example.com' }) };
+    expect(pagePolicy(config, {})).toEqual({
+      analytics: false,
+      connect: ['https://app.darkbeacon.space'],
+      dev: false,
+    });
+    expect(
+      pagePolicy(config, {
+        GA_MEASUREMENT_ID: 'G-ABC123',
+        SUPPORT_HUB_URL: 'off',
+        WEB_UPSTREAM: 'http://127.0.0.1:3001',
+      }),
+    ).toEqual({ analytics: true, connect: [], dev: true });
+    // The hub on this instance itself: 'self' already covers it.
+    expect(pagePolicy(config, { SUPPORT_HUB_URL: 'https://map.example.com' }).connect).toEqual([]);
   });
 });
