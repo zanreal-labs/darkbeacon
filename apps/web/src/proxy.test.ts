@@ -132,6 +132,36 @@ describe('proxy', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it('knows the __Host- session cookie of HTTPS instances, and drops it with a Secure deletion', async () => {
+    const fetch = fakeApi(
+      () =>
+        new Response('{}', {
+          status: 200,
+          headers: [
+            [
+              'set-cookie',
+              '__Host-dbk_session=demo; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax; Secure',
+            ],
+            ['set-cookie', 'dbk_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure'],
+          ],
+        }),
+    );
+    const signedIn = await proxy(request('/m/home', '__Host-dbk_session=abc'));
+    expect(signedIn.headers.get('x-middleware-next')).toBe('1');
+    expect(fetch).not.toHaveBeenCalled();
+    // A demo sign-in on an HTTPS instance: this very render sees the __Host- session.
+    // (An earlier test left the proxy remembering a demo-less instance for a minute.)
+    const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 120_000);
+    const demo = await proxy(request('/m/demo-chain'));
+    later.mockRestore();
+    expect(demo.headers.get('x-middleware-request-cookie')).toBe('__Host-dbk_session=demo');
+    const reset = await proxy(request('/login?reset=1&next=%2Fadmin', '__Host-dbk_session=stale'));
+    const dropped = reset.headers.getSetCookie().find((c) => c.startsWith('__Host-dbk_session='))!;
+    expect(dropped).toMatch(/Max-Age=0/);
+    expect(dropped).toMatch(/Path=\//);
+    expect(dropped).toMatch(/Secure/i);
+  });
+
   it('shows the sign-in page only when signed out, and drops a stale session on request', async () => {
     const fetch = fakeApi(() => new Response(null, { status: 500 }));
     expect((await proxy(request('/login'))).headers.get('x-middleware-next')).toBe('1');

@@ -10,7 +10,6 @@ import {
   EveLogin,
   safeReturnTo,
   parseExtras,
-  SESSION_TTL_MS,
   SessionService,
   type PendingAuth,
 } from '@darkbeacon/identity';
@@ -24,15 +23,15 @@ import { SignInCookies } from '../../platform/sign-in-cookies.js';
 import { APP_CONFIG } from '../../platform/tokens.js';
 import {
   clearCookie,
+  clearSessionCookies,
   DEMO_OPT_OUT_COOKIE,
-  LEGACY_SESSION_COOKIE,
+  newSessionCookies,
   openPending,
   PENDING_COOKIE,
   readCookie,
   readSessionCookie,
   sealPending,
   serializeCookie,
-  SESSION_COOKIE,
 } from './cookies.js';
 import { PENDING_BOX } from './identity.tokens.js';
 import { SignInAudit } from './sign-in-audit.js';
@@ -270,17 +269,13 @@ export class AuthController {
     token: string,
     accountId: string,
   ): Promise<void> {
-    this.addCookie(
-      reply,
-      serializeCookie(SESSION_COOKIE, token, { maxAgeSeconds: SESSION_TTL_MS / 1000, secure: this.secure }),
-    );
+    for (const cookie of newSessionCookies(token, this.secure)) this.addCookie(reply, cookie);
     for (const cookie of await this.signInCookies.for(accountId, request, this.secure))
       this.addCookie(reply, cookie);
   }
 
   private clearSession(reply: FastifyReply): void {
-    this.addCookie(reply, clearCookie(SESSION_COOKIE, { secure: this.secure }));
-    this.addCookie(reply, clearCookie(LEGACY_SESSION_COOKIE, { secure: this.secure }));
+    for (const cookie of clearSessionCookies(this.secure)) this.addCookie(reply, cookie);
     // In demo mode a signed-out visitor would otherwise be signed straight back in.
     if (this.demo.enabled)
       this.addCookie(reply, serializeCookie(DEMO_OPT_OUT_COOKIE, '1', { secure: this.secure }));

@@ -37,7 +37,7 @@ Choices made where `docs/SPEC.md` is silent. One line each; newest at the bottom
 - Import boundaries are enforced by a small local ESLint rule (`tools/eslint/boundaries.js`) instead of a plugin.
 - Feature modules register themselves with one line each in `apps/server/src/modules/index.ts`.
 - The dev compose file has a `dev` service for commands and an `app` service that runs `pnpm dev` on random loopback ports; `DEMO_MODE=true` there.
-- Sessions: the `dbk_session` cookie holds a random 32-byte token and the `session` table only its SHA-256; 30 days, sliding (touched at most hourly), httpOnly, SameSite=Lax, Secure when PUBLIC_URL is https; expired rows are pruned hourly.
+- Sessions: the `__Host-dbk_session` cookie (over HTTPS; `dbk_session` over plain HTTP, where `__Host-` cannot be Secure) holds a random 32-byte token and the `session` table only its SHA-256; 30 days, sliding (touched at most hourly), httpOnly, SameSite=Lax, Secure when PUBLIC_URL is https; expired rows are pruned hourly. A session under `dbk_session` or `ww_session` on an HTTPS instance moves to `__Host-dbk_session` with its next API or page answer (nobody is signed out); `__Host-` wins when both are sent, and two different values under an old name count for nothing (one was tossed in by a sibling subdomain).
 - OAuth state and the PKCE verifier travel in a sealed `dbk_oauth` cookie (path `/api/auth`, 10 minutes, single use); Discord login sends PKCE S256 too.
 - OAuth endpoints are browser navigations: failures redirect to the return path with `?auth_error=<message>`; `returnTo` only accepts same-origin absolute paths.
 - Secrets at rest use AES-256-GCM with a per-purpose key derived by HKDF-SHA256 from SECRET_KEY (`eve-tokens`, `discord-tokens`, `oauth-state`).

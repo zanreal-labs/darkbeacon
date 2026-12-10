@@ -2,8 +2,24 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { movedSettingsPath } from './lib/map-settings';
 import { safeNext } from './lib/safe-next';
 
-/** Cookie names shared with the API server (apps/server/src/modules/identity/cookies.ts). */
-export const SESSION_COOKIES = ['dbk_session', 'ww_session'] as const;
+/**
+ * Cookie names shared with the API server (apps/server/src/modules/identity/cookies.ts): the
+ * session is `__Host-dbk_session` over HTTPS, `dbk_session` over plain HTTP and before the move
+ * to `__Host-`, `ww_session` before the rename.
+ */
+export const SESSION_COOKIES = ['__Host-dbk_session', 'dbk_session', 'ww_session'] as const;
+/** A session cookie in a Set-Cookie header, under its name for either scheme. */
+const SESSION_SET_COOKIE = /^(?:__Host-)?dbk_session=/;
+
+/** Drops a session cookie; a `__Host-` one is only dropped when the deletion is Secure too. */
+function dropSessionCookie(response: NextResponse, name: (typeof SESSION_COOKIES)[number]): void {
+  response.cookies.set(name, '', {
+    path: '/',
+    maxAge: 0,
+    expires: new Date(0),
+    ...(name.startsWith('__Host-') ? { secure: true } : {}),
+  });
+}
 export const DEMO_OPT_OUT_COOKIE = 'dbk_demo_out';
 
 function apiUrl(path: string): string {
@@ -149,7 +165,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     const next = safeNext(searchParams.get('next'));
     if (searchParams.has('reset')) {
       const response = redirectTo(request, next);
-      for (const name of SESSION_COOKIES) response.cookies.delete(name);
+      for (const name of SESSION_COOKIES) dropSessionCookie(response, name);
       return response;
     }
     // Signed in already (the back button after signing in): go on. A session the API no longer
@@ -163,7 +179,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   if (!request.cookies.has(DEMO_OPT_OUT_COOKIE) && isPageVisit(request)) {
     const setCookies = await demoSignIn(request);
-    const session = setCookies?.map((c) => c.split(';')[0]!).find((c) => c.startsWith('dbk_session='));
+    const session = setCookies?.map((c) => c.split(';')[0]!).find((c) => SESSION_SET_COOKIE.test(c));
     if (setCookies && session) {
       const landed = await land(request, session, setCookies);
       if (landed) return landed;

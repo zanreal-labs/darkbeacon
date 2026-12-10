@@ -26,12 +26,12 @@ always follows the newest one (the web app uses it).
 
 ## Authentication
 
-| Who                      | How                                         | Where                   |
-| ------------------------ | ------------------------------------------- | ----------------------- |
-| The web app              | the `dbk_session` cookie (same origin only) | browser                 |
-| A person's script or bot | a **personal access token** `dbk_pat_…`     | `Authorization: Bearer` |
-| A shared integration     | a **service key** `dbk_svc_…`               | `Authorization: Bearer` |
-| Anyone                   | nothing, for `none` routes and public maps  |                         |
+| Who                      | How                                                                               | Where                   |
+| ------------------------ | --------------------------------------------------------------------------------- | ----------------------- |
+| The web app              | the `__Host-dbk_session` cookie (`dbk_session` over plain HTTP; same origin only) | browser                 |
+| A person's script or bot | a **personal access token** `dbk_pat_…`                                           | `Authorization: Bearer` |
+| A shared integration     | a **service key** `dbk_svc_…`                                                     | `Authorization: Bearer` |
+| Anyone                   | nothing, for `none` routes and public maps                                        |                         |
 
 Personal access tokens are made in **Account → API keys**. They act as the account that made them and can
 only ever narrow what it may do: every request runs through the same use cases and permission checks as
