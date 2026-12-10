@@ -436,6 +436,8 @@ export interface ConnectionMenuContext {
   onPlanRoll?(): void;
   /** On a merged map: whether the viewer manages the map behind a source (changes what it locks). */
   managesSource?(sourceId: string): boolean;
+  /** The viewer's account: Notify when EOL is theirs alone (absent: not offered). */
+  accountId?: string | null;
 }
 
 /** The same colours as the line on the map (edgeStyle). */
@@ -576,15 +578,19 @@ export function connectionMenu(ctx: ConnectionMenuContext): MenuItem[] {
         checked: c.rolling === true,
         onSelect: () => update({ rolling: !c.rolling }),
       });
-    // Kept on the map's own connections; a merged map's connections belong to their sources.
-    if (wormhole && !c.provenance)
+    // The viewer's own (bell, Discord direct message), on the map's own connections; a merged
+    // map's connections belong to their sources.
+    const me = ctx.accountId;
+    if (wormhole && !c.provenance && me) {
+      const notified = c.notifyEolBy?.includes(me) ?? false;
       flags.push({
         kind: 'check',
         label: 'Notify when EOL',
         icon: <Bell />,
-        checked: c.notifyEol === true,
-        onSelect: () => update({ notifyEol: !c.notifyEol }),
+        checked: notified,
+        onSelect: () => update({ notifyEol: !notified }),
       });
+    }
   }
   flags.push(...lockItems(c, can, ctx.managesSource, (locked) => update({ locked }), 'connection'));
   flags.push(...connectionSignatureItems(c, can));

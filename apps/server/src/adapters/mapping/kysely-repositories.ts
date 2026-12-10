@@ -87,7 +87,10 @@ export interface MappingTables {
     rolling: number;
     lifetime_mark: string | null;
     lifetime_at: number | null;
+    /** Written as off: the flag from before named nobody (`notify_eol_by` names who asked). */
     notify_eol: number;
+    /** JSON array of the accounts told when it turns end of life; null: nobody. */
+    notify_eol_by: string | null;
     created_at: number;
     updated_at: number;
     /** min(source, target) and max(source, target): unique per map. */
@@ -893,12 +896,21 @@ function connectionToRow(c: Connection): Omit<ConnectionRow, 'field_times'> {
     rolling: bool.encode(c.rolling ?? false),
     lifetime_mark: c.lifetime?.mark ?? null,
     lifetime_at: c.lifetime?.at ?? null,
-    notify_eol: bool.encode(c.notifyEol ?? false),
+    notify_eol: bool.encode(false),
+    notify_eol_by: c.notifyEolBy?.length ? json.encode(c.notifyEolBy) : null,
     created_at: c.createdAt,
     updated_at: c.updatedAt,
     pair_low: Math.min(c.source, c.target),
     pair_high: Math.max(c.source, c.target),
   };
+}
+
+/** Who asked to be told when it turns end of life; left out when nobody did. */
+function notifyEolBy(value: string | null): { notifyEolBy?: string[] } {
+  const ids = value ? json.decode<unknown>(value) : null;
+  return Array.isArray(ids) && ids.length > 0
+    ? { notifyEolBy: ids.filter((id): id is string => typeof id === 'string') }
+    : {};
 }
 
 function connectionFromRow(row: ConnectionRow): Connection {
@@ -925,7 +937,7 @@ function connectionFromRow(row: ConnectionRow): Connection {
     ...(row.lifetime_mark && row.lifetime_at != null
       ? { lifetime: { mark: row.lifetime_mark as LifetimeMark, at: Number(row.lifetime_at) } }
       : {}),
-    ...(bool.decode(row.notify_eol) ? { notifyEol: true } : {}),
+    ...notifyEolBy(row.notify_eol_by),
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
   };

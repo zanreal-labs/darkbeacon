@@ -519,10 +519,11 @@ export const ConnectionDto = z.object({
   /** The last lifetime mark ("less than 16 h left") and when it was set; absent or null: none. */
   lifetime: ConnectionLifetimeDto.nullable().optional(),
   /**
-   * The map's notifications say when it turns end of life (or critical mass); only connections
-   * someone set this on from their menu are told about. Kept on its map; absent means off.
+   * The accounts that asked to be told when it turns end of life or critical mass (Notify when
+   * EOL in its menu): each gets it in their own bell, and as a Discord direct message with Discord
+   * linked; no channel gets it. Kept on its map; absent means nobody.
    */
-  notifyEol: z.boolean().optional(),
+  notifyEolBy: z.array(Id).optional(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
   /** On maps that merge other maps only. */
@@ -553,6 +554,7 @@ export const UpdateConnectionRequest = ConnectionDto.pick({
     rolling: z.boolean(),
     /** A new mark is stamped with the time it was set; null clears it. */
     lifetime: LifetimeMark.nullable(),
+    /** The caller's own Notify when EOL: true adds them to `notifyEolBy`, false takes them off. */
     notifyEol: z.boolean(),
   })
   .partial();

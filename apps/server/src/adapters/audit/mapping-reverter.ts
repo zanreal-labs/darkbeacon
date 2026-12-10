@@ -51,7 +51,6 @@ const CONNECTION_FIELDS = [
   'note',
   'locked',
   'lifetime',
-  'notifyEol',
 ] as const satisfies ReadonlyArray<keyof UpdateConnectionRequest>;
 const SIGNATURE_FIELDS = [
   'eveId',

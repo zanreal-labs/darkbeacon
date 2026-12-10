@@ -316,6 +316,7 @@ describe('connection menu', () => {
       can: mapPermissions(role),
       store: commands,
       plugins: [],
+      accountId: 'bob',
     });
     return { items, commands };
   };
@@ -452,7 +453,7 @@ describe('connection menu', () => {
     expect(commands.removeConnection).toHaveBeenCalledWith('c1', { withSignatures: false });
   });
 
-  it('toggles Notify when EOL in one click, checked while on; not on a merged map', () => {
+  it('toggles the viewer\u2019s own Notify when EOL in one click; not on a merged map', () => {
     const notify = (items: MenuItem[]) =>
       items.find((i) => i.kind === 'check' && i.label === 'Notify when EOL') as
         Extract<MenuItem, { kind: 'check' }> | undefined;
@@ -460,7 +461,9 @@ describe('connection menu', () => {
     expect(notify(off.items)?.checked).toBe(false);
     pick(off.items, 'Notify when EOL');
     expect(off.commands.updateConnection.mock.calls).toEqual([['c1', { notifyEol: true }]]);
-    const on = menu('member', { notifyEol: true });
+    // Someone else's does not check it for the viewer; their own does.
+    expect(notify(menu('member', { notifyEolBy: ['mia'] }).items)?.checked).toBe(false);
+    const on = menu('member', { notifyEolBy: ['mia', 'bob'] });
     expect(notify(on.items)?.checked).toBe(true);
     pick(on.items, 'Notify when EOL');
     expect(on.commands.updateConnection.mock.calls).toEqual([['c1', { notifyEol: false }]]);

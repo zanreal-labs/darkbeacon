@@ -261,6 +261,7 @@ export function MapCanvas({
   const demo = useProviders({ enabled: !readOnly }).data?.demo ?? false;
   const toast = useToast();
   const me = useMe({ enabled: !readOnly });
+  const myAccount = me.data?.account?.id ?? null;
   const {
     preferences,
     settled,
@@ -484,10 +485,11 @@ export function MapCanvas({
             targetName: name(c.target),
             traffic: traffic?.get(c.id),
             holes: holes.get(c.id),
+            notifyMe: !!myAccount && (c.notifyEolBy?.includes(myAccount) ?? false),
           },
         }));
     });
-  }, [state.connections, state.systems, universe, mapId, setEdges, traffic, highlight, holes]);
+  }, [state.connections, state.systems, universe, mapId, setEdges, traffic, highlight, holes, myAccount]);
 
   /** Rectangles of the given nodes (all when omitted), as React Flow measured them. */
   const rectsOf = useCallback(

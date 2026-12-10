@@ -1,7 +1,8 @@
 import { Inject, Logger, Module, type OnApplicationBootstrap, type OnModuleInit } from '@nestjs/common';
-import { HttpAdapterHost } from '@nestjs/core';
+import { HttpAdapterHost, ModuleRef } from '@nestjs/core';
 import type { FastifyInstance } from 'fastify';
 import {
+  hasMapRole,
   parseStream,
   type Clock,
   type DomainEvent,
@@ -35,6 +36,8 @@ import {
   SignatureUseCases,
   StructureUseCases,
   SystemUseCases,
+  eolNoticeText,
+  type EolNotice,
   type MapRepository,
   type MappingPorts,
   type UniverseCatalog,
@@ -54,7 +57,7 @@ import { KyselyCommentRepository, KyselyStructureRepository } from '../../adapte
 import { KyselyPilotDirectory } from '../../adapters/mapping/pilot-directory.js';
 import { KyselyPingRepository } from '../../adapters/mapping/kysely-pings.js';
 import { charactersOfAccount, KyselyMapFcRepository } from '../../adapters/notifications/kysely-map-fcs.js';
-import { MapFcs } from '@darkbeacon/notifications';
+import { Inbox, MapFcs } from '@darkbeacon/notifications';
 import { MappingMapOwnership } from '../../adapters/mapping/map-ownership.js';
 import { KyselyShareRepository } from '../../adapters/sharing/kysely-sharing.js';
 import { isEventOfType, LOCAL_INSTANCE } from '@darkbeacon/shared';
@@ -80,6 +83,52 @@ import { MapApiController } from './map-api.controller.js';
 import { CanvasController } from './canvas.controller.js';
 import { SweeperRuntime } from './sweeper.runtime.js';
 import { CHAIN_OVERLAY, MAP_OWNERSHIP, MAP_REPOSITORY, MAPPING_PORTS } from './mapping.tokens.js';
+
+const eolLogger = new Logger('EolNotices');
+
+/**
+ * Notify when EOL is personal: each account that set it on the connection gets the change in its
+ * own bell (and a Discord direct message with Discord linked, through `notification.raised`),
+ * while it may still see the map. No channel ever gets it.
+ */
+async function tellEol(
+  notices: EolNotice[],
+  deps: { universe: UniverseCatalog; access: MapAccess; modules: ModuleRef },
+): Promise<void> {
+  let inbox: Inbox;
+  try {
+    inbox = deps.modules.get(Inbox, { strict: false });
+  } catch {
+    return;
+  }
+  const name = (id: number) => deps.universe.getSystem(id)?.name ?? String(id);
+  for (const notice of notices) {
+    try {
+      const role = await deps.access.roleOf(
+        { kind: 'account', id: notice.accountId, instanceRole: 'user' },
+        notice.mapId,
+      );
+      if (!hasMapRole(role, 'viewer')) continue;
+      const { title, body } = eolNoticeText(notice, name);
+      await inbox.raise({
+        mapId: notice.mapId,
+        kind: 'eol',
+        severity: 'warning',
+        title,
+        body,
+        url: null,
+        author: null,
+        solarSystemId: notice.target,
+        accountId: notice.accountId,
+        data: { connectionId: notice.connectionId, what: notice.what },
+      });
+    } catch (error) {
+      eolLogger.warn(
+        `could not tell ${notice.accountId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+}
 
 const useCase = <T>(type: new (ports: MappingPorts) => T) => ({
   provide: type,
@@ -134,6 +183,7 @@ const useCase = <T>(type: new (ports: MappingPorts) => T) => ({
         accounts: AccountService,
         settings: InstanceSettingsService,
         rules: AccessRules,
+        modules: ModuleRef,
       ): MappingPorts => ({
         maps,
         systems: new KyselySystemRepository(database),
@@ -161,6 +211,7 @@ const useCase = <T>(type: new (ports: MappingPorts) => T) => ({
           clock,
           charactersOf: charactersOfAccount(database),
         }),
+        eolNotices: (notices) => tellEol(notices, { universe, access, modules }),
       }),
       inject: [
         Database,
@@ -175,6 +226,7 @@ const useCase = <T>(type: new (ports: MappingPorts) => T) => ({
         AccountService,
         InstanceSettingsService,
         AccessRules,
+        ModuleRef,
       ],
     },
     MergedWriteRouter,

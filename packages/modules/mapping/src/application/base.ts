@@ -14,6 +14,7 @@ import {
   type UnitOfWork,
 } from '@darkbeacon/core';
 import { layoutRepairs, type EventPayloads, type EventType } from '@darkbeacon/shared';
+import { eolNotices, type EolNotice } from '../domain/eol-notices.js';
 import type { MapSystem } from '../domain/map.js';
 import type {
   AuthorDirectory,
@@ -68,6 +69,12 @@ export interface MappingPorts {
   pingAuthors?: PingAuthorDirectory;
   /** True for an FC of the map, who may ping it whatever their role; absent: nobody is. */
   pingFcs?: { isFc(actor: Actor, mapId: string): Promise<boolean> };
+  /**
+   * Tells each account that set a connection to notify when EOL that it turned end of life or
+   * critical mass (bell, Discord direct message); called once the change is written. Absent:
+   * nobody is told.
+   */
+  eolNotices?(notices: EolNotice[]): Promise<void>;
   access: MapAccess;
   events: EventLog;
   uow: UnitOfWork;
@@ -149,15 +156,24 @@ export abstract class MappingUseCases {
    * so state and events commit (or roll back) together. When systems or connections changed, the
    * map heals its layout in the same go (`healLayout`).
    */
-  protected write<T>(actor: Actor, mapId: string, work: (events: EventBatch) => Promise<T>): Promise<T> {
-    return this.ports.uow.transaction(async () => {
+  protected async write<T>(
+    actor: Actor,
+    mapId: string,
+    work: (events: EventBatch) => Promise<T>,
+  ): Promise<T> {
+    let notices: EolNotice[] = [];
+    const result = await this.ports.uow.transaction(async () => {
       const batch = new EventBatch(actor, mapId, this.ports.clock.now());
       const result = await work(batch);
       if (batch.events.some((e) => e.type.startsWith('system.') || e.type.startsWith('connection.')))
         await this.healLayout(batch, mapId);
       await this.ports.events.append(batch.events);
+      notices = eolNotices(batch.events);
       return result;
     });
+    // Once written: whoever asked hears a connection turned EOL (never for a change undone).
+    if (notices.length > 0) await this.ports.eolNotices?.(notices);
+    return result;
   }
 
   /**

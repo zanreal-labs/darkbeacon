@@ -395,45 +395,62 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect((await s.state()).status.lastSentAt).toBe(s.now());
   });
 
-  it('posts end of life and critical mass only for connections set to notify when EOL', async () => {
+  it('posts end of life to no channel: only who set it hears, by direct message', async () => {
     const s = await setup();
-    // No notification picks EOL any more: the connection decides, and its notes go to every one.
+    // Settings from before with every kind on, EOL too, and a channel of its own.
+    await s.legacy({ kinds: ALL, mentions: { strategic: NOBODY, peacetime: NOBODY } });
     expect((await s.add('603', ['eol'])).status).toBe(400);
-    expect((await s.add('601', ['kills'])).status).toBe(200);
-    expect((await s.add('602', ['danger'])).status).toBe(200);
     await s.emit('connection.added', connection('c1', 31000001, 31000002));
-    await s.emit('connection.added', connection('c2', 31000001, 30002537, { notifyEol: true }));
-    expect((await s.state()).status.pending).toBe(0);
+    const before = (await s.state()).status.pending;
 
-    // Not flagged: nothing, whatever happens to it.
-    await s.emit('connection.updated', connection('c1', 31000001, 31000002, { timeStatus: 'eol' }));
+    // Flagged by two pilots, marked EOL, then critical: no channel gets either.
+    const flagged = { notifyEolBy: ['pilot', 'alt'] };
     await s.emit(
       'connection.updated',
-      connection('c1', 31000001, 31000002, { timeStatus: 'eol', massStatus: 'critical' }),
+      connection('c1', 31000001, 31000002, { ...flagged, timeStatus: 'eol' }),
     );
-    expect((await s.state()).status.pending).toBe(0);
-
-    // Flagged: its end of life, then its critical mass, once for each channel.
-    const eol = { timeStatus: 'eol', notifyEol: true } as const;
-    await s.emit('connection.updated', connection('c2', 31000001, 30002537, eol));
-    expect((await s.state()).status.pending).toBe(2);
     await s.emit(
       'connection.updated',
-      connection('c2', 31000001, 30002537, { ...eol, massStatus: 'critical' }),
+      connection('c1', 31000001, 31000002, { ...flagged, timeStatus: 'eol', massStatus: 'critical' }),
     );
-    expect((await s.state()).status.pending).toBe(4);
+    expect((await s.state()).status.pending).toBe(before);
 
-    // Turning it on for a hole already EOL says nothing; only the change to EOL is told.
-    await s.emit(
-      'connection.updated',
-      connection('c1', 31000001, 31000002, { ...eol, massStatus: 'critical' }),
-    );
-    expect((await s.state()).status.pending).toBe(4);
-
+    // The bell tells each of them (notification.raised, kind eol, theirs alone).
+    let n = 0;
+    const eolNotice = (accountId: string) => ({
+      id: `eol${++n}`,
+      mapId: 'm1',
+      kind: 'eol',
+      severity: 'warning',
+      title: 'End of life: J100001 ↔ J100002',
+      body: 'Less than 4 hours left.',
+      url: null,
+      author: null,
+      solarSystemId: 31000002,
+      accountId,
+      data: { connectionId: 'c1', what: 'eol' },
+      createdAt: s.now(),
+    });
+    // Discord linked: one direct message, nothing in any channel.
+    await s.emit('notification.raised', eolNotice('pilot'));
+    // Not linked: the bell only, nothing for Discord.
+    await s.emit('notification.raised', eolNotice('alt'));
     s.advance(10_000);
     await s.app.flush();
-    expect(s.botPosts).toHaveLength(2);
-    expect((await s.state()).status.pending).toBe(0);
+    expect(s.posts).toHaveLength(before > 0 ? 1 : 0);
+    expect(JSON.stringify(s.posts)).not.toContain('End of life');
+    expect(s.botPosts).toHaveLength(0);
+    expect(s.dms).toHaveLength(1);
+    expect(s.dms[0]!.userId).toBe('777000111');
+    expect((s.dms[0]!.body.embeds as Array<Record<string, unknown>>)[0]).toMatchObject({
+      title: 'End of life: J100001 ↔ J100002',
+      description: expect.stringContaining('Less than 4 hours left.'),
+    });
+    // The same notice read again is not sent twice.
+    await s.emit('notification.raised', { ...eolNotice('pilot'), id: 'eol1' });
+    s.advance(10_000);
+    await s.app.flush();
+    expect(s.dms).toHaveLength(1);
   });
 
   it('turns map events into batched embeds, with mentions only for pings', async () => {
@@ -447,9 +464,8 @@ describeEachDialect('discord-notify plugin', (t) => {
     expect((await s.state()).status.pending).toBe(0);
 
     await s.emit('connection.added', connection('c2', 31000001, 30002537));
-    const eol = { timeStatus: 'eol', notifyEol: true } as const;
-    await s.emit('connection.updated', connection('c2', 31000001, 30002537, eol));
-    // The same state again says nothing new.
+    // End of life goes to no channel, even flagged (its own test).
+    const eol = { timeStatus: 'eol' as const, notifyEolBy: ['pilot'] };
     await s.emit('connection.updated', connection('c2', 31000001, 30002537, eol));
     await s.emit('character.jumped', { characterId: 2112000001, from: 30000142, to: 31000002 });
     // Moving inside the chain is not an arrival.
@@ -460,7 +476,7 @@ describeEachDialect('discord-notify plugin', (t) => {
       { id: 'p', solarSystemId: 31000001, message: 'old', createdBy: 'a', createdAt: 0 },
       0,
     );
-    expect((await s.state()).status.pending).toBe(3);
+    expect((await s.state()).status.pending).toBe(2);
 
     // Inside the batch window nothing goes out; after it, one message with every embed.
     await s.app.flush();
@@ -469,13 +485,12 @@ describeEachDialect('discord-notify plugin', (t) => {
     await s.app.flush();
     expect(s.posts).toHaveLength(1);
     const [post] = s.posts;
-    // End of life is urgent but no ping: it mentions nobody.
+    // No ping in it: it mentions nobody.
     expect(post).toMatchObject({ username: 'Darkbeacon', allowed_mentions: { parse: [] } });
     expect(post).not.toHaveProperty('content');
     // Without a way home known yet, a new exit is told as a new connection.
     expect((post!.embeds as Array<{ title: string; url: string }>).map((e) => e.title)).toEqual([
       'New exit to Amamake',
-      'End of life: J100001 (Home) ↔ Amamake',
       'Ayla Vex entered the chain',
     ]);
     expect((post!.embeds as Array<{ url: string }>)[0]!.url).toBe(
