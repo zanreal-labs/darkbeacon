@@ -10,6 +10,8 @@ A map admin can open a map to anyone with a link: read-only, no sign-in, live. U
 - The token is 32 random characters (about 190 bits), so links cannot be guessed. An optional readable
   name (`/p/home-chain`) works as well, as long as it is set; it is as public as the token, so pick one
   only for maps meant to be found.
+  Names are first come, first served, and no map gets another map's address as its name (its own is
+  fine), so a public page never shows up under someone else's map.
 - **New link…** makes a new token; the old link stops working at once and open pages lose their live
   updates. Switching the link off does the same; switching it on again brings the same token back.
 - Instance admins can switch public maps off for the whole instance (**Admin → Instance**): every link

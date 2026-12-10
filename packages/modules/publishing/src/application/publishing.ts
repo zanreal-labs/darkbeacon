@@ -31,6 +31,7 @@ import {
 } from '../domain/link.js';
 import type {
   PublicLinkRepository,
+  MapAddresses,
   MapSnapshotReader,
   LinkSecrets,
   PublishingPolicy,
@@ -38,6 +39,7 @@ import type {
 
 export interface MapPublishingDeps {
   shares: PublicLinkRepository;
+  maps: MapAddresses;
   access: MapAccess;
   policy: PublishingPolicy;
   secrets: LinkSecrets;
@@ -93,8 +95,12 @@ export class MapPublishing {
       };
       if (next.enabled && !next.token) next.token = this.deps.secrets.random(LINK_TOKEN_LENGTH);
       if (next.slug && next.slug !== current.slug) {
+        // Another map's public name, or another map's own address: /p/<address> would show this
+        // map under the other one's name.
         const taken = await this.deps.shares.findBySlug(next.slug);
-        if (taken && taken.mapId !== mapId) throw new ConflictError('That public name is taken');
+        const owner = await this.deps.maps.mapIdBySlug(next.slug);
+        if ((taken && taken.mapId !== mapId) || (owner !== null && owner !== mapId))
+          throw new ConflictError('That public name is taken');
       }
       return this.save(actor!, current, next, false);
     });

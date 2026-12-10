@@ -171,6 +171,37 @@ describeEachDialect('public maps', (t) => {
     ).toBe(403);
   });
 
+  it('gives no map a public name that is another map’s address', async () => {
+    const alice = await signIn('alice');
+    const bob = await signIn('bob');
+    const { m, map } = await chain(alice);
+    const theirs = await bob.json<MapDto>('/api/maps', { method: 'POST', json: { name: 'Bob chain' } });
+    const gone = await bob.json<MapDto>('/api/maps', { method: 'POST', json: { name: 'Old chain' } });
+    expect((await bob.request(`/api/maps/${gone.id}`, { method: 'DELETE' })).status).toBeLessThan(300);
+
+    for (const slug of [theirs.slug, gone.slug]) {
+      const squat = await alice.request(`${m}/public-link`, {
+        method: 'PATCH',
+        json: { enabled: true, slug },
+      });
+      expect(squat.status).toBe(409);
+      expect((await view(slug!)).status).toBe(404);
+    }
+    // The map's own address is its natural public name.
+    const own = await alice.json<PublicLinkDto>(`${m}/public-link`, {
+      method: 'PATCH',
+      json: { enabled: true, slug: map.slug },
+    });
+    expect(own.slug).toBe(map.slug);
+    expect((await view(map.slug!)).status).toBe(200);
+    // And the other map can still take its own.
+    await bob.json(`/api/maps/${theirs.id}/public-link`, {
+      method: 'PATCH',
+      json: { enabled: true, slug: theirs.slug },
+    });
+    expect((await view(theirs.slug!)).status).toBe(200);
+  });
+
   it('streams live changes to anonymous viewers, cut down to what the link shares', async () => {
     const alice = await signIn('alice');
     const { m } = await chain(alice);
