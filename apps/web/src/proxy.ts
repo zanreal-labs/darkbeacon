@@ -91,6 +91,20 @@ async function land(
   return response;
 }
 
+/**
+ * A navigation from a page of this site. The browser says so in `Sec-Fetch-Site` (a redirect chain
+ * that passed through another site is `cross-site`; a typed address or a bookmark is `none`).
+ * Without fetch metadata (plain HTTP to a host other than localhost, older browsers) the Referer
+ * must name this host.
+ */
+function fromThisSite(request: NextRequest): boolean {
+  const site = request.headers.get('sec-fetch-site');
+  if (site !== null) return site === 'same-origin';
+  const referer = request.headers.get('referer');
+  if (!referer || !URL.canParse(referer)) return false;
+  return new URL(referer).host === (request.headers.get('host') ?? request.nextUrl.host);
+}
+
 /** Clients that are not someone browsing: crawlers, link previews, scripts, scanners. */
 const NOT_A_BROWSER =
   /bot|crawl|spider|slurp|preview|scan|curl|wget|python|httpclient|okhttp|go-http|java\/|axios|^node$/i;
@@ -147,7 +161,9 @@ async function demoSignIn(request: NextRequest): Promise<string[] | null> {
  * is still valid is checked where the page reads the account; this only looks at the cookie.
  *
  * `/login` sends a visit with a session on to `next`; `/login?reset=1` drops a session cookie the
- * API no longer knows first, then continues to `next`. `/m/<slug>/settings` goes to the map with
+ * API no longer knows first, then continues to `next`, but only when a page of this site asked
+ * (the app's own redirect, the support page's link): a link or a redirect from another site could
+ * otherwise sign anyone out. Asked from elsewhere, the sign-in page shows and the cookie stays. `/m/<slug>/settings` goes to the map with
  * its settings dialog open (`?settings=`, the old `?tab=` kept as the section).
  */
 export async function proxy(request: NextRequest): Promise<NextResponse> {
@@ -164,6 +180,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   if (pathname === '/login') {
     const next = safeNext(searchParams.get('next'));
     if (searchParams.has('reset')) {
+      // Not from this site: the sign-in page itself, never a redirect (a stale cookie cannot loop).
+      if (!fromThisSite(request)) return NextResponse.next();
       const response = redirectTo(request, next);
       for (const name of SESSION_COOKIES) dropSessionCookie(response, name);
       return response;
