@@ -10,6 +10,8 @@ onlyBuiltDependencies:
   - better-sqlite3
 
 overrides:
+  # GHSA-37g9-w4hg-h9qr (ping flood): @nestjs/platform-ws pins an older ws, and it serves /ws.
+  '@nestjs/platform-ws>ws': ^8.23.2
   next: 16.5.1
   react: ^19.3.1
   react-dom: ^19.3.1
