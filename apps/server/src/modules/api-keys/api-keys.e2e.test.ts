@@ -1,3 +1,4 @@
+import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -302,7 +303,12 @@ describeEachDialect('API keys over HTTP and WebSocket', (t) => {
           'access-control-request-headers': 'authorization',
         },
       });
-    expect((await preflight('https://tools.example.com')).status).toBe(403);
+    // Deny by default: a refused preflight answers at once and grants nothing.
+    for (const origin of ['https://tools.example.com', 'null', 'https://dbk.test', 'http://sub.dbk.test']) {
+      const refused = await preflight(origin);
+      expect(refused.status, origin).toBe(403);
+      expect(refused.headers.get('access-control-allow-origin'), origin).toBeNull();
+    }
     await alice.json('/api/admin/settings', {
       method: 'PATCH',
       json: { apiCorsOrigins: ['https://tools.example.com'] },
@@ -312,6 +318,9 @@ describeEachDialect('API keys over HTTP and WebSocket', (t) => {
     expect(ok.headers.get('access-control-allow-origin')).toBe('https://tools.example.com');
     expect(ok.headers.get('access-control-allow-credentials')).toBeNull();
     expect(ok.headers.get('access-control-allow-headers')).toContain('authorization');
+    expect(ok.headers.get('vary')).toContain('Origin');
+    // Allowing one origin opens nothing else.
+    expect((await preflight('https://evil.example')).status).toBe(403);
 
     // A cross-origin request with the session cookie is anonymous: cookies never count there.
     const crossSite = await fetch(`http://${base}/api/accounts/me`, {
@@ -322,6 +331,33 @@ describeEachDialect('API keys over HTTP and WebSocket', (t) => {
       headers: { cookie: alice.cookieHeader, origin: 'http://dbk.test' },
     });
     expect(sameSite.status).toBe(200);
+    // Only the public origin counts: not the public host on another scheme, nor the host the
+    // request happened to be sent to.
+    for (const origin of ['https://dbk.test', `https://${base}`, `http://${base}`]) {
+      const other = await fetch(`http://${base}/api/accounts/me`, {
+        headers: { cookie: alice.cookieHeader, origin },
+      });
+      expect(other.status, origin).toBe(401);
+    }
+    // A page whose Origin matches the Host it sent (DNS rebinding) is still a foreign page.
+    const [host, port] = base.split(':');
+    const rebound = await new Promise<number>((resolve, reject) =>
+      request(
+        {
+          host,
+          port: Number(port),
+          path: '/api/accounts/me',
+          headers: { cookie: alice.cookieHeader, origin: 'http://evil.example', host: 'evil.example' },
+        },
+        (answer) => {
+          answer.resume();
+          resolve(answer.statusCode ?? 0);
+        },
+      )
+        .on('error', reject)
+        .end(),
+    );
+    expect(rebound).toBe(401);
   });
 
   it('implements exactly the routes of the contract, each documented with its scope', async () => {

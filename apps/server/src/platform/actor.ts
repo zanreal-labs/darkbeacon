@@ -108,14 +108,18 @@ export class ActorResolverRegistry {
 
 type GuardedRequest = FastifyRequest & { actor?: Actor | null; clientIp?: string | null };
 
-/** True when a browser sent the request from this instance's own pages (or a client sent no Origin). */
+/**
+ * True when a browser sent the request from this instance's own pages (or a client sent no
+ * Origin). The whole origin must be the public one, scheme and port included: the same host over
+ * plain http is another origin, and the Host header proves nothing (the client chooses it, as a
+ * DNS-rebound page does).
+ */
 export function sameOrigin(headers: RequestLike['headers'], publicOrigin: string): boolean {
   const origin = headers.origin;
   if (origin === undefined) return true;
   const value = Array.isArray(origin) ? origin[0] : origin;
-  if (value === publicOrigin) return true;
   try {
-    return new URL(value!).host === headers.host;
+    return new URL(value!).origin === publicOrigin;
   } catch {
     return false;
   }

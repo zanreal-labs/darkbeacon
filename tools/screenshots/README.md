@@ -8,7 +8,9 @@ image, never on the host.
 # A demo instance and one without demo mode (for the sign-in page), on a private network.
 docker network create dbk-shots
 docker build -t darkbeacon:shots .
-docker run -d --rm --name dbk-demo --network dbk-shots -e DEMO_MODE=true -e ALLOW_DEMO_MODE=true darkbeacon:shots
+# Sessions count only from PUBLIC_URL's origin: the demo instance names the address it is opened at.
+docker run -d --rm --name dbk-demo --network dbk-shots -e DEMO_MODE=true -e ALLOW_DEMO_MODE=true \
+  -e PUBLIC_URL=http://dbk-demo:3000 darkbeacon:shots
 docker run -d --rm --name dbk-login --network dbk-shots \
   -e DISCORD_CLIENT_ID=0 -e DISCORD_CLIENT_SECRET=x -e EVE_CLIENT_ID=0 -e EVE_CLIENT_SECRET=x darkbeacon:shots
 # Without Discord, people sign in with EVE Online.

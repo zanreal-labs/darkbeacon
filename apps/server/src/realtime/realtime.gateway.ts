@@ -6,7 +6,7 @@ import type { WebSocket } from 'ws';
 import type { AppConfig } from '../config/config.js';
 import { asAdminReader } from '@darkbeacon/core';
 import { RESTORED_CLOSE_CODE } from '@darkbeacon/shared';
-import { ActorResolverRegistry } from '../platform/actor.js';
+import { ActorResolverRegistry, sameOrigin as sameRequestOrigin } from '../platform/actor.js';
 import { clientAddress } from '../platform/client-address.js';
 import { MaintenanceMode } from '../platform/maintenance.js';
 import { APP_CONFIG } from '../platform/tokens.js';
@@ -117,19 +117,12 @@ export class RealtimeGateway
 }
 
 /**
- * Browsers always send Origin on a WebSocket upgrade. It must be the instance's public origin
- * or the host the request was sent to (a reverse proxy or the dev server in front). Clients
- * without an Origin header are not browsers, so no cookie can be abused through them.
+ * Browsers always send Origin on a WebSocket upgrade. It must be the instance's public origin,
+ * as for HTTP (`sameOrigin` of the actor guard). Clients without an Origin header are not
+ * browsers, so no cookie can be abused through them.
  */
 export function sameOrigin(request: IncomingMessage, publicOrigin: string): boolean {
-  const origin = request.headers.origin;
-  if (origin === undefined) return true;
-  if (origin === publicOrigin) return true;
-  try {
-    return new URL(origin).host === request.headers.host;
-  } catch {
-    return false;
-  }
+  return sameRequestOrigin(request.headers, publicOrigin);
 }
 
 /**
