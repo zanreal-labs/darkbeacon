@@ -23,14 +23,14 @@ const query: OAuthAuthorizeQuery = {
 const assign = vi.fn();
 const realLocation = window.location;
 
-function renderConsent() {
+function renderConsent(kind: 'metadata' | 'registered' = 'metadata') {
   Object.defineProperty(window, 'location', { configurable: true, value: { ...realLocation, assign } });
   return renderWithProviders(
     <TooltipProvider>
       <OAuthConsent
         query={query}
         request={{
-          client: { id: query.client_id, name: 'Desk', kind: 'metadata', uri: 'https://desk.example' },
+          client: { id: query.client_id, name: 'Desk', kind, uri: 'https://desk.example' },
           redirectHost: 'desk.example',
           scopes: ['*:read', 'account:read'],
           resource: 'https://darkbeacon.test/mcp',
@@ -51,6 +51,19 @@ describe('OAuthConsent', () => {
     assign.mockReset();
   });
 
+  it('shows where the answer goes first, and marks a client that registered itself as not verified', () => {
+    const { unmount } = renderConsent('registered');
+    const where = screen.getByRole('list', { name: 'Where you go back to' });
+    expect(where.textContent).toContain('After you answer you go to');
+    expect(where.textContent).toContain('desk.example');
+    expect(screen.getByText('Not verified')).toBeTruthy();
+    unmount();
+    // A client known by its metadata document (its own URL) is not marked.
+    renderConsent('metadata');
+    expect(screen.getByRole('list', { name: 'Where you go back to' }).textContent).toContain('desk.example');
+    expect(screen.queryByText('Not verified')).toBeNull();
+  });
+
   it('allows the client on maps picked by name, read-only, and follows the answer', async () => {
     const bodies: OAuthAuthorizeDecision[] = [];
     server.use(
@@ -62,7 +75,7 @@ describe('OAuthConsent', () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     renderConsent();
     expect(screen.getByText('Desk wants to use Darkbeacon as you')).toBeTruthy();
-    expect(document.body.textContent).toContain('sent back to desk.example');
+    expect(document.body.textContent).toContain('After you answer you go todesk.example');
     expect(document.body.textContent).toContain('Read everything on all your maps');
 
     await user.click(screen.getByRole('radio', { name: /Only these maps/ }));

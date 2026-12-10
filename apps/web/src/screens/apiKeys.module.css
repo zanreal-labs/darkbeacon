@@ -101,6 +101,14 @@
   font-weight: 600;
 }
 
+/* The consent page's redirect host: the one thing to check before allowing. */
+.redirectHost {
+  font-family: var(--dbk-font-family-mono);
+  font-size: var(--dbk-font-size-large);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 /* A picked map with its role (service keys). */
 .grants {
   display: grid;

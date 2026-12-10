@@ -39,6 +39,7 @@ import {
   CODE_TTL_MS,
   DEFAULT_OAUTH_SCOPES,
   REFRESH_TTL_MS,
+  impersonatingClientName,
   narrowToMaps,
   parseScopeParam,
   redirectAllowed,
@@ -121,6 +122,12 @@ export class OAuthServer {
       );
     const bad = request.redirect_uris.find((u) => !validRedirectUri(u));
     if (bad) throw new OAuthProtocolError('invalid_redirect_uri', `Not an allowed redirect URI: ${bad}`);
+    // Anyone may register, so the name is whatever the client says: never this server's or its staff's.
+    if (impersonatingClientName(request.client_name ?? '', this.deps.publicUrl))
+      throw new OAuthProtocolError(
+        'invalid_client_metadata',
+        'client_name may not name Darkbeacon, this instance or its staff (official, admin, support)',
+      );
     const now = this.deps.clock.now();
     const client: OAuthClient = {
       id: `dbk_client_${this.deps.secrets.random(24)}`,
@@ -192,9 +199,16 @@ export class OAuthServer {
   async describe(actor: Actor | null, query: OAuthAuthorizeQuery): Promise<OAuthAuthorizeRequestDto> {
     this.sessionAccount(actor);
     const { client, scopes } = await this.checkRequest(query);
+    const redirectHost = new URL(query.redirect_uri).host;
     return {
-      client: { id: client.id, name: client.name, kind: client.kind, uri: client.uri },
-      redirectHost: new URL(query.redirect_uri).host,
+      client: {
+        id: client.id,
+        // A name kept from before names were checked, or a metadata document's, never shows as ours.
+        name: impersonatingClientName(client.name, this.deps.publicUrl) ? redirectHost : client.name,
+        kind: client.kind,
+        uri: client.uri,
+      },
+      redirectHost,
       scopes,
       resource: this.resource,
     };
