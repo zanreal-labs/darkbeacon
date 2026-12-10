@@ -68,6 +68,8 @@ export interface ChainMapInfo {
   instanceName: string | null;
   /** The map's Labels (WH1, WH2...), for showing merged ones by name; absent for none. */
   systemLabels?: ReadonlyArray<{ id: string; name: string }>;
+  /** In the trash (restorable); absent when it is not. Nothing is offered to it. */
+  deleted?: boolean;
 }
 
 /** Finds sources by origin. Only `local` origins exist today; remote instances plug in here later. */
