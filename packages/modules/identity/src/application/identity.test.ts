@@ -147,6 +147,12 @@ describe('rules', () => {
     const support = `/support?kind=ticket&origin=${encodeURIComponent('https://map.example.com')}`;
     expect(safeReturnTo(support)).toBe(support);
     expect(safeReturnTo('//evil.test/support')).toBe('/');
+    // Dot segments that normalise into a protocol-relative `//host`.
+    expect(safeReturnTo('/.//evil.test')).toBe('/');
+    expect(safeReturnTo('/..//evil.test')).toBe('/');
+    expect(safeReturnTo('/x/..//evil.test?y=1#z')).toBe('/');
+    expect(safeReturnTo('/%2e//evil.test')).toBe('/');
+    expect(safeReturnTo('/x/.//y')).toBe('/x//y');
   });
 });
 

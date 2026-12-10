@@ -183,6 +183,23 @@ describeEachDialect('identity and access over HTTP', (t) => {
     expect((await alice.request('/api/accounts/me')).status).toBe(401);
   });
 
+  it('never sends a sign-in or a character link to another site', async () => {
+    const pilot = { id: 2112000009, name: 'Return Pilot', owner: 'h9', corporationId: 98000009 };
+    for (const returnTo of ['/.//evil.example', '/..//evil.example/x?y=1', '/%2e//evil.example']) {
+      const target = encodeURIComponent(returnTo);
+      const alice = browser();
+      const signedIn = await alice.oauth(`/api/auth/discord/login?returnTo=${target}`, (challenge) =>
+        network.approveDiscord(discordUser('1009', 'alice'), challenge),
+      );
+      expect(signedIn).toBe('/');
+      expect(alice.cookies.has('dbk_session')).toBe(true);
+      const linked = await alice.oauth(`/api/auth/eve/login?returnTo=${target}`, (challenge) =>
+        network.approveEve(pilot, challenge),
+      );
+      expect(linked).toBe('/');
+    }
+  });
+
   it('keeps a session from the cookie name used before the rename', async () => {
     const alice = browser();
     await alice.oauth('/api/auth/discord/login', (challenge) =>
