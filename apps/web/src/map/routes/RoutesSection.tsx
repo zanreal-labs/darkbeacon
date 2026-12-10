@@ -27,6 +27,7 @@ import {
   Select,
   SearchPicker,
   type PickerOption,
+  usePhone,
   useToast,
 } from '../../ui';
 import { hubMenu, stationsMenu, waypointMenu } from '../menus/routes';
@@ -132,6 +133,8 @@ export function RoutesWidget(props: Props) {
     alerts: watches.data?.watches.length ?? 0,
   };
   const canAdd = tab === 'personal' || (tab === 'map' && can.edit);
+  // On a phone the tabs are the app's segmented control as it is, across the sheet.
+  const phone = usePhone();
   useEffect(() => {
     track('panel_opened', { panel: 'routes' });
   }, []);
@@ -141,7 +144,7 @@ export function RoutesWidget(props: Props) {
       title="Routes"
       tabs={
         <Segmented
-          className={styles.tabs}
+          className={phone ? styles.tabsFill : styles.tabs}
           aria-label="Routes to"
           value={tab}
           onValueChange={(v) => setTab(v as Tab)}

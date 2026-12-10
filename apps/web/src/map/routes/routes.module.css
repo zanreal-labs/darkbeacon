@@ -23,6 +23,20 @@
   white-space: nowrap;
 }
 
+/*
+ * On a phone, in the sheet: the segmented control as everywhere else (its padding, surface and the
+ * sheet's 44 px), only spread across the sheet, each tab the same room around its label. Tabs that
+ * do not fit scroll sideways in the sheet's tab row.
+ */
+.tabsFill {
+  display: flex;
+  min-width: 100%;
+}
+
+.tabsFill > * {
+  flex: 1 0 auto;
+}
+
 .tabCount {
   color: var(--dbk-color-text-subtle);
   font-variant-numeric: tabular-nums;
