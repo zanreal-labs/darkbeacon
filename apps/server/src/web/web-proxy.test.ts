@@ -1,11 +1,13 @@
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { connect, type AddressInfo, type Socket } from 'node:net';
+import type { Duplex } from 'node:stream';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { describeEachDialect } from '@darkbeacon/db/testing';
 import WebSocket, { WebSocketServer } from 'ws';
 import { createApp } from '../app.js';
 import { parseEnv } from '../config/config.js';
+import { forwardUpgrade } from './web-proxy.js';
 
 /** A stand-in for the Next.js server: records what reached it and streams on request. */
 function fakeWebServer() {
@@ -29,10 +31,13 @@ function fakeWebServer() {
       res.end(`page ${req.url}`);
     });
   });
+  const upgrades: string[] = [];
+  server.on('upgrade', (req: { url?: string }) => upgrades.push(req.url ?? ''));
   const sockets = new WebSocketServer({ server, path: '/_next/webpack-hmr' });
   sockets.on('connection', (socket) => socket.on('message', (data) => socket.send(`echo ${String(data)}`)));
   return {
     seen,
+    upgrades,
     release: () => release(),
     listen: () =>
       new Promise<string>((resolve) =>
@@ -47,6 +52,34 @@ function fakeWebServer() {
         server.close(() => resolve());
       }),
   };
+}
+
+/** Sends a WebSocket upgrade by hand and reads until the server closes the socket (or 3 s pass). */
+function rawUpgrade(
+  base: string,
+  method: string,
+  path: string,
+): Promise<{ answer: string; closed: boolean }> {
+  const [host, port] = base.split(':');
+  return new Promise((resolve) => {
+    const socket = connect(Number(port), host);
+    let answer = '';
+    const timer = setTimeout(() => {
+      resolve({ answer, closed: false });
+      socket.destroy();
+    }, 3_000);
+    socket.setEncoding('utf8');
+    socket.on('data', (chunk: string) => (answer += chunk));
+    socket.on('error', () => {});
+    socket.on('close', () => {
+      clearTimeout(timer);
+      resolve({ answer, closed: true });
+    });
+    socket.write(
+      `${method} ${path} HTTP/1.1\r\nhost: ${base}\r\nconnection: Upgrade\r\nupgrade: websocket\r\n` +
+        'sec-websocket-version: 13\r\nsec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
+    );
+  });
 }
 
 describeEachDialect('web proxy', (t) => {
@@ -143,6 +176,22 @@ describeEachDialect('web proxy', (t) => {
     realtime.close();
   });
 
+  it('refuses at once an upgrade on any other path, whatever its method', async () => {
+    // Node hands every request carrying Upgrade to the upgrade listener, never to Fastify.
+    for (const [method, path] of [
+      ['GET', '/x'],
+      ['GET', '/'],
+      ['OPTIONS', '/api/health'],
+      ['GET', '/api/health'],
+      ['GET', '/mcp'],
+    ] as const) {
+      const { answer, closed } = await rawUpgrade(base, method, path);
+      expect(answer, `${method} ${path}`).toMatch(/^HTTP\/1\.1 404 /);
+      expect(closed, `${method} ${path}`).toBe(true);
+    }
+    expect(web.upgrades).toEqual([]);
+  });
+
   it('shows a starting page and fails health while the web server is down', async () => {
     await web.close();
     const page = await fetch(`http://${base}/`);
@@ -152,5 +201,73 @@ describeEachDialect('web proxy', (t) => {
     const health = await fetch(`http://${base}/api/health`);
     expect(health.status).toBe(503);
     expect(await health.json()).toMatchObject({ error: { code: 'unavailable' } });
+  });
+});
+
+describe('forwardUpgrade', () => {
+  const cleanup: (() => void)[] = [];
+  afterEach(() => {
+    for (const close of cleanup.splice(0)) close();
+  });
+
+  const listen = (server: Server) =>
+    new Promise<string>((resolve) =>
+      server.listen(0, '127.0.0.1', () => resolve(`127.0.0.1:${(server.address() as AddressInfo).port}`)),
+    );
+
+  /** A web server that takes upgrades and never answers them. */
+  const silentWebServer = async () => {
+    const held: Socket[] = [];
+    const ended = new Set<Socket>();
+    const server = createServer();
+    server.on('upgrade', (_req, socket: Socket) => {
+      held.push(socket);
+      socket.on('error', () => {});
+      socket.on('end', () => ended.add(socket));
+      socket.on('close', () => ended.add(socket));
+    });
+    const address = await listen(server);
+    cleanup.push(() => {
+      for (const socket of held) socket.destroy();
+      server.close();
+    });
+    return { held, ended, origin: `http://${address}` };
+  };
+
+  const front = async (origin: string, answerMs?: number) => {
+    const server = createServer();
+    server.on('upgrade', (req, socket: Duplex, head: Buffer) =>
+      forwardUpgrade(req, socket, head, { origin }, answerMs),
+    );
+    const address = await listen(server);
+    cleanup.push(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    return address;
+  };
+
+  it('closes the socket to the web server when the client goes away', async () => {
+    const web = await silentWebServer();
+    const base = await front(web.origin);
+    const [host, port] = base.split(':');
+    const client = connect(Number(port), host);
+    client.on('error', () => {});
+    client.write(
+      `GET /_next/hmr HTTP/1.1\r\nhost: ${base}\r\nconnection: Upgrade\r\nupgrade: websocket\r\n` +
+        'sec-websocket-version: 13\r\nsec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
+    );
+    await vi.waitFor(() => expect(web.held).toHaveLength(1));
+    client.destroy();
+    await vi.waitFor(() => expect(web.ended.has(web.held[0]!)).toBe(true), { timeout: 2_000 });
+  });
+
+  it('closes both sockets when the web server does not answer in time', async () => {
+    const web = await silentWebServer();
+    const base = await front(web.origin, 200);
+    const { answer, closed } = await rawUpgrade(base, 'GET', '/_next/hmr');
+    expect(closed).toBe(true);
+    expect(answer).toBe('');
+    await vi.waitFor(() => expect(web.ended.has(web.held[0]!)).toBe(true), { timeout: 2_000 });
   });
 });

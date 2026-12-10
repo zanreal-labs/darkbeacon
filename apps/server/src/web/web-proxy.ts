@@ -32,6 +32,18 @@ export function isRealtimePath(url: string): boolean {
   return url === '/ws' || url.startsWith('/ws?');
 }
 
+/**
+ * The dev server's hot reload socket (`/_next/hmr`, `/_next/webpack-hmr` before Next 16): the
+ * only upgrade the web server answers. Pages never upgrade.
+ */
+export function isHotReloadPath(url: string): boolean {
+  const path = url.split('?')[0]!;
+  return path === '/_next/hmr' || path === '/_next/webpack-hmr';
+}
+
+/** How long the web server has to answer an upgrade before both sockets are closed. */
+export const UPGRADE_ANSWER_MS = 10_000;
+
 /** Headers that describe one connection and must not be passed on (RFC 9110 7.6.1). */
 const HOP_BY_HOP = [
   'connection',
@@ -127,6 +139,7 @@ export function forwardUpgrade(
   socket: Duplex,
   head: Buffer,
   upstream: WebUpstream,
+  answerMs: number = UPGRADE_ANSWER_MS,
 ): void {
   const target = new URL(upstream.origin);
   const outgoing = httpRequest({
@@ -136,20 +149,44 @@ export function forwardUpgrade(
     path: req.url,
     headers: forwardedHeaders(req, true),
   });
-  socket.on('error', () => outgoing.destroy());
+  // A detached socket has no server timeouts: an upgrade the web server never answers, or a
+  // client that goes away, must not keep a socket open on either side.
+  const timer = setTimeout(() => {
+    outgoing.destroy();
+    socket.destroy();
+  }, answerMs);
+  timer.unref();
+  const giveUp = () => {
+    clearTimeout(timer);
+    outgoing.destroy();
+    socket.destroy();
+  };
+  // Until the web server answers, a client has nothing to send. Reading anyway is what notices
+  // one that goes away: a detached socket is paused and half-open, so it would never close.
+  const discard = () => {};
+  socket.on('data', discard);
+  socket.on('end', giveUp);
+  socket.on('error', giveUp);
+  socket.on('close', giveUp);
   outgoing.on('error', () => socket.destroy());
   outgoing.on('response', (answer) => {
+    clearTimeout(timer);
     // Refused upgrade: pass the status on and close.
     socket.end(`HTTP/1.1 ${answer.statusCode} ${answer.statusMessage}\r\nconnection: close\r\n\r\n`);
     answer.resume();
   });
   outgoing.on('upgrade', (answer, upstreamSocket, upstreamHead) => {
+    clearTimeout(timer);
+    socket.off('data', discard);
+    socket.off('end', giveUp);
     const lines = [`HTTP/1.1 101 ${answer.statusMessage ?? 'Switching Protocols'}`];
     for (let i = 0; i < answer.rawHeaders.length; i += 2)
       lines.push(`${answer.rawHeaders[i]}: ${answer.rawHeaders[i + 1]}`);
     socket.write(`${lines.join('\r\n')}\r\n\r\n`);
     if (upstreamHead.length > 0) socket.write(upstreamHead);
     upstreamSocket.on('error', () => socket.destroy());
+    upstreamSocket.on('close', () => socket.destroy());
+    socket.on('close', () => upstreamSocket.destroy());
     upstreamSocket.pipe(socket).pipe(upstreamSocket);
   });
   if (head.length > 0) outgoing.write(head);
@@ -181,9 +218,19 @@ export function installWebProxy(
     });
 }
 
+/** Answers an upgrade nobody takes and closes the socket (it has left the HTTP server). */
+function refuseUpgrade(socket: Duplex): void {
+  socket.on('error', () => socket.destroy());
+  socket.end('HTTP/1.1 404 Not Found\r\nconnection: close\r\ncontent-length: 0\r\n\r\n', () =>
+    socket.destroy(),
+  );
+}
+
 /**
  * The gateway's upgrade listener closes every socket that is not `/ws`; this puts a router in
- * front of it so other upgrades reach the web server.
+ * front of it so the dev server's hot reload reaches the web server. Node hands every request
+ * with `Upgrade` here, whatever its method or path, so any other one is refused at once: it
+ * would otherwise wait forever on a web server that does not upgrade pages.
  */
 export function installUpgradeRouting(server: Server, upstream: WebUpstream | null): void {
   if (!upstream) return;
@@ -194,8 +241,9 @@ export function installUpgradeRouting(server: Server, upstream: WebUpstream | nu
   ) => void)[];
   server.removeAllListeners('upgrade');
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
-    if (isRealtimePath(req.url ?? '/'))
-      for (const listener of gateway) listener.call(server, req, socket, head);
-    else forwardUpgrade(req, socket, head, upstream);
+    const url = req.url ?? '/';
+    if (isRealtimePath(url)) for (const listener of gateway) listener.call(server, req, socket, head);
+    else if (isHotReloadPath(url)) forwardUpgrade(req, socket, head, upstream);
+    else refuseUpgrade(socket);
   });
 }
