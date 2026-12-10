@@ -124,6 +124,30 @@ describe('contrast', () => {
   );
 
   it.each(builtInThemes.map((t) => [t.name, t] as const))(
+    'makes the pilot count the loudest small thing on a node, on every tint (%s)',
+    (_, theme) => {
+      const t = (name: TokenName) => theme.tokens[name];
+      const plain = t('node-bg');
+      const backgrounds = [
+        plain,
+        ...(['home', 'friendly', 'empty', 'occupied', 'warning', 'hostile', 'target'] as const).map((s) =>
+          mixHex(t(`status-${s}`), plain, Number.parseFloat(t('node-tint')) / 100),
+        ),
+        ...STANDINGS.map((s) =>
+          mixHex(t(`standing-${s}`), plain, Number.parseFloat(t('node-tint-standing')) / 100),
+        ),
+      ].flatMap((bg) => [bg, mixHex(t('node-text'), bg, 0.06)]);
+      // The count on its chip: the node's background on the node's text colour (SystemNode.module.css).
+      expect(contrastRatio(t('node-bg'), t('node-text'))).toBeGreaterThanOrEqual(7);
+      for (const bg of backgrounds) {
+        // The chip against the node around it, louder than the corner marks.
+        expect(contrastRatio(t('node-text'), bg), bg).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(t('node-text'), bg), bg).toBeGreaterThan(contrastRatio(t('node-icon'), bg));
+      }
+    },
+  );
+
+  it.each(builtInThemes.map((t) => [t.name, t] as const))(
     'reads the kills tag and the filled Home tag, and sets the kills tag off the canvas (%s)',
     (_, theme) => {
       const t = (name: TokenName) => theme.tokens[name];

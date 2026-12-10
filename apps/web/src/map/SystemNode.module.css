@@ -104,24 +104,36 @@
   white-space: nowrap;
 }
 
+/*
+ * How many of ours are here: the loudest small thing on the node, a chip filled in the node's text
+ * colour with the node's background as its text (7:1 and up on every tint, contrast test). Where I
+ * am, the same chip in a ring of my pilots' colour, so the count reads the same on every tint.
+ */
 .pilots {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: 3px;
-  color: var(--dbk-node-icon);
+  height: 18px;
+  padding: 0 6px 0 5px;
+  border-radius: 9px;
+  background: var(--dbk-node-text);
+  color: var(--dbk-node-bg);
   font-size: var(--map-text-secondary, 13px);
-  font-weight: 700;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 
 .pilots svg {
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.5;
 }
 
 .pilots[data-mine] {
-  color: var(--dbk-node-pilots-mine);
+  outline: 2px solid var(--dbk-node-pilots-mine);
+  outline-offset: 1px;
 }
 
 .line {
@@ -148,7 +160,8 @@
   display: inline-flex;
   flex: none;
   justify-content: flex-end;
-  min-width: calc(13px + 3px + 2ch);
+  /* The chip's padding, icon and gap, and two digits. */
+  min-width: calc(11px + 12px + 3px + 2ch);
   font-size: var(--map-text-secondary, 13px);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -208,6 +221,16 @@
 .lock svg {
   width: 14px;
   height: 14px;
+}
+
+/* The lock says the least of them: smaller, in the secondary text colour. */
+.lock[data-locked] {
+  color: var(--node-muted);
+}
+
+.lock[data-locked] svg {
+  width: 11px;
+  height: 11px;
 }
 
 /*

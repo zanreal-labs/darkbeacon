@@ -2,7 +2,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { CharacterDto, CharacterPresenceDto, MeDto, UniverseSystemDto } from '@darkbeacon/shared';
+import type {
+  CharacterDto,
+  CharacterPresenceDto,
+  ConnectionDto,
+  MapSystemDto,
+  MeDto,
+  PlaceMap,
+  UniverseSystemDto,
+} from '@darkbeacon/shared';
 import { charactersNeedingAttention, relinkHref } from '../../lib/scope-health';
 import {
   exportPreferences,
@@ -16,6 +24,7 @@ import { describeTq } from '../../shell/EveStatus';
 import { renderWithProviders } from '../../test/setup';
 import { TooltipProvider } from '../../ui';
 import { OnTheMapButton, ownOnMap, whereabouts } from './CharacterBar';
+import { groupByPlace } from './OnTheMapPanel';
 import { useFollowCharacter } from './useFollow';
 
 const character = (id: number, over: Partial<CharacterDto> = {}): CharacterDto => ({
@@ -222,7 +231,7 @@ describe('On the map in the top bar', () => {
     expect(screen.getByText('Pilot 2')).toBeTruthy();
   });
 
-  it('says only who is online, keeps the offline behind a button, and centres on a name', async () => {
+  it('groups who is online by system, keeps the offline behind a button, and opens a pilot on a tap', async () => {
     const user = userEvent.setup();
     const onCenter = vi.fn();
     renderWithProviders(
@@ -244,16 +253,52 @@ describe('On the map in the top bar', () => {
     );
     await user.click(screen.getByRole('button', { name: 'On the map: 2 online' }));
     expect(await screen.findByText('2 online')).toBeTruthy();
-    // A short list: no search field, no offline count in the header, one line per pilot.
+    // A short list: no search field; the system once, with its count, over its two pilots.
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
-    expect(screen.getAllByText('J100001')).toHaveLength(2);
+    expect(screen.getAllByText('J100001')).toHaveLength(1);
+    const system = screen.getByRole('button', { name: 'J100001: 2 pilots, show on the map' });
+    expect(system.textContent).toBe('J1000012');
     expect(screen.getByRole('img', { name: 'Docked' })).toBeTruthy();
+    // No "more" button per line: the line itself opens the pilot's links.
+    expect(screen.queryByRole('button', { name: /^Links for/ })).toBeNull();
     expect(screen.queryByText('Pilot 3')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Show 1 offline' }));
     expect(screen.getByText('Pilot 3')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Pilot 2' }));
+    expect(screen.getByRole('button', { name: 'J100001: 1 pilot offline, show on the map' })).toBeTruthy();
+    await user.click(system);
     expect(onCenter).toHaveBeenCalledWith(31000001);
-    expect(screen.getByRole('button', { name: 'Character activity' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /^Pilot 2/ }));
+    expect(await screen.findByRole('menuitem', { name: 'zKillboard' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'EveWho' })).toBeTruthy();
+  });
+
+  it('puts Home first, then the fullest system, then the chain order, and the unknown last', () => {
+    const system = (solarSystemId: number, createdAt: number, status = 'unknown') =>
+      ({ solarSystemId, status, visible: true, createdAt }) as unknown as MapSystemDto;
+    const link = (source: number, target: number, createdAt: number) =>
+      ({ id: `${source}-${target}`, source, target, createdAt }) as unknown as ConnectionDto;
+    const map: PlaceMap = {
+      systems: [system(1, 0, 'home'), system(2, 1), system(3, 2), system(4, 3)],
+      // Out of home: 3 first, then 2, then 4 behind 2.
+      connections: [link(1, 3, 0), link(1, 2, 1), link(2, 4, 2)],
+      systemLabels: [],
+      nameOf: (id) => `S${id}`,
+    };
+    const row = (characterId: number, at: number | null) => ({
+      c: presence(characterId, { solarSystemId: at, name: `Pilot ${characterId}` }),
+      where: at === null ? undefined : `S${at}`,
+    });
+    const groups = groupByPlace(
+      [row(9, null), row(1, 2), row(2, 4), row(3, 2), row(4, 3), row(5, 4), row(6, 1), row(7, 3)],
+      map,
+    );
+    expect(groups.map((g) => [g.place, g.rows.map((r) => r.c.characterId)])).toEqual([
+      ['S1', [6]],
+      ['S3', [4, 7]],
+      ['S2', [1, 3]],
+      ['S4', [2, 5]],
+      ['Location unknown', [9]],
+    ]);
   });
 });

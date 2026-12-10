@@ -199,6 +199,64 @@
   list-style: none;
 }
 
+/* One system after another, each its header over its pilots. */
+.places {
+  display: grid;
+  gap: var(--dbk-space-2);
+  padding: 0 var(--dbk-space-1);
+}
+
+/* The place and the count of pilots there, on one line; a click centres the map on the system. */
+.placeHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--dbk-space-2);
+  width: 100%;
+  min-height: var(--dbk-control-height);
+  padding: 0 var(--dbk-space-2);
+  border: 0;
+  border-radius: var(--dbk-radius);
+  background: none;
+  color: var(--dbk-color-text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+}
+
+button.placeHeader {
+  cursor: pointer;
+}
+
+button.placeHeader:hover {
+  background: var(--dbk-color-surface-hover);
+}
+
+button.placeHeader:focus-visible {
+  outline: 2px solid var(--dbk-color-focus);
+  outline-offset: -2px;
+}
+
+.placeHeader[data-offline] {
+  color: var(--dbk-color-text-muted);
+}
+
+.placeName {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.placeCount {
+  flex: none;
+  min-width: 24px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.places .onMapList {
+  padding: 0;
+}
+
 /* Offline pilots wait behind a button under the list, as revoked keys do. */
 .offline {
   padding: var(--dbk-space-1) var(--dbk-space-2);
