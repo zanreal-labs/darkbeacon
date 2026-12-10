@@ -470,9 +470,9 @@ export function orderNotifications<T extends Pick<NotificationDto, 'kind' | 'lev
   );
 }
 
-/** A browser's Web Push subscription (`PushSubscription.toJSON()`). */
+/** A browser's Web Push subscription (`PushSubscription.toJSON()`); push services are all https. */
 export const PushSubscriptionRequest = z.object({
-  endpoint: z.url().max(1000),
+  endpoint: z.url({ protocol: /^https$/ }).max(1000),
   keys: z.object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),
 });
 export type PushSubscriptionRequest = z.infer<typeof PushSubscriptionRequest>;
