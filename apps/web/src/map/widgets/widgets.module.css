@@ -789,7 +789,7 @@ footer:has(> .bandGap) {
 /* The name and ticker take what they need first; what the line says after them has the rest. */
 .pilot {
   display: grid;
-  grid-template-columns: 18px minmax(0, max-content) minmax(0, 1fr) 20px;
+  grid-template-columns: 18px minmax(0, max-content) minmax(0, 1fr);
   gap: 6px;
   align-items: center;
   min-height: 22px;
@@ -944,7 +944,7 @@ footer:has(> .bandGap) {
   color: var(--dbk-color-text-muted);
 }
 
-/* Local: one line per pilot, name and ticker, the ship's icon, links. */
+/* Local: one line per pilot, name and ticker, the ship's icon. */
 /* Name and ticker on one line; the ticker gives way first. */
 .pilotText {
   display: flex;
@@ -1019,9 +1019,9 @@ footer:has(> .bandGap) {
   }
 }
 
-/* On the map: the name is a button that centres the map on the pilot. */
-.pilotSelect {
-  padding: 0;
+/* In Local and in On the map the whole line is the button that opens the pilot's links. */
+.pilotButton {
+  width: 100%;
   border: 0;
   background: none;
   color: inherit;
@@ -1030,32 +1030,28 @@ footer:has(> .bandGap) {
   cursor: pointer;
 }
 
-.pilot:has(.pilotSelect:hover) {
+.pilotButton:hover,
+.pilotButton[data-state='open'] {
   background: var(--dbk-color-surface-hover);
 }
 
-/* On the map, under its system: the whole line is the button that opens the pilot's links. */
+.pilotButton:focus-visible {
+  outline: 2px solid var(--dbk-color-focus);
+  outline-offset: -2px;
+}
+
+/* Phones and touch screens: a finger's height (44 px) for each line. */
+@media (max-width: 760px), (pointer: coarse) {
+  .pilotButton {
+    min-height: 44px;
+  }
+}
+
+/* On the map, under its system: a larger portrait and the ship's render, as high as a control. */
 .pilotTap {
   grid-template-columns: 24px minmax(0, 1fr) auto;
   gap: 10px;
-  width: 100%;
   min-height: var(--dbk-control-height);
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.pilotTap:hover,
-.pilotTap[data-state='open'] {
-  background: var(--dbk-color-surface-hover);
-}
-
-.pilotTap:focus-visible {
-  outline: 2px solid var(--dbk-color-focus);
-  outline-offset: -2px;
 }
 
 .pilotRender {
@@ -1076,32 +1072,4 @@ footer:has(> .bandGap) {
 .pilotShip img {
   flex: none;
   border-radius: 3px;
-}
-
-.pilotMore {
-  opacity: 0;
-}
-
-.pilot:hover .pilotMore,
-.pilotMore:focus-visible,
-.pilotMore[data-state='open'] {
-  opacity: 1;
-}
-
-/* Touch screens have no hover to reveal it: always shown there. */
-@media (hover: none) {
-  .pilotMore {
-    opacity: 1;
-  }
-}
-
-@media (hover: none) {
-  .pilotMore {
-    opacity: 1;
-  }
-}
-
-.pilotMore {
-  width: 20px;
-  height: 20px;
 }

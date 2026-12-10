@@ -354,6 +354,24 @@ describe('the map view', () => {
     expect(screen.queryByRole('tablist')).toBeNull();
   });
 
+  it('opens a pilot’s links in Local from a tap or Enter on the line, with no more button', async () => {
+    const user = userEvent.setup();
+    showLocal();
+    view();
+    fireEvent.click(await node(WH));
+    const local = await screen.findByRole('region', { name: 'Local' });
+    const row = await within(local).findByRole('button', { name: /^Hostile Guy/ });
+    expect(within(local).queryByRole('button', { name: /^Links for/ })).toBeNull();
+    await user.click(row);
+    expect(await screen.findByRole('menuitem', { name: 'zKillboard' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'EveWho' })).toBeTruthy();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    row.focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('menuitem', { name: 'zKillboard' })).toBeTruthy();
+  });
+
   it('opens Edit system from the context menu’s Edit and from a double-click on the system', async () => {
     const user = userEvent.setup();
     view();
@@ -1160,8 +1178,8 @@ describe('the widgets', () => {
       `${me.characters[0]!.name}, you${me.characters[0]!.name}'s Loki`,
       "Hostile GuyHostile Guy's Loki",
     ]);
-    expect(rows[0]!.dataset.mine).toBe('true');
-    expect(rows[1]!.dataset.mine).toBeUndefined();
+    expect(rows[0]!.querySelector('button')!.dataset.mine).toBe('true');
+    expect(rows[1]!.querySelector('button')!.dataset.mine).toBeUndefined();
     expect(within(rows[1]!).getByRole('img', { name: /Loki/ })).toBeTruthy();
     expect(within(local.querySelector('header')!).getByText('2')).toBeTruthy();
   });
