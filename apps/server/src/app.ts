@@ -7,6 +7,7 @@ import { InstanceSettingsService } from '@darkbeacon/access';
 import { API_CORS_ORIGIN } from '@darkbeacon/shared';
 import { AppModule } from './app.module.js';
 import type { AppConfig } from './config/config.js';
+import { installSessionCookieUpgrade, sessionCookieUpgrade } from './modules/identity/cookies.js';
 import { supportSettings } from './modules/support/support.settings.js';
 import { installCors } from './platform/cors.js';
 import { installNulByteGuard } from './platform/http.js';
@@ -96,12 +97,15 @@ export async function createApp(
   // Pages have a budget per client address of their own, as large as the API's.
   const limiter = app.get(RateLimiter);
   const perAddress = config.rateLimitPerAddress ?? LIMITS.perAddress;
+  // Over HTTPS the session lives in `__Host-dbk_session`; one from before moves there on its next answer.
+  const secureCookies = config.publicUrl.startsWith('https://');
   installWebProxy(
     app,
     web,
     (error) => logger.warn(`web server did not answer: ${error.message}`),
     perAddress > 0 ? (ip) => limiter.take(`pages:${ip}`, perAddress) : null,
     pagePolicy(config, process.env),
+    (req) => sessionCookieUpgrade(req, secureCookies),
   );
   const seen: Array<{ method: string; url: string }> = [];
   ROUTES.set(app, seen);
@@ -114,6 +118,7 @@ export async function createApp(
   installNulGuard(app);
   const settings = app.get(InstanceSettingsService);
   // Only origins the setting accepts today: an http one saved before the check counts for nothing.
+  installSessionCookieUpgrade(app, secureCookies);
   installCors(app, config.publicUrl, async () =>
     ((await settings.current()).apiCorsOrigins ?? []).filter((o) => API_CORS_ORIGIN.test(o)),
   );

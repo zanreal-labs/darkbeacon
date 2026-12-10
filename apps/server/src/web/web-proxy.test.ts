@@ -22,6 +22,10 @@ function fakeWebServer() {
     req.on('end', () => {
       seen.push({ method: req.method!, url: req.url!, headers: req.headers, body });
       if (req.url === '/healthz') return res.end('ok');
+      if (req.url === '/signs-in') {
+        res.writeHead(200, { 'set-cookie': '__Host-dbk_session=new; Path=/; Secure' });
+        return res.end('signed in');
+      }
       if (req.url === '/csp') {
         res.writeHead(200, { 'content-security-policy': "img-src 'none'" });
         return res.end('own policy');
@@ -233,6 +237,24 @@ describeEachDialect('web proxy', (t) => {
   it("passes on the web server's own policy beside its own", async () => {
     const page = await fetch(`http://${base}/csp`);
     expect(page.headers.get('content-security-policy')).toMatch(/frame-ancestors 'none', img-src 'none'$/);
+  });
+
+  it('moves a session from before to __Host- on a page answer over HTTPS, unless the page sets one', async () => {
+    await app.close();
+    await start(origin, { PUBLIC_URL: 'https://map.example.com' });
+    const page = await fetch(`http://${base}/m/home`, { headers: { cookie: 'dbk_session=tok' } });
+    expect(page.headers.getSetCookie()).toEqual([
+      'a=1; Path=/',
+      'b=2; Path=/',
+      '__Host-dbk_session=tok; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax; Secure',
+      'dbk_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure',
+    ]);
+    // Already moved: nothing more.
+    const moved = await fetch(`http://${base}/m/home`, { headers: { cookie: '__Host-dbk_session=tok' } });
+    expect(moved.headers.getSetCookie()).toEqual(['a=1; Path=/', 'b=2; Path=/']);
+    // The page signs in itself (a demo visit): its own session cookie wins.
+    const demo = await fetch(`http://${base}/signs-in`, { headers: { cookie: 'dbk_session=old' } });
+    expect(demo.headers.getSetCookie()).toEqual(['__Host-dbk_session=new; Path=/; Secure']);
   });
 
   it('passes request bodies through untouched', async () => {

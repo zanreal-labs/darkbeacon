@@ -209,12 +209,17 @@ const UNAVAILABLE_PAGE = `<!doctype html><html lang="en"><head><meta charset="ut
  * Forwards one HTTP request to the web server and streams the answer back as it comes, so
  * streamed (Suspense) HTML reaches the browser chunk by chunk.
  */
+/** A session cookie set by an answer, under any of its names (`__Host-dbk_session` included). */
+const SESSION_SET_COOKIE = /^(?:__Host-)?(?:dbk|ww)_session=/;
+
 export function forwardRequest(
   req: IncomingMessage,
   res: ServerResponse,
   upstream: WebUpstream,
   onError: (error: Error) => void = () => {},
   pagePolicy: PagePolicy = {},
+  /** Cookies to add to the answer (the session moving to `__Host-`), unless it sets a session itself. */
+  cookies: (req: IncomingMessage) => string[] = () => [],
 ): void {
   const target = new URL(upstream.origin);
   const policy = contentSecurityPolicy(req, pageNonce(), pagePolicy);
@@ -230,6 +235,11 @@ export function forwardRequest(
       const headers = { ...answer.headers };
       for (const name of HOP_BY_HOP) delete headers[name];
       Object.assign(headers, pageSecurityHeaders(req, policy, answer.headers['content-security-policy']));
+      const set = answer.headers['set-cookie'] ?? [];
+      if (!set.some((c) => SESSION_SET_COOKIE.test(c))) {
+        const extra = cookies(req);
+        if (extra.length > 0) headers['set-cookie'] = [...set, ...extra];
+      }
       res.writeHead(answer.statusCode ?? 502, answer.statusMessage, headers);
       // Push every chunk out at once: the shell must not wait for the streamed parts.
       res.flushHeaders();
@@ -342,6 +352,7 @@ export function installWebProxy(
   onError?: (error: Error) => void,
   limit: PageLimit | null = null,
   pagePolicy: PagePolicy = {},
+  cookies?: (req: IncomingMessage) => string[],
 ): void {
   if (!upstream) return;
   app
@@ -365,7 +376,7 @@ export function installWebProxy(
       }
       // The request body is not parsed: it is streamed to the web server untouched.
       void reply.hijack();
-      forwardRequest(request.raw, reply.raw, upstream, onError, pagePolicy);
+      forwardRequest(request.raw, reply.raw, upstream, onError, pagePolicy, cookies);
     });
 }
 

@@ -1,11 +1,11 @@
 import { Controller, HttpCode, Inject, Post, Req, Res } from '@nestjs/common';
-import { AccountService, SESSION_TTL_MS } from '@darkbeacon/identity';
+import { AccountService } from '@darkbeacon/identity';
 import { nestPath, routes, type MeDto } from '@darkbeacon/shared';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { AppConfig } from '../../config/config.js';
 import { SignInCookies } from '../../platform/sign-in-cookies.js';
 import { APP_CONFIG } from '../../platform/tokens.js';
-import { clearCookie, DEMO_OPT_OUT_COOKIE, serializeCookie, SESSION_COOKIE } from '../identity/cookies.js';
+import { clearCookie, DEMO_OPT_OUT_COOKIE, newSessionCookies } from '../identity/cookies.js';
 import { SignInAudit } from '../identity/sign-in-audit.js';
 import { DemoService } from './demo.service.js';
 
@@ -32,7 +32,7 @@ export class DemoController {
     const signedIn = await this.demo.signIn(request.headers['user-agent'] ?? null);
     const secure = this.config.publicUrl.startsWith('https://');
     reply.header('set-cookie', [
-      serializeCookie(SESSION_COOKIE, signedIn.token, { maxAgeSeconds: SESSION_TTL_MS / 1000, secure }),
+      ...newSessionCookies(signedIn.token, secure),
       clearCookie(DEMO_OPT_OUT_COOKIE, { secure }),
       ...(await this.signInCookies.for(signedIn.account.id, request, secure)),
     ]);

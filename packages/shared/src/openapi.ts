@@ -410,8 +410,9 @@ export function buildOpenApi(options: OpenApiOptions): JsonSchema {
         sessionCookie: {
           type: 'apiKey',
           in: 'cookie',
-          name: 'dbk_session',
-          description: 'The browser session of the web app (same origin only; never sent cross-origin).',
+          name: '__Host-dbk_session',
+          description:
+            'The browser session of the web app (same origin only; never sent cross-origin). `dbk_session` on an instance served over plain HTTP.',
         },
       },
     },
