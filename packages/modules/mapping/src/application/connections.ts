@@ -77,8 +77,8 @@ export class ConnectionUseCases extends MappingUseCases {
   }
 
   /**
-   * Time, mass, size, type, mass-saved, dangerous, bubbled, note, lifetime mark, notify when EOL
-   * and lock. Marking
+   * Time, mass, size, type, mass-saved, dangerous, bubbled, note, lifetime mark, lock, and the
+   * caller's own Notify when EOL (`notifyEol` adds them to `notifyEolBy` or takes them off). Marking
    * EOL stamps `eolAt`; setting the mass status stamps `massStatusAt`, from when mass estimates
    * count passages; a lifetime mark is stamped with the time it was set. Only managers lock,
    * unlock and change locked connections; processes (auto-mapping) never change a locked one.
@@ -96,12 +96,18 @@ export class ConnectionUseCases extends MappingUseCases {
       const now = this.ports.clock.now();
       const given = defined(request);
       const written = (options.written ?? []).filter((field) => field in given);
-      const { lifetime, ...rest } = given;
+      const { lifetime, notifyEol, ...rest } = given;
       const patch: Partial<Connection> = { ...rest };
+      if (notifyEol !== undefined) {
+        // Personal: whoever sets it is told (bell, Discord direct message), nobody else.
+        if (who.kind !== 'account') throw new ValidationError('Only a pilot signed in can be notified');
+        const by = current.notifyEolBy ?? [];
+        if (notifyEol && !by.includes(who.id)) patch.notifyEolBy = [...by, who.id];
+        if (!notifyEol && by.includes(who.id)) patch.notifyEolBy = by.filter((id) => id !== who.id);
+      }
       if (lifetime !== undefined && lifetime !== (current.lifetime?.mark ?? null))
         patch.lifetime = lifetime === null ? null : { mark: lifetime, at: now };
       if (patch.locked === false && !current.locked) delete patch.locked;
-      if (patch.notifyEol === false && !current.notifyEol) delete patch.notifyEol;
       if (patch.note === '' && !current.note) delete patch.note;
       if (patch.rolling === false && !current.rolling) delete patch.rolling;
       if (!changes(current, patch) && written.length === 0) return current;
@@ -191,7 +197,7 @@ export class ConnectionUseCases extends MappingUseCases {
         ...(removed.locked ? { locked: true } : {}),
         ...(removed.note ? { note: removed.note } : {}),
         ...(removed.rolling ? { rolling: true } : {}),
-        ...(removed.notifyEol ? { notifyEol: true } : {}),
+        ...(removed.notifyEolBy?.length ? { notifyEolBy: removed.notifyEolBy } : {}),
         ...(removed.lifetime ? { lifetime: removed.lifetime } : {}),
         createdAt: Math.min(removed.createdAt ?? now, now),
         updatedAt: now,

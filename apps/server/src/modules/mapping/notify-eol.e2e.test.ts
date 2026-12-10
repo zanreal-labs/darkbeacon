@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { describeEachDialect } from '@darkbeacon/db/testing';
-import type { ConnectionDto, MapDto } from '@darkbeacon/shared';
+import type { ConnectionDto, MapDto, NotificationsDto } from '@darkbeacon/shared';
 import { SYSTEMS } from '../../adapters/mapping/testing.js';
 import { startTestApp, type TestApp } from '../../test-support/test-app.js';
 
-describeEachDialect('notify when EOL, per connection', (t) => {
+describeEachDialect('notify when EOL, personal', (t) => {
   let s: TestApp;
   let base: string;
   let connection: ConnectionDto;
@@ -35,36 +35,65 @@ describeEachDialect('notify when EOL, per connection', (t) => {
   const stored = async () =>
     (await s.call('GET', `${base}/connections/between/${SYSTEMS.c2}/${SYSTEMS.c5}`, 'alice'))
       .body as ConnectionDto;
+  /** What reached someone's bell about end of life. */
+  const eolBell = async (user: string) =>
+    ((await s.call('GET', '/api/notifications', user)).body as NotificationsDto).notifications.filter(
+      (n) => n.kind === 'eol',
+    );
 
-  it('starts off, and any editor of the map turns it on and off', async () => {
-    // A new connection (and every one from before) is not flagged: the field is left out.
-    expect(connection.notifyEol).toBeUndefined();
+  it('is each pilot’s own: setting it names who set it, and each takes only themselves off', async () => {
+    // A new connection (and every one from before) notifies nobody: the field is left out.
+    expect(connection.notifyEolBy).toBeUndefined();
 
-    const on = await patch('bob', { notifyEol: true });
-    expect(on.status).toBe(200);
-    expect(on.body).toMatchObject({ notifyEol: true });
-    expect((await stored()).notifyEol).toBe(true);
-
-    const off = await patch('bob', { notifyEol: false });
-    expect(off.status).toBe(200);
-    expect((off.body as ConnectionDto).notifyEol).toBeUndefined();
-    expect((await stored()).notifyEol).toBeUndefined();
+    expect((await patch('bob', { notifyEol: true })).body).toMatchObject({ notifyEolBy: ['bob'] });
+    // Again changes nothing; a second pilot joins.
+    await patch('bob', { notifyEol: true });
+    await patch('mia', { notifyEol: true });
+    expect((await stored()).notifyEolBy).toEqual(['bob', 'mia']);
+    // Bob turns his off; Mia's stays.
+    await patch('bob', { notifyEol: false });
+    expect((await stored()).notifyEolBy).toEqual(['mia']);
+    await patch('mia', { notifyEol: false });
+    expect((await stored()).notifyEolBy).toBeUndefined();
   });
 
   it('takes the permission of editing the connection', async () => {
-    // Viewers may not edit connections, so neither may they set this.
     expect((await patch('vic', { notifyEol: true })).status).toBe(403);
-    // Nobody outside the map sees it at all.
     expect((await patch('eve', { notifyEol: true })).status).toBe(404);
-    expect((await stored()).notifyEol).toBeUndefined();
-
-    // A locked connection is changed by managers only, this flag included.
+    expect((await stored()).notifyEolBy).toBeUndefined();
+    // A locked connection is changed by managers only, this included.
     await patch('mia', { locked: true });
     expect((await patch('bob', { notifyEol: true })).status).toBe(403);
-    expect((await patch('mia', { notifyEol: true })).body).toMatchObject({ notifyEol: true });
+    expect((await patch('mia', { notifyEol: true })).body).toMatchObject({ notifyEolBy: ['mia'] });
+    expect((await patch('bob', { notifyEol: 'yes' })).status).toBe(400);
   });
 
-  it('rejects anything but true or false', async () => {
-    expect((await patch('bob', { notifyEol: 'yes' })).status).toBe(400);
+  it('tells each pilot who set it once per change, in their own bell, and nobody else', async () => {
+    await patch('bob', { notifyEol: true });
+    await patch('mia', { notifyEol: true });
+    // Alice marks it end of life: Bob and Mia each get it once, Alice and Vic nothing.
+    await patch('alice', { timeStatus: 'eol' });
+    await vi.waitFor(async () => expect(await eolBell('bob')).toHaveLength(1));
+    expect(await eolBell('mia')).toHaveLength(1);
+    expect(await eolBell('alice')).toHaveLength(0);
+    expect(await eolBell('vic')).toHaveLength(0);
+    expect((await eolBell('bob'))[0]).toMatchObject({
+      title: 'End of life: J100101 ↔ J100104',
+      body: 'Less than 4 hours left.',
+    });
+    // The same state again, and a change that is not EOL: nothing more.
+    await patch('alice', { timeStatus: 'eol' });
+    await patch('alice', { note: 'rolling soon' });
+    // Critical mass is the other change it tells.
+    await patch('alice', { massStatus: 'critical' });
+    await vi.waitFor(async () => expect(await eolBell('bob')).toHaveLength(2));
+    expect((await eolBell('bob')).map((n) => n.title)).toContain('Critical mass: J100101 ↔ J100104');
+    expect(await eolBell('mia')).toHaveLength(2);
+    expect(await eolBell('alice')).toHaveLength(0);
+  });
+
+  it('tells nobody for a connection nobody set it on', async () => {
+    await patch('alice', { timeStatus: 'eol', massStatus: 'critical' });
+    for (const user of ['alice', 'bob', 'mia', 'vic']) expect(await eolBell(user)).toHaveLength(0);
   });
 });

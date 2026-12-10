@@ -188,6 +188,8 @@ const OPAQUE = new Set([
 /** Fields that are noise in a change list. */
 const HIDDEN = new Set([
   'id',
+  // Who asked to be told when a connection turns EOL: their own, not a change to the map.
+  'notifyEolBy',
   'mapId',
   'accountId',
   'characterId',

@@ -36,6 +36,8 @@ export interface ConnectionEdgeData extends Record<string, unknown> {
   traffic?: ConnectionTraffic;
   /** Bubbled signatures linked to this connection, by the end of the system they are in. */
   holes?: BubbledEnds;
+  /** The viewer set Notify when EOL on it (theirs alone). */
+  notifyMe?: boolean;
 }
 
 /** "3 jumps counted, 445 200 t". */
@@ -126,7 +128,7 @@ function EdgeDetails({ data, visual, at }: { data: ConnectionEdgeData; visual: E
     ...(state('saved') ? ['Mass saved'] : []),
     ...(state('rolling') ? ['Rolling'] : []),
     ...(c.locked ? ['Locked'] : []),
-    ...(c.notifyEol ? ['Notify when EOL'] : []),
+    ...(data.notifyMe ? ['Notify when EOL'] : []),
   ];
   return (
     <div

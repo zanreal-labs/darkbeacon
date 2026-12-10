@@ -742,6 +742,7 @@ export function MapView({
           names: { source: end(connection.source), target: end(connection.target) },
           can: permissionsFor(can, connection.provenance),
           managesSource,
+          accountId: myAccount ?? null,
           store,
           plugins: connectionPlugins,
           onLogJump: () => setConnectionDialog({ kind: 'log', connectionId: connection.id }),

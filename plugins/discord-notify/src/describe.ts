@@ -388,6 +388,7 @@ const NOTIFICATION_KIND: Record<NotificationRaisedDto['kind'], DiscordNotifyKind
   alert: 'alerts',
   structure: 'structures',
   route: 'routes',
+  eol: 'eol',
 };
 
 const SEVERITY_COLOR: Record<NotificationRaisedDto['severity'], number> = {

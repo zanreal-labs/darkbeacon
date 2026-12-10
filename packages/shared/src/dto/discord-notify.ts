@@ -11,8 +11,9 @@ export const DiscordNotifyKind = z.enum([
   /** A new connection, called out louder when it opens an exit to known space. */
   'connections',
   /**
-   * A connection marked end of life or critical mass, posted only for connections set to notify
-   * when EOL (`ConnectionDto.notifyEol`, from their menu); this switch is no longer shown or read.
+   * A connection marked end of life or critical mass. Never posted to a channel: whoever set the
+   * connection to notify when EOL gets it as a direct message (`notification.raised`, kind `eol`).
+   * Kept so settings saved before still read; ignored there.
    */
   'eol',
   /** A connection marked dangerous or bubbled, a system marked hostile. */
