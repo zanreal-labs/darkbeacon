@@ -168,7 +168,8 @@ describeEachDialect('Wanderer-compatible API', (t) => {
     const connected = await first.waitFor((f) => f.event === 'connected');
     expect(connected.data).toMatchObject({ map_id: map.id });
     expect(connected.id).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
-    expect((await first.response).headers.get('access-control-allow-origin')).toBe('*');
+    // A server-side client sends no Origin: no CORS headers, and none needed.
+    expect((await first.response).headers.get('access-control-allow-origin')).toBeNull();
 
     await s.call('POST', `/api/maps/${map.id}/systems`, alice, {
       solarSystemId: SYSTEMS.c1,
@@ -201,5 +202,27 @@ describeEachDialect('Wanderer-compatible API', (t) => {
 
     const refused = await fetch(url, { headers: { authorization: 'Bearer dbk_pat_nope' } });
     expect(refused.status).toBe(401);
+  });
+
+  it('answers CORS on the event stream only for the origins the admin allowed', async () => {
+    const url = `http://${s.base}/api/maps/${map.slug}/events/stream`;
+    const open = async (origin: string) => {
+      const reader = new SseReader(url, { authorization: `Bearer ${token}`, origin });
+      await reader.waitFor((f) => f.event === 'connected');
+      const response = await reader.response;
+      await reader.close();
+      return response.headers;
+    };
+    // Another site's page: the browser gets no CORS answer and cannot read the stream.
+    expect((await open('https://evil.example')).get('access-control-allow-origin')).toBeNull();
+    const set = await s.call('PATCH', '/api/admin/settings', `admin:${alice}`, {
+      apiCorsOrigins: ['https://tools.example.com'],
+    });
+    expect(set.status).toBe(200);
+    const allowed = await open('https://tools.example.com');
+    expect(allowed.get('access-control-allow-origin')).toBe('https://tools.example.com');
+    expect(allowed.get('access-control-allow-credentials')).toBeNull();
+    expect(allowed.get('vary')).toContain('Origin');
+    expect((await open('https://evil.example')).get('access-control-allow-origin')).toBeNull();
   });
 });
