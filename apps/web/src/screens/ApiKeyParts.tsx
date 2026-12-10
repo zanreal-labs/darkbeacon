@@ -3,6 +3,8 @@
 import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { ArrowUpRight, Bot, Copy, KeyRound, RefreshCw, Trash2, X } from 'lucide-react';
 import {
+  DEFAULT_KEY_RATE_LIMIT,
+  MAX_KEY_RATE_LIMIT,
   routes,
   type ApiKeyDto,
   type CreateApiKeyRequest,
@@ -622,8 +624,21 @@ interface Checked {
   body: CreateServiceKeyRequest | null;
 }
 
+/**
+ * The most requests a minute this key may get: the instance default for an account's own keys,
+ * more only from an instance admin (as the server checks).
+ */
+const rateCap = (kind: 'pat' | 'svc', isAdmin: boolean) =>
+  kind === 'svc' || isAdmin ? MAX_KEY_RATE_LIMIT : DEFAULT_KEY_RATE_LIMIT;
+
 /** Turns the form into a request, or says what is missing. */
-function check(form: KeyForm, kind: 'pat' | 'svc', allowAdmin: boolean, now: number): Checked {
+function check(
+  form: KeyForm,
+  kind: 'pat' | 'svc',
+  allowAdmin: boolean,
+  now: number,
+  maxRate: number,
+): Checked {
   const errors: Checked['errors'] = {};
   const draft = allowAdmin
     ? form.draft
@@ -638,8 +653,8 @@ function check(form: KeyForm, kind: 'pat' | 'svc', allowAdmin: boolean, now: num
   if (invalid.length > 0) errors.ips = `Not an IP address or range: ${listWords(invalid)}.`;
   else if (ips.length > 20) errors.ips = 'At most 20 addresses or ranges.';
   const rate = form.rate.trim() === '' ? null : Number(form.rate);
-  if (rate !== null && (!Number.isInteger(rate) || rate < 1 || rate > 10_000))
-    errors.rate = 'A whole number from 1 to 10000.';
+  if (rate !== null && (!Number.isInteger(rate) || rate < 1 || rate > maxRate))
+    errors.rate = `A whole number from 1 to ${maxRate}.`;
   if (Object.keys(errors).length > 0) return { errors, body: null };
   const body: CreateApiKeyRequest = {
     name: form.name.trim(),
@@ -693,7 +708,8 @@ export function NewKeyDialog({
   const allowAdmin = kind === 'svc' ? form.instanceRole === 'admin' : isAdmin;
   const everyMap = kind === 'svc' ? 'every map the key can reach' : 'all your maps';
   const [now] = useState(() => Date.now());
-  const shownErrors = tried ? check(form, kind, allowAdmin, now).errors : {};
+  const maxRate = rateCap(kind, isAdmin);
+  const shownErrors = tried ? check(form, kind, allowAdmin, now, maxRate).errors : {};
   const today = localDate(now);
 
   const change = (next: boolean) => {
@@ -708,7 +724,7 @@ export function NewKeyDialog({
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
-    const { body } = check(form, kind, allowAdmin, Date.now());
+    const { body } = check(form, kind, allowAdmin, Date.now(), maxRate);
     if (!body) return;
     const done = (created: CreatedApiKeyDto) => {
       onCreated(created);
@@ -878,7 +894,7 @@ export function NewKeyDialog({
                 type="number"
                 inputMode="numeric"
                 min={1}
-                max={10_000}
+                max={maxRate}
                 value={form.rate}
                 onChange={(e) => set({ rate: e.target.value })}
               />

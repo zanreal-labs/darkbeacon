@@ -373,4 +373,54 @@ describe('API keys', () => {
       }),
     ).rejects.toMatchObject({ code: 'validation' });
   });
+
+  it('lets only instance admins give a key more requests a minute than the default', async () => {
+    const key = (by: string, rateLimitPerMinute: number | null) =>
+      service.createPersonal(account(by), {
+        name: 'Bot',
+        scopes: ['maps:read'],
+        readOnly: false,
+        allowedIps: [],
+        rateLimitPerMinute,
+      });
+    await expect(key('alice', 301)).rejects.toMatchObject({
+      code: 'validation',
+      message: expect.stringMatching(/At most 300 requests a minute/),
+    });
+    await expect(key('alice', 10_000)).rejects.toMatchObject({ code: 'validation' });
+    const own = await key('alice', 300);
+    expect(own.key.rateLimitPerMinute).toBe(300);
+    await expect(
+      service.updateOwn(account('alice'), own.key.id, { rateLimitPerMinute: 5_000 }),
+    ).rejects.toMatchObject({ code: 'validation' });
+    expect(
+      (await service.updateOwn(account('alice'), own.key.id, { rateLimitPerMinute: 20 })).rateLimitPerMinute,
+    ).toBe(20);
+    // Admins may go up to the most the API takes.
+    expect((await key('bob', 5_000)).key.rateLimitPerMinute).toBe(5_000);
+    expect((await key('owner', 10_000)).key.rateLimitPerMinute).toBe(10_000);
+  });
+
+  it('counts a raised limit up to the default when its owner is not an admin', async () => {
+    const { token } = await service.createPersonal(account('alice'), {
+      name: 'Old bot',
+      scopes: ['maps:read'],
+      readOnly: false,
+      allowedIps: [],
+    });
+    // Raised before the check (or by someone who was an admin then).
+    const stored = [...keys.rows.values()].find((k) => k.name === 'Old bot')!;
+    keys.rows.set(stored.id, { ...stored, rateLimitPerMinute: 10_000 });
+    expect((await service.authenticate(token, { ip: null, channel: 'api' })).rateLimitPerMinute).toBe(300);
+    const admin = await service.createPersonal(account('bob'), {
+      name: 'Admin bot',
+      scopes: ['maps:read'],
+      readOnly: false,
+      allowedIps: [],
+      rateLimitPerMinute: 5_000,
+    });
+    expect((await service.authenticate(admin.token, { ip: null, channel: 'api' })).rateLimitPerMinute).toBe(
+      5_000,
+    );
+  });
 });
