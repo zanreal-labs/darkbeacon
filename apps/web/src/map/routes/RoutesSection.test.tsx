@@ -324,47 +324,102 @@ describe('routes section', () => {
     );
   });
 
-  it('sets a route alert from a route, says when Home is missing, and lists it as a chip', async () => {
+  it("sets a route alert from a row's bell in one click, with Undo", async () => {
     section();
     const list = await screen.findByRole('list', { name: 'Routes to map hubs' });
     expect(screen.queryByRole('list', { name: 'Route alerts' })).toBeNull();
-    await userEvent.click(within(list).getAllByRole('button', { name: 'Route actions' })[0]!);
-    await userEvent.click(
-      await screen.findByRole('menuitem', { name: 'Alert me when a route opens to here' }),
+    await userEvent.click(within(list).getByRole('button', { name: 'Notify me about Jita' }));
+
+    // One popover: Jita is 3 jumps away, so it offers 2; high-sec only, as alerts always did.
+    let form = await screen.findByRole('form', { name: 'New route alert' });
+    expect(form.textContent).toMatch(/Notify me when Jita is within/);
+    expect((within(form).getByRole('spinbutton', { name: 'Jumps at most' }) as HTMLInputElement).value).toBe(
+      '2',
     );
-
-    // The Alerts tab, with the form for Jita.
-    expect(screen.getByRole('radio', { name: 'Alerts' }).getAttribute('aria-checked')).toBe('true');
-    const form = await screen.findByRole('form', { name: 'New route alert' });
-    expect(within(form).getByText('Jita', { selector: '[aria-pressed="true"]' })).toBeTruthy();
-    // Counted from the chain by default: no Home needed; from home it says Home is missing.
-    expect(within(form).queryByText(/no Home yet/)).toBeNull();
-
-    const jumps = within(form).getByRole('spinbutton', { name: 'Most jumps' });
-    await userEvent.clear(jumps);
-    await userEvent.type(jumps, '12');
-    await userEvent.click(within(form).getByRole('button', { name: 'Save alert' }));
+    expect(within(form).getByRole('checkbox', { name: 'High-sec only' }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
+    await userEvent.click(within(form).getByRole('button', { name: 'Notify me' }));
     await waitFor(() =>
       expect(watchRequests).toEqual([
         {
           method: 'POST',
-          body: { solarSystemId: 30000142, maxJumps: 12, mode: 'highsec', from: 'chain', hours: null },
+          body: { solarSystemId: 30000142, maxJumps: 2, mode: 'highsec', from: 'chain', hours: null },
         },
       ]),
     );
-    const chips = await screen.findByRole('list', { name: 'Route alerts' });
-    expect(within(chips).getByRole('listitem').textContent).toBe('Jita ≤12 HS');
+    expect(await screen.findByText('Alert set: Jita within 2 jumps')).toBeTruthy();
     expect(screen.queryByRole('form', { name: 'New route alert' })).toBeNull();
-    expect(await screen.findByRole('radio', { name: /^Alerts\s*1$/ })).toBeTruthy();
+    const chips = await screen.findByRole('list', { name: 'Route alerts' });
+    expect(within(chips).getByRole('listitem').textContent).toBe('Jita ≤2 HS');
 
-    await userEvent.click(within(chips).getByRole('button', { name: 'Remove the route alert for Jita' }));
+    // Undo takes it away again.
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(watchRequests.at(-1)).toEqual({ method: 'DELETE', body: 'w1' }));
     await waitFor(() => expect(screen.queryByRole('list', { name: 'Route alerts' })).toBeNull());
-    expect(watchRequests.at(-1)).toEqual({ method: 'DELETE', body: 'w1' });
-    // With none left, the tab is the form again.
-    expect(await screen.findByRole('form', { name: 'New route alert' })).toBeTruthy();
+
+    // Amarr has no route: 5, and any route once High-sec only is off.
+    await userEvent.click(within(list).getByRole('button', { name: 'Notify me about Amarr' }));
+    form = await screen.findByRole('form', { name: 'New route alert' });
+    expect((within(form).getByRole('spinbutton', { name: 'Jumps at most' }) as HTMLInputElement).value).toBe(
+      '5',
+    );
+    await userEvent.click(within(form).getByRole('checkbox', { name: 'High-sec only' }));
+    await userEvent.click(within(form).getByRole('button', { name: 'Notify me' }));
+    await waitFor(() =>
+      expect(watchRequests.at(-1)).toEqual({
+        method: 'POST',
+        body: { solarSystemId: 30002187, maxJumps: 5, mode: 'shortest', from: 'chain', hours: null },
+      }),
+    );
   });
 
-  it('shows an open route on its chip and a new alert one click away in the Alerts tab', async () => {
+  it('opens an alert of mine from its filled bell, to save a new limit or remove it', async () => {
+    watchList = { home: null, watches: [watch({ maxJumps: 7 })] };
+    section();
+    const list = await screen.findByRole('list', { name: 'Routes to map hubs' });
+    expect(within(list).queryByRole('button', { name: 'Notify me about Jita' })).toBeNull();
+    await userEvent.click(within(list).getByRole('button', { name: 'Change the alert for Jita' }));
+    const form = await screen.findByRole('form', { name: 'Route alert for Jita' });
+    const jumps = within(form).getByRole('spinbutton', { name: 'Jumps at most' });
+    expect((jumps as HTMLInputElement).value).toBe('7');
+    await userEvent.clear(jumps);
+    await userEvent.type(jumps, '4');
+    await userEvent.click(within(form).getByRole('button', { name: 'Save' }));
+    // Saved as it was set (from home, its time), only the limit new.
+    await waitFor(() => expect(watchRequests).toHaveLength(1));
+    expect(watchRequests[0]).toMatchObject({
+      method: 'POST',
+      body: { solarSystemId: 30000142, maxJumps: 4, mode: 'highsec', from: 'home', hours: 24 },
+    });
+    expect(await screen.findByText('Alert set: Jita within 4 jumps')).toBeTruthy();
+
+    await userEvent.click(await within(list).findByRole('button', { name: 'Change the alert for Jita' }));
+    await userEvent.click(
+      within(await screen.findByRole('form', { name: 'Route alert for Jita' })).getByRole('button', {
+        name: 'Remove',
+      }),
+    );
+    await waitFor(() => expect(watchRequests.at(-1)).toEqual({ method: 'DELETE', body: 'w1' }));
+    expect(await screen.findByText('Alert removed: Jita')).toBeTruthy();
+  });
+
+  it('says once that alerts come to the bell when Discord is not linked, without blocking', async () => {
+    server.use(
+      http.get(routes.discordNotify.routeWatches.path, () =>
+        HttpResponse.json({ posting: true, dm: 'unlinked' }),
+      ),
+    );
+    section();
+    const list = await screen.findByRole('list', { name: 'Routes to map hubs' });
+    await userEvent.click(within(list).getByRole('button', { name: 'Notify me about Jita' }));
+    const form = await screen.findByRole('form', { name: 'New route alert' });
+    expect(await within(form).findByText('Alerts come to the bell.')).toBeTruthy();
+    expect(within(form).getByRole('link', { name: 'Link Discord' })).toBeTruthy();
+    expect(within(form).getByRole('button', { name: 'Notify me' }).hasAttribute('disabled')).toBe(false);
+  });
+
+  it('adds an alert for any system from the Alerts tab, and from a route menu', async () => {
     watchList = {
       home: { solarSystemId: 31000001, name: 'J100001' },
       watches: [
@@ -387,15 +442,24 @@ describe('routes section', () => {
       /3 wormhole jumps to Tama, then 6 gates/,
     );
     fireEvent.pointerLeave(chip, { pointerType: 'mouse' });
-    await userEvent.click(await screen.findByRole('radio', { name: /^Alerts\s*1$/ }));
-    expect(screen.queryByRole('form', { name: 'New route alert' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'New route alert' }));
-    const form = await screen.findByRole('form', { name: 'New route alert' });
-    expect(within(form).getByRole('button', { name: 'Save alert' }).hasAttribute('disabled')).toBe(true);
-    await userEvent.click(within(form).getByRole('button', { name: 'Amarr' }));
-    expect(within(form).getByRole('button', { name: 'Save alert' }).hasAttribute('disabled')).toBe(false);
-    await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByRole('form', { name: 'New route alert' })).toBeNull();
+
+    // A route's menu opens the same popover, for that system.
+    const list = await screen.findByRole('list', { name: 'Routes to map hubs' });
+    await userEvent.click(within(list).getAllByRole('button', { name: 'Route actions' })[1]!);
+    await userEvent.click(
+      await screen.findByRole('menuitem', { name: 'Alert me when a route opens to here' }),
+    );
+    expect(screen.getByRole('radio', { name: /^Alerts/ }).getAttribute('aria-checked')).toBe('true');
+    let form = await screen.findByRole('form', { name: 'New route alert' });
+    expect(form.textContent).toMatch(/Notify me when Amarr is within/);
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('form', { name: 'New route alert' })).toBeNull());
+
+    // Add alert: the same popover with a system picker first.
+    await userEvent.click(screen.getByRole('button', { name: 'Add alert' }));
+    form = await screen.findByRole('form', { name: 'New route alert' });
+    expect(within(form).getByRole('combobox', { name: 'System' })).toBeTruthy();
+    expect(within(form).getByRole('button', { name: 'Notify me' }).hasAttribute('disabled')).toBe(true);
   });
 
   it('adds a hub from the title bar', async () => {
