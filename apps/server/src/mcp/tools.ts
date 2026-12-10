@@ -414,6 +414,9 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller): McpServer {
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     run(async ({ system, map }) => {
+      // Without a map this is universe data alone, so it needs universe:read like find_system and
+      // the REST universe and intel routes; with a map, loadMap checks maps:read on that map.
+      if (grant && !map) need({ resource: 'universe', action: 'read' }, null);
       const id = resolveSystem(system);
       const info = deps.universe.getSystem(id)!;
       const lines = [

@@ -103,7 +103,7 @@ short ids (the last 8 characters) where a tool needs one back, `next <cursor>` f
 | `list_maps`          | maps the key can read (anonymous: public maps opened to agents)                                                           | `maps:read`           |
 | `get_map`            | the chain: systems (class, statics, effect, status), connections, exits                                                   | `maps:read` (+ reads) |
 | `find_system`        | search systems by name, optionally whether they are on a map                                                              | `universe:read`       |
-| `get_system_intel`   | class, region, statics with sizes, effect; on a map notes, signatures, pilots and when it was last in the chain from home | as `get_map`          |
+| `get_system_intel`   | class, region, statics with sizes, effect; on a map notes, signatures, pilots and when it was last in the chain from home | `universe:read`       |
 | `list_connections`   | connections most urgent first, mass and time left, which hulls fit                                                        | `connections:read`    |
 | `find_route`         | shortest, safer, high-sec, outlaw or pilot route over gates and the chain                                                 | `routes:read`         |
 | `nearest_hub`        | exits with jumps to the trade hubs; from a system, jumps to every hub                                                     | `routes:read`         |
@@ -117,7 +117,8 @@ short ids (the last 8 characters) where a tool needs one back, `next <cursor>` f
 
 Write tools are listed only for keys that hold a write scope and are not read-only; anonymous clients get
 read tools only. What `get_map` shows follows the scopes: notes and status need `systems:read`,
-connections `connections:read`, signatures `signatures:read`, pilots `tracking:read`.
+connections `connections:read`, signatures `signatures:read`, pilots `tracking:read`. `get_system_intel` with a
+map needs what `get_map` needs on that map instead of `universe:read`.
 
 Resource: `darkbeacon://maps/{map}/snapshot` (JSON). Prompts: `summarise_chain` and `plan_route_home`.
 

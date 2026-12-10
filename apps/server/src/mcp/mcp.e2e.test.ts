@@ -159,6 +159,11 @@ describeEachDialect('MCP endpoint', (t) => {
         }),
       );
       expect(route).toMatch(/^1 jumps/);
+
+      // universe:read covers a system's intel without a map.
+      const intel = await client.callTool({ name: 'get_system_intel', arguments: { system: 'Jita' } });
+      expect((intel as ToolResult).isError).toBeFalsy();
+      expect(textOf(intel)).toMatch(/^Jita \[/);
     }
 
     const client = await connect(token);
@@ -241,6 +246,27 @@ describeEachDialect('MCP endpoint', (t) => {
     expect(textOf(denied)).toMatch(/lacks the scope connections:write/);
     const other = await client.callTool({ name: 'get_map', arguments: { map: secret.id } });
     expect((other as ToolResult).isError).toBe(true);
+    // Universe data without a map needs universe:read, as find_system and the REST routes do.
+    for (const [name, args] of [
+      ['find_system', { query: 'Jita' }],
+      ['get_system_intel', { system: 'Jita' }],
+    ] as const) {
+      const refused = await client.callTool({ name, arguments: args });
+      expect((refused as ToolResult).isError, name).toBe(true);
+      expect(textOf(refused), name).toMatch(/lacks the scope universe:read/);
+    }
+    // With a map the key may read, it is the map's view of the system.
+    const onMap = await client.callTool({
+      name: 'get_system_intel',
+      arguments: { system: 'Jita', map: map.id },
+    });
+    expect((onMap as ToolResult).isError).toBeFalsy();
+    expect(textOf(onMap)).toContain('On map: Jita');
+    const elsewhere = await client.callTool({
+      name: 'get_system_intel',
+      arguments: { system: 'Jita', map: secret.id },
+    });
+    expect((elsewhere as ToolResult).isError).toBe(true);
     // Without systems:read what people wrote about systems stays out of the summary.
     const shape = textOf(await client.callTool({ name: 'get_map', arguments: { map: map.id } }));
     expect(shape).not.toContain(NOTE);
