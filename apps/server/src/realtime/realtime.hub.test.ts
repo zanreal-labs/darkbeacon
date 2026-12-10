@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { newEvent, type Actor } from '@darkbeacon/core';
+import { AUDIT_STREAM, newEvent, type Actor } from '@darkbeacon/core';
 import type { Database } from '@darkbeacon/db';
 import { describeEachDialect } from '@darkbeacon/db/testing';
 import type { ServerMessage } from '@darkbeacon/shared';
@@ -10,6 +10,22 @@ import { RealtimeRegistry } from './realtime.registry.js';
 
 const alice: Actor = { kind: 'account', id: 'alice', instanceRole: 'user' };
 const system = { kind: 'system', id: 'test' } as const;
+
+/** Alice through a personal access token with these scopes. */
+const viaKey = (credentialId: string, scopes: string[]): Actor => ({
+  ...alice,
+  kind: 'account',
+  grant: {
+    credentialId,
+    name: credentialId,
+    kind: 'pat',
+    channel: 'api',
+    scopes,
+    readOnly: false,
+    allMaps: null,
+    maps: {},
+  },
+});
 
 let hubs: RealtimeHub[] = [];
 afterEach(() => {
@@ -202,6 +218,49 @@ describeEachDialect('RealtimeHub', (t) => {
     await append('map:m1');
     await new Promise((r) => setTimeout(r, 20));
     expect(seqs(c.messages)).toEqual([]);
+  });
+
+  it('checks the actor again on every subscribe, so a revoked or narrowed key follows nothing more', async () => {
+    const { connect } = setup(t.db);
+    const c = connect(viaKey('k1', ['map:m1:*', 'map:m2:*']));
+    c.send({ op: 'subscribe', stream: 'map:m1' });
+    await c.until((m) => m.some((x) => x.op === 'subscribed'));
+    // Narrowed to m1 only: the next subscribe is refused although the socket opened with m2.
+    c.who.actor = viaKey('k1', ['map:m1:*']);
+    c.send({ op: 'subscribe', stream: 'map:m2', sinceSeq: 0 });
+    await c.until((m) => m.some((x) => x.op === 'error'));
+    expect(c.messages.at(-1)).toMatchObject({ op: 'error', stream: 'map:m2', code: 'forbidden' });
+    // Revoked: the socket closes instead of answering with a snapshot or a replay.
+    c.who.actor = null;
+    c.send({ op: 'subscribe', stream: 'map:m1', sinceSeq: 0 });
+    await vi.waitFor(() => expect(c.who.ended).toBe(true));
+    expect(c.messages.filter((m) => m.op === 'snapshot' || m.op === 'subscribed')).toHaveLength(2);
+  });
+
+  it('re-checks the connections of a key at once when the key is revoked, rotated or changed', async () => {
+    const { connect, log, append, seqs } = setup(t.db);
+    const revoked = connect(viaKey('k1', ['map:m1:*']));
+    const other = connect(viaKey('k2', ['map:m1:*']));
+    for (const c of [revoked, other]) c.send({ op: 'subscribe', stream: 'map:m1', sinceSeq: 0 });
+    await revoked.until((m) => m.some((x) => x.op === 'subscribed'));
+    await other.until((m) => m.some((x) => x.op === 'subscribed'));
+    // Neither key resolves any more, but only k1's change was announced.
+    revoked.who.actor = null;
+    other.who.actor = null;
+    await log.append([
+      newEvent({
+        stream: AUDIT_STREAM,
+        type: 'api_key.revoked',
+        actor: system,
+        data: { id: 'k1', name: 'k1', kind: 'pat', ownerAccountId: 'alice' },
+        occurredAt: Date.now(),
+      }),
+    ]);
+    await vi.waitFor(() => expect(revoked.who.ended).toBe(true));
+    await append('map:m1');
+    await other.until((m) => seqs(m).length === 1);
+    expect(other.who.ended).toBe(false);
+    expect(seqs(revoked.messages)).toEqual([]);
   });
 
   it('re-checks every connection on the timer, also without an event', async () => {
