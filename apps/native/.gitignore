@@ -1,7 +1,9 @@
 /node_modules
 /src-tauri/target
-# Made by `tauri ios init` (and `tauri icon`) on the Mac; docs/native.md.
-/src-tauri/gen
+# Made by `tauri ios init` (and `tauri icon`) on the Mac; docs/native.md. The Android project
+# (src-tauri/gen/android) is in git, with its own .gitignore for build outputs and signing.
+/src-tauri/gen/apple
+/src-tauri/gen/schemas
 /src-tauri/icons
 # The Mac's development provisioning profile (push), downloaded by whoever builds.
 /src-tauri/embedded.provisionprofile

@@ -1,6 +1,8 @@
-//! Darkbeacon for macOS and iOS: one window onto the site (https://app.darkbeacon.space), the
-//! site's sign-in inside it (the session is the window's cookie, as in a browser), links to other
-//! sites in the browser, and notifications through APNs, which a web view cannot get by Web Push.
+//! Darkbeacon for macOS, iOS and Android: one window onto the site (https://app.darkbeacon.space),
+//! the site's sign-in inside it (the session is the window's cookie, as in a browser), links to
+//! other sites in the browser, and notifications through APNs, which a web view cannot get by Web
+//! Push.
+//! Android has no push yet (no FCM): its bridge says so when the page asks for a token.
 //! docs/native.md is the map; Zanek's shell (zanreal-labs/zanek, apps/shell) is the model.
 
 mod route;
@@ -31,12 +33,21 @@ const APNS_ENVIRONMENT: &str = match option_env!("DARKBEACON_APNS_ENVIRONMENT") 
     None => "production",
 };
 
-const PLATFORM: &str = if cfg!(target_os = "ios") { "ios" } else { "macos" };
+const PLATFORM: &str = if cfg!(target_os = "ios") {
+    "ios"
+} else if cfg!(target_os = "android") {
+    "android"
+} else {
+    "macos"
+};
 
-/// What the page may call: the app's one command, and the notifications plugin's push commands.
-const SITE_PERMISSIONS: &[&str] = &[
-    "allow-open-external",
-    "allow-set-status-bar-colour",
+/// What the page may call: the app's own commands, everywhere.
+const SITE_PERMISSIONS: &[&str] = &["allow-open-external", "allow-set-status-bar-colour"];
+
+/// And the notifications plugin's push commands, on the Mac and the iPhone only: Android does not
+/// have the plugin (no FCM), and a permission of a plugin the app lacks fails the start.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+const PUSH_PERMISSIONS: &[&str] = &[
     "notifications:allow-register-for-push-notifications",
     "notifications:allow-is-permission-granted",
     "notifications:allow-register-listener",
@@ -135,6 +146,10 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         .window(MAIN)
         .webview(MAIN);
     for permission in SITE_PERMISSIONS {
+        capability = capability.permission(*permission);
+    }
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    for permission in PUSH_PERMISSIONS {
         capability = capability.permission(*permission);
     }
     app.add_capability(capability)?;

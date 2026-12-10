@@ -1,6 +1,6 @@
 [package]
 name = "darkbeacon"
-description = "Darkbeacon for macOS and iOS: the web app in a native window, with APNs notifications (docs/native.md)"
+description = "Darkbeacon for macOS, iOS and Android: the web app in a native window, with APNs notifications on Apple (docs/native.md)"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.90"
