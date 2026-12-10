@@ -2,11 +2,17 @@
 
 import { useState } from 'react';
 import { BarChart3, ChevronDown, Search } from 'lucide-react';
-import { pingPlace, type CharacterPresenceDto, type UniverseSystemDto } from '@darkbeacon/shared';
+import {
+  chainTree,
+  pingPlace,
+  type CharacterPresenceDto,
+  type PlaceMap,
+  type UniverseSystemDto,
+} from '@darkbeacon/shared';
 import { useEveEntities } from '../../lib/characters';
-import { Button, DialogPanel, Input, SheetFooter, SheetHeader } from '../../ui';
+import { Badge, Button, DialogPanel, Input, SheetFooter, SheetHeader } from '../../ui';
 import { usePlaceMap } from '../alerts/pingPlaces';
-import { PilotRow } from '../widgets/LocalSection';
+import { PilotPlace, PilotRow } from '../widgets/LocalSection';
 import styles from './characters.module.css';
 
 /** A list longer than this gets a search field. */
@@ -22,11 +28,137 @@ function haystack(...parts: (string | null | undefined)[]): string {
   return parts.filter(Boolean).join(' ').toLowerCase();
 }
 
+/** Pilots in one system: the place as the list writes it ("Whatever Bay (Home)"), then who is there. */
+export interface PlaceGroup<T> {
+  solarSystemId: number | null;
+  place: string;
+  rows: T[];
+}
+
 /**
- * Everyone tracked on the map, one line each in Local's row with the place instead of the ship:
- * online pilots first, offline ones behind a button under the list. A search field only once the
- * list is long. A click on a name centres the map on that pilot's system. `header={false}` leaves
- * the title to the phone sheet it is in.
+ * Pilots by the system they are in, so "how many of ours are where" reads at a glance: Home first,
+ * then the system with the most pilots, then the chain's order out of home, then by name; pilots
+ * whose system is not known last. Inside a system, by name.
+ */
+export function groupByPlace<T extends { c: CharacterPresenceDto; where: string | undefined }>(
+  rows: readonly T[],
+  map: PlaceMap | null,
+): PlaceGroup<T>[] {
+  const groups = new Map<number | null, PlaceGroup<T>>();
+  for (const row of rows) {
+    const id = row.c.solarSystemId;
+    const group = groups.get(id) ?? {
+      solarSystemId: id,
+      place: id === null ? 'Location unknown' : (row.where ?? String(id)),
+      rows: [],
+    };
+    group.rows.push(row);
+    groups.set(id, group);
+  }
+  const home = new Set(map?.systems.filter((s) => s.status === 'home').map((s) => s.solarSystemId));
+  const chain = new Map<number, number>();
+  if (map) {
+    const { roots, steps } = chainTree(map.systems, map.connections);
+    for (const id of [...roots.slice(0, 1), ...steps.map((s) => s.child), ...roots.slice(1)])
+      if (!chain.has(id)) chain.set(id, chain.size);
+  }
+  const rank = (g: PlaceGroup<T>) =>
+    g.solarSystemId === null ? Infinity : (chain.get(g.solarSystemId) ?? Number.MAX_SAFE_INTEGER);
+  const sorted = [...groups.values()].sort(
+    (a, b) =>
+      Number(a.solarSystemId === null) - Number(b.solarSystemId === null) ||
+      Number(home.has(b.solarSystemId!)) - Number(home.has(a.solarSystemId!)) ||
+      b.rows.length - a.rows.length ||
+      rank(a) - rank(b) ||
+      a.place.localeCompare(b.place),
+  );
+  for (const g of sorted) g.rows.sort((a, b) => a.c.name.localeCompare(b.c.name));
+  return sorted;
+}
+
+type Row = {
+  c: CharacterPresenceDto;
+  group: { name?: string | null; ticker?: string | null } | undefined;
+  where: string | undefined;
+};
+
+/**
+ * The systems of a list, each a header line (the place and how many pilots are there; a click
+ * centres the map on it) over one `PilotRow` per pilot. Offline pilots are grouped the same way,
+ * muted, with a quiet count.
+ */
+function PlaceGroups({
+  groups,
+  offline = false,
+  showTicker,
+  shipName,
+  onCenter,
+}: {
+  groups: PlaceGroup<Row>[];
+  offline?: boolean;
+  showTicker: boolean;
+  shipName(typeId: number): string | undefined;
+  onCenter(solarSystemId: number): void;
+}) {
+  return (
+    <div className={styles.places}>
+      {groups.map((g) => {
+        const count = g.rows.length;
+        const heading = (
+          <>
+            <span className={styles.placeName}>
+              <PilotPlace where={g.place} tooltip={false} />
+            </span>
+            <Badge variant={offline ? 'soft' : 'solid'} className={styles.placeCount}>
+              {count}
+            </Badge>
+          </>
+        );
+        const label = `${g.place}: ${count} pilot${count === 1 ? '' : 's'}${offline ? ' offline' : ''}`;
+        return (
+          <section key={g.solarSystemId ?? 'unknown'} className={styles.place} aria-label={label}>
+            {g.solarSystemId !== null ? (
+              <button
+                type="button"
+                className={styles.placeHeader}
+                data-offline={offline || undefined}
+                aria-label={`${label}, show on the map`}
+                onClick={() => onCenter(g.solarSystemId!)}
+              >
+                {heading}
+              </button>
+            ) : (
+              <div className={styles.placeHeader} data-offline={offline || undefined}>
+                {heading}
+              </div>
+            )}
+            <ul className={styles.onMapList}>
+              {g.rows.map(({ c, group }) => {
+                const type = c.shipTypeId !== null ? shipName(c.shipTypeId) : undefined;
+                return (
+                  <PilotRow
+                    key={c.characterId}
+                    grouped
+                    pilot={c}
+                    group={showTicker ? group : undefined}
+                    ship={type ?? c.shipName ?? 'Ship unknown'}
+                    shipType={type}
+                  />
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Everyone tracked on the map, grouped by the system they are in: each system a header with its
+ * place and a count, its pilots under it (portrait, name, ship; a tap opens the pilot's links).
+ * Online pilots first, offline ones behind a button under the list, grouped the same way. A search
+ * field only once the list is long. `header={false}` leaves the title to the phone sheet it is in.
  */
 export function OnTheMapPanel({
   mapId,
@@ -54,22 +186,32 @@ export function OnTheMapPanel({
   const listed = showOffline ? all : all.filter((c) => c.online);
   const searchable = listed.length > SEARCH_FROM;
   const q = searchable ? query.trim().toLowerCase() : '';
-  const rows = listed
-    .map((c) => {
-      const corp = c.corporationId ? groups.byId.get(c.corporationId) : undefined;
-      const alliance = c.allianceId ? groups.byId.get(c.allianceId) : undefined;
-      const name =
-        c.solarSystemId !== null
-          ? (universe.get(c.solarSystemId)?.name ?? placeMap?.nameOf(c.solarSystemId))
-          : undefined;
-      const where = c.solarSystemId !== null && name ? pingPlace(c.solarSystemId, placeMap, name) : undefined;
-      return { c, corp, alliance, where };
-    })
-    .filter(
-      ({ c, corp, alliance, where }) =>
-        !q || haystack(c.name, corp?.name, corp?.ticker, alliance?.name, alliance?.ticker, where).includes(q),
-    )
-    .sort((a, b) => Number(b.c.online) - Number(a.c.online) || a.c.name.localeCompare(b.c.name));
+  const rows = all.map((c): Row & { corp?: { name?: string | null; ticker?: string | null } } => {
+    const corp = c.corporationId ? groups.byId.get(c.corporationId) : undefined;
+    const alliance = c.allianceId ? groups.byId.get(c.allianceId) : undefined;
+    const name =
+      c.solarSystemId !== null
+        ? (universe.get(c.solarSystemId)?.name ?? placeMap?.nameOf(c.solarSystemId))
+        : undefined;
+    const where = c.solarSystemId !== null && name ? pingPlace(c.solarSystemId, placeMap, name) : undefined;
+    return { c, corp, group: alliance ?? corp, where };
+  });
+  // A ticker everyone on the map shares says nothing: it shows only when the list mixes groups.
+  const showTicker = new Set(rows.map((r) => r.group?.ticker ?? null)).size > 1;
+  const found = rows.filter(
+    ({ c, corp, group, where }) =>
+      !q || haystack(c.name, corp?.name, corp?.ticker, group?.name, group?.ticker, where).includes(q),
+  );
+  const online = groupByPlace(
+    found.filter((r) => r.c.online),
+    placeMap,
+  );
+  const away = showOffline
+    ? groupByPlace(
+        found.filter((r) => !r.c.online),
+        placeMap,
+      )
+    : [];
 
   return (
     <div className={styles.panel} data-bare={!header || undefined}>
@@ -91,31 +233,18 @@ export function OnTheMapPanel({
         </div>
       )}
       <div className={styles.panelBody}>
-        {rows.length > 0 ? (
-          <ul className={styles.onMapList}>
-            {rows.map(({ c, corp, alliance, where }) => {
-              const type = c.shipTypeId !== null ? shipName(c.shipTypeId) : undefined;
-              return (
-                <PilotRow
-                  key={c.characterId}
-                  pilot={c}
-                  group={alliance ?? corp}
-                  ship={type ?? c.shipName ?? 'Ship unknown'}
-                  shipType={type}
-                  where={where}
-                  onSelect={c.solarSystemId !== null ? () => onCenter(c.solarSystemId!) : undefined}
-                />
-              );
-            })}
-          </ul>
+        {online.length > 0 ? (
+          <PlaceGroups groups={online} showTicker={showTicker} shipName={shipName} onCenter={onCenter} />
         ) : (
-          <p className={styles.panelEmpty}>
-            {all.length === 0
-              ? 'Nobody is tracked on this map yet.'
-              : q
-                ? 'Nobody matches.'
-                : 'Nobody is online.'}
-          </p>
+          (away.length === 0 || !q) && (
+            <p className={styles.panelEmpty}>
+              {all.length === 0
+                ? 'Nobody is tracked on this map yet.'
+                : q
+                  ? 'Nobody matches.'
+                  : 'Nobody is online.'}
+            </p>
+          )
         )}
         {offline > 0 && (
           <div className={styles.offline} data-open={showOffline || undefined}>
@@ -129,6 +258,15 @@ export function OnTheMapPanel({
               {showOffline ? 'Hide offline' : `Show ${offline} offline`}
             </Button>
           </div>
+        )}
+        {away.length > 0 && (
+          <PlaceGroups
+            groups={away}
+            offline
+            showTicker={showTicker}
+            shipName={shipName}
+            onCenter={onCenter}
+          />
         )}
       </div>
       <div className={styles.panelFooter}>

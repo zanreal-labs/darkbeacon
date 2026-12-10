@@ -1034,6 +1034,35 @@ footer:has(> .bandGap) {
   background: var(--dbk-color-surface-hover);
 }
 
+/* On the map, under its system: the whole line is the button that opens the pilot's links. */
+.pilotTap {
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--dbk-control-height);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pilotTap:hover,
+.pilotTap[data-state='open'] {
+  background: var(--dbk-color-surface-hover);
+}
+
+.pilotTap:focus-visible {
+  outline: 2px solid var(--dbk-color-focus);
+  outline-offset: -2px;
+}
+
+.pilotRender {
+  display: inline-flex;
+  flex: none;
+}
+
 .pilotDocked {
   display: inline-flex;
   color: var(--dbk-color-text-subtle);

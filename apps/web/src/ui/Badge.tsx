@@ -9,7 +9,8 @@ export type Tone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
 export interface BadgeProps {
   children: ReactNode;
   tone?: Tone;
-  variant?: 'soft' | 'outline';
+  /** `solid`: a count that must read first (the text colour as the fill). */
+  variant?: 'soft' | 'outline' | 'solid';
   icon?: ReactNode;
   /** Any CSS colour (e.g. `cssVar('security-high')` or a label colour); overrides the tone. */
   color?: string;

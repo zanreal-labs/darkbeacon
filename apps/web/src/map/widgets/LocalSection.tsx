@@ -18,6 +18,7 @@ import {
   MenuLabel,
   MenuSeparator,
   MenuTrigger,
+  ShipRender,
   Tooltip,
   useToast,
 } from '../../ui';
@@ -215,25 +216,27 @@ export function LocalSection({
 /**
  * Where a pilot is ("Whatever Bay Forward Operating Staging (Home)"): the system's name gives way
  * first, cut and then dropped when the row is narrow, its label in brackets stays; the whole place
- * in the tooltip. The pilot's name never gives way to it.
+ * in the tooltip. The pilot's name never gives way to it. `tooltip={false}` inside a control that
+ * already says it (On the map's system headers).
  */
-function PilotPlace({ where }: { where: string }) {
+export function PilotPlace({ where, tooltip = true }: { where: string; tooltip?: boolean }) {
   const [, name, label] = /^(.*?)\s*(\([^()]*\))?$/.exec(where) ?? [where, where, undefined];
-  return (
-    <Tooltip content={where}>
-      <span className={styles.pilotPlace} tabIndex={0}>
-        {name && <span className={styles.pilotPlaceName}>{name}</span>}
-        {label && <span className={styles.pilotPlaceLabel}>{label}</span>}
-      </span>
-    </Tooltip>
+  const place = (
+    <span className={styles.pilotPlace} tabIndex={tooltip ? 0 : undefined}>
+      {name && <span className={styles.pilotPlaceName}>{name}</span>}
+      {label && <span className={styles.pilotPlaceLabel}>{label}</span>}
+    </span>
   );
+  return tooltip ? <Tooltip content={where}>{place}</Tooltip> : place;
 }
 
 /**
- * One pilot on one line, the same row in Local and in On the map: portrait, name, the alliance's
- * ticker (else the corporation's) muted, then what the list says of them (the ship's type or name
- * in Local, the place in On the map), a mark when docked, the ship's icon with its type on hover,
- * and the links. With `onSelect` the name is a button (On the map: centre the map on the pilot).
+ * One pilot on one line, the same row in Local and in On the map. In Local: portrait, name, the
+ * alliance's ticker (else the corporation's) muted, then what the list says of them (the ship's
+ * type or name, or the place), a mark when docked, the ship's icon with its type on hover, and the
+ * links in a menu. `grouped` (On the map, under the system's header, so no place): portrait, name,
+ * the ticker when given, a mark when docked and the ship's render with its type on hover; the whole
+ * line is the button that opens the links.
  */
 export function PilotRow({
   pilot: c,
@@ -244,6 +247,7 @@ export function PilotRow({
   mine = false,
   stale = false,
   onSelect,
+  grouped = false,
 }: {
   pilot: CharacterPresenceDto;
   /** The alliance (else the corporation): its ticker on the line, its name on hover. */
@@ -258,9 +262,13 @@ export function PilotRow({
   /** One of my characters whose sign-in expired: its place is stale. */
   stale?: boolean;
   onSelect?: (() => void) | undefined;
+  /** Under its system's header in On the map: the whole line opens the links. */
+  grouped?: boolean;
 }) {
   const links = characterLinks(c.characterId);
   const said = where ?? (c.online ? ship : undefined);
+  // Inside the grouped line's button the marks are not focusable on their own.
+  const focusable = grouped ? undefined : 0;
   const text = (
     <>
       <span className={styles.pilotName}>
@@ -274,6 +282,57 @@ export function PilotRow({
       )}
     </>
   );
+  const docked = c.online && c.docked && (
+    <Tooltip content="Docked">
+      <span className={styles.pilotDocked} tabIndex={focusable}>
+        <Building2 role="img" aria-label="Docked" />
+      </span>
+    </Tooltip>
+  );
+  const linksMenu = (
+    <MenuContent align="end">
+      <MenuItem icon={<ExternalLink />} onSelect={() => openOutside(links.zkill)}>
+        zKillboard
+      </MenuItem>
+      <MenuItem icon={<ExternalLink />} onSelect={() => openOutside(links.evewho)}>
+        EveWho
+      </MenuItem>
+    </MenuContent>
+  );
+  if (grouped)
+    return (
+      <li>
+        <Menu>
+          <MenuTrigger asChild>
+            <button
+              type="button"
+              className={cx(styles.pilot, styles.pilotTap)}
+              data-mine={mine || undefined}
+              data-online={c.online}
+            >
+              <CharacterAvatar id={c.characterId} name={c.name} size={24} />
+              <span className={styles.pilotText}>{text}</span>
+              <span className={styles.pilotShip}>
+                {docked}
+                {c.online && c.shipTypeId !== null && (
+                  <Tooltip content={shipType ?? ship}>
+                    <span className={styles.pilotRender}>
+                      <ShipRender
+                        typeId={c.shipTypeId}
+                        name={shipType ?? ship}
+                        size={24}
+                        decorative={false}
+                      />
+                    </span>
+                  </Tooltip>
+                )}
+              </span>
+            </button>
+          </MenuTrigger>
+          {linksMenu}
+        </Menu>
+      </li>
+    );
   return (
     <li className={styles.pilot} data-mine={mine || undefined} data-online={c.online}>
       <CharacterAvatar id={c.characterId} name={c.name} size={18} />
@@ -293,13 +352,7 @@ export function PilotRow({
           ) : (
             said && <span className={styles.pilotShipName}>{said}</span>
           )}
-          {c.online && c.docked && (
-            <Tooltip content="Docked">
-              <span className={styles.pilotDocked} tabIndex={0}>
-                <Building2 role="img" aria-label="Docked" />
-              </span>
-            </Tooltip>
-          )}
+          {docked}
           {c.online && c.shipTypeId !== null && (
             <Tooltip content={shipType ?? ship}>
               <img
@@ -324,14 +377,7 @@ export function PilotRow({
             icon={<MoreHorizontal />}
           />
         </MenuTrigger>
-        <MenuContent align="end">
-          <MenuItem icon={<ExternalLink />} onSelect={() => openOutside(links.zkill)}>
-            zKillboard
-          </MenuItem>
-          <MenuItem icon={<ExternalLink />} onSelect={() => openOutside(links.evewho)}>
-            EveWho
-          </MenuItem>
-        </MenuContent>
+        {linksMenu}
       </Menu>
     </li>
   );

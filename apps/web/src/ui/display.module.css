@@ -49,6 +49,13 @@
   --badge-bg: transparent;
 }
 
+/* A count that must read first: the text colour as the fill, the surface as the text. */
+.badge[data-variant='solid'] {
+  --badge-fg: var(--dbk-color-surface);
+  --badge-bg: var(--dbk-color-text);
+  font-weight: 700;
+}
+
 .badge[data-color] {
   --badge-fg: var(--badge-color);
   --badge-bg: color-mix(in oklab, var(--badge-color) 14%, transparent);
