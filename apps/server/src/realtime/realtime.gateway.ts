@@ -4,11 +4,17 @@ import { Inject, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common'
 import { WebSocketGateway, type OnGatewayConnection, type OnGatewayDisconnect } from '@nestjs/websockets';
 import type { WebSocket } from 'ws';
 import type { AppConfig } from '../config/config.js';
-import { asAdminReader } from '@darkbeacon/core';
+import { asAdminReader, ForbiddenError, type Actor } from '@darkbeacon/core';
 import { RESTORED_CLOSE_CODE } from '@darkbeacon/shared';
-import { ActorResolverRegistry, sameOrigin as sameRequestOrigin } from '../platform/actor.js';
-import { clientAddress } from '../platform/client-address.js';
+import {
+  ActorResolverRegistry,
+  bearerToken,
+  sameOrigin as sameRequestOrigin,
+  type RequestLike,
+} from '../platform/actor.js';
+import { clientAddress, isLoopback } from '../platform/client-address.js';
 import { MaintenanceMode } from '../platform/maintenance.js';
+import { LIMITS, RateLimiter } from '../platform/rate-limiter.js';
 import { APP_CONFIG } from '../platform/tokens.js';
 import { RealtimeHub, type HubConnection } from './realtime.hub.js';
 
@@ -17,8 +23,17 @@ const HEARTBEAT_MS = 30_000;
 export const MAX_FRAME_BYTES = 64 * 1024;
 /** Close code for a refused origin or an ended session (policy violation). */
 const POLICY_VIOLATION = 1008;
-/** Close code for "try again later" (maintenance). */
+/** Close code for "try again later" (maintenance, too many sockets or messages). */
 const TRY_AGAIN_LATER = 1013;
+
+/**
+ * Open sockets per client address (loopback not counted): a browser holds one per tab, the native
+ * apps one each, so a household or an office stays well below. Client messages per socket: a
+ * token bucket of `framesPerSecond` with bursts up to `frameBurst` (the subscribes and presence
+ * joins sent at once after a reconnect); presence goes out at most `PRESENCE_HZ` (15) a second.
+ * Over either, the socket is closed with 1013 and the client reconnects after its back-off.
+ */
+export const WS_LIMITS = { perAddress: 50, framesPerSecond: 50, frameBurst: 200 } as const;
 
 /**
  * The `/ws` transport: one hub connection per socket, plus ping/pong liveness checks.
@@ -33,7 +48,12 @@ const TRY_AGAIN_LATER = 1013;
 export class RealtimeGateway
   implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit, OnModuleDestroy
 {
-  private readonly sockets = new Map<WebSocket, { hub: HubConnection; alive: boolean }>();
+  private readonly sockets = new Map<
+    WebSocket,
+    { hub: HubConnection; alive: boolean; address: string | null; frames: { tokens: number; at: number } }
+  >();
+  /** Open sockets per counted client address. */
+  private readonly perAddress = new Map<string, number>();
   private readonly heartbeat = setInterval(() => this.checkLiveness(), HEARTBEAT_MS).unref();
   private readonly publicOrigin: string;
 
@@ -42,6 +62,7 @@ export class RealtimeGateway
     @Inject(ActorResolverRegistry) private readonly actors: ActorResolverRegistry,
     @Inject(APP_CONFIG) config: AppConfig,
     @Inject(MaintenanceMode) private readonly maintenance: MaintenanceMode,
+    @Inject(RateLimiter) private readonly limiter: RateLimiter,
   ) {
     this.publicOrigin = new URL(config.publicUrl).origin;
   }
@@ -73,11 +94,39 @@ export class RealtimeGateway
       return;
     }
     const ip = clientAddress(request.socket.remoteAddress, request.headers['x-forwarded-for']);
+    const address = ip && !isLoopback(ip) ? ip : null;
+    if (address && (this.perAddress.get(address) ?? 0) >= WS_LIMITS.perAddress) {
+      socket.close(TRY_AGAIN_LATER, 'Too many connections from this address');
+      return;
+    }
+    const like: RequestLike = { headers: request.headers, ip, url: '/ws' };
+    // Invalid bearer tokens count against the address as on HTTP, SSE and MCP (brute force).
+    const failures = `auth-failures:${ip ?? 'unknown'}`;
+    const token = bearerToken(like);
+    if (token && this.limiter.exhausted(failures, LIMITS.authFailures)) {
+      socket.close(POLICY_VIOLATION, 'Too many invalid API keys from this address; try again later');
+      return;
+    }
+    let counted = false;
+    const resolve = (): Promise<Actor | null> =>
+      token
+        ? this.actors.verifyBearer(token, like).then(
+            (r) => r.actor,
+            (error: unknown) => {
+              // The API switch is off: not a wrong token, so not counted (as on HTTP).
+              if (!counted && !(error instanceof ForbiddenError)) {
+                counted = true;
+                this.limiter.take(failures, LIMITS.authFailures);
+              }
+              return null;
+            },
+          )
+        : this.actors.session(like);
     const flush = coalesceWrites(socket);
     const hub = this.hub.connect(
       // The socket only follows streams (reads); the one thing it sends, presence, is checked
       // per stream (`mayPublish`), so an admin's session reads as an admin here.
-      () => this.actors.resolve({ headers: request.headers, ip, url: '/ws' }).then(asAdminReader),
+      () => resolve().then(asAdminReader),
       (message, text) => {
         if (socket.readyState !== socket.OPEN) return;
         flush();
@@ -86,17 +135,35 @@ export class RealtimeGateway
       () => socket.close(POLICY_VIOLATION, 'Signed out'),
       { ip },
     );
-    const entry = { hub, alive: true };
+    const entry = {
+      hub,
+      alive: true,
+      address,
+      frames: { tokens: WS_LIMITS.frameBurst, at: Date.now() },
+    };
     this.sockets.set(socket, entry);
+    if (address) this.perAddress.set(address, (this.perAddress.get(address) ?? 0) + 1);
     socket.on('pong', () => (entry.alive = true));
     socket.on('message', (data, isBinary) => {
+      if (socket.readyState !== socket.OPEN) return;
+      if (!takeFrame(entry.frames, Date.now())) {
+        socket.close(TRY_AGAIN_LATER, 'Too many messages; slow down');
+        return;
+      }
       if (!isBinary) hub.receive(data.toString());
     });
   }
 
   handleDisconnect(socket: WebSocket): void {
-    this.sockets.get(socket)?.hub.close();
+    const entry = this.sockets.get(socket);
+    if (!entry) return;
+    entry.hub.close();
     this.sockets.delete(socket);
+    if (entry.address) {
+      const open = (this.perAddress.get(entry.address) ?? 1) - 1;
+      if (open > 0) this.perAddress.set(entry.address, open);
+      else this.perAddress.delete(entry.address);
+    }
   }
 
   onModuleDestroy(): void {
@@ -114,6 +181,18 @@ export class RealtimeGateway
       socket.ping();
     }
   }
+}
+
+/** Takes one message from a socket's bucket (`WS_LIMITS`); false when it has none left. */
+export function takeFrame(bucket: { tokens: number; at: number }, now: number): boolean {
+  bucket.tokens = Math.min(
+    WS_LIMITS.frameBurst,
+    bucket.tokens + ((now - bucket.at) / 1000) * WS_LIMITS.framesPerSecond,
+  );
+  bucket.at = now;
+  if (bucket.tokens < 1) return false;
+  bucket.tokens -= 1;
+  return true;
 }
 
 /**
