@@ -26,7 +26,7 @@ control size is measured from the map search field at each width (32 px and 13 p
 44 px and 16 px at 390).
 
 ```sh
-# A dev server with demo data (port of your choice), then:
+# A dev server with demo data (port of your choice, PUBLIC_URL set to the same address), then:
 BASE=http://127.0.0.1:3001 pnpm ui:guard
 # Some screens, sizes or schemes only, and screenshots of screens with new findings:
 ONLY='admin|account' SIZES=phone SCHEMES=dark,light OUT=/tmp/ui-guard BASE=... pnpm ui:guard

@@ -25,7 +25,8 @@ docker run --rm -v dbk-e2e-certs:/certs -v "$PWD/tools/e2e":/e2e:ro mcr.microsof
   sh /e2e/make-certs.sh /certs
 # Both instances reach the fake EVE (the names are on the test network), so both trust its CA.
 docker run -d --rm --name dbk-e2e-app --network dbk-e2e -v dbk-e2e-certs:/certs:ro \
-  -e NODE_EXTRA_CA_CERTS=/certs/ca.pem -e DEMO_MODE=true -e ALLOW_DEMO_MODE=true darkbeacon:dev
+  -e NODE_EXTRA_CA_CERTS=/certs/ca.pem -e DEMO_MODE=true -e ALLOW_DEMO_MODE=true \
+  -e PUBLIC_URL=http://dbk-e2e-app:3000 darkbeacon:dev
 docker run -d --rm --name dbk-e2e-eve --network dbk-e2e -v dbk-e2e-certs:/certs:ro \
   -e EVE_CLIENT_ID=e2e-client -e EVE_CLIENT_SECRET=e2e-secret -e PUBLIC_URL=http://dbk-e2e-eve:3000 \
   -e NODE_EXTRA_CA_CERTS=/certs/ca.pem darkbeacon:dev
@@ -50,7 +51,8 @@ map's Import settings, and fails on any page error. Screenshots go to `OUT`.
 docker network create dbk-imp
 docker run -d --rm --name dbk-wanderer --network dbk-imp -v "$PWD/tools/fake-wanderer":/fake:ro \
   node:26-bookworm-slim node /fake/server.mjs
-docker run -d --rm --name dbk-imp-app --network dbk-imp -e DEMO_MODE=true -e ALLOW_DEMO_MODE=true darkbeacon:dev
+docker run -d --rm --name dbk-imp-app --network dbk-imp -e DEMO_MODE=true -e ALLOW_DEMO_MODE=true \
+  -e PUBLIC_URL=http://dbk-imp-app:3000 darkbeacon:dev
 
 docker run --rm --network dbk-imp --ipc=host -v "$PWD":/work:ro -v "$PWD/out":/out -w /tmp \
   -e BASE=http://dbk-imp-app:3000 -e WANDERER=http://dbk-wanderer:4010 -e OUT=/out \
