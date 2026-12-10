@@ -161,3 +161,46 @@ export function resourceMatches(asked: string | undefined, publicUrl: string): b
   const target = normalize(asked);
   return target !== null && (target === normalize(`${publicUrl}/mcp`) || target === normalize(publicUrl));
 }
+
+/**
+ * Words a client's name may not hold: with them an app passes itself off as this server, its makers
+ * or its staff ("Darkbeacon Official", "Admin tools"). Compared on letters and digits only, with the
+ * usual look-alike digits read as letters.
+ */
+const IMPERSONATING = ['darkbeacon', 'official', 'admin', 'administrator', 'moderator', 'staff', 'support'];
+/** Labels of a host that name no one in particular. */
+const GENERIC_LABELS = new Set(['www', 'app', 'api', 'map', 'maps', 'mcp', 'eve', 'local', 'localhost']);
+const LOOK_ALIKE: Record<string, string> = {
+  '0': 'o',
+  '1': 'l',
+  '3': 'e',
+  '4': 'a',
+  '5': 's',
+  '7': 't',
+  $: 's',
+  '@': 'a',
+  '|': 'l',
+};
+
+const squash = (text: string) =>
+  text
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[0134578$@|]/g, (c) => LOOK_ALIKE[c] ?? c)
+    .replace(/[^a-z0-9]/g, '');
+
+/**
+ * Whether a client's name would pass it off as this instance or its makers: it names Darkbeacon,
+ * says "official", "admin", "moderator", "staff" or "support", or names the instance by its host
+ * (`map.mycorp.com`, `mycorp`).
+ */
+export function impersonatingClientName(name: string, publicUrl: string): boolean {
+  const said = squash(name);
+  if (!said) return false;
+  const host = new URL(publicUrl).hostname.toLowerCase();
+  const labels = host
+    .split('.')
+    .slice(0, -1)
+    .filter((l) => l.length >= 4 && !GENERIC_LABELS.has(l));
+  return [...IMPERSONATING, squash(host), ...labels.map(squash)].some((word) => word && said.includes(word));
+}

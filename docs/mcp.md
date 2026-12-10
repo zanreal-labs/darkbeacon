@@ -163,9 +163,13 @@ dynamic registration, PKCE, RFC 8707 resource indicators, RFC 9207 `iss`). Sign-
    `authorization_response_iss_parameter_supported`, and the scopes a client may ask for.
 3. A client identifies with the HTTPS URL of its metadata document (fetched from public addresses only,
    no redirects, 16 KiB at most, kept an hour) or registers dynamically. Redirect URIs are https, loopback
-   http (any port, RFC 8252) or a native app scheme, matched exactly.
-4. `/oauth/authorize` asks the person to sign in (if needed), shows the client, where it sends them back,
-   and what it asks for in words; they may limit it to some maps (picked by name) and make it read-only,
+   http (any port, RFC 8252) or a native app scheme, matched exactly. Anyone may register, so a registered
+   name may not pass the client off as this server: names with Darkbeacon, the instance's host, "official",
+   "admin", "moderator", "staff" or "support" (look-alike digits and spacing included) are refused with
+   `invalid_client_metadata`, and such a name kept from before shows as the redirect host.
+4. `/oauth/authorize` asks the person to sign in (if needed), shows the client (marked "Not verified" when it
+   registered itself), where it sends them back (its host, first and large) and what it asks for in words;
+   they may limit it to some maps (picked by name) and make it read-only,
    then allow or cancel. Administration scopes are never granted to MCP clients; a client that asks for no
    scope gets read access.
 5. The code is single use, five minutes, bound to the client, the redirect URI, the PKCE challenge and the

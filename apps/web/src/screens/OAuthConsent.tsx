@@ -52,8 +52,9 @@ export function OAuthConsentError({ message }: { message: string }) {
 
 /**
  * `/oauth/authorize`: an MCP client asks to use Darkbeacon as the signed-in person. They see who
- * asks, where they go back to and what it may do, may narrow it to some maps or to reading, and
- * allow or cancel. Either answer goes to the API, which says where the browser goes next.
+ * asks (marked not verified when it registered itself, under any name it liked), where they go back
+ * to first and largest, what it may do, may narrow it to some maps or to reading, and allow or
+ * cancel. Either answer goes to the API, which says where the browser goes next.
  */
 export function OAuthConsent({
   query,
@@ -98,10 +99,21 @@ export function OAuthConsent({
         <CardHeader
           icon={<LogoMark size={28} />}
           title={`${request.client.name} wants to use Darkbeacon as you`}
-          description={`You are signed in as ${accountName}. After you answer you will be sent back to ${request.redirectHost}.`}
+          description={`You are signed in as ${accountName}.`}
+          actions={
+            request.client.kind === 'registered' && (
+              <Badge tone="warning" variant="outline">
+                Not verified
+              </Badge>
+            )
+          }
         />
         <CardBody>
           <div className={settings.formStack}>
+            <ul className={styles.summary} aria-label="Where you go back to">
+              <li className={styles.summaryTitle}>After you answer you go to</li>
+              <li className={styles.redirectHost}>{request.redirectHost}</li>
+            </ul>
             {asks.length > 0 && (
               <ul className={styles.summary} aria-label="What it asks for">
                 <li className={styles.summaryTitle}>It asks to</li>

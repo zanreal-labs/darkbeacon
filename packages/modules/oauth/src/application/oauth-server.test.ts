@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ManualClock, type Actor, type EventLog, type MapAccess, type NewEvent } from '@darkbeacon/core';
-import type { AuthorizationCode, OAuthClient, OAuthGrant, OAuthToken } from '../domain/oauth.js';
+import {
+  impersonatingClientName,
+  type AuthorizationCode,
+  type OAuthClient,
+  type OAuthGrant,
+  type OAuthToken,
+} from '../domain/oauth.js';
 import type { OAuthSecrets, OAuthStore } from '../ports/index.js';
 import { OAuthServer } from './oauth-server.js';
 
@@ -145,5 +151,60 @@ describe('OAuth clients by metadata document', () => {
       },
     } as Actor;
     await expect(oauth.describe(viaKey, query())).rejects.toMatchObject({ code: 'forbidden' });
+  });
+});
+
+describe('names of clients that register themselves', () => {
+  const register = (oauth: OAuthServer, clientName?: string) =>
+    oauth.register({
+      redirect_uris: ['https://agent.example/callback'],
+      ...(clientName === undefined ? {} : { client_name: clientName }),
+    });
+
+  it('refuses a name that passes the client off as this server, its makers or its staff', async () => {
+    const { oauth } = server({});
+    for (const name of [
+      'Darkbeacon',
+      'Darkbeacon Official',
+      'DARK-BEACON mobile',
+      'D4rkb3acon',
+      'Ｄａｒｋｂｅａｃｏｎ',
+      'Official MCP client',
+      'Admin tools',
+      'Moderator bot',
+      'Staff',
+      'Support desk',
+      'map.example',
+      'Map Example connector',
+    ])
+      await expect(register(oauth, name), name).rejects.toMatchObject({
+        error: 'invalid_client_metadata',
+      });
+    for (const name of ['Claude', 'Cursor', 'Test agent', 'VS Code', undefined])
+      await expect(register(oauth, name), String(name)).resolves.toMatchObject({
+        client_id: expect.stringMatching(/^dbk_client_/),
+      });
+  });
+
+  it('names the instance by its host, not by labels anyone has', () => {
+    expect(impersonatingClientName('MyCorp mapper', 'https://map.mycorp.com')).toBe(true);
+    expect(impersonatingClientName('Maps agent', 'https://map.mycorp.com')).toBe(false);
+    expect(impersonatingClientName('App', 'https://app.darkbeacon.space')).toBe(false);
+    expect(impersonatingClientName('', 'https://app.darkbeacon.space')).toBe(false);
+  });
+
+  it('shows the redirect host instead of a name kept from before, and says which kind it is', async () => {
+    const { oauth, store } = server({});
+    const client = await register(oauth, 'Agent');
+    await store.saveClient({
+      ...(await store.findClient(client.client_id))!,
+      name: 'Darkbeacon Official',
+    });
+    const described = await oauth.describe(
+      alice,
+      query({ client_id: client.client_id, redirect_uri: 'https://agent.example/callback' }),
+    );
+    expect(described.client).toMatchObject({ name: 'agent.example', kind: 'registered' });
+    expect(described.redirectHost).toBe('agent.example');
   });
 });
