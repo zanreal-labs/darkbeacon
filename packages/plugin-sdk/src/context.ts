@@ -95,9 +95,20 @@ export interface DiscordBotPort {
   userOf?(accountId: string): Promise<string | null>;
   /**
    * SDK 1.3: posts as the bot, paced per server as well as per channel. Hosts before 1.3 only
-   * have `send`.
+   * have `send`. SDK 1.6: resolves to the posted message's id (hosts before resolve nothing).
    */
-  sendTo?(guildId: string, channelId: string, message: Record<string, unknown>): Promise<void>;
+  sendTo?(guildId: string, channelId: string, message: Record<string, unknown>): Promise<string | void>;
+  /**
+   * SDK 1.6: edits a message the bot posted (`PATCH /channels/{channel}/messages/{id}`), paced as
+   * `sendTo`; false when Discord no longer has it (deleted, or the channel gone); rejects with
+   * Discord's reason otherwise.
+   */
+  editMessage?(
+    guildId: string,
+    channelId: string,
+    messageId: string,
+    message: Record<string, unknown>,
+  ): Promise<boolean>;
   /**
    * SDK 1.5: a direct message from the bot to a Discord user (`userOf`), for what is meant for
    * one person; rejects with Discord's reason ("Cannot send messages to this user" when they take

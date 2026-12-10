@@ -252,6 +252,7 @@ export class Store {
       mentionUser: r.mention_user ?? null,
       destination: r.destination ?? null,
       embed: JSON.parse(r.embed) as Embed,
+      dedupKey: r.dedup_key ?? null,
       attempts: Number(r.attempts),
       createdAt: Number(r.created_at),
       nextAttemptAt: Number(r.next_attempt_at),

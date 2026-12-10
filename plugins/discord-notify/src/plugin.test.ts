@@ -17,7 +17,7 @@ import { up } from './migrations/0001_init.js';
 import { up as upMentions } from './migrations/0002_user_mentions.js';
 import { up as upPublicBot } from './migrations/0003_public_bot.js';
 import { up as upDestinations } from './migrations/0004_destinations.js';
-import { COLORS } from './describe.js';
+import { COLORS, WAY_HOME_NEW_POST_JUMPS } from './describe.js';
 import { DiscordNotify, VERIFY_EVERY_MS } from './server.js';
 
 const HOOK = 'https://discord.com/api/webhooks/123/abcdefghijklmnopqrstuvwxyz';
@@ -87,7 +87,15 @@ describeEachDialect('discord-notify plugin', (t) => {
     await upDestinations(t.db.db());
     let now = Date.UTC(2026, 9, 12, 12, 0);
     const posts: Array<Record<string, unknown>> = [];
-    const botPosts: Array<{ channelId: string; guildId?: string; body: Record<string, unknown> }> = [];
+    const botPosts: Array<{
+      id: string;
+      channelId: string;
+      guildId?: string;
+      body: Record<string, unknown>;
+    }> = [];
+    /** Edits of messages: the bot's by channel, a webhook's as `webhook`; ids of deleted messages. */
+    const edits: Array<{ channelId: string; messageId: string; body: Record<string, unknown> }> = [];
+    const deleted = new Set<string>();
     /** Direct messages the bot sent, and the Discord users who take none. */
     const dms: Array<{ userId: string; body: Record<string, unknown> }> = [];
     const dmClosed = new Set<string>();
@@ -112,13 +120,23 @@ describeEachDialect('discord-notify plugin', (t) => {
       /** Channels where the bot has Mention Everyone. */
       mentionEveryone: new Set(['601']),
     };
-    let answer = () => new Response(JSON.stringify({ id: 'm' }), { status: 200 });
+    let answer = () => new Response(JSON.stringify({ id: `w${posts.length}` }), { status: 200 });
     const fetchFn = async (url: string, init?: RequestInit) => {
       if (url === HOOK && !init?.method)
         return new Response(JSON.stringify({ name: 'Alerts' }), { status: 200 });
       if (url === `${HOOK}?wait=true`) {
         posts.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
         return answer();
+      }
+      const edited = url.startsWith(`${HOOK}/messages/`) ? url.slice(`${HOOK}/messages/`.length) : null;
+      if (edited && init?.method === 'PATCH') {
+        const known = /^w(\d+)$/.exec(edited) && Number(edited.slice(1)) <= posts.length;
+        if (!known || deleted.has(edited))
+          return new Response(JSON.stringify({ message: 'Unknown Message', code: 10008 }), { status: 404 });
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        edits.push({ channelId: 'webhook', messageId: edited, body });
+        posts[Number(edited.slice(1)) - 1] = body;
+        return new Response(JSON.stringify({ id: edited }), { status: 200 });
       }
       if (url.endsWith('/universe/names')) {
         return new Response(JSON.stringify([{ id: 2112000001, name: 'Ayla Vex' }]), { status: 200 });
@@ -164,9 +182,24 @@ describeEachDialect('discord-notify plugin', (t) => {
             return channel?.guild === guildId ? `#${channel.name} on Hard Knocks` : null;
           },
           send: async (channelId: string, body: Record<string, unknown>) =>
-            void botPosts.push({ channelId, body }),
-          sendTo: async (guildId: string, channelId: string, body: Record<string, unknown>) =>
-            void botPosts.push({ channelId, guildId, body }),
+            void botPosts.push({ id: `b${botPosts.length + 1}`, channelId, body }),
+          sendTo: async (guildId: string, channelId: string, body: Record<string, unknown>) => {
+            const id = `b${botPosts.length + 1}`;
+            botPosts.push({ id, channelId, guildId, body });
+            return id;
+          },
+          editMessage: async (
+            _guildId: string,
+            channelId: string,
+            messageId: string,
+            body: Record<string, unknown>,
+          ) => {
+            const post = botPosts.find((p) => p.id === messageId && p.channelId === channelId);
+            if (!post || deleted.has(messageId)) return false;
+            post.body = body;
+            edits.push({ channelId, messageId, body });
+            return true;
+          },
           userOf: async (accountId: string) => (accountId === 'pilot' ? '777000111' : null),
           sendDirect: async (userId: string, body: Record<string, unknown>) => {
             if (dmClosed.has(userId))
@@ -233,6 +266,13 @@ describeEachDialect('discord-notify plugin', (t) => {
 
     app = new DiscordNotify(ctx, { fetch: fetchFn as typeof fetch, tickMs: 3_600_000 });
     app.start();
+    /** Stops the plugin and starts it again on the same database (a deploy, a restart). */
+    const restart = async () => {
+      await app!.stop();
+      app = new DiscordNotify(ctx, { fetch: fetchFn as typeof fetch, tickMs: 3_600_000 });
+      app.start();
+      return app;
+    };
     const call = async (
       method: string,
       suffix: string,
@@ -240,7 +280,7 @@ describeEachDialect('discord-notify plugin', (t) => {
       mapRole: string | null = 'admin',
       extra: { accountId?: string; params?: Record<string, string>; query?: Record<string, string> } = {},
     ) => {
-      const route = routes.find((r) => r.method === method && r.path === `/maps/:mapId${suffix}`)!;
+      const route = routes.findLast((r) => r.method === method && r.path === `/maps/:mapId${suffix}`)!;
       return (await route.handler({
         method,
         params: { mapId: 'm1', ...extra.params },
@@ -312,7 +352,7 @@ describeEachDialect('discord-notify plugin', (t) => {
     let seq = 0;
     const emit = (type: string, data: unknown, at = now) =>
       t.db.transaction(() =>
-        consumers[0]!.handle({
+        consumers.at(-1)!.handle({
           id: `e${++seq}`,
           seq,
           stream: 'map:m1',
@@ -325,8 +365,11 @@ describeEachDialect('discord-notify plugin', (t) => {
       );
     return {
       app: app!,
+      restart,
       posts,
       botPosts,
+      edits,
+      deleted,
       dms,
       dmClosed,
       warnings,
@@ -769,16 +812,29 @@ describeEachDialect('discord-notify plugin', (t) => {
     s.advance(11 * 60_000);
     await s.app.digests();
     expect((await s.state()).status.pending).toBe(0);
-    // A jump more: that is news.
+    // A jump more: that is news, told by editing the message through the webhook (no hub came
+    // within 5 jumps).
     await s.emit('routes.way_home_changed', wayHome(8));
     s.advance(11 * 60_000);
     await s.app.digests();
     expect((await s.state()).status.pending).toBe(1);
     s.advance(10_000);
     await s.app.flush();
+    expect(s.posts).toHaveLength(1);
+    expect(s.edits.map((e) => [e.channelId, e.messageId])).toEqual([['webhook', 'w1']]);
+    expect((s.posts[0]!.embeds as Array<{ fields: Array<{ value: string }> }>)[0]!.fields[0]!.value).toBe(
+      '8J - Amamake (LS, NS)',
+    );
+    // The webhook's message deleted in Discord: the next change is a new message.
+    s.deleted.add('w1');
+    await s.emit('routes.way_home_changed', wayHome(9));
+    s.advance(11 * 60_000);
+    await s.app.digests();
+    s.advance(10_000);
+    await s.app.flush();
     expect(s.posts).toHaveLength(2);
     expect((s.posts[1]!.embeds as Array<{ fields: Array<{ value: string }> }>)[0]!.fields[0]!.value).toBe(
-      '8J - Amamake (LS, NS)',
+      '9J - Amamake (LS, NS)',
     );
     // The test button posts it anyway.
     expect((await s.call('POST', '/test-way-home')).body).toEqual({ ok: true, error: null });
@@ -852,7 +908,8 @@ describeEachDialect('discord-notify plugin', (t) => {
           { name: 'Amarr', value: '11J - Trosquesere (HS)' },
           { name: 'UALX-3', value: '14J - Tama (LS, NS)' },
         ],
-        timestamp: new Date(s.now() - 10_000).toISOString(),
+        // When it was posted (or last edited).
+        timestamp: new Date(s.now()).toISOString(),
       },
     ]);
     // As Discord shows it: a hub, and under it its line; nothing side by side.
@@ -880,19 +937,32 @@ describeEachDialect('discord-notify plugin', (t) => {
     await s.app.digests();
     expect((await s.state()).status.pending).toBe(0);
 
-    // No destination has a connection: nothing is posted; when they come back, that is news.
+    // No destination has a connection: the message says so, edited; nothing new is posted.
     await s.emit('routes.way_home_changed', { home, routes: [] });
     s.advance(11 * 60_000);
     await s.app.digests();
-    expect((await s.state()).status.pending).toBe(0);
+    s.advance(10_000);
+    await s.app.flush();
+    expect(s.botPosts).toHaveLength(1);
+    expect(s.botPosts[0]!.body.embeds).toEqual([
+      {
+        author: { name: 'Home chain', url: 'https://beacon.example/m/home-chain' },
+        title: 'Way home to J100001',
+        description: 'No connection to any hub',
+        url: 'https://beacon.example/m/home-chain?system=31000001',
+        color: COLORS.exit,
+        timestamp: new Date(s.now()).toISOString(),
+      },
+    ]);
+    // They come back with Dodixie 5 jumps away, which the message no longer had: a new message.
     await s.emit('routes.way_home_changed', { home, routes });
     s.advance(11 * 60_000);
     await s.app.digests();
     s.advance(10_000);
     await s.app.flush();
-    expect(s.botPosts).toHaveLength(2);
+    expect(s.botPosts.map((p) => p.channelId)).toEqual(['601', '601']);
 
-    // One route a jump longer: posted again, to the way-home channel only.
+    // One route a jump longer: the new message is edited, in the way-home channel only.
     await s.emit('routes.way_home_changed', {
       home,
       routes: [...routes.slice(0, 2), route(rens, 10, tama, ['high', 'low']), ...routes.slice(3)],
@@ -901,9 +971,98 @@ describeEachDialect('discord-notify plugin', (t) => {
     await s.app.digests();
     s.advance(10_000);
     await s.app.flush();
-    expect(s.botPosts.map((p) => p.channelId)).toEqual(['601', '601', '601']);
-    const last = s.botPosts[2]!.body.embeds as Array<{ fields: Array<{ value: string }> }>;
+    expect(s.botPosts.map((p) => p.channelId)).toEqual(['601', '601']);
+    expect(s.edits.map((e) => [e.channelId, e.messageId])).toEqual([
+      ['601', 'b1'],
+      ['601', 'b2'],
+    ]);
+    const last = s.botPosts[1]!.body.embeds as Array<{ fields: Array<{ value: string }> }>;
     expect(last[0]!.fields[3]!.value).toBe('10J - Tama (HS, LS)');
+  });
+
+  it('edits the way home unless a hub comes within 5 jumps, and posts anew when the message is gone', async () => {
+    expect(WAY_HOME_NEW_POST_JUMPS).toBe(5);
+    const s = await setup();
+    expect((await s.add('601', ['wayHome'])).status).toBe(200);
+    const home = { solarSystemId: 31000001, name: 'J100001' };
+    const tama = { solarSystemId: 30002813, name: 'Tama', security: 0.282556 };
+    const wayHome = (...list: Array<[string, number]>) => ({
+      home,
+      routes: list.map(([name, jumps], i) => ({
+        hub: { solarSystemId: 30000000 + i, name, security: 0.9, kind: 'map', near: null },
+        jumps,
+        mouth: tama,
+        space: 'mixed',
+        spaces: ['high', 'low'],
+        viaEveScout: false,
+      })),
+    });
+    let app = s.app;
+    /** The way home changes, the chain is quiet for ten minutes, and the batch goes out. */
+    const change = async (routes: ReturnType<typeof wayHome>) => {
+      await s.emit('routes.way_home_changed', routes);
+      s.advance(11 * 60_000);
+      await app.digests();
+      s.advance(10_000);
+      await app.flush();
+    };
+    const fields = (id: string) =>
+      (
+        s.botPosts.find((p) => p.id === id)!.body.embeds as Array<{ fields?: Array<{ value: string }> }>
+      )[0]!.fields?.map((f) => f.value) ?? [];
+    const timestamp = (id: string) =>
+      (s.botPosts.find((p) => p.id === id)!.body.embeds as Array<{ timestamp: string }>)[0]!.timestamp;
+
+    // No connection and nothing posted before: nothing to edit, nothing new.
+    await change(wayHome());
+    expect(s.botPosts).toHaveLength(0);
+
+    // The first way home is a message.
+    await change(wayHome(['Amarr', 7], ['Jita', 9]));
+    expect(s.botPosts.map((p) => p.id)).toEqual(['b1']);
+
+    // A new exit brings Amarr to 4 jumps: a hub newly within 5, a new message.
+    await change(wayHome(['Amarr', 4], ['Jita', 9]));
+    expect(s.botPosts.map((p) => p.id)).toEqual(['b1', 'b2']);
+    expect(fields('b2')).toEqual(['4J - Tama (HS, LS)', '9J - Tama (HS, LS)']);
+
+    // Amarr already within 5 changes its count, Jita gets longer: the message is edited, its
+    // timestamp the edit's.
+    await change(wayHome(['Amarr', 5], ['Jita', 12]));
+    expect(s.botPosts.map((p) => p.id)).toEqual(['b1', 'b2']);
+    expect(s.edits.map((e) => e.messageId)).toEqual(['b2']);
+    expect(fields('b2')).toEqual(['5J - Tama (HS, LS)', '12J - Tama (HS, LS)']);
+    expect(timestamp('b2')).toBe(new Date(s.now()).toISOString());
+
+    // A restart: the message id is in the database, and the next change still edits it.
+    app = await s.restart();
+    await change(wayHome(['Jita', 11], ['Amarr', 5]));
+    expect(s.botPosts).toHaveLength(2);
+    expect(s.edits.map((e) => e.messageId)).toEqual(['b2', 'b2']);
+
+    // Someone deleted the message: the edit fails, and a new message takes its place.
+    s.deleted.add('b2');
+    await change(wayHome(['Amarr', 5], ['Jita', 14]));
+    expect(s.botPosts.map((p) => p.id)).toEqual(['b1', 'b2', 'b3']);
+    expect(fields('b3')).toEqual(['5J - Tama (HS, LS)', '14J - Tama (HS, LS)']);
+
+    // No connection left: that message says so, edited; nothing new.
+    await change(wayHome());
+    expect(s.botPosts).toHaveLength(3);
+    expect(s.edits.at(-1)!.messageId).toBe('b3');
+    expect(s.botPosts[2]!.body.embeds).toMatchObject([
+      { title: 'Way home to J100001', description: 'No connection to any hub' },
+    ]);
+    expect(fields('b3')).toEqual([]);
+
+    // A connection again, but none within 5 jumps: the same message, edited.
+    await change(wayHome(['Jita', 9]));
+    expect(s.botPosts).toHaveLength(3);
+    expect(fields('b3')).toEqual(['9J - Tama (HS, LS)']);
+    // Amarr 3 jumps away is new within 5: a new message.
+    await change(wayHome(['Amarr', 3], ['Jita', 9]));
+    expect(s.botPosts.map((p) => p.id)).toEqual(['b1', 'b2', 'b3', 'b4']);
+    expect(s.warnings).toEqual([]);
   });
 
   it('tells new exits as the way home through them, one list for exits opened together', async () => {
@@ -948,14 +1107,16 @@ describeEachDialect('discord-notify plugin', (t) => {
     await s.app.flush();
     s.advance(10_000);
     await s.app.flush();
-    expect(s.posts).toHaveLength(1);
-    const embeds = s.posts[0]!.embeds as Array<{ title: string; fields: Array<{ value: string }> }>;
-    expect(embeds.map((e) => e.title)).toEqual([
-      'New connection: J100001 (Home) ↔ J100002',
-      'Way home to J100001',
+    // The way home is a message of its own, which later changes edit.
+    expect(s.posts).toHaveLength(2);
+    const titles = (k: number) => (s.posts[k]!.embeds as Array<{ title: string }>).map((e) => e.title);
+    expect([titles(0), titles(1)]).toEqual([
+      ['New connection: J100001 (Home) ↔ J100002'],
+      ['Way home to J100001'],
     ]);
+    const embeds = s.posts[1]!.embeds as Array<{ title: string; fields: Array<{ value: string }> }>;
     // Every hub with a way in, however far.
-    expect(embeds[1]!.fields).toEqual([
+    expect(embeds[0]!.fields).toEqual([
       { name: 'Hek', value: '6J - Amamake (HS)' },
       { name: 'Rens', value: '12J - Amamake (LS, NS)' },
     ]);

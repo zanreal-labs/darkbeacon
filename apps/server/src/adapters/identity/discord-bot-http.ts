@@ -145,11 +145,50 @@ export class DiscordBotHttp implements DiscordBotApi {
     });
   }
 
+  /** Posts a message, paced per channel, per server and overall (`pace`); its id. */
+  async send(token: string, channelId: string, message: DiscordMessage, guildId?: string): Promise<string> {
+    await this.pace(channelId, guildId);
+    const response = await this.request(token, `/channels/${encodeURIComponent(channelId)}/messages`, {
+      method: 'POST',
+      body: JSON.stringify(message),
+    });
+    this.spent(channelId, response);
+    const posted = (await response.json().catch(() => ({}))) as { id?: unknown };
+    return typeof posted.id === 'string' ? posted.id : '';
+  }
+
+  /** Edits a message the bot posted, paced as `send`; false when Discord no longer has it. */
+  async edit(
+    token: string,
+    channelId: string,
+    messageId: string,
+    message: DiscordMessage,
+    guildId?: string,
+  ): Promise<boolean> {
+    await this.pace(channelId, guildId);
+    let response: Response;
+    try {
+      response = await this.request(
+        token,
+        `/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(messageId)}`,
+        { method: 'PATCH', body: JSON.stringify(message) },
+        false,
+        true,
+      );
+    } catch (error) {
+      if (error instanceof Missing) return false;
+      throw error;
+    }
+    this.spent(channelId, response);
+    await response.body?.cancel().catch(() => undefined);
+    return true;
+  }
+
   /**
-   * Posts a message, paced per channel, per server and overall: a short wait is waited out, a
+   * Waits for the channel's, the server's and the global pace: a short wait is waited out, a
    * longer one fails with "try again in N s" so the caller postpones instead of holding others up.
    */
-  async send(token: string, channelId: string, message: DiscordMessage, guildId?: string): Promise<void> {
+  private async pace(channelId: string, guildId?: string): Promise<void> {
     const keys = ['global', `channel:${channelId}`, ...(guildId ? [`guild:${guildId}`] : [])];
     for (;;) {
       const wait = this.pacer.take(keys);
@@ -158,17 +197,14 @@ export class DiscordBotHttp implements DiscordBotApi {
         throw new Error(`Discord is rate limiting; try again in ${Math.ceil(wait / 1000)} s`);
       await this.sleep(wait);
     }
-    const response = await this.request(token, `/channels/${encodeURIComponent(channelId)}/messages`, {
-      method: 'POST',
-      body: JSON.stringify(message),
-    });
-    // The channel's bucket is spent: the next message there waits for it to reset.
-    if (response.headers.get('x-ratelimit-remaining') === '0') {
-      const after = Number(response.headers.get('x-ratelimit-reset-after'));
-      if (Number.isFinite(after) && after > 0)
-        this.pacer.close(`channel:${channelId}`, this.now() + after * 1000);
-    }
-    await response.body?.cancel().catch(() => undefined);
+  }
+
+  /** The channel's bucket is spent: the next message there waits for it to reset. */
+  private spent(channelId: string, response: Response): void {
+    if (response.headers.get('x-ratelimit-remaining') !== '0') return;
+    const after = Number(response.headers.get('x-ratelimit-reset-after'));
+    if (Number.isFinite(after) && after > 0)
+      this.pacer.close(`channel:${channelId}`, this.now() + after * 1000);
   }
 
   async user(token: string, userId: string): Promise<DiscordUserProfile | null> {
