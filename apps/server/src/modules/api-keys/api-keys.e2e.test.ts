@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { describeEachDialect } from '@darkbeacon/db/testing';
+import { InstanceSettingsService } from '@darkbeacon/access';
 import {
   routes,
   type ApiKeyDto,
@@ -358,6 +359,42 @@ describeEachDialect('API keys over HTTP and WebSocket', (t) => {
         .end(),
     );
     expect(rebound).toBe(401);
+  });
+
+  it('allows https origins only, and plain http only on localhost and 127.0.0.1', async () => {
+    const alice = await signIn('alice');
+    const save = (origins: string[]) =>
+      fetch(`http://${base}/api/admin/settings`, {
+        method: 'PATCH',
+        headers: { cookie: alice.cookieHeader, 'content-type': 'application/json' },
+        body: JSON.stringify({ apiCorsOrigins: origins }),
+      });
+    const preflight = (origin: string) =>
+      fetch(`http://${base}/api/maps`, {
+        method: 'OPTIONS',
+        headers: { origin, 'access-control-request-method': 'GET' },
+      });
+    for (const origin of [
+      'http://tools.example.com',
+      'http://192.168.1.5:8080',
+      'http://localhost.evil.example',
+    ])
+      expect((await save([origin])).status, origin).toBe(400);
+    const dev = [
+      'http://localhost:5173',
+      'http://127.0.0.1:3000',
+      'http://localhost',
+      'https://tools.example.com',
+    ];
+    expect((await save(dev)).status).toBe(200);
+    for (const origin of dev) expect((await preflight(origin)).status, origin).toBe(204);
+
+    // An http origin saved before the check (straight through the service) counts for nothing.
+    const admin = { kind: 'account', id: 'root', instanceRole: 'owner' } as const;
+    await app.get(InstanceSettingsService).update(admin, { apiCorsOrigins: ['http://legacy.example.com'] });
+    const legacy = await preflight('http://legacy.example.com');
+    expect(legacy.status).toBe(403);
+    expect(legacy.headers.get('access-control-allow-origin')).toBeNull();
   });
 
   it('implements exactly the routes of the contract, each documented with its scope', async () => {

@@ -28,6 +28,7 @@ import { RouteQueries } from '@darkbeacon/routing';
 import { OAuthServer } from '@darkbeacon/oauth';
 import { MapPublishing } from '@darkbeacon/publishing';
 import { IntelQueries } from '@darkbeacon/intel';
+import { API_CORS_ORIGIN } from '@darkbeacon/shared';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { AppConfig } from '../config/config.js';
 import { requestCost } from '../platform/actor.js';
@@ -113,7 +114,8 @@ export class McpController implements OnModuleDestroy {
     }
     // DNS rebinding and cross-site pages: a browser Origin must be this instance or an allowed one.
     const origin = request.headers.origin;
-    if (origin && origin !== this.publicOrigin && !(settings.apiCorsOrigins ?? []).includes(origin)) {
+    const allowed = (settings.apiCorsOrigins ?? []).filter((o) => API_CORS_ORIGIN.test(o));
+    if (origin && origin !== this.publicOrigin && !allowed.includes(origin)) {
       void reply.status(403).send({ jsonrpc: '2.0', error: { code: -32600, message: 'Origin not allowed' } });
       return;
     }

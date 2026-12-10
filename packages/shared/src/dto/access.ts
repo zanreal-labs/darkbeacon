@@ -137,6 +137,14 @@ export type InstanceSettingsDto = z.infer<typeof InstanceSettingsDto>;
 
 const Snowflake = z.string().regex(/^\d{1,20}$/, 'must be a Discord id');
 
+/**
+ * An origin that may call the API from a browser (`apiCorsOrigins`): https, scheme and host only;
+ * plain http only for local development on localhost and 127.0.0.1. A page served over http could
+ * be anyone's on the way (a hotel network, a proxy), and it would hold an API key.
+ */
+export const API_CORS_ORIGIN =
+  /^(?:https:\/\/[A-Za-z0-9.-]+|http:\/\/(?:localhost|127\.0\.0\.1))(?::\d{1,5})?$/;
+
 export const UpdateInstanceSettingsRequest = z.object({
   adminGuildId: Snowflake.nullable().optional(),
   adminRoleIds: z.array(Snowflake).max(50).optional(),
@@ -154,8 +162,8 @@ export const UpdateInstanceSettingsRequest = z.object({
       z
         .string()
         .regex(
-          /^https?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/,
-          'expected an origin such as https://tools.example.com',
+          API_CORS_ORIGIN,
+          'expected an https origin such as https://tools.example.com; http only for localhost and 127.0.0.1',
         ),
     )
     .max(20)

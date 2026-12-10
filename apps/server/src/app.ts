@@ -4,6 +4,7 @@ import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fa
 import { WsAdapter } from '@nestjs/platform-ws';
 import { Logger, RequestMethod, type LogLevel } from '@nestjs/common';
 import { InstanceSettingsService } from '@darkbeacon/access';
+import { API_CORS_ORIGIN } from '@darkbeacon/shared';
 import { AppModule } from './app.module.js';
 import type { AppConfig } from './config/config.js';
 import { supportSettings } from './modules/support/support.settings.js';
@@ -112,7 +113,10 @@ export async function createApp(
     });
   installNulGuard(app);
   const settings = app.get(InstanceSettingsService);
-  installCors(app, config.publicUrl, async () => (await settings.current()).apiCorsOrigins ?? []);
+  // Only origins the setting accepts today: an http one saved before the check counts for nothing.
+  installCors(app, config.publicUrl, async () =>
+    ((await settings.current()).apiCorsOrigins ?? []).filter((o) => API_CORS_ORIGIN.test(o)),
+  );
   await app.init();
   installUpgradeRouting(app.getHttpServer(), web);
   return app;

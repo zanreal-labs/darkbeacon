@@ -213,7 +213,9 @@ answered: use Darkbeacon's own.
 ## Browsers on other sites (CORS)
 
 Off by default. An admin can allow origins (`https://tools.example.com`) in **Admin → API access**; those
-origins may call the API and `/mcp` from a browser with an API key. Credentials are never allowed
+origins may call the API and `/mcp` from a browser with an API key. Origins are https; plain http is accepted
+only for local development (`http://localhost`, `http://127.0.0.1`, any port), and an http origin saved before
+this rule counts for nothing. Credentials are never allowed
 cross-origin and the server ignores cookies on cross-origin requests, so a visitor's session can never be
 used from another site. Sessions keep their protection (SameSite=Lax, same-origin checks); nothing about
 them changed.
