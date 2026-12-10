@@ -22,10 +22,17 @@ import {
   type PushMetricExporter,
 } from '@opentelemetry/sdk-metrics';
 import { NodeSDK } from '@opentelemetry/sdk-node';
-import { BatchSpanProcessor, ConsoleSpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
+import {
+  BatchSpanProcessor,
+  ConsoleSpanExporter,
+  SimpleSpanProcessor,
+  type SpanExporter,
+  type SpanProcessor,
+} from '@opentelemetry/sdk-trace';
 import { METRICS_PATH, type OtlpProtocol, type TelemetrySettings } from '@darkbeacon/observability';
 import { OtelInstruments, OtelSpanTracer } from './otel-instruments.js';
 import { otelQueryTracer } from './otel-query-tracer.js';
+import { SpanUrlRedactor } from './span-url-redaction.js';
 import type { TelemetryRuntime } from './runtime.js';
 
 /** Paths that are polled all day long and would only add noise to traces. */
@@ -51,6 +58,17 @@ async function hookEsmImports(): Promise<() => Promise<void>> {
   const { registerOptions, waitForAllMessagesAcknowledged } = createAddHookMessageChannel();
   registerAsyncHooks('import-in-the-middle/hook.mjs', import.meta.url, registerOptions);
   return waitForAllMessagesAcknowledged;
+}
+
+/**
+ * What the traces signal goes through: URLs are redacted (`SpanUrlRedactor`) before the exporter
+ * sees a span.
+ */
+export function traceProcessors(exporter: SpanExporter, batch: boolean): SpanProcessor[] {
+  return [
+    new SpanUrlRedactor(),
+    batch ? new BatchSpanProcessor({ exporter }) : new SimpleSpanProcessor({ exporter }),
+  ];
 }
 
 async function spanExporter(protocol: OtlpProtocol) {
@@ -90,8 +108,8 @@ export async function startOtel(settings: TelemetrySettings): Promise<TelemetryR
     traces === null
       ? []
       : traces.exporter === 'console'
-        ? [new SimpleSpanProcessor({ exporter: new ConsoleSpanExporter() })]
-        : [new BatchSpanProcessor({ exporter: await spanExporter(traces.protocol) })];
+        ? traceProcessors(new ConsoleSpanExporter(), false)
+        : traceProcessors(await spanExporter(traces.protocol), true);
 
   const metricReaders: IMetricReader[] = [];
   const { intervalMs, timeoutMs } = settings.metricExport;
