@@ -150,6 +150,28 @@ describeEachDialect('the canvas: pings and pasting systems', (t) => {
     ]);
   });
 
+  it('limits rallies to five a minute per account and map, as bell pings', async () => {
+    // Every rally reaches Discord with the map's mentions: a member cannot flood it.
+    const { browser: alice } = await signIn('alice');
+    const { browser: mike, me: mikeMe } = await signIn('mike');
+    const map = await alice.json<MapDto>('/api/maps', { method: 'POST', json: { name: 'Chain' } });
+    const m = `/api/maps/${map.id}`;
+    await share(alice, map.id, mikeMe.account.id, 'member');
+    await alice.json(`${m}/systems`, { method: 'POST', json: { solarSystemId: JITA } });
+    const rally = (b: Browser, i: number) =>
+      b.request(`${m}/pings`, { method: 'POST', json: { solarSystemId: JITA, message: `Form up ${i}` } });
+
+    const statuses: number[] = [];
+    for (let i = 0; i < 7; i++) statuses.push((await rally(alice, i)).status);
+    expect(statuses).toEqual([201, 201, 201, 201, 201, 429, 429]);
+    const refused = await rally(alice, 8);
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toMatchObject({ error: { code: 'rate_limited' } });
+
+    // Another member has their own budget.
+    expect((await rally(mike, 0)).status).toBe(201);
+  });
+
   it('pastes copied systems with their attributes, Labels and Tags by name, and their connections', async () => {
     const { browser: alice } = await signIn('alice');
     const { browser: mike, me: mikeMe } = await signIn('mike');
