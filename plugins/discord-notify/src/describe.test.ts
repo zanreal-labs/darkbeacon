@@ -9,6 +9,7 @@ import {
   connectionChanged,
   killInChain,
   notificationNote,
+  plainText,
   securityLabel,
   systemMarkedHostile,
   wayHomeKey,
@@ -493,7 +494,7 @@ describe('what notifications say', () => {
           name: 'Formup',
           value: '[Whatever Bay (Home)](https://beacon.example/m/home-chain?system=31000001)',
         },
-        { name: 'Comms', value: '[Op 1](https://discord.gg/op1)' },
+        { name: 'Comms', value: 'Op 1 [discord.gg/op1](https://discord.gg/op1)' },
         { name: 'Doctrine', value: 'Ferox fleet' },
       ],
       thumbnail: { url: 'https://images.evetech.net/characters/2112000002/portrait?size=128' },
@@ -545,11 +546,11 @@ describe('what notifications say', () => {
     expect(plain.embed.timestamp).toBe('2026-12-07T18:40:00.000Z');
   });
 
-  it('links only https comms, as masked links', () => {
+  it('links only https comms, each labelled with its own address', () => {
     expect(commsValue('https://discord.gg/fleet/')).toBe('[discord.gg/fleet](https://discord.gg/fleet/)');
-    expect(commsValue('Op 1 https://discord.gg/x')).toBe('[Op 1](https://discord.gg/x)');
+    expect(commsValue('Op 1 https://discord.gg/x')).toBe('Op 1 [discord.gg/x](https://discord.gg/x)');
     expect(commsValue('Mumble channel 3')).toBe('Mumble channel 3');
-    expect(commsValue('[x] https://a.example/(y)')).toBe('[x](https://a.example/%28y%29)');
+    expect(commsValue('[x] https://a.example/(y)')).toBe('x [a.example/(y)](https://a.example/%28y%29)');
     expect(commsValue('https://a.example https://b.example')).toBe(
       '[a.example](https://a.example), [b.example](https://b.example)',
     );
@@ -783,5 +784,106 @@ describe('settings', () => {
     // 23:30 in Warsaw (summer time, UTC+2) is 21:30 UTC.
     expect(inQuietHours({ ...quiet, timeZone: 'Europe/Warsaw' }, Date.UTC(2026, 6, 12, 21, 30))).toBe(true);
     expect(inQuietHours({ ...quiet, enabled: false }, Date.UTC(2026, 9, 12, 23, 30))).toBe(false);
+  });
+});
+
+describe('link spoofing in what people write', () => {
+  const v = view([]);
+  const alert = (over: Record<string, unknown>) =>
+    notificationNote(v, {
+      id: 'n3',
+      mapId: 'm1',
+      kind: 'alert',
+      severity: 'danger',
+      title: 'Form up',
+      body: 'Form up',
+      url: null,
+      author: 'Ayla Vex',
+      level: 'strategic',
+      createdAt: 0,
+      ...over,
+    } as never);
+  /** Every masked link Discord would render in a description or a field. */
+  const maskedLinks = (text: string) =>
+    [...text.matchAll(/(?<!\\)\[((?:[^\]\\]|\\.)*)\]\((<?https?:[^)]*)\)/g)].map((m) => [m[1], m[2]]);
+
+  it('shows a masked link someone typed as text, and keeps plain links clickable', () => {
+    const note = alert({
+      body: 'Read [Darkbeacon Official](https://evil.example/login) or https://discord.gg/x',
+      fields: {
+        fc: '[CCP Falcon](https://evil.example)',
+        doctrine: '\\[Ferox](https://evil.example)',
+        comms: '[Alliance comms](<https://evil.example>)',
+      },
+    });
+    const embed = note.embed;
+    expect(embed.description).toBe(
+      'Read \\[Darkbeacon Official\\](https://evil.example/login) or https://discord.gg/x',
+    );
+    expect(maskedLinks(embed.description!)).toEqual([]);
+    for (const f of embed.fields!.filter((f) => ['FC', 'Doctrine', 'Comms'].includes(f.name)))
+      for (const [label, target] of maskedLinks(f.value)) {
+        // Only links this plugin writes, labelled with where they go.
+        expect(target, f.name).not.toContain('<');
+        expect(new URL(target!).host, f.name).toBe(label!.split('/')[0]);
+      }
+    expect(embed.fields).toContainEqual({ name: 'FC', value: '\\[CCP Falcon\\](https://evil.example)' });
+    // An escape typed before the bracket does not undo the plugin's own.
+    expect(embed.fields).toContainEqual({ name: 'Doctrine', value: '\\\\\\[Ferox\\](https://evil.example)' });
+    expect(embed.fields).toContainEqual({
+      name: 'Comms',
+      value: '\\[Alliance comms\\](<https://evil.example>)',
+    });
+  });
+
+  it('never labels a comms link with the text around it, nor with a name before an @', () => {
+    expect(commsValue('Official Darkbeacon comms https://evil.example/x')).toBe(
+      'Official Darkbeacon comms [evil.example/x](https://evil.example/x)',
+    );
+    expect(commsValue('https://discord.gg@evil.example/')).toBe(
+      '[evil.example](https://discord.gg@evil.example/)',
+    );
+  });
+
+  it('drops bidirectional controls that would make an address read as another', () => {
+    const note = alert({ body: 'Go to https://\u202Eelpmaxe.live\u202C now' });
+    expect(note.embed.description).toBe('Go to https://elpmaxe.live now');
+    expect(plainText('a\u2066b\u2069c')).toBe('abc');
+  });
+
+  it('escapes the notes and labels of systems and structures too', () => {
+    const hostile = systemMarkedHostile(
+      v,
+      { solarSystemId: 31000001, description: '[zKillboard](https://evil.example)' } as never,
+      0,
+    );
+    expect(maskedLinks(hostile.embed.description!)).toEqual([
+      ['zKillboard', `https://zkillboard.com/system/${31000001}/`],
+    ]);
+    const structure = notificationNote(v, {
+      id: 'n4',
+      mapId: 'm1',
+      kind: 'structure',
+      severity: 'danger',
+      title: 'Structure',
+      body: null,
+      url: null,
+      author: null,
+      createdAt: 0,
+      data: {
+        solarSystemId: 31000001,
+        trouble: 'Under attack',
+        structure: '[Free ISK](https://evil.example)',
+        detail: null,
+      },
+    } as never);
+    expect(maskedLinks(structure.embed.description!)).toEqual([]);
+  });
+
+  it('stays within what Discord takes, counting the escapes', () => {
+    const body = alert({ body: '['.repeat(5000) }).embed.description!;
+    expect(body.length).toBe(4000);
+    expect(body).toBe('\\['.repeat(2000));
+    expect(plainText('a[b', 2)).toBe('a');
   });
 });
