@@ -278,7 +278,7 @@ describe('what notifications say', () => {
     expect(JSON.stringify([solo.embed, fleet.embed])).not.toMatch(/[·«»]/);
   });
 
-  it("posts the way home as each exit's nearest hub within 10 jumps, with the space it goes through", () => {
+  it('posts every route of the way home that has a connection, nearest first, with its space', () => {
     const v = view([system(31001269, { status: 'home', customName: 'Whatever Bay' })]);
     const trosquesere = { solarSystemId: 30002668, name: 'Trosquesere', security: 0.871457 };
     const vay = { solarSystemId: 30005318, name: 'Vay', security: 0.758522 };
@@ -301,6 +301,7 @@ describe('what notifications say', () => {
       route('Hek', 8, trosquesere, ['high']),
       route('Dodixie', 6, trosquesere, ['high']),
       route('Rens', 9, trosquesere, ['high', 'low']),
+      route('Rens', 12, vay, ['high']),
       route('Amarr', 7, vay, ['high', 'low']),
       route('C-J6MT', 9, tama, ['low', 'null']),
       route('Jita', 15, tama, ['high']),
@@ -312,16 +313,21 @@ describe('what notifications say', () => {
       title: 'Way home to Whatever Bay',
       url: 'https://beacon.example/m/home-chain?system=31001269',
       color: COLORS.exit,
-      // Through Trosquesere only its nearest (Dodixie, not Hek or Rens); over 10 jumps not at all.
+      // Every route, however far and whichever exit it shares; a hub's low-sec way and its longer
+      // high-sec way each on a line of their own.
       fields: [
         { name: 'Dodixie', value: '6J - Trosquesere (HS)' },
         { name: 'Amarr', value: '7J - Vay (HS, LS)' },
+        { name: 'Hek', value: '8J - Trosquesere (HS)' },
         { name: 'C-J6MT', value: '9J - Tama (LS, NS)' },
+        { name: 'Rens', value: '9J - Trosquesere (HS, LS)' },
+        { name: 'Rens', value: '12J - Vay (HS)' },
+        { name: 'Jita', value: '15J - Tama (HS)' },
       ],
       timestamp: '2026-12-08T18:40:00.000Z',
     });
     expect(note.embed.fields!.every((f) => !('inline' in f))).toBe(true);
-    expect(JSON.stringify(note.embed)).not.toMatch(/[·«»*]|Beyond|New exit|Mixed|LS\/NS/);
+    expect(JSON.stringify(note.embed)).not.toMatch(/[·«»*…]|Beyond|New exit|Mixed|LS\/NS|No hub/);
 
     // A way home routed before it carried the kinds of space reads its summary.
     const old = { ...route('Rens', 6, vay, ['low']), spaces: undefined, space: 'low' as const };
@@ -329,33 +335,27 @@ describe('what notifications say', () => {
       { name: 'Rens', value: '6J - Vay (LS, NS)' },
     ]);
 
-    // None within 10 jumps: the nearest, in one line.
-    const far = wayHomeNote(
-      v,
-      { home, routes: [route('Amarr', 12, trosquesere, ['high']), route('Jita', 15, vay, ['high'])] },
-      0,
-    )!;
-    expect(far.embed).not.toHaveProperty('fields');
-    expect(far.embed.description).toBe('No hub within 10 jumps. Nearest: Amarr 12J via Trosquesere');
-
-    // What is not listed does not count as news; a listed jump or space does.
+    // Every listed jump, exit or space is news; the order the routes come in is not.
     const key = wayHomeKey({ home, routes });
-    expect(wayHomeKey({ home, routes: [...routes.slice(0, 5), route('Jita', 14, vay, ['high'])] })).toBe(key);
-    expect(
-      wayHomeKey({ home, routes: [...routes.slice(0, 3), route('Amarr', 8, vay, ['high', 'low'])] }),
-    ).not.toBe(key);
-    expect(wayHomeKey({ home, routes: [...routes.slice(0, 3), route('Amarr', 7, vay, ['high'])] })).not.toBe(
+    expect(wayHomeKey({ home, routes: [...routes].reverse() })).toBe(key);
+    expect(wayHomeKey({ home, routes: [...routes.slice(0, 6), route('Jita', 14, vay, ['high'])] })).not.toBe(
       key,
     );
+    expect(wayHomeKey({ home, routes: routes.slice(0, 6) })).not.toBe(key);
+    expect(wayHomeKey({ home, routes: [...routes.slice(0, 6), route('Jita', 15, vay, ['high'])] })).not.toBe(
+      key,
+    );
+    expect(
+      wayHomeKey({ home, routes: [...routes.slice(0, 6), route('Jita', 15, tama, ['high', 'low'])] }),
+    ).not.toBe(key);
 
     // New exits make it a connections post and add nothing to it.
     const exits = wayHomeNote(v, { home, routes }, 0, [{ exit: 30002537, inside: 31001269 }])!;
     expect(exits.kind).toBe('connections');
     expect(exits.embed.fields).toEqual(note.embed.fields);
+    // Without a home, or without any connection, there is nothing to post.
     expect(wayHomeNote(v, { home: null, routes: [] }, 0)).toBeNull();
-    expect(wayHomeNote(v, { home, routes: [] }, 0)!.embed.description).toBe(
-      'No hub of the map has a way into the chain right now.',
-    );
+    expect(wayHomeNote(v, { home, routes: [] }, 0)).toBeNull();
   });
 
   it('shows security as the game does', () => {

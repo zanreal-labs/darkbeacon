@@ -9,6 +9,7 @@ import {
 } from '@darkbeacon/core';
 import {
   classLabel,
+  DEFAULT_ROUTE_PREFERENCES,
   wormholeDestination,
   type ExitsQuery,
   type HubDistanceDto,
@@ -72,6 +73,20 @@ type OptionQuery = Parameters<typeof routeOptions>[0] & {
   securityStatus?: number | undefined;
 };
 
+/**
+ * The Routes panel's mode and route options for a member who has not changed them (Thera still
+ * only where the map allows it): what the way home is routed with.
+ */
+const PANEL_DEFAULTS: OptionQuery = {
+  mode: DEFAULT_ROUTE_PREFERENCES.mode,
+  skip: DEFAULT_ROUTE_PREFERENCES.skip,
+  avoid: DEFAULT_ROUTE_PREFERENCES.avoid,
+  avoidSpace: DEFAULT_ROUTE_PREFERENCES.avoidSpace,
+  thera: DEFAULT_ROUTE_PREFERENCES.thera,
+  bridges: DEFAULT_ROUTE_PREFERENCES.bridges,
+  capital: DEFAULT_ROUTE_PREFERENCES.capital,
+};
+
 /** Thera and Turnur, the hubs of EVE-Scout's lists. */
 const THERA = 31000005;
 const TURNUR = 30002086;
@@ -121,10 +136,7 @@ export class RouteQueries {
           ? await this.personalHubs(actor.id)
           : []
         : await this.mapAndPingHubs(mapId);
-    const { policy, options, pilot } = await this.request(actor, mapId, query);
-    const graph = await this.deps.router.graphFor(mapId, options, pilot);
-    if (!graph) throw new NotFoundError('Map');
-    const tree = routesFrom(graph, query.from, policy);
+    const { graph, tree } = await this.hubTree(actor, mapId, query.from, query);
     const routes: HubRouteDto[] = hubs.map((hub) => {
       const steps = tree.to(hub.solarSystemId);
       return {
@@ -149,6 +161,17 @@ export class RouteQueries {
       limit: MAX_HUBS,
       ...(none ? { unreachable: await this.unreachable(mapId, query.from, graph, tree) } : {}),
     };
+  }
+
+  /**
+   * The Routes panel's search from one system with a request's mode and route options: the graph
+   * and every route from `from`. The panel's hub lists and the way home both route through it.
+   */
+  private async hubTree(actor: Actor | null, mapId: string, from: number, query: OptionQuery) {
+    const { policy, options, pilot } = await this.request(actor, mapId, query);
+    const graph = await this.deps.router.graphFor(mapId, options, pilot);
+    if (!graph) throw new NotFoundError('Map');
+    return { graph, tree: routesFrom(graph, from, policy), options };
   }
 
   /**
@@ -204,9 +227,12 @@ export class RouteQueries {
   }
 
   /**
-   * The way home from each of the map's hubs (the trade hubs when it has none) to its home
-   * system: the shortest way without end-of-life holes, through EVE-Scout's Thera and Turnur
-   * holes when the map allows them, naming the mouth where the trip leaves known space.
+   * The way home: the routes of the map's Routes panel, Map tab, from its home system, each of
+   * the map's hubs routed as the panel routes them (`hubTree`) with the route options every member
+   * starts with (`DEFAULT_ROUTE_PREFERENCES`; Thera and Turnur only when the map allows them), and
+   * the mouth where the trip leaves the chain for known space. A hub whose shortest way leaves
+   * high-sec has its high-sec way too, as a route of its own, when there is one and it is longer
+   * (when it is as short, it is the only one). Hubs with no connection are left out.
    */
   async wayHome(mapId: string): Promise<WayHomeDto> {
     const chain = await this.deps.router.chain(mapId);
@@ -214,40 +240,48 @@ export class RouteQueries {
     const home = chain.systems.find((s) => s.status === 'home');
     const homeSystem = home && this.deps.universe.getSystem(home.solarSystemId);
     if (!home || !homeSystem) return { home: null, routes: [] };
-    const thera = (await this.deps.settings?.mapSettings(mapId))?.thera ?? true;
-    const options: RouteOptions = { ...DEFAULT_ROUTE_OPTIONS, skip: ['eol'], thera };
-    const graph = await this.deps.router.graphFor(mapId, options, null);
-    if (!graph) throw new NotFoundError('Map');
-    const mapHubs = await this.mapHubs(mapId);
-    const hubs = (
-      mapHubs.length > 0 ? mapHubs : TRADE_HUBS.flatMap((h) => this.hub(h.solarSystemId, 'trade') ?? [])
-    ).filter((h) => h.solarSystemId !== home.solarSystemId);
-    const tree = routesFrom(graph, home.solarSystemId, policyFor('shortest'));
+    const hubs = (await this.mapHubs(mapId)).filter((h) => h.solarSystemId !== home.solarSystemId);
+    const { graph, tree, options } = await this.hubTree(null, mapId, home.solarSystemId, PANEL_DEFAULTS);
+    let highSec: RouteTree | null = null;
     const routes: WayHomeRouteDto[] = [];
     for (const hub of hubs) {
-      const steps = tree.to(hub.solarSystemId);
-      if (!steps) continue;
-      const nodes = steps.flatMap((s) => graph.node(s.id) ?? []);
-      const at = nodes.findIndex((n) => !isWormholeSpace(n) && n.whClass !== 25);
-      const mouth = at >= 0 ? this.deps.universe.getSystem(nodes[at]!.id) : null;
-      if (!mouth) continue;
-      const known = nodes.slice(at).filter((n) => !isWormholeSpace(n));
-      const high = known.filter((n) => n.security >= HIGH_SEC_MIN).length;
-      // Which kinds of space it goes through: null-sec pilots keep out of low-sec, and so on.
-      const kindOf = (n: { security: number }) =>
-        isHighSec(n.security) ? 'high' : n.security > 0 ? 'low' : 'null';
-      const spaces = (['high', 'low', 'null'] as const).filter((k) => known.some((n) => kindOf(n) === k));
-      routes.push({
-        hub,
-        jumps: steps.length - 1,
-        mouth: { solarSystemId: mouth.id, name: mouth.name, security: mouth.security },
-        space: high === known.length ? 'high' : high === 0 ? 'low' : 'mixed',
-        spaces,
-        viaEveScout: steps.some((s) => s.origin === 'eve-scout'),
-      });
+      const shortest = tree.to(hub.solarSystemId);
+      const way = shortest && this.wayHomeRoute(graph, hub, shortest);
+      if (!way) continue;
+      if (way.spaces!.every((k) => k === 'high')) {
+        routes.push(way);
+        continue;
+      }
+      highSec ??= routesFrom(graph, home.solarSystemId, withAvoidance(policyFor('highsec'), options));
+      const safe = highSec.to(hub.solarSystemId);
+      const safeWay = safe && this.wayHomeRoute(graph, hub, safe);
+      if (safeWay && safeWay.jumps <= way.jumps) routes.push(safeWay);
+      else routes.push(way, ...(safeWay ? [safeWay] : []));
     }
     routes.sort((a, b) => a.jumps - b.jumps || a.hub.name.localeCompare(b.hub.name));
     return { home: { solarSystemId: homeSystem.id, name: homeSystem.name }, routes };
+  }
+
+  /** One route of the way home: its jumps, its mouth and the kinds of known space it goes through. */
+  private wayHomeRoute(graph: RouteGraph, hub: HubDto, steps: readonly RouteStep[]): WayHomeRouteDto | null {
+    const nodes = steps.flatMap((s) => graph.node(s.id) ?? []);
+    const at = nodes.findIndex((n) => !isWormholeSpace(n) && n.whClass !== 25);
+    const mouth = at >= 0 ? this.deps.universe.getSystem(nodes[at]!.id) : null;
+    if (!mouth) return null;
+    const known = nodes.slice(at).filter((n) => !isWormholeSpace(n));
+    const high = known.filter((n) => n.security >= HIGH_SEC_MIN).length;
+    // Which kinds of space it goes through: null-sec pilots keep out of low-sec, and so on.
+    const kindOf = (n: { security: number }) =>
+      isHighSec(n.security) ? 'high' : n.security > 0 ? 'low' : 'null';
+    const spaces = (['high', 'low', 'null'] as const).filter((k) => known.some((n) => kindOf(n) === k));
+    return {
+      hub,
+      jumps: steps.length - 1,
+      mouth: { solarSystemId: mouth.id, name: mouth.name, security: mouth.security },
+      space: high === known.length ? 'high' : high === 0 ? 'low' : 'mixed',
+      spaces,
+      viaEveScout: steps.some((s) => s.origin === 'eve-scout'),
+    };
   }
 
   /** The hubs the actor gets distances to on this map (without a mode's staging systems). */

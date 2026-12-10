@@ -618,7 +618,9 @@ export class DiscordNotify {
     if (!data) throw new RequestError('Map not found');
     const latest = await this.store.remember<WayHomeDto>(mapId, 'wayhome:latest');
     if (!latest?.home) throw new RequestError('Mark a system of the map as Home first');
-    return this.sendNow(config, destinations, wayHomeNote(data.view, latest, this.now())!.embed);
+    const note = wayHomeNote(data.view, latest, this.now());
+    if (!note) throw new RequestError("No destination of the map's Routes has a connection right now");
+    return this.sendNow(config, destinations, note.embed);
   }
 
   /** One embed to each of these notifications now; the first refusal is the answer. */
@@ -1014,7 +1016,8 @@ export class DiscordNotify {
 
   /**
    * Posts the way home of maps where it changed and the chain has been quiet for ten minutes
-   * since; the same way home is never posted twice in a row.
+   * since; the same way home is never posted twice in a row, and one without any connection is
+   * not posted at all.
    */
   async digests(): Promise<void> {
     for (const config of await this.store.activeConfigs()) {
@@ -1028,7 +1031,12 @@ export class DiscordNotify {
       const data = await this.mapData(config.mapId);
       if (!latest || !data) continue;
       const note = wayHomeNote(data.view, latest, this.now());
-      if (!note) continue;
+      if (!note) {
+        // No destination has a connection: nothing is posted, and the routes coming back are news.
+        for (const d of config.settings.destinations)
+          await this.store.forget(config.mapId, `wayhome:last:${d.id}`);
+        continue;
+      }
       // Each notification gets it only when it says something new to it (`Note.contentKey`).
       await this.enqueue(config, [note], this.now());
     }
