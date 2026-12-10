@@ -25,6 +25,11 @@ export function clientAddress(
   return hops[0] ?? socket;
 }
 
+/** The server's own address (its page renderer calls the API from there): never rate limited. */
+export function isLoopback(ip: string): boolean {
+  return ip === '::1' || ip.startsWith('127.');
+}
+
 function normalize(address: string | null | undefined): string | null {
   if (!address) return null;
   const ip = parseIp(address.replace(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/, '$1'));

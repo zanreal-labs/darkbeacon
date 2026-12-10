@@ -10,7 +10,7 @@ import { asAdminReader, ForbiddenError, grantOf, UnauthenticatedError, type Acto
 import { describeRequirement, scopesAllow, type ScopeRequirement } from '@darkbeacon/shared';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { AppConfig } from '../config/config.js';
-import { clientAddress } from './client-address.js';
+import { clientAddress, isLoopback } from './client-address.js';
 import { LIMITS, RateLimiter } from './rate-limiter.js';
 import { routeFor } from './route-index.js';
 import { APP_CONFIG } from './tokens.js';
@@ -253,10 +253,6 @@ const API_OFF = 'API access is turned off on this instance';
 /** A GET route of the contract: a read, never a change (plugin and unknown routes are not). */
 function isContractRead(request: GuardedRequest): boolean {
   return request.method === 'GET' && routeFor('GET', request.routeOptions.url) !== undefined;
-}
-
-function isLoopback(ip: string): boolean {
-  return ip === '::1' || ip.startsWith('127.');
 }
 
 /** A Bearer challenge (RFC 6750 section 3). */
