@@ -5,6 +5,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import {
   buildPath,
   DEFAULT_ROUTE_PREFERENCES,
+  ROUTE_WATCH_MAX_HOURS,
   routeOptionsParams,
   routes,
   type CharacterDto,
@@ -429,39 +430,89 @@ function useDiscordPosting<T>(
   });
 }
 
-/** Sets and removes route alerts, with a toast for each. */
+/** What `create` takes: the request, the destination's name (for the toast), and the alert it replaces. */
+export type NewRouteAlert = CreateRouteWatchInput & {
+  name: string;
+  /** The caller's alert for the same system, which the new one replaces (Undo brings it back). */
+  replaces?: RouteWatchDto | null | undefined;
+};
+
+/** An alert as a request again: its limits, and what is left of its time (Undo of a removal). */
+export function alertRequest(watch: RouteWatchDto, now = Date.now()): CreateRouteWatchInput {
+  const hours = watch.kept
+    ? null
+    : Math.min(ROUTE_WATCH_MAX_HOURS, Math.max(1, Math.ceil((watch.expiresAt - now) / 3_600_000)));
+  return {
+    solarSystemId: watch.target.solarSystemId,
+    maxJumps: watch.maxJumps,
+    mode: watch.mode,
+    from: watch.from ?? 'home',
+    hours,
+  };
+}
+
+/** "Amarr within 5 jumps": what an alert asks for, in the toasts. */
+export const alertText = (name: string, maxJumps: number) =>
+  `${name} within ${maxJumps} jump${maxJumps === 1 ? '' : 's'}`;
+
+/**
+ * Sets and removes route alerts. Setting one says "Alert set: Amarr within 5 jumps", removing one
+ * "Alert removed: Amarr"; both with Undo (no confirmation first). Errors in a toast.
+ */
 export function useRouteWatchActions(mapId: string, notify?: (toast: ToastInput) => void) {
   const client = useQueryClient();
   const refresh = () => client.invalidateQueries({ queryKey: routeKeys.watches(mapId) });
+  const createPath = buildPath(routes.routeWatches.create.path, { mapId });
+  const removePath = (watch: RouteWatchDto) =>
+    buildPath(routes.routeWatches.remove.path, { mapId, watchId: watch.id });
+  const failed = (title: string) => (error: unknown) =>
+    notify?.({
+      title,
+      description: error instanceof ApiError ? error.message : 'Network error',
+      tone: 'danger',
+    });
+  /** Undo: puts back what was there before, then reads the list again. */
+  const undo = (step: () => Promise<unknown>) => () =>
+    void step()
+      .catch(failed('Could not undo'))
+      .finally(() => void refresh());
   const create = useMutation({
-    mutationFn: (request: CreateRouteWatchInput & { name: string }) => {
-      const { name: _, ...body } = request;
-      return api<RouteWatchDto>(buildPath(routes.routeWatches.create.path, { mapId }), {
-        method: 'POST',
-        json: body,
+    mutationFn: (request: NewRouteAlert) => {
+      const { name: _, replaces: __, ...body } = request;
+      return api<RouteWatchDto>(createPath, { method: 'POST', json: body });
+    },
+    onSuccess: (watch, request) => {
+      void refresh();
+      const before = request.replaces;
+      notify?.({
+        title: `Alert set: ${alertText(watch.target.name, watch.maxJumps)}`,
+        tone: 'success',
+        action: {
+          label: 'Undo',
+          onClick: undo(() =>
+            before
+              ? api(createPath, { method: 'POST', json: alertRequest(before) })
+              : api(removePath(watch), { method: 'DELETE' }),
+          ),
+        },
       });
     },
-    onSuccess: (watch) => {
-      void refresh();
-      notify?.({ title: `Route alert for ${watch.target.name} saved`, tone: 'success', duration: 2500 });
-    },
-    onError: (error) =>
-      notify?.({
-        title: 'The route alert was not saved',
-        description: error instanceof ApiError ? error.message : 'Network error',
-        tone: 'danger',
-      }),
+    onError: failed('The route alert was not saved'),
   });
   const remove = useMutation({
-    mutationFn: (watch: RouteWatchDto) =>
-      api(buildPath(routes.routeWatches.remove.path, { mapId, watchId: watch.id }), { method: 'DELETE' }),
-    onSuccess: () => void refresh(),
-    onError: (error) =>
+    mutationFn: (watch: RouteWatchDto) => api(removePath(watch), { method: 'DELETE' }),
+    onSuccess: (_, watch) => {
+      void refresh();
       notify?.({
-        title: 'The route alert is still there',
-        description: error instanceof ApiError ? error.message : 'Network error',
-        tone: 'danger',
-      }),
+        title: `Alert removed: ${watch.target.name}`,
+        tone: 'success',
+        action: {
+          label: 'Undo',
+          onClick: undo(() => api(createPath, { method: 'POST', json: alertRequest(watch) })),
+        },
+      });
+    },
+    onError: failed('The route alert is still there'),
   });
   return { create, remove };
 }

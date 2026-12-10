@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { Bell, Menu as MenuIcon, Pin, PinOff, Plus, X } from 'lucide-react';
 import {
@@ -48,7 +48,7 @@ import {
 } from './api';
 import { optionsSummary, RouteSettingsMenu } from './RouteSettingsMenu';
 import { RouteStrip } from './RouteStrip';
-import { WatchChips, WatchForm, type WatchTarget } from './RouteWatches';
+import { AlertPopover, RowBell, WatchChips, type WatchTarget } from './RouteWatches';
 import styles from './routes.module.css';
 
 type Tab = 'map' | 'personal' | 'by' | 'exits' | 'alerts';
@@ -117,7 +117,7 @@ export function RoutesWidget(props: Props) {
     typeof window === 'undefined' ? 'map' : (readStored(TAB_KEY, isTab) ?? 'map'),
   );
   const [adding, setAdding] = useState(false);
-  /** The route alert form is open (Alerts), for this system when one was picked from a row. */
+  /** The Alerts tab's alert popover is open, for this system when one was picked from a menu. */
   const [watching, setWatching] = useState<{ target: WatchTarget | null } | null>(null);
   const setTab = (next: Tab) => {
     setTabState(next);
@@ -224,7 +224,7 @@ function RoutesBody({
   /** The hub search is open (the title bar's + button). */
   adding: boolean;
   onAddDone(): void;
-  /** The route alert form is open for a system picked from a row's menu. */
+  /** The Alerts tab's alert popover is open, for a system picked from a menu (or to pick one). */
   watching: { target: WatchTarget | null } | null;
   onWatch(target: WatchTarget | null): void;
   onWatchDone(): void;
@@ -235,6 +235,25 @@ function RoutesBody({
   const [kind, setKind] = useState<RoutesByKind>('blueLoot');
   const [highsec, setHighsec] = useState(false);
   const [menu, setMenu] = useState<MenuTarget | null>(null);
+  /** The row whose bell popover is open ("map:30002187"); one at a time. */
+  const [bell, setBell] = useState<string | null>(null);
+  const myId = me.data?.account.id ?? null;
+  const mine = (watches.data?.watches ?? []).filter((w) => w.accountId === myId);
+  /** A destination row's bell, for those who may set alerts and a system an alert can lead to. */
+  const rowBell = (target: WatchTarget, jumps: number | null, known: boolean) => {
+    if (!can.edit || !known) return null;
+    const key = `${tab}:${target.solarSystemId}`;
+    return (
+      <RowBell
+        mapId={mapId}
+        target={{ solarSystemId: target.solarSystemId, name: target.name }}
+        jumps={jumps}
+        mine={mine}
+        open={bell === key}
+        onOpenChange={(on) => setBell(on ? key : null)}
+      />
+    );
+  };
   useRouteRefresh(mapId);
   const hubs = useHubs(mapId);
   const toggleHub = useHubToggle(mapId, toast);
@@ -267,27 +286,26 @@ function RoutesBody({
 
   return (
     <div className={styles.routes}>
-      {watches.data && (
-        <WatchChips mapId={mapId} list={watches.data} myAccountId={me.data?.account.id ?? null} />
-      )}
+      {watches.data && <WatchChips mapId={mapId} list={watches.data} myAccountId={myId} />}
       {tab === 'alerts' ? (
         watches.isPending ? (
           <p className={styles.hint}>Loading</p>
-        ) : watching || (watches.data?.watches.length ?? 0) === 0 ? (
-          <WatchForm
-            key={watching?.target?.solarSystemId ?? 'any'}
-            mapId={mapId}
-            initial={watching?.target ?? null}
-            home={watches.data?.home}
-            hubs={hubs.data?.trade ?? []}
-            onDone={onWatchDone}
-            cancellable={(watches.data?.watches.length ?? 0) > 0}
-          />
         ) : (
-          <div>
-            <Button size="sm" variant="secondary" icon={<Plus />} onClick={() => onWatch(null)}>
-              New route alert
-            </Button>
+          <div className={styles.alertAdd}>
+            {(watches.data?.watches.length ?? 0) === 0 && <p className={styles.hint}>No route alerts yet.</p>}
+            <AlertPopover
+              key={watching?.target?.solarSystemId ?? 'any'}
+              mapId={mapId}
+              target={watching?.target ?? null}
+              mine={mine}
+              open={watching !== null}
+              onOpenChange={(on) => (on ? onWatch(watching?.target ?? null) : onWatchDone())}
+              align="start"
+            >
+              <Button variant="secondary" icon={<Plus />}>
+                Add alert
+              </Button>
+            </AlertPopover>
           </div>
         )
       ) : tab === 'exits' ? (
@@ -336,6 +354,7 @@ function RoutesBody({
                     />
                     <span className={styles.jumps}>{entry.jumps}</span>
                     <RowMenuButton onOpen={onMenu} />
+                    {rowBell(entry, entry.jumps, true)}
                     {entry.stations.length > 0 && (
                       <NodeHint text={entry.stations.map((s) => s.name).join('\n')}>
                         <span className={styles.stations}>
@@ -390,6 +409,7 @@ function RoutesBody({
                   onMenu={(e) => openMenu({ ...route, known: true }, e)}
                   onStepMenu={stepMenu}
                   why={unreachableText(hubRoutes.data!.unreachable, optionsSet)}
+                  bell={rowBell(route, route.jumps, knownHub(route))}
                 />
               ))}
             </ul>
@@ -416,6 +436,12 @@ function RoutesBody({
 
 /** Wormhole space (C1-C6, Thera, shattered, Drifter): no route alert leads there. */
 const isWormholeClass = (c: number | null) => c !== null && ((c >= 1 && c <= 6) || (c >= 12 && c <= 18));
+
+/** A hub in known space, as far as its route tells (a pinged system without a route may not be). */
+function knownHub(route: HubRouteDto): boolean {
+  const last = route.steps.at(-1);
+  return last ? !isWormholeClass(last.whClass) : route.kind !== 'ping';
+}
 
 /** Why no hub can be reached from the selected system, as one line. */
 export function unreachableText(reason: HubRoutesDto['unreachable'], optionsSet: boolean): string {
@@ -478,6 +504,7 @@ function HubRow({
   onMenu,
   onStepMenu,
   why,
+  bell,
 }: {
   route: HubRouteDto;
   onMap: ReadonlySet<number>;
@@ -486,6 +513,8 @@ function HubRow({
   onStepMenu(step: RouteStepDto, at: { x: number; y: number }): void;
   /** Why no hub of the list can be reached, for the tooltip of a row without a route. */
   why: string;
+  /** The row's alert bell, when it offers one. */
+  bell?: ReactNode;
 }) {
   return (
     <li className={styles.row} data-unreachable={route.jumps === null || undefined} onContextMenu={onMenu}>
@@ -511,6 +540,7 @@ function HubRow({
         <span className={styles.jumps}>{route.jumps}</span>
       )}
       <RowMenuButton onOpen={onMenu} />
+      {bell}
     </li>
   );
 }
