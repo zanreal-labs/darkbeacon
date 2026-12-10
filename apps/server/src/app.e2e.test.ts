@@ -24,7 +24,9 @@ describeEachDialect('server', (t) => {
       .use(async (req) =>
         req.headers['x-test-actor'] === 'alice'
           ? { kind: 'account', id: 'alice', instanceRole: 'user' }
-          : null,
+          : req.headers['x-test-actor'] === 'admin'
+            ? { kind: 'account', id: 'admin', instanceRole: 'admin' }
+            : null,
       );
     await app.listen({ port: 0, host: '127.0.0.1' });
     base = `127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
@@ -37,7 +39,32 @@ describeEachDialect('server', (t) => {
   it('answers the health check and JSON 404s', async () => {
     const health = await fetch(`http://${base}/api/health`);
     expect(health.status).toBe(200);
-    expect(await health.json()).toMatchObject({ status: 'ok', database: t.dialect });
+    // Anyone: the status, and the build when a web build sits next to the server (the pages
+    // compare theirs with it); nothing about what runs.
+    const withoutBuild = async (r: Response) => {
+      const { build, ...rest } = (await r.json()) as Record<string, unknown>;
+      expect(build === undefined || typeof build === 'string').toBe(true);
+      return rest;
+    };
+    expect(await withoutBuild(health)).toEqual({ status: 'ok' });
+    const signedIn = await fetch(`http://${base}/api/health`, { headers: { 'x-test-actor': 'alice' } });
+    expect(await withoutBuild(signedIn)).toEqual({ status: 'ok' });
+    const admin = await fetch(`http://${base}/api/health`, { headers: { 'x-test-actor': 'admin' } });
+    expect(await withoutBuild(admin)).toEqual({
+      status: 'ok',
+      version: expect.any(String),
+      database: t.dialect,
+      web: 'off',
+    });
+    const ready = await fetch(`http://${base}/api/ready`);
+    expect(ready.status).toBe(200);
+    expect(await ready.json()).toEqual({ status: 'ready' });
+    const readyAdmin = await fetch(`http://${base}/api/ready`, { headers: { 'x-test-actor': 'admin' } });
+    expect(await readyAdmin.json()).toMatchObject({
+      status: 'ready',
+      database: t.dialect,
+      migrations: { applied: expect.any(Number), pending: 0 },
+    });
 
     const missing = await fetch(`http://${base}/api/nope`);
     expect(missing.status).toBe(404);
