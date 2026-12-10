@@ -56,14 +56,19 @@ export class SharingUseCases {
     const shares = await this.ports.shares.listForMap(local(mapId));
     const out: MapSharesDto = { outgoing: [], incoming: [] };
     for (const share of shares.sort((a, b) => a.offeredAt - b.offeredAt)) {
-      const dto = await this.toDto(share);
+      const dto = await this.toDto(share, actor!);
       if (sameOrigin(share.source, local(mapId))) out.outgoing.push(dto);
       if (sameOrigin(share.target, local(mapId))) out.incoming.push(dto);
     }
     return out;
   }
 
-  /** The map's admin offers it to another map, found by id (one the admin can see) or address. */
+  /**
+   * The map's admin offers it to another map, found by id (one the admin can see) or address.
+   * A map offered to by address tells the admin nothing of itself until its admins accept: the
+   * offer names it by that address. Deleted maps, and maps the admin cannot see named by id, are
+   * not found.
+   */
   async offer(actor: Actor | null, mapId: string, request: OfferShareRequest): Promise<MapShareDto> {
     const account = requireAccount(actor);
     await requireMapRole(this.ports.access, account, mapId, 'admin');
@@ -72,7 +77,9 @@ export class SharingUseCases {
     const target = request.targetSlug
       ? await this.ports.sources.findLocalBySlug(request.targetSlug)
       : await this.ports.sources.describe(local(request.targetMapId!));
-    if (!target) throw new NotFoundError('Target map');
+    if (!target || target.deleted) throw new NotFoundError('Target map');
+    if (!request.targetSlug && !(await this.canView(account, target.origin)))
+      throw new NotFoundError('Target map');
     const existing = await this.ports.shares.listForMap(local(mapId));
     checkOffer({ ...source.origin, kind: source.kind }, { ...target.origin, kind: target.kind }, existing);
     const sides: Sides = { sourceAdmin: true, targetAdmin: await this.isAdmin(account, target.origin) };
@@ -94,7 +101,7 @@ export class SharingUseCases {
       await this.ports.events.append(events);
     });
     if (share.status === 'active') await this.merger.rebuild(share.target.mapId);
-    return dto;
+    return this.toDto(share, account);
   }
 
   /** The target's admin accepts an offer, optionally keeping only some of the scopes. */
@@ -135,7 +142,7 @@ export class SharingUseCases {
     await requireMapRole(this.ports.access, account, mapId, 'admin');
     const current = await this.load(mapId, shareId);
     const next = updateShare(current, request, await this.sides(account, current), this.ports.clock.now());
-    if (!next) return this.toDto(current);
+    if (!next) return this.toDto(current, account);
     const dto = await this.toDto(next);
     await this.ports.uow.transaction(async () => {
       // One default for new objects per composite: the others give it up.
@@ -161,7 +168,7 @@ export class SharingUseCases {
       );
     });
     if (next.status === 'active') await this.merger.rebuild(next.target.mapId);
-    return dto;
+    return this.toDto(next, account);
   }
 
   /** Ends a share or declines an offer (either side's admins). The target stops showing it at once. */
@@ -204,6 +211,11 @@ export class SharingUseCases {
     return hasMapRole(await this.ports.access.roleOf(actor, origin.mapId), 'admin');
   }
 
+  private async canView(actor: Actor, origin: ChainOrigin): Promise<boolean> {
+    if (origin.instance !== LOCAL_INSTANCE) return false;
+    return hasMapRole(await this.ports.access.roleOf(actor, origin.mapId), 'viewer');
+  }
+
   private async sides(actor: Actor, share: Share): Promise<Sides> {
     return {
       sourceAdmin: await this.isAdmin(actor, share.source),
@@ -211,14 +223,21 @@ export class SharingUseCases {
     };
   }
 
-  private async toDto(share: Share): Promise<MapShareDto> {
+  /**
+   * The share as `viewer` sees it (without one: as the events on both maps carry it). The target
+   * shows its name once its admins accepted, or to someone who can see it; until then an offer
+   * reads by the address it went to, so offering tells the source nothing of a map it cannot see.
+   */
+  private async toDto(share: Share, viewer?: Actor): Promise<MapShareDto> {
     const [source, target] = await Promise.all([
       this.ports.sources.describe(share.source),
       this.ports.sources.describe(share.target),
     ]);
+    const named =
+      share.status === 'active' || (viewer !== undefined && (await this.canView(viewer, share.target)));
     return shareDto(share, {
       sourceName: source?.name ?? 'A map that is gone',
-      targetName: target?.name ?? 'A map that is gone',
+      targetName: !target ? 'A map that is gone' : named ? target.name : (target.slug ?? 'Another map'),
       sourceInstanceName: source?.instanceName ?? null,
     });
   }

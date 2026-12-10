@@ -45,7 +45,7 @@ describeEachDialect('sharing and merged chains', (t) => {
     scopes?: ShareScope[],
   ): Promise<MapShareDto> {
     const offered = await env.sharing.offer(by, source.id, {
-      targetMapId: alliance.id,
+      targetSlug: alliance.slug,
       level,
       ...(scopes ? { scopes } : {}),
     });
@@ -127,6 +127,37 @@ describeEachDialect('sharing and merged chains', (t) => {
     env.access.grant('bob', alliance.id, 'admin');
     const direct = await env.sharing.offer(bob, corpB.id, { targetMapId: alliance.id, level: 'read' });
     expect(direct.status).toBe('active');
+  });
+
+  it('tells an admin offering by address nothing of a map they cannot see until its admins accept', async () => {
+    // Bob administers Corp B and sees nothing of Corp A.
+    const secret = JSON.stringify((await env.maps.get(alice, corpA.id)).name);
+    await expect(
+      env.sharing.offer(bob, corpB.id, { targetMapId: corpA.id, level: 'read' }),
+    ).rejects.toMatchObject({ code: 'not_found' });
+
+    const offered = await env.sharing.offer(bob, corpB.id, { targetSlug: corpA.slug, level: 'read' });
+    expect(offered).toMatchObject({ status: 'offered', sourceName: 'Corp B', targetName: corpA.slug });
+    expect((await env.sharing.list(bob, corpB.id)).outgoing.map((s) => s.targetName)).toEqual([corpA.slug]);
+    // Nor do the offer's events on Corp B, which its members read.
+    expect(JSON.stringify(await env.events(corpB.id))).not.toContain(secret);
+    // Corp A's admins see their own map by name.
+    expect((await env.sharing.list(alice, corpA.id)).incoming.map((s) => s.targetName)).toEqual(['Corp A']);
+
+    // Accepting tells Bob which map merges his.
+    await env.sharing.accept(alice, corpA.id, offered.id, {});
+    expect((await env.sharing.list(bob, corpB.id)).outgoing.map((s) => s.targetName)).toEqual(['Corp A']);
+
+    // A deleted map is not found by its address, the same as one that does not exist.
+    const gone = await env.maps.create(alice, { name: 'Old chain' });
+    await env.maps.remove(alice, gone.id);
+    await expect(
+      env.sharing.offer(bob, corpB.id, { targetSlug: gone.slug, level: 'read' }),
+    ).rejects.toMatchObject({ code: 'not_found' });
+    await expect(
+      env.sharing.offer(bob, corpB.id, { targetSlug: 'no-such-map', level: 'read' }),
+    ).rejects.toMatchObject({ code: 'not_found' });
+    await env.settle();
   });
 
   it('merges overlapping chains into one node per system, newest values winning per field', async () => {
@@ -524,7 +555,7 @@ describeEachDialect('sharing and merged chains', (t) => {
   });
 
   it('merges shared maps into a map of its own, and goes back to its own objects when the last share ends', async () => {
-    const offered = await env.sharing.offer(bob, corpB.id, { targetMapId: corpA.id, level: 'read' });
+    const offered = await env.sharing.offer(bob, corpB.id, { targetSlug: corpA.slug, level: 'read' });
     await env.sharing.accept(alice, corpA.id, offered.id, {});
     await env.settle();
     const merged = await view(corpA.id, alice);

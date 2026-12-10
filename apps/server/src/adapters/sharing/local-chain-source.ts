@@ -87,6 +87,7 @@ export class LocalChainSources implements ChainSources {
           kind: map.kind ?? 'standard',
           instanceName: null,
           systemLabels: map.systemLabels,
+          ...(map.deletedAt ? { deleted: true } : {}),
         }
       : null;
   }
