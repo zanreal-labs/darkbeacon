@@ -239,7 +239,9 @@ export function safeReturnTo(value: unknown): string {
   try {
     const url = new URL(value, RETURN_BASE);
     if (url.origin !== RETURN_BASE) return '/';
-    return `${url.pathname}${url.search}${url.hash}`;
+    const path = `${url.pathname}${url.search}${url.hash}`;
+    // Dot segments can collapse into `//host` (`/.//evil`), which a browser reads as another site.
+    return path.startsWith('//') ? '/' : path;
   } catch {
     return '/';
   }

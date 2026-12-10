@@ -132,12 +132,12 @@ export class AuthController {
         if (connecting) {
           const connected = await this.discord.completeConnect(actor, input);
           await this.audit.discordChanged(connected.account.id, true);
-          return connected.returnTo;
+          return safeReturnTo(connected.returnTo);
         }
         const signedIn = await this.discord.complete({ ...input, userAgent: userAgent(request) });
         await this.startSession(request, reply, signedIn.token, signedIn.account.id);
         await this.audit.signedIn(signedIn.account.id, 'discord');
-        return signedIn.returnTo;
+        return safeReturnTo(signedIn.returnTo);
       },
       async (reason) => {
         if (pending?.kind !== 'discord-connect') await this.audit.failed('discord', reason);
@@ -194,9 +194,9 @@ export class AuthController {
           const signedIn = await this.eveSignin.complete(actor, { ...input, userAgent: userAgent(request) });
           await this.startSession(request, reply, signedIn.token, signedIn.account.id);
           await this.audit.signedIn(signedIn.account.id, 'eve');
-          return signedIn.returnTo;
+          return safeReturnTo(signedIn.returnTo);
         }
-        return (await this.characters.completeLink(actor, input)).returnTo;
+        return safeReturnTo((await this.characters.completeLink(actor, input)).returnTo);
       },
       async (reason) => {
         if (signingIn) await this.audit.failed('eve', reason);
