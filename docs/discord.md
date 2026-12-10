@@ -85,10 +85,16 @@ title and the trouble, the structure and when as lines, and a route alert names 
 
 A ping is one embed, its parts one under another (fields, never side by side): the map as its author, the
 title, the message, then Level (Strategic or Peacetime, also the colour), Where (its system as the map names
-it, linked to it on the map), FC (linked to zKillboard), Formup, Comms (https links as masked links) and
+it, linked to it on the map), FC (linked to zKillboard), Formup, Comms (https links, labelled with their address) and
 Doctrine, each only when set. The FC's portrait from CCP's image server sits on the right (the sender's without
 an FC), and "Sent by <character>" with the sender's portrait is the footer, the time Discord's own. Strategic
 pings are urgent: they are posted in quiet hours too, without mentions. Peacetime pings wait quiet hours out.
+
+What people write (a ping's message, FC, comms and doctrine, a system's note, labels, structure names) never
+becomes a masked link: brackets are escaped, so `[Official](https://evil.example)` shows as typed, and
+bidirectional controls are dropped. Plain https addresses stay links. Comms links are labelled with their own
+address ("Op 1 [discord.gg/op1](https://discord.gg/op1)"), never with the text around them. Mentions come only
+from the notification's chosen ones (`allowed_mentions`), never from the text.
 
 The way home lists every destination of the map's Routes (the Map tab, the map's hubs) that has a connection,
 nearest first, however far, each as a field: the hub, and under it "6J - Trosquesere (HS)": the jumps from home,

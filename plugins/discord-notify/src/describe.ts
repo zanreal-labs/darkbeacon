@@ -104,6 +104,26 @@ export function placeName(view: MapView, id: number): string {
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** Bidirectional controls, which can make a link's address read as another. */
+const BIDI = /[\u202A-\u202E\u2066-\u2069]/g;
+
+/**
+ * Someone's text (a ping, a system's note, a label) as an embed's description or field shows it:
+ * never a masked link. Brackets and backslashes are escaped, so `[Darkbeacon](https://evil.example)`
+ * shows as typed instead of a link that reads as something else, and bidirectional controls are
+ * dropped. A plain https address stays a link, showing where it goes. At most `max` characters,
+ * counting the escapes (Discord refuses a longer field), never cut inside one.
+ */
+export function plainText(text: string, max = Number.POSITIVE_INFINITY): string {
+  let out = '';
+  for (const ch of text.replace(BIDI, '')) {
+    const piece = ch === '\\' || ch === '[' || ch === ']' ? `\\${ch}` : ch;
+    if (out.length + piece.length > max) break;
+    out += piece;
+  }
+  return out;
+}
+
 /**
  * Text that names a system by its EVE name ("Hostiles in B-VIP9") with that name written by
  * `pingPlace` instead ("Hostiles in B-VIP9 (WH1 > WH2)"), once; `bracketed` also takes the
@@ -165,13 +185,24 @@ export function exitOf(view: MapView, c: ConnectionDto): { exit: number; inside:
   return null;
 }
 
+/** Markdown this plugin writes itself (a link to zKillboard), kept as it is in `lines`. */
+interface Markdown {
+  markdown: string;
+}
+
 /**
  * A description of lines one under another: the text first, then "Name: value" for each detail
- * that has a value, after an empty line.
+ * that has a value, after an empty line. Text and values are someone's (`plainText`), unless a
+ * value is this plugin's own `Markdown`.
  */
-function lines(text: string | null | undefined, details: Array<[string, string | null | undefined]>) {
-  const set = details.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`);
-  const all = [...(text ? [text] : []), ...(text && set.length > 0 ? [''] : []), ...set].join('\n');
+function lines(
+  text: string | null | undefined,
+  details: Array<[string, string | Markdown | null | undefined]>,
+) {
+  const value = (v: string | Markdown) => (typeof v === 'string' ? plainText(v) : v.markdown);
+  const set = details.filter(([, v]) => v).map(([k, v]) => `${k}: ${value(v!)}`);
+  const first = text ? plainText(text) : null;
+  const all = [...(first ? [first] : []), ...(first && set.length > 0 ? [''] : []), ...set].join('\n');
   return all ? { description: all } : {};
 }
 
@@ -241,7 +272,7 @@ export function connectionChanged(
     const at =
       c.bubbled === 'both'
         ? 'both sides'
-        : `the ${placeName(view, c.bubbled === 'source' ? c.source : c.target)} side`;
+        : `the ${plainText(placeName(view, c.bubbled === 'source' ? c.source : c.target))} side`;
     notes.push({
       kind: 'danger',
       embed: { ...base, title: `Bubbled: ${pair}`, description: `Bubble on ${at}.`, color: COLORS.danger },
@@ -257,7 +288,7 @@ export function systemMarkedHostile(view: MapView, s: MapSystemDto, at: number):
     embed: {
       title: `Hostile: ${placeName(view, s.solarSystemId)}`,
       ...lines(s.description ? s.description.slice(0, 300) : null, [
-        ['Kills', `[zKillboard](${zkillSystem(s.solarSystemId)})`],
+        ['Kills', { markdown: `[zKillboard](${zkillSystem(s.solarSystemId)})` }],
       ]),
       url: mapLink(view, s.solarSystemId),
       color: COLORS.danger,
@@ -290,23 +321,33 @@ export const portrait = (id: number, size = 128) =>
   `https://images.evetech.net/characters/${id}/portrait?size=${size}`;
 const zkillCharacter = (id: number) => `https://zkillboard.com/character/${id}/`;
 
-/** Text safe inside a masked link's label: no brackets, no markdown. */
-const linkLabel = (text: string) => text.replace(/[[\]\\*_~`|]/g, '').trim();
+/** Text safe inside a masked link's label: no brackets, no markdown, no bidirectional controls. */
+const linkLabel = (text: string) =>
+  text
+    .replace(BIDI, '')
+    .replace(/[[\]\\*_~`|]/g, '')
+    .trim();
 /** A link safe inside a masked link's parentheses. */
 const linkTarget = (url: string) => url.replace(/\(/g, '%28').replace(/\)/g, '%29');
-/** `discord.gg/fleet` for `https://discord.gg/fleet/`. */
-const shortUrl = (url: string) => url.replace(/^https:\/\//, '').replace(/\/+$/, '');
+/**
+ * `discord.gg/fleet` for `https://discord.gg/fleet/`: the address as the browser reads it, so a
+ * name before an `@` (`https://discord.gg@evil.example`) does not show as the host.
+ */
+const shortUrl = (url: string) => {
+  const u = new URL(url);
+  return `${u.host}${u.pathname}${u.search}${u.hash}`.replace(/\/+$/, '');
+};
 
 /**
- * Comms as Discord shows them: each https link a masked link, labelled with the text around it
- * ("Op 1 https://discord.gg/x" is `[Op 1](https://discord.gg/x)`) or with the link itself
- * without its scheme. Only https links become links; text without one stays text.
+ * Comms as Discord shows them: the text, then each https link labelled with its own address
+ * without the scheme ("Op 1 https://discord.gg/x/" is `Op 1 [discord.gg/x](https://discord.gg/x/)`).
+ * A link is never labelled with the text around it: "Official comms https://evil.example" would
+ * read as something it is not. Only https links become links; text without one stays text.
  */
 export function commsValue(comms: string): string {
   const links = [...comms.matchAll(/https:\/\/\S+/g)].map((m) => m[0]).filter((l) => URL.canParse(l));
-  if (links.length === 0) return comms.slice(0, 1024);
+  if (links.length === 0) return plainText(comms, 1024);
   const text = linkLabel(comms.replace(/[a-z][a-z0-9+.-]*:\/\/\S*/gi, ' ').replace(/\s+/g, ' '));
-  if (links.length === 1) return `[${text || linkLabel(shortUrl(links[0]!))}](${linkTarget(links[0]!)})`;
   const masked = links.map((l) => `[${linkLabel(shortUrl(l))}](${linkTarget(l)})`).join(', ');
   return (text ? `${text} ${masked}` : masked).slice(0, 1024);
 }
@@ -333,14 +374,16 @@ export function pingNote(view: MapView, p: PingInput, key?: string, people: Ping
       ? [
           {
             name: 'FC',
-            value: people.fcId ? `[${linkLabel(f.fc)}](${zkillCharacter(people.fcId)})` : f.fc.slice(0, 100),
+            value: people.fcId
+              ? `[${linkLabel(f.fc)}](${zkillCharacter(people.fcId)})`
+              : plainText(f.fc, 100),
           },
         ]
       : []),
     // The formup apart from where the ping is about; the same system is said once.
     ...(f.formup && f.formup !== where ? [{ name: 'Formup', value: linked(f.formup) }] : []),
     ...(f.comms ? [{ name: 'Comms', value: commsValue(f.comms) }] : []),
-    ...(f.doctrine ? [{ name: 'Doctrine', value: f.doctrine.slice(0, 200) }] : []),
+    ...(f.doctrine ? [{ name: 'Doctrine', value: plainText(f.doctrine, 200) }] : []),
   ];
   const face = (f.fc ? people.fcId : null) ?? people.authorId ?? null;
   return {
@@ -350,7 +393,7 @@ export function pingNote(view: MapView, p: PingInput, key?: string, people: Ping
     embed: {
       author: { name: view.map.name.slice(0, 256), url: mapLink(view) },
       title: placedText(view, p.title, where).slice(0, 256),
-      ...(p.body ? { description: p.body.slice(0, 4000) } : {}),
+      ...(p.body ? { description: plainText(p.body, 4000) } : {}),
       url: mapLink(view, where),
       color: strategic ? COLORS.critical : COLORS.connection,
       fields,
@@ -434,7 +477,9 @@ export function notificationNote(view: MapView, n: NotificationRaisedDto, people
           structure.trouble,
           ...(structure.structure ? [`Structure: ${structure.structure}`] : []),
           ...(structure.detail ? [structure.detail] : []),
-        ].join('\n'),
+        ]
+          .map((line) => plainText(line))
+          .join('\n'),
       }
     : lines(text ? text.slice(0, 2000) : null, [
         ['System', system !== undefined && !route ? placeName(view, system) : null],
@@ -479,7 +524,7 @@ export function arrival(view: MapView, character: string, systemId: number, at: 
     kind: 'arrivals',
     embed: {
       title: `${character} entered the chain`,
-      description: `In ${placeName(view, systemId)}.`,
+      description: `In ${plainText(placeName(view, systemId))}.`,
       url: mapLink(view, systemId),
       color: COLORS.arrival,
       footer: footer(view),
@@ -663,7 +708,7 @@ export function testNote(view: MapView, at: number): Note {
     kind: 'connections',
     embed: {
       title: 'Darkbeacon is connected',
-      description: `Notifications of ${view.map.name} will show up here.`,
+      description: `Notifications of ${plainText(view.map.name)} will show up here.`,
       url: mapLink(view),
       color: COLORS.connection,
       footer: footer(view),
