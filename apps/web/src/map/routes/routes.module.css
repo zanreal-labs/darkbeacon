@@ -82,14 +82,17 @@
  * One route a row, at least 21 px: the name, the systems on the way as a strip (a long one wraps
  * onto another line, as in Wanderer), the jumps on the right.
  * The actions button shows over the end of the strip while the row is hovered or focused.
+ * Everything lines up on the first line (`--row-line`), the name's: a second line under it (a
+ * place's stations) or a strip that wraps never moves the jumps, the strip or the buttons.
  */
 .row {
+  --row-line: 21px;
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr) 3ch;
   column-gap: 8px;
-  align-items: center;
-  min-height: 21px;
+  align-items: start;
+  min-height: var(--row-line);
   padding: 0 var(--widget-pad, 8px);
   border-radius: var(--dbk-radius);
 }
@@ -102,7 +105,7 @@
 .rowMenu,
 .rowBell {
   position: absolute;
-  top: 50%;
+  top: calc(var(--row-line) / 2);
   right: calc(var(--widget-pad, 8px) + 3ch + 4px);
   display: inline-grid;
   width: 18px;
@@ -148,7 +151,7 @@
 /* Touch screens have no hover to reveal it: always shown there, a finger wide, without a chip. */
 @media (hover: none) {
   .row {
-    min-height: 44px;
+    --row-line: 44px;
   }
 
   .rowMenu,
@@ -180,6 +183,17 @@
 .rowBell svg {
   width: 13px;
   height: 13px;
+}
+
+.row > .name,
+.row > .jumps,
+.row > .none {
+  line-height: var(--row-line);
+}
+
+/* The strip's first line of marks in the middle of the first line. */
+.row > .strip {
+  padding-top: calc((var(--row-line) - 8px) / 2);
 }
 
 .name {
