@@ -14,6 +14,12 @@ export interface PublicLinkRepository {
   delete(mapId: string): Promise<void>;
 }
 
+/** Maps' own addresses (mapping's map slugs), which a public name may not take from another map. */
+export interface MapAddresses {
+  /** The map with this address, deleted ones included (their address stays reserved); null for none. */
+  mapIdBySlug(slug: string): Promise<string | null>;
+}
+
 /** Instance settings that bound sharing (from access's instance settings). */
 export interface PublishingPolicy {
   publicMaps(): Promise<boolean>;

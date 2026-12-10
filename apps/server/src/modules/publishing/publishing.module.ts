@@ -24,7 +24,7 @@ import {
   type UnitOfWork,
 } from '@darkbeacon/core';
 import { Database } from '@darkbeacon/db';
-import type { UniverseCatalog } from '@darkbeacon/mapping';
+import type { MapRepository, UniverseCatalog } from '@darkbeacon/mapping';
 import { MapPublishing } from '@darkbeacon/publishing';
 import {
   isEventOfType,
@@ -41,6 +41,8 @@ import {
 } from '../../adapters/publishing/kysely-public-links.js';
 import type { AppConfig } from '../../config/config.js';
 import { ClientIp, CurrentActor } from '../../platform/actor.js';
+import { MappingModule } from '../mapping/mapping.module.js';
+import { MAP_REPOSITORY } from '../mapping/mapping.tokens.js';
 import { EventConsumers } from '../../platform/event-consumers.js';
 import { ZodPipe } from '../../platform/http.js';
 import { LIMITS, RateLimiter } from '../../platform/rate-limiter.js';
@@ -127,6 +129,7 @@ export class PublicMapsController {
  */
 @Global()
 @Module({
+  imports: [MappingModule],
   controllers: [PublicLinkController, PublicMapsController],
   providers: [
     {
@@ -140,9 +143,11 @@ export class PublicMapsController {
         events: EventLog,
         clock: Clock,
         config: AppConfig,
+        maps: MapRepository,
       ) =>
         new MapPublishing({
           shares: new KyselyPublicLinkRepository(db),
+          maps: { mapIdBySlug: async (slug) => (await maps.findBySlug(slug))?.id ?? null },
           access,
           policy: {
             publicMaps: async () => (await settings.current()).publicMaps ?? true,
@@ -164,6 +169,7 @@ export class PublicMapsController {
         EVENT_LOG,
         CLOCK,
         APP_CONFIG,
+        MAP_REPOSITORY,
       ],
     },
   ],
