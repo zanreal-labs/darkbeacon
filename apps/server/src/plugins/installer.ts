@@ -2,8 +2,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { ValidationError } from '@darkbeacon/core';
 import { MANIFEST_FILE, parseManifest, type PluginManifest } from '@darkbeacon/plugin-sdk';
@@ -15,7 +13,7 @@ import type {
   StagedPackage,
 } from '@darkbeacon/plugins';
 import { THEME_MANIFEST_FILE, parseThemeManifest } from '@darkbeacon/theme-sdk';
-import { x as extractTar } from 'tar';
+import { extract as extractTar } from 'tar';
 import { hasManifest, manifestPath } from './manifest-file.js';
 
 /** First-party packages (`plugins/` at the repository root), seen from apps/server/(src|dist)/plugins/. */
@@ -175,18 +173,15 @@ function checkIntegrity(bytes: Uint8Array, integrity?: string, shasum?: string):
 export async function unpack(data: Uint8Array, root: string): Promise<void> {
   let unpacked = 0;
   try {
-    await pipeline(
-      Readable.from([Buffer.from(data)]),
-      extractTar({
-        cwd: root,
-        strict: true,
-        filter: (_path, entry) => {
-          const type = 'type' in entry ? entry.type : 'File';
-          unpacked += entry.size ?? 0;
-          return UNPACKED_TYPES.has(type) && unpacked <= MAX_UNPACKED;
-        },
-      }),
-    );
+    await extractTar({
+      input: data,
+      cwd: root,
+      strict: true,
+      filter: (_path, entry) => {
+        unpacked += entry.size;
+        return UNPACKED_TYPES.has(entry.type) && unpacked <= MAX_UNPACKED;
+      },
+    });
   } catch (error) {
     throw new ValidationError(`Not a valid .tgz package: ${error instanceof Error ? error.message : error}`);
   }
