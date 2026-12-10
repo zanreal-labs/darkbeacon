@@ -8,6 +8,8 @@ import {
 } from '@darkbeacon/access';
 import {
   hasMapRole,
+  isRestrictedMapEvent,
+  mayReadMapEvent,
   withoutAdminView,
   type Clock,
   type EventBus,
@@ -193,6 +195,13 @@ export class AccessModule implements OnModuleInit {
       // receives its updates and shows up for nobody.
       mayPublish: async (actor, mapId) =>
         hasMapRole(await this.access.roleOf(withoutAdminView(actor), mapId), 'viewer'),
+    });
+    // Access rules, shares, the public link and others' route alerts go only to those who may
+    // read them over REST, on the WebSocket, SSE and the map's event log alike.
+    this.realtime.registerEventFilter('map', async (actor, mapId, event) => {
+      if (!isRestrictedMapEvent(event.type)) return event;
+      const role = actor ? await this.access.roleOf(withoutAdminView(actor), mapId) : null;
+      return mayReadMapEvent(event, role, actor) ? event : null;
     });
     this.consumers.register({
       name: 'access.removed-maps',

@@ -5,6 +5,7 @@ import {
   INSTANCE_STREAM,
   isInstanceAdmin,
   mapStream,
+  mayReadMapEvent,
   NotFoundError,
   requireInstanceRole,
   requireMapRole,
@@ -74,13 +75,13 @@ export class AuditTrail {
     query: AuditQuery,
     focus: MapFocus = null,
   ): Promise<AuditPageDto> {
-    const showOrigin = await this.mapView(actor, mapId);
-    return this.page(this.mapFilter(mapId, query, focus), query, showOrigin, true);
+    const { showOrigin, shown } = await this.mapView(actor, mapId);
+    return this.page(this.mapFilter(mapId, query, focus), query, showOrigin, true, shown);
   }
 
   async mapExport(actor: Actor | null, mapId: string, query: AuditQuery): Promise<AuditEntryDto[]> {
-    const showOrigin = await this.mapView(actor, mapId);
-    return this.everything(this.mapFilter(mapId, query, null), showOrigin, true);
+    const { showOrigin, shown } = await this.mapView(actor, mapId);
+    return this.everything(this.mapFilter(mapId, query, null), showOrigin, true, shown);
   }
 
   async instanceAudit(actor: Actor | null, query: AuditQuery): Promise<AuditPageDto> {
@@ -123,7 +124,7 @@ export class AuditTrail {
     }
     const written = (await Promise.all(reverted.map((id) => this.deps.store.writtenBy(id)))).flat();
     if (written.length === 0) throw new ConflictError('Nothing to revert: it already looks like before');
-    const showOrigin = await this.mapView(actor, mapId);
+    const { showOrigin } = await this.mapView(actor, mapId);
     return {
       reverted: eventId,
       entries: written.map((s) =>
@@ -192,7 +193,7 @@ export class AuditTrail {
       }
     }
     if (done.length === 0) throw new ConflictError(failed[0]?.reason ?? 'Nothing to undo', { failed });
-    const showOrigin = await this.mapView(actor, mapId);
+    const { showOrigin } = await this.mapView(actor, mapId);
     const written = (await Promise.all(done.map((id) => this.deps.store.writtenBy(id)))).flat();
     return {
       action,
@@ -210,10 +211,20 @@ export class AuditTrail {
     return { ok: streams.every((s) => s.ok), checkedAt: this.deps.clock.now(), streams };
   }
 
-  /** Viewers read map histories; map admins and instance admins also see where changes came from. */
-  private async mapView(actor: Actor | null, mapId: string): Promise<boolean> {
+  /**
+   * Viewers read map histories; map admins and instance admins also see where changes came from.
+   * Entries some followers of the map do not get (access rules, shares, others' route alerts) are
+   * left out for them here too (`mayReadMapEvent`).
+   */
+  private async mapView(
+    actor: Actor | null,
+    mapId: string,
+  ): Promise<{ showOrigin: boolean; shown: (row: StoredEvent) => boolean }> {
     const role = await requireMapRole(this.deps.access, actor, mapId, 'viewer');
-    return role === 'admin' || isInstanceAdmin(actor);
+    return {
+      showOrigin: role === 'admin' || isInstanceAdmin(actor),
+      shown: (row) => mayReadMapEvent(row.event, role, actor),
+    };
   }
 
   private mapFilter(mapId: string, query: AuditQuery, focus: MapFocus): AuditFilter {
@@ -248,6 +259,7 @@ export class AuditTrail {
     query: AuditQuery,
     showOrigin: boolean,
     revertible: boolean,
+    shown: (row: StoredEvent) => boolean = () => true,
   ): Promise<AuditPageDto> {
     const limit = query.limit ?? PAGE;
     const rows = await this.deps.store.page(filter, decodeCursor(query.before), limit + 1);
@@ -255,7 +267,8 @@ export class AuditTrail {
     const page = rows.slice(0, limit);
     const last = page.at(-1);
     return {
-      entries: await this.entries(page, showOrigin, revertible),
+      // The cursor follows every row read, so leaving some out never ends the paging early.
+      entries: await this.entries(page.filter(shown), showOrigin, revertible),
       nextCursor:
         more && last
           ? encodeCursor({
@@ -271,12 +284,13 @@ export class AuditTrail {
     filter: AuditFilter,
     showOrigin: boolean,
     revertible: boolean,
+    shown: (row: StoredEvent) => boolean = () => true,
   ): Promise<AuditEntryDto[]> {
     const out: AuditEntryDto[] = [];
     let before = null;
     while (out.length < EXPORT_LIMIT) {
       const rows = await this.deps.store.page(filter, before, EXPORT_PAGE);
-      out.push(...(await this.entries(rows, showOrigin, revertible)));
+      out.push(...(await this.entries(rows.filter(shown), showOrigin, revertible)));
       const last = rows.at(-1);
       if (rows.length < EXPORT_PAGE || !last) break;
       before = { occurredAt: last.event.occurredAt, seq: last.event.seq, stream: last.event.stream };
