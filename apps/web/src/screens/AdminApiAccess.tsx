@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { Bot, Globe, KeyRound, Lock, Plus, X } from 'lucide-react';
 import {
+  API_CORS_ORIGIN,
   routes,
   type InstanceSettingsDto,
   type McpMode,
@@ -44,9 +45,6 @@ import { ApiSwitchesCard } from './AdminAccess';
 import settingsStyles from './settings.module.css';
 
 const errorText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
-
-/** What `apiCorsOrigins` accepts (the server checks the same). */
-const ORIGIN = /^https?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/;
 
 /**
  * Admin, API access: the API and webhook switches, the MCP endpoint, browser access (CORS), service
@@ -168,8 +166,10 @@ function CorsSettings({ settingsKey }: { settingsKey: QueryKey }) {
     e.preventDefault();
     const origin = text.trim().replace(/\/+$/, '');
     if (!origin) return;
-    if (!ORIGIN.test(origin)) {
-      setError('An origin is the scheme and host only, such as https://tools.example.com.');
+    if (!API_CORS_ORIGIN.test(origin)) {
+      setError(
+        'An origin is https and the host only, such as https://tools.example.com. Plain http works only for localhost and 127.0.0.1.',
+      );
       return;
     }
     if (origins.length >= 20) {
