@@ -37,6 +37,10 @@
       "developmentTeam": "BX78M62ADB",
       "minimumSystemVersion": "16.0",
       "bundleVersion": "1"
+    },
+    "android": {
+      "minSdkVersion": 24,
+      "versionCode": 1
     }
   }
 }

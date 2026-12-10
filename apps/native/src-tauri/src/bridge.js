@@ -16,8 +16,12 @@
 
   // ---------- notifications (APNs) ----------
 
+  // Android has no push yet (no FCM): the bell's switch says why instead of asking.
+  const ANDROID = '__PLATFORM__' === 'android';
+
   /** Asks for permission (once), registers with APNs: this device's token, in lower case. */
   const pushToken = async () => {
+    if (ANDROID) throw new Error('Darkbeacon for Android cannot show notifications on this device yet');
     const token = await invoke('plugin:notifications|register_for_push_notifications');
     // A token comes even when the person said no; then nothing would show, so it counts as a no.
     const granted = await invoke('plugin:notifications|is_permission_granted').catch(() => null);
@@ -40,7 +44,7 @@
 
   const listen = () => {
     const api = core();
-    if (!api || typeof api.addPluginListener !== 'function') return;
+    if (ANDROID || !api || typeof api.addPluginListener !== 'function') return;
     api
       .addPluginListener('notifications', 'notificationClicked', (event) =>
         openPage(event && event.data ? event.data.url : null),

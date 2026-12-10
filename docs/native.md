@@ -1,4 +1,4 @@
-# Native apps for macOS and iOS
+# Native apps for macOS, iOS and Android
 
 `apps/native` is a Tauri 2 window onto `https://app.darkbeacon.space`, for macOS and iOS. The
 builds are production builds: bundle id `space.darkbeacon.app`, signed for distribution with the
@@ -16,8 +16,11 @@ is Zanek's shell (zanreal-labs/zanek, `apps/shell`).
   opens the notification's page.
 - The "Install app" offers of the PWA are hidden inside the apps.
 
-The apps are built on a Mac, never on mothership or northstar. Each step below is run from
-`apps/native` unless it says otherwise.
+The same project builds an Android app, an APK for testers that is not in Google Play. It has no
+notifications from outside the app: see [Android](#android).
+
+The Apple apps are built on a Mac, never on mothership or northstar. The Android app is built on
+northstar. Each step below is run from `apps/native` unless it says otherwise.
 
 ## What a Mac needs
 
@@ -165,6 +168,115 @@ npm run tauri -- ios dev --open      # opens Xcode: pick the iPhone, then Run
   `src-tauri/gen/apple/*.xcodeproj` and Run it on the iPhone.
 
 The first launch after signing in asks for notification permission.
+
+## Android
+
+The same window, links and sign-in as on the iPhone, as an APK that testers download from our CDN.
+The Gradle project `src-tauri/gen/android` (from `tauri android init`, then `tauri icon`) is in
+git. Its build outputs, the Rust libraries and `tauri.properties` are gitignored.
+
+- **App:** `space.darkbeacon.app`, named Darkbeacon. versionName is `version` in `tauri.conf.json`
+  and versionCode is `bundle.android.versionCode`. Raise the versionCode for every APK, or Android
+  will not install it over the one already installed. minSdk is 24 (Android 7.0) and targetSdk 37.
+- **No notifications outside the app.** Android has no APNs, and the app has no Firebase Cloud
+  Messaging (FCM), so it has no notifications plugin and no push permissions. The page's bridge is
+  there (`platform: 'android'`), so the PWA's install offers stay hidden. Its `pushToken()` refuses
+  with "Darkbeacon for Android cannot show notifications on this device yet", and the bell's "On
+  this device" shows that message. While the app is open, the bell, its list and the live updates
+  work as on the site. Push in the background needs an FCM project, its `google-services.json` in
+  the app, an Android push plugin and an FCM sender on the server.
+- **The bars:** Android 15 and later draw every app edge to edge. `MainActivity.kt` keeps the web
+  view clear of the status bar, the navigation bar, a display cutout and the keyboard. The strips
+  behind the bars have the site's dark background with light icons, and they do not follow a light
+  theme as the iPhone's strip does.
+- **Back** goes back in the window's history, and on the first page it closes the app (Tauri's
+  `WryActivity`).
+
+### The toolchain on northstar
+
+northstar is Linux on arm64. Google ships no arm64 Linux build of the SDK's build tools, and the
+only NDK with an official arm64 Linux build is r31 beta 1. That is enough: Rust links with that
+NDK, and AGP 9.5 downloads an arm64 `aapt2` from Google's Maven by itself. Everything is in the
+home folder, and `~/.cache/dbk-android/env.sh` sets the paths.
+
+| What                                                                         | Where                                                     |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------- |
+| JDK 21 (Temurin): the system's Java 21 has no `javac`                        | `~/.cache/dbk-android/jdk-21` (`JAVA_HOME`)               |
+| Android SDK: cmdline-tools 19.0, platform-tools, platform 36/37, build-tools | `~/.cache/dbk-android/sdk` (`ANDROID_HOME`)               |
+| NDK r31 beta 1 (`31.0.16996043`, linux-arm64)                                | `~/.cache/dbk-android/sdk/ndk/31.0.16996043` (`NDK_HOME`) |
+| Rust 1.100.1 (`rust-toolchain.toml`) with the four Android targets           | `~/.rustup`, `~/.cargo`                                   |
+
+Things that are different on arm64:
+
+- **cmdline-tools 19.0, not the latest.** From 24.0, `sdkmanager` calls the new `android` CLI,
+  which is x86-64 only.
+- **The NDK by hand.** sdkmanager 19.0 does not pick the arm64 archive, so the NDK is unzipped from
+  `android-ndk-r31-beta1-linux-arm64.zip` into `sdk/ndk/31.0.16996043`.
+- **A symlink in the NDK.** The Tauri CLI looks only in `toolchains/llvm/prebuilt/linux-x86_64`, so
+  that name points to `linux-arm64`: `ln -s linux-arm64 linux-x86_64` in that folder.
+- On an x86-64 builder, install the SDK and a stable NDK with sdkmanager instead, and skip all of
+  this.
+
+```bash
+. ~/.cache/dbk-android/env.sh
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+cd apps/native && npm ci
+# After a Tauri update, `npm run tauri -- android init` again and check `git diff`: init rewrites
+# MainActivity.kt, the themes and the signing in app/build.gradle.kts. Then `tauri icon` as for iOS.
+```
+
+### Release build (signed APK)
+
+```bash
+. ~/.cache/dbk-android/env.sh
+set -a; . ~/.android-release/darkbeacon-release.env; set +a
+nice -n 10 npm run tauri -- android build --apk    # all four ABIs in one universal APK
+apk=src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
+"$ANDROID_HOME"/build-tools/36.1.0/apksigner verify --print-certs "$apk"   # java, runs on arm64
+~/.cache/dbk-android/aapt2/aapt2 dump badging "$apk"                        # arm64 aapt2 9.5.3
+```
+
+If the env file is not loaded, Gradle builds the APK unsigned and Tauri names it
+`app-universal-release-unsigned.apk`. The build tools' own `aapt2` and `zipalign` are x86-64 and do
+not run on northstar. AGP aligns the APK itself. For `dump badging`, `~/.cache/dbk-android/aapt2` is
+the arm64 `aapt2` from Google's Maven (`com.android.tools.build:aapt2:9.5.3-16666295:linux_arm64`).
+
+### The release key
+
+`app/build.gradle.kts` signs the release build with the key that these variables name. Nothing
+of it is in git.
+
+| Variable                               | What                                                          |
+| -------------------------------------- | ------------------------------------------------------------- |
+| `DARKBEACON_ANDROID_KEYSTORE_PASSWORD` | the keystore's password; without it the APK is unsigned       |
+| `DARKBEACON_ANDROID_KEY_PASSWORD`      | the key's password (the same value: PKCS12 has one password)  |
+| `DARKBEACON_ANDROID_KEYSTORE`          | optional; default `~/.android-release/darkbeacon-release.jks` |
+| `DARKBEACON_ANDROID_KEY_ALIAS`         | optional; default `darkbeacon`                                |
+
+On northstar the keystore is `~/.android-release/darkbeacon-release.jks`: PKCS12, alias
+`darkbeacon`, RSA 4096, valid until December 2056. The passwords are in
+`~/.android-release/darkbeacon-release.env`. The folder is 700 and both files are 600. The owner
+keeps a copy of both in the secret store.
+
+The certificate's SHA-256 is
+`12:66:F9:83:F5:D7:9E:ED:6F:8F:1C:A5:21:83:BB:7D:81:41:A1:68:AD:79:7D:B8:68:13:6A:E2:0F:92:8D:F4`.
+Every update must be signed with this key. Android refuses an APK with another key over an
+installed one, and the tester then has to uninstall the app first. That also signs them out.
+
+### Publishing for testers
+
+The APK goes to the R2 bucket `platform`, which the cdn Worker serves at
+`https://cdn.zanreal.com/public/<key>`:
+
+```bash
+name=Darkbeacon-0.1.0-1.apk                       # Darkbeacon-<versionName>-<versionCode>.apk
+npx wrangler r2 object put "platform/public/darkbeacon/android/$name" --remote --file "$apk" \
+  --content-type application/vnd.android.package-archive --cache-control no-cache
+curl -sI "https://cdn.zanreal.com/public/darkbeacon/android/$name"   # 200, the type, the length
+```
+
+Testers open the link on the phone and allow their browser to install unknown apps when Android
+asks.
 
 ## Build settings
 
