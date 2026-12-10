@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/server';
 import type { AuditTrail } from '@darkbeacon/audit';
 import {
@@ -41,7 +42,7 @@ import {
   type SignatureDto,
   type SystemIntelDto,
 } from '@darkbeacon/shared';
-import { z } from 'zod';
+import { z, ZodError } from 'zod';
 import type { MergedWriteRouter } from '../modules/mapping/merged-writes.js';
 import type { RealtimeHub } from '../realtime/realtime.hub.js';
 import {
@@ -137,6 +138,26 @@ const MERGED = '(written to the maps this one merges)';
 const text = (value: string) => ({ content: [{ type: 'text' as const, text: value }] });
 const failure = (message: string) => ({ isError: true, content: [{ type: 'text' as const, text: message }] });
 
+const logger = new Logger('Mcp');
+
+/**
+ * What a caller is told when a tool or resource fails: ours (refusals, validation) say what was
+ * wrong; anything else (a database error, a bug) is logged and only said to have failed, never
+ * with its text, which can carry constraint names, values and query details.
+ */
+export function callerMessage(error: unknown): string {
+  if (error instanceof ToolError || isDomainError(error)) return error.message;
+  if (error instanceof ZodError)
+    return `Invalid input: ${error.issues.map((i) => `${i.path.join('.') || 'value'}: ${i.message}`).join('; ')}`;
+  logger.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
+  return 'Internal error';
+}
+
+/** A tool's failure as its result (`isError`), with `callerMessage`. */
+export function toolFailure(error: unknown) {
+  return failure(callerMessage(error));
+}
+
 const MapArg = z
   .string()
   .min(1)
@@ -184,9 +205,7 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller): McpServer {
       try {
         return await work(args);
       } catch (error) {
-        if (error instanceof ToolError) return failure(error.message);
-        if (isDomainError(error)) return failure(error.message);
-        throw error;
+        return toolFailure(error);
       }
     };
 
@@ -861,7 +880,9 @@ export function buildMcpServer(deps: McpDeps, caller: McpCaller): McpServer {
     },
     async (uri, variables) => {
       const ref = String(variables.map);
-      const view = await loadMap(ref);
+      const view = await loadMap(ref).catch((error: unknown) => {
+        throw new Error(callerMessage(error));
+      });
       const compact = {
         map: { name: view.name, ref: view.ref },
         systems: view.systems.map((s) => ({
