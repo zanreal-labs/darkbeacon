@@ -71,7 +71,8 @@ export interface Note {
   key?: string;
   /**
    * What it says (the way home: hubs, jumps, exits and spaces), so a notification is not sent the
-   * same thing twice in a row.
+   * same thing twice in a row. A note with one is a way home: posted as a message of its own,
+   * which later ones edit unless they bring a hub newly within `WAY_HOME_NEW_POST_JUMPS`.
    */
   contentKey?: string;
 }
@@ -561,6 +562,15 @@ export interface NewExit {
 
 type WayHomeRoute = WayHomeDto['routes'][number];
 
+/**
+ * A way home is a new message only when a hub is this near home (jumps) and was not in the
+ * message posted before; any other change edits that message in place.
+ */
+export const WAY_HOME_NEW_POST_JUMPS = 5;
+
+/** What a way home message says when no hub has a connection (an edit only, never a new post). */
+export const WAY_HOME_NONE = 'No connection to any hub';
+
 const SPACE_SHORT = { high: 'HS', low: 'LS', null: 'NS' } as const;
 
 /**
@@ -596,13 +606,26 @@ export function wayHomeKey(wayHome: WayHomeDto): string {
 }
 
 /**
+ * The hubs a way home message lists within `WAY_HOME_NEW_POST_JUMPS` of home, read back from its
+ * fields ("4J - Tama (HS, LS)" under the hub).
+ */
+export function nearHubs(embed: Embed): string[] {
+  const near = (embed.fields ?? []).filter((f) => {
+    const jumps = /^(\d+)J - /.exec(f.value)?.[1];
+    return jumps !== undefined && Number(jumps) <= WAY_HOME_NEW_POST_JUMPS;
+  });
+  return [...new Set(near.map((f) => f.name))];
+}
+
+/**
  * The way home in the corp's format: "Way home to Whatever Bay", then a field per route of the
  * map's Routes (Map tab) that has a connection, nearest first, however far: the hub, and under
  * it "6J - Trosquesere (HS)": the jumps from home, the exit where the trip leaves the chain for
  * known space, and the kinds of space the route goes through (HS, LS, NS in that order: "HS, LS").
  * A hub whose shortest way leaves high-sec and that has a longer high-sec way gets a field for
- * each. Without any connection there is nothing to post (null). New exits that just opened make
- * it a `connections` post. The map is the author; Discord shows the time.
+ * each. Without any connection it says so in one line (`WAY_HOME_NONE`), which only ever edits
+ * the message before. New exits that just opened make it a `connections` post. The map is the
+ * author; the timestamp is when the message was last posted or edited.
  */
 export function wayHomeNote(
   view: MapView,
@@ -612,7 +635,6 @@ export function wayHomeNote(
 ): Note | null {
   if (!wayHome.home) return null;
   const routes = listed(wayHome);
-  if (routes.length === 0) return null;
   const home = wayHome.home.solarSystemId;
   const name = view.systems.get(home)?.customName || wayHome.home.name;
   return {
@@ -621,10 +643,14 @@ export function wayHomeNote(
     embed: {
       author: { name: view.map.name.slice(0, 256), url: mapLink(view) },
       title: `Way home to ${name}`.slice(0, 256),
-      fields: routes.map((r) => ({
-        name: r.hub.name,
-        value: `${r.jumps}J - ${r.mouth.name} (${spacesOf(r)})`,
-      })),
+      ...(routes.length > 0
+        ? {
+            fields: routes.map((r) => ({
+              name: r.hub.name,
+              value: `${r.jumps}J - ${r.mouth.name} (${spacesOf(r)})`,
+            })),
+          }
+        : { description: WAY_HOME_NONE }),
       url: mapLink(view, home),
       color: COLORS.exit,
       timestamp: when(at),

@@ -99,6 +99,14 @@ also has a longer high-sec way gets a line for each. Destinations without a conn
 nothing is posted. A new exit is posted the same way once the way home through it is routed; exits opened within
 one batch window are posted together. A notification gets a way home only when what it lists changed.
 
+The way home is a message of its own, and a change mostly edits it in place: a new message only when a hub is
+now within 5 jumps of home (`WAY_HOME_NEW_POST_JUMPS`) that the message before did not have that near, or when
+the message before can no longer be edited (deleted, or Discord refuses more edits of it). Anything else (routes
+getting longer or closing, counts above 5 jumps, a near hub's count) edits the last message, through the bot or
+the webhook that posted it; its timestamp is the update's. With no connection left the last message is edited
+to "No connection to any hub", never posted new. Each notification remembers its last way home message (its id
+and near hubs) in the plugin's memory, so a restart keeps editing the same one.
+
 What is meant for one person (a route alert they set) never goes to a channel: the bot sends it as a direct
 message to their linked Discord account. Without a linked account nothing goes to Discord, and setting a route
 alert says "Link Discord to get this as a DM"; when Discord refuses the bot's direct messages, it says so.

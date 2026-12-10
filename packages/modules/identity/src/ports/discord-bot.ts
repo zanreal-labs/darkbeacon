@@ -64,7 +64,18 @@ export interface DiscordBotApi {
    * POST /channels/{id}/messages (errors carry Discord's message). With the guild, messages are
    * paced per server as well as per channel.
    */
-  send(token: string, channelId: string, message: DiscordMessage, guildId?: string): Promise<void>;
+  send(token: string, channelId: string, message: DiscordMessage, guildId?: string): Promise<string>;
+  /**
+   * `PATCH /channels/{id}/messages/{message}`, paced as `send`; false when Discord no longer has
+   * the message (or the channel).
+   */
+  edit(
+    token: string,
+    channelId: string,
+    messageId: string,
+    message: DiscordMessage,
+    guildId?: string,
+  ): Promise<boolean>;
   /** `POST /users/@me/channels`: the bot's direct-message channel with a Discord user. */
   openDm(token: string, userId: string): Promise<string>;
   /** `GET /users/{id}`: a Discord user's name, handle and avatar; null when Discord knows none. */

@@ -113,7 +113,8 @@ function world() {
       const roles = members.get(`${guildId}:${userId}`);
       return roles ? { userId, roleIds: roles } : null;
     },
-    send: async () => undefined,
+    send: async () => 'm1',
+    edit: async () => true,
     openDm: async (_t: string, userId: string) => `dm-${userId}`,
     user: async () => null,
   };

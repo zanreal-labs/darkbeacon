@@ -96,8 +96,16 @@ export class FakeNetwork {
   >();
   /** Members of the bot's servers: `<guild>:<user>` -> role ids. */
   readonly botMembers = new Map<string, string[]>();
-  /** Messages posted by the bot (channel id) or through webhooks (`webhook:<id>`). */
-  readonly discordMessages: Array<{ to: string; body: Record<string, unknown> }> = [];
+  /**
+   * Messages posted by the bot (channel id) or through webhooks (`webhook:<id>`), with their id;
+   * an edit replaces the body and counts in `edits`.
+   */
+  readonly discordMessages: Array<{
+    id?: string;
+    to: string;
+    body: Record<string, unknown>;
+    edits?: number;
+  }> = [];
   /** Direct-message channels the bot opened, by Discord user; users who take none. */
   readonly dmChannels = new Map<string, string>();
   readonly dmClosed = new Set<string>();
@@ -176,7 +184,8 @@ export class FakeNetwork {
     }
     if (u.host === 'discord.com' && auth.startsWith('Bot ')) return this.discordBot(auth, method, u, init);
     if (u.host === 'discord.com' && u.pathname.startsWith('/api/webhooks/')) {
-      const key = u.pathname.slice('/api/webhooks/'.length);
+      const edited = /^(.+)\/messages\/([^/]+)$/.exec(u.pathname.slice('/api/webhooks/'.length));
+      const key = edited ? edited[1]! : u.pathname.slice('/api/webhooks/'.length);
       const hook = this.discordWebhooks.get(key);
       if (!hook) return json({ message: 'Unknown Webhook', code: 10015 }, 404);
       if (method === 'GET')
@@ -186,11 +195,15 @@ export class FakeNetwork {
           guild_id: hook.guildId,
           name: hook.name,
         });
+      if (edited && method === 'PATCH')
+        return this.editMessage(`webhook:${key.split('/')[0]}`, edited[2]!, init);
+      const id = `m-${++this.counter}`;
       this.discordMessages.push({
+        id,
         to: `webhook:${key.split('/')[0]}`,
         body: JSON.parse(String(init.body)) as Record<string, unknown>,
       });
-      return json({ id: `m-${++this.counter}` });
+      return json({ id });
     }
     if (u.host === 'esi.evetech.net') {
       const esi = this.esi(method, u, init);
@@ -319,13 +332,26 @@ export class FakeNetwork {
         dmUser !== undefined ||
         [...this.botChannels.values()].some((list) => list.some((c) => c.id === post[1]));
       if (!known) return json({ message: 'Unknown Channel', code: 10003 }, 404);
+      const id = `m-${++this.counter}`;
       this.discordMessages.push({
+        id,
         to: post[1]!,
         body: JSON.parse(String(init.body)) as Record<string, unknown>,
       });
-      return json({ id: `m-${++this.counter}` });
+      return json({ id });
     }
+    const patch = /^\/channels\/(\d+)\/messages\/([^/]+)$/.exec(path);
+    if (patch && method === 'PATCH') return this.editMessage(patch[1]!, patch[2]!, init);
     return json({ message: '404: Not Found', code: 0 }, 404);
+  }
+
+  /** Edits a message posted to `to` (a channel, or `webhook:<id>`); 404 when there is none. */
+  private editMessage(to: string, id: string, init: RequestInit): Response {
+    const message = this.discordMessages.find((m) => m.to === to && m.id === id);
+    if (!message) return json({ message: 'Unknown Message', code: 10008 }, 404);
+    message.body = JSON.parse(String(init.body)) as Record<string, unknown>;
+    message.edits = (message.edits ?? 0) + 1;
+    return json({ id });
   }
 
   private eveToken(auth: string, form: URLSearchParams): Response {

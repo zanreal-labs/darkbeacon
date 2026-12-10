@@ -20,13 +20,21 @@ import type {
   ServerPlugin,
   WayHomeDto,
 } from '@darkbeacon/plugin-sdk';
-import { deliver, messageBody, type Fetch } from './deliver.js';
+import {
+  deliver,
+  editDelivered,
+  messageBody,
+  type EditResult,
+  type Fetch,
+  type SendResult,
+} from './deliver.js';
 import {
   arrival,
   connectionAdded,
   connectionChanged,
   exitOf,
   killInChain,
+  nearHubs,
   notificationNote,
   rallyPing,
   systemMarkedHostile,
@@ -116,6 +124,16 @@ const EVENTS = [
   // A ping its sender took back (Undo): it is not posted unless it went out already.
   'alert.retracted',
 ];
+
+/** Outbox rows of a way home carry this in their key (`<channel>|wayhome:<row id>`). */
+const WAY_HOME_ROW = 'wayhome:';
+const isWayHomeRow = (row: OutboxRow) => row.dedupKey?.includes(`|${WAY_HOME_ROW}`) === true;
+
+/** The way home message a notification got last: its Discord id (unknown: null) and near hubs. */
+interface WayHomePost {
+  messageId: string | null;
+  near: string[];
+}
 
 /** New exits waiting to go out as one way home (exits opened within one batch window). */
 interface PendingExits {
@@ -618,9 +636,7 @@ export class DiscordNotify {
     if (!data) throw new RequestError('Map not found');
     const latest = await this.store.remember<WayHomeDto>(mapId, 'wayhome:latest');
     if (!latest?.home) throw new RequestError('Mark a system of the map as Home first');
-    const note = wayHomeNote(data.view, latest, this.now());
-    if (!note) throw new RequestError("No destination of the map's Routes has a connection right now");
-    return this.sendNow(config, destinations, note.embed);
+    return this.sendNow(config, destinations, wayHomeNote(data.view, latest, this.now())!.embed);
   }
 
   /** One embed to each of these notifications now; the first refusal is the answer. */
@@ -804,8 +820,9 @@ export class DiscordNotify {
           if ((await this.store.remember<string>(config.mapId, last)) === n.contentKey) continue;
           await this.store.memorize(config.mapId, last, n.contentKey);
         }
+        const id = this.nextId();
         rows.push({
-          id: this.nextId(),
+          id,
           mapId: config.mapId,
           kind: n.kind,
           // Only pings mention, whoever the notification chose for their level.
@@ -813,7 +830,12 @@ export class DiscordNotify {
           mentionUser: null,
           destination: d.id,
           embed: n.embed,
-          dedupKey: n.key ? `${channelKey(d)}|${n.key}` : null,
+          // A way home is marked so that it goes out as a message of its own (`postWayHome`).
+          dedupKey: n.contentKey
+            ? `${channelKey(d)}|${WAY_HOME_ROW}${id}`
+            : n.key
+              ? `${channelKey(d)}|${n.key}`
+              : null,
           createdAt: this.now(),
         });
       }
@@ -954,9 +976,19 @@ export class DiscordNotify {
         }
         // The bot is public: a channel gets messages only while its binding still holds.
         if (!(await this.verify(mapId, destination))) continue;
-        for (let i = 0; i < queued.length; i += EMBEDS_PER_MESSAGE) {
-          await this.post(config, destination, target, queued.slice(i, i + EMBEDS_PER_MESSAGE));
+        const ways = queued.filter(isWayHomeRow);
+        const rest = queued.filter((r) => !isWayHomeRow(r));
+        for (let i = 0; i < rest.length; i += EMBEDS_PER_MESSAGE) {
+          await this.post(config, destination, target, rest.slice(i, i + EMBEDS_PER_MESSAGE));
         }
+        // Only the latest way home matters: those before it are told by it.
+        if (ways.length > 1)
+          await this.store.markSent(
+            ways.slice(0, -1).map((r) => r.id),
+            mapId,
+            now,
+          );
+        if (ways.length > 0) await this.postWayHome(config, destination, target, ways.at(-1)!);
       }
     }
   }
@@ -980,6 +1012,56 @@ export class DiscordNotify {
       mention && !mentionsNobody(mention) ? mention : null,
       users,
     );
+    await this.settle(config, destination, target, rows, result);
+  }
+
+  /**
+   * Posts a way home as a message of its own, or edits the one posted before: a new message only
+   * when a hub is now within `WAY_HOME_NEW_POST_JUMPS` that the message before did not have that
+   * near (or there is none to edit: never posted, deleted, too old for Discord). "No connection to
+   * any hub" only ever edits. The message's id and its near hubs are remembered per notification
+   * (`wayhome:post:<id>`, in the database, so a restart keeps them); the timestamp is the update's.
+   */
+  private async postWayHome(
+    config: MapConfig,
+    destination: Destination,
+    target: Target,
+    row: OutboxRow,
+  ): Promise<void> {
+    const key = `wayhome:post:${destination.id}`;
+    const last = await this.store.remember<WayHomePost>(config.mapId, key);
+    const embed: Embed = { ...row.embed, timestamp: new Date(this.now()).toISOString() };
+    const near = nearHubs(embed);
+    const closer = near.some((hub) => !(last?.near ?? []).includes(hub));
+    if (last?.messageId && !closer) {
+      const edited = await this.edit(target, last.messageId, embed);
+      if (!('gone' in edited)) {
+        if (edited.ok) await this.store.memorize(config.mapId, key, { messageId: last.messageId, near });
+        await this.settle(config, destination, target, [row], edited);
+        return;
+      }
+      // Deleted, or too old for Discord to edit: a new message instead.
+      await this.store.forget(config.mapId, key);
+    }
+    // Nothing to edit: no connection is no news of its own.
+    if (!embed.fields?.length) {
+      await this.store.discard([row.id]);
+      return;
+    }
+    const result = await this.send(target, [embed], null, []);
+    if (result.ok)
+      await this.store.memorize(config.mapId, key, { messageId: result.messageId ?? null, near });
+    await this.settle(config, destination, target, [row], result);
+  }
+
+  /** Records how a message went: sent, postponed (rate limits), retried later or given up. */
+  private async settle(
+    config: MapConfig,
+    destination: Destination,
+    target: Target,
+    rows: OutboxRow[],
+    result: SendResult,
+  ): Promise<void> {
     const ids = rows.map((r) => r.id);
     this.ctx.metrics.delivery('discord', result.ok ? 'ok' : 'failed');
     if (result.ok) {
@@ -994,6 +1076,15 @@ export class DiscordNotify {
         result.permanent ? null : row.attempts < RETRIES.length ? this.now() + RETRIES[row.attempts]! : null,
       );
     }
+  }
+
+  private edit(target: Target, messageId: string, embed: Embed): Promise<EditResult> {
+    return editDelivered(
+      target,
+      messageId,
+      { embeds: [embed], mention: null },
+      { fetch: this.fetch, bot: this.ctx.ports.discord },
+    );
   }
 
   private async send(
@@ -1016,8 +1107,8 @@ export class DiscordNotify {
 
   /**
    * Posts the way home of maps where it changed and the chain has been quiet for ten minutes
-   * since; the same way home is never posted twice in a row, and one without any connection is
-   * not posted at all.
+   * since; the same way home is never posted twice in a row, and one without any connection only
+   * edits the message before.
    */
   async digests(): Promise<void> {
     for (const config of await this.store.activeConfigs()) {
@@ -1031,13 +1122,9 @@ export class DiscordNotify {
       const data = await this.mapData(config.mapId);
       if (!latest || !data) continue;
       const note = wayHomeNote(data.view, latest, this.now());
-      if (!note) {
-        // No destination has a connection: nothing is posted, and the routes coming back are news.
-        for (const d of config.settings.destinations)
-          await this.store.forget(config.mapId, `wayhome:last:${d.id}`);
-        continue;
-      }
-      // Each notification gets it only when it says something new to it (`Note.contentKey`).
+      if (!note) continue;
+      // Each notification gets it only when it says something new to it (`Note.contentKey`), and
+      // mostly as an edit of the message before (`postWayHome`).
       await this.enqueue(config, [note], this.now());
     }
   }
@@ -1065,7 +1152,7 @@ export class DiscordNotify {
       const data = await this.mapData(mapId, 0);
       const latest = await this.store.remember<WayHomeDto>(mapId, 'wayhome:latest');
       if (!data) continue;
-      const note = latest ? wayHomeNote(data.view, latest, now, pending.exits) : null;
+      const note = latest?.routes.length ? wayHomeNote(data.view, latest, now, pending.exits) : null;
       if (note && latest) {
         // Remembered per notification: the same list is not posted again after the quiet period.
         await this.enqueue(config, [note], now);

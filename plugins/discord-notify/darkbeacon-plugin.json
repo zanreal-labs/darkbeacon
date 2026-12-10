@@ -2,7 +2,7 @@
   "id": "discord-notify",
   "name": "Discord notifications",
   "description": "Posts pings sent on a map to a Discord channel, strategic and peacetime, each mentioning its own mix of @here, @everyone and roles. Optionally also new exits with the way home through them, end of life, danger, structures, kills, route alerts (pinging the member who set one), the way home from each hub and arrivals. Each notification is a channel and what goes there; add as many as needed in each map's Discord settings.",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "sdk": "^1.0",
   "server": "dist/server.js",
   "ports": ["maps", "universe", "db", "discord", "clock"],

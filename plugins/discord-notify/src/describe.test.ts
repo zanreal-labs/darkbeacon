@@ -12,6 +12,7 @@ import {
   securityLabel,
   systemMarkedHostile,
   wayHomeKey,
+  nearHubs,
   wayHomeNote,
   type MapView,
 } from './describe.js';
@@ -353,9 +354,25 @@ describe('what notifications say', () => {
     const exits = wayHomeNote(v, { home, routes }, 0, [{ exit: 30002537, inside: 31001269 }])!;
     expect(exits.kind).toBe('connections');
     expect(exits.embed.fields).toEqual(note.embed.fields);
-    // Without a home, or without any connection, there is nothing to post.
+    // Without a home there is nothing to post; without any connection it says so in one line.
     expect(wayHomeNote(v, { home: null, routes: [] }, 0)).toBeNull();
-    expect(wayHomeNote(v, { home, routes: [] }, 0)).toBeNull();
+    const none = wayHomeNote(v, { home, routes: [] }, 0)!;
+    expect(none.embed).not.toHaveProperty('fields');
+    expect(none.embed).toMatchObject({
+      title: 'Way home to Whatever Bay',
+      description: 'No connection to any hub',
+    });
+    expect(none.contentKey).not.toBe(key);
+
+    // The hubs within 5 jumps, read back from a message: what decides a new post over an edit.
+    expect(nearHubs(note.embed)).toEqual([]);
+    expect(
+      nearHubs(wayHomeNote(v, { home, routes: [...routes, route('Rens', 4, vay, ['high'])] }, 0)!.embed),
+    ).toEqual(['Rens']);
+    expect(nearHubs(wayHomeNote(v, { home, routes: [route('Hek', 5, vay, ['high'])] }, 0)!.embed)).toEqual([
+      'Hek',
+    ]);
+    expect(nearHubs(none.embed)).toEqual([]);
   });
 
   it('shows security as the game does', () => {

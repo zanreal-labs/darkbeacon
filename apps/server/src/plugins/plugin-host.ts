@@ -439,6 +439,10 @@ export class PluginHost {
             ? providers.discord.sendTo(guildId, channelId, message)
             : providers.discord.send(channelId, message);
         },
+        editMessage: async (guildId, channelId, messageId, message) => {
+          if (!providers.discord?.editMessage) throw new Error('No Discord message edits on this server');
+          return providers.discord.editMessage(guildId, channelId, messageId, message);
+        },
         bindableGuilds: async (accountId, include) =>
           (await providers.discord?.bindableGuilds?.(accountId, include)) ?? null,
         bindableChannels: async (accountId, guildId) =>

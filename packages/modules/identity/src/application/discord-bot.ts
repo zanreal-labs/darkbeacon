@@ -303,10 +303,21 @@ export class DiscordBotService {
     return sortChannels(await this.rawChannels(guildId, false));
   }
 
-  /** Posts a message as the bot; throws with Discord's reason when it cannot. */
-  async send(channelId: string, message: DiscordMessage, guildId?: string): Promise<void> {
+  /** Posts a message as the bot, its id; throws with Discord's reason when it cannot. */
+  async send(channelId: string, message: DiscordMessage, guildId?: string): Promise<string> {
     const token = await this.token();
-    await this.deps.api.send(token, channelId, message, guildId);
+    return this.deps.api.send(token, channelId, message, guildId);
+  }
+
+  /** Edits a message the bot posted; false when it is gone. Throws with Discord's reason. */
+  async edit(
+    channelId: string,
+    messageId: string,
+    message: DiscordMessage,
+    guildId?: string,
+  ): Promise<boolean> {
+    const token = await this.token();
+    return this.deps.api.edit(token, channelId, messageId, message, guildId);
   }
 
   /** A Discord user as the bot sees it; null without a bot or when Discord knows no such user. */
