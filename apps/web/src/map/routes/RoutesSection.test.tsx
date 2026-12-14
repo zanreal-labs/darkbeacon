@@ -276,6 +276,15 @@ describe('routes section', () => {
     expect(queries[0]!.get('hubs')).toBe('map');
   });
 
+  it("opens a system's own menu on a right-click on its mark, not its hub's", async () => {
+    section();
+    const list = await screen.findByRole('list', { name: 'Routes to map hubs' });
+    const row = within(list).getAllByRole('listitem')[0]!;
+    fireEvent.contextMenu(within(row).getByRole('button', { name: '0.9 Perimeter' }));
+    expect(await screen.findByText('Perimeter', { selector: '[role="menu"] *' })).toBeTruthy();
+    expect(screen.queryByText('Jita', { selector: '[role="menu"] *' })).toBeNull();
+  });
+
   it('has its tabs in the title bar, switches to my hubs and remembers the tab', async () => {
     section();
     await screen.findByRole('list', { name: 'Routes to map hubs' });

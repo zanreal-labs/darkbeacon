@@ -311,11 +311,12 @@ const WAYPOINT_DONE: Record<WaypointMode, (name: string) => string> = {
 };
 
 /**
- * Sends a destination or waypoint (a system or a station in it) to one character, or to every
- * own character that may when `character` is 'all'.
+ * Sends a destination or waypoint (a system or a station in it) to one character, or to each
+ * of several (the online ones the menu offers, never the server's "everyone who may").
  */
 export async function sendWaypoint(
-  character: CharacterDto | 'all',
+  /** One character, or several at once (the menu's "All characters"). */
+  character: CharacterDto | readonly CharacterDto[],
   target: { solarSystemId: number; stationId?: number; name: string },
   mode: WaypointMode,
   notify?: (toast: ToastInput) => void,
@@ -326,10 +327,10 @@ export async function sendWaypoint(
     ...(target.stationId ? { stationId: target.stationId } : {}),
   };
   try {
-    if (character === 'all') {
+    if (!('id' in character)) {
       const { results } = await api<WaypointsResultDto>(routes.routing.waypoints.path, {
         method: 'POST',
-        json: body,
+        json: { ...body, characterIds: character.map((c) => c.id) },
       });
       const failed = results.filter((r) => !r.ok);
       notify?.({

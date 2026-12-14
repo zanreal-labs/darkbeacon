@@ -26,6 +26,7 @@ import {
 import { AlertTriangle, Eye, Import, PanelRight, Plus, Radio, Waypoints } from 'lucide-react';
 import Link from 'next/link';
 import { ContextMenu, type MenuItem } from '../components/ContextMenu';
+import { useOnlineCharacterIds } from '../lib/characters';
 import { chainPresenceHint, useChainPresence } from '../lib/chain-presence';
 import { useMapPresence } from '../lib/presence';
 import { useMaps } from '../lib/maps';
@@ -208,6 +209,8 @@ export function MapView({
   const can = mapPermissions(role);
   // The map's "only tracked characters" option: it opens once all of mine are tracked here.
   const untracked = untrackedOf(map, can, me.data?.characters ?? [], new Set(store.state.characters.keys()));
+  // Only characters in game can have a route set: the route menus offer just those.
+  const onlineCharacterIds = useOnlineCharacterIds(store.state.characters, !!me.data);
   const [selected, setSelected] = useState<number | null>(null);
   // A clicked connection takes the sidebar instead of a system.
   const [selectedConnection, setSelectedConnection] = useState<string | null>(null);
@@ -635,6 +638,7 @@ export function MapView({
           onEdit: () => setEditing(sys.solarSystemId),
           plugins: systemPlugins,
           characters: me.data?.characters,
+          onlineCharacterIds,
           notify: toast,
           onManageLabels: () => settings.show('labels'),
           routes: {
@@ -1021,6 +1025,7 @@ export function MapView({
           managesSource={managesSource}
           store={store}
           myCharacters={me.data?.characters ?? []}
+          onlineCharacterIds={onlineCharacterIds}
           plugins={widgetPlugins}
           controller={widgets}
           shown={widgetsOn}

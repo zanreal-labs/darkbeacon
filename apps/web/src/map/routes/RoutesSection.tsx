@@ -99,6 +99,8 @@ interface Props {
   solarSystemId: number;
   can: MapPermissions;
   myCharacters: readonly CharacterDto[];
+  /** Which of them are in game now: "Set destination" offers only those (all while unknown). */
+  onlineCharacterIds?: ReadonlySet<number>;
   /** Systems on the map (a click on one of them selects and centres it). */
   onMap: ReadonlySet<number>;
   onSelectSystem(solarSystemId: number): void;
@@ -212,6 +214,7 @@ function RoutesBody({
   solarSystemId,
   can,
   myCharacters,
+  onlineCharacterIds,
   onMap,
   onSelectSystem,
   preferences,
@@ -424,6 +427,7 @@ function RoutesBody({
         <SystemRouteMenu
           target={menu}
           characters={myCharacters}
+          online={onlineCharacterIds}
           hubs={hubs.data}
           canEdit={can.edit}
           onMap={onMap.has(menu.solarSystemId)}
@@ -854,6 +858,7 @@ function AddHub({
 function SystemRouteMenu({
   target,
   characters,
+  online,
   hubs,
   canEdit,
   onMap,
@@ -864,6 +869,7 @@ function SystemRouteMenu({
 }: {
   target: MenuTarget;
   characters: readonly CharacterDto[];
+  online: ReadonlySet<number> | undefined;
   hubs: ReturnType<typeof useHubs>['data'];
   canEdit: boolean;
   onMap: boolean;
@@ -879,8 +885,8 @@ function SystemRouteMenu({
   const stations = target.stations ?? loaded.data;
   const system = { solarSystemId: target.solarSystemId, name: target.name };
   const items: MenuItem[] = [
-    ...waypointMenu(characters, system, toast),
-    ...stationsMenu(characters, system, stations, toast),
+    ...waypointMenu(characters, { ...system, wormhole: !target.known }, toast, online),
+    ...stationsMenu(characters, system, stations, toast, online),
   ];
   const hubItems = hubMenu({ hubs, canEdit, toggle: (list, _hub, on) => onToggleHub(list, on) }, system);
   if (hubItems.length > 0) items.push({ kind: 'separator' }, ...hubItems);

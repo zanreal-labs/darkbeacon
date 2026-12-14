@@ -172,6 +172,8 @@ export function RouteStrip({ steps, onSelect, onMenu }: Props) {
               onContextMenu={(e: MouseEvent) => {
                 if (!onMenu) return;
                 e.preventDefault();
+                // The row around the strip has a menu of its own (its hub's): this step's wins.
+                e.stopPropagation();
                 onMenu(step, { x: e.clientX, y: e.clientY });
               }}
             />

@@ -169,6 +169,8 @@ interface Props {
   managesSource?(sourceId: string): boolean;
   store: Store;
   myCharacters: CharacterDto[];
+  /** Which of them are in game now (the Routes menu's "Set destination"); all while unknown. */
+  onlineCharacterIds?: ReadonlySet<number>;
   plugins: readonly SlotEntry<'widget'>[];
   controller: WidgetsController;
   /** All windows shown, or all hidden for a moment (the widgets menu). */
@@ -439,6 +441,7 @@ function SystemWidgets({
   managesSource,
   store,
   myCharacters,
+  onlineCharacterIds,
   plugins,
   onSelectSystem,
   onEdit,
@@ -567,6 +570,7 @@ function SystemWidgets({
           solarSystemId={id}
           can={can}
           myCharacters={myCharacters}
+          onlineCharacterIds={onlineCharacterIds}
           onMap={new Set(universe.keys())}
           onSelectSystem={onSelectSystem}
         />

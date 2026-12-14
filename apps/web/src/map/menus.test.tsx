@@ -298,6 +298,22 @@ describe('system menu', () => {
     expect(rows(sub(route, 'Add waypoint first'))).toEqual(['All characters', '—', 'Ayla Vex', 'Bren Tal']);
   });
 
+  it('offers only the characters in game, and says so when none is', () => {
+    const characters = [pilot(1, 'Ayla Vex'), pilot(2, 'Bren Tal'), pilot(3, 'Cara Dun')];
+    const online = (ids: number[]) =>
+      sub(system('member', {}, { characters, onlineCharacterIds: new Set(ids) }).items, 'Route');
+    expect(rows(sub(online([1, 3]), 'Set destination'))).toEqual([
+      'All characters',
+      '—',
+      'Ayla Vex',
+      'Cara Dun',
+    ]);
+    // One online: it acts at once, for that one.
+    const one = online([2]).find((i) => 'label' in i && i.label === 'Set destination');
+    expect(one?.kind).toBe('action');
+    expect(rows(online([]))[0]).toBe('No character online');
+  });
+
   it('puts plugin items into one "More" submenu at the bottom', () => {
     const entry = { key: 'p:1', pluginId: 'p', title: 'Ping', order: 0, component: () => null };
     const { items } = system('member', {}, { plugins: [entry] as SlotEntry<'systemContextMenu'>[] });

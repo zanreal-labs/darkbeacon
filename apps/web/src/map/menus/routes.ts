@@ -52,7 +52,7 @@ function routeItems(pilots: readonly CharacterDto[], target: WaypointTarget, not
           kind: 'action',
           label: 'All characters',
           icon: icon(Users),
-          onSelect: () => void sendWaypoint('all', target, mode, notify),
+          onSelect: () => void sendWaypoint(pilots, target, mode, notify),
         },
         { kind: 'separator' },
         ...pilots.map((c): MenuItem => ({
@@ -66,19 +66,32 @@ function routeItems(pilots: readonly CharacterDto[], target: WaypointTarget, not
   });
 }
 
-/** The characters whose EVE grant lets them have a route set. */
-export function waypointPilots(characters: readonly CharacterDto[] | undefined): CharacterDto[] {
-  return (characters ?? []).filter((c) => c.canSetWaypoints && c.tokenValid);
+/**
+ * The characters whose EVE grant lets them have a route set and, when `online` is known, that are
+ * in game now: EVE takes a route only from a logged-in client.
+ */
+export function waypointPilots(
+  characters: readonly CharacterDto[] | undefined,
+  online?: ReadonlySet<number>,
+): CharacterDto[] {
+  return (characters ?? []).filter((c) => c.canSetWaypoints && c.tokenValid && (!online || online.has(c.id)));
 }
 
-/** "Set destination", "Add waypoint" and "Add waypoint first" for the viewer's characters. */
+const NONE_ONLINE: MenuItem = { kind: 'label', label: 'No character online' };
+
+/**
+ * "Set destination", "Add waypoint" and "Add waypoint first" for the viewer's characters that are
+ * online (all of them while `online` is unknown).
+ */
 export function waypointMenu(
   characters: readonly CharacterDto[] | undefined,
   target: WaypointTarget,
   notify?: Notify,
+  online?: ReadonlySet<number>,
 ): MenuItem[] {
-  const pilots = waypointPilots(characters);
-  if (pilots.length === 0 || target.wormhole) return [];
+  if (target.wormhole || waypointPilots(characters).length === 0) return [];
+  const pilots = waypointPilots(characters, online);
+  if (pilots.length === 0) return [NONE_ONLINE];
   return routeItems(pilots, target, notify);
 }
 
@@ -88,9 +101,11 @@ export function stationsMenu(
   system: { solarSystemId: number; name: string },
   stations: readonly StationDto[] | undefined,
   notify?: Notify,
+  online?: ReadonlySet<number>,
 ): MenuItem[] {
   if (!stations || stations.length === 0) return [];
-  const pilots = waypointPilots(characters);
+  const granted = waypointPilots(characters).length > 0;
+  const pilots = waypointPilots(characters, online);
   const sorted = [...stations].sort(byOrbit);
   return [
     {
@@ -100,7 +115,7 @@ export function stationsMenu(
       hint: String(stations.length),
       items:
         pilots.length === 0
-          ? [{ kind: 'label', label: 'No character may have a route set' }]
+          ? [granted ? NONE_ONLINE : { kind: 'label', label: 'No character may have a route set' }]
           : sorted.map((s): MenuItem => ({
               kind: 'submenu',
               label: s.main ? `★ ${s.name}` : s.name,
