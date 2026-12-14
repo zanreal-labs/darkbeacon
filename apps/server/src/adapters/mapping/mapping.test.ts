@@ -345,17 +345,21 @@ describeEachDialect('mapping use cases', (t) => {
       solarSystemId: SYSTEMS.jita,
       around: { x: COLUMN + 7, y: 3 },
     });
-    expect(d.position).toEqual({ x: 2 * COLUMN, y: 0 });
+    // (Home's second system went left of it once linked, so the slot under the first is free.)
+    expect(d.position).toEqual({ x: COLUMN, y: ROW });
 
-    // Restored: back to its old spot when free and near the system it is found from again...
+    // Restored: back to its old spot when free and near the system it is found from again (left of
+    // home, where the map laid it out once linked)...
+    const old = (await env.ports.systems.find(map.id, SYSTEMS.c1))!.position;
+    expect(old).toEqual({ x: -COLUMN, y: 0 });
     await systems.remove(bob, map.id, SYSTEMS.c1);
     const back = await systems.add(bob, map.id, { solarSystemId: SYSTEMS.c1, near: SYSTEMS.c2 });
-    expect(back.position).toEqual({ x: COLUMN, y: ROW });
+    expect(back.position).toEqual(old);
     // ...else next to it like a new system (here its old spot has been taken meanwhile).
     await systems.remove(bob, map.id, SYSTEMS.c1);
-    await systems.move(bob, map.id, { positions: [{ solarSystemId: SYSTEMS.jita, x: COLUMN, y: ROW }] });
+    await systems.move(bob, map.id, { positions: [{ solarSystemId: SYSTEMS.jita, x: old.x, y: old.y }] });
     const again = await systems.add(bob, map.id, { solarSystemId: SYSTEMS.c1, near: SYSTEMS.c2 });
-    expect(again.position).toEqual({ x: COLUMN, y: 2 * ROW });
+    expect(again.position).toEqual({ x: COLUMN, y: ROW });
     // Shown again through an update: its old spot while near the chain, else next to home.
     await systems.update(bob, map.id, SYSTEMS.c1, { visible: false });
     expect((await systems.update(bob, map.id, SYSTEMS.c1, { visible: true })).position).toEqual(

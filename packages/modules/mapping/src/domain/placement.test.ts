@@ -8,7 +8,6 @@ import {
   segmentHitsRect,
   segmentsCross,
   layoutRepairs,
-  layOutTree,
   type Position,
 } from '@darkbeacon/shared';
 import type { Connection, MapSystem } from './map.js';
@@ -320,12 +319,24 @@ describe('placing a system nobody dragged', () => {
 });
 
 describe('a map healing its layout', () => {
+  const nodes = (chain: Chain) =>
+    chain.systems.map((s) => ({ id: s.solarSystemId, position: s.position, home: s.status === 'home' }));
+  const lines = (chain: Chain) => chain.connections.map((c) => ({ source: c.source, target: c.target }));
   const heal = (chain: Chain, keep: number[] = []) =>
-    layoutRepairs(
-      chain.systems.map((s) => ({ id: s.solarSystemId, position: s.position, home: s.status === 'home' })),
-      chain.connections.map((c) => ({ source: c.source, target: c.target })),
-      new Set(keep),
-    );
+    layoutRepairs(nodes(chain), lines(chain), new Set(keep));
+  /** The chain with every system moved where healing puts it. */
+  const healed = (chain: Chain, keep: number[] = []) => {
+    for (const [id, p] of heal(chain, keep)) chain.systems.find((s) => s.solarSystemId === id)!.position = p;
+    return chain;
+  };
+  /** Home with `count` systems linked to it, then `more` linked to each of those. */
+  const star = (count: number, more: Record<number, number[]> = {}) => {
+    const chain = new Chain().put(1, { x: 0, y: 0 }, { status: 'home' });
+    for (let id = 2; id < 2 + count; id++) chain.put(id, { x: 9 * COLUMN, y: id * ROW }).link(1, id);
+    for (const [parent, children] of Object.entries(more))
+      for (const id of children) chain.put(id, { x: -9 * COLUMN, y: id * ROW }).link(Number(parent), id);
+    return chain;
+  };
 
   /** Home with three children stacked far below it, as an old layout left them. */
   const strayed = () =>
@@ -338,25 +349,56 @@ describe('a map healing its layout', () => {
       .link(1, 3)
       .link(1, 4);
 
-  it('moves systems far below the one they hang off back beside it, stacked', () => {
+  it("lays home's systems out around it: right, left, below, above, then the corners", () => {
     expect(heal(strayed())).toEqual(
       new Map([
         [2, { x: COLUMN, y: 0 }],
-        [3, { x: COLUMN, y: ROW }],
-        [4, { x: COLUMN, y: 2 * ROW }],
+        [3, { x: -COLUMN, y: 0 }],
+        [4, { x: 0, y: ROW }],
       ]),
     );
+    const laid = healed(star(10));
+    expect(laid.at(5)).toEqual({ x: 0, y: -ROW });
+    expect(laid.at(6)).toEqual({ x: COLUMN, y: ROW });
+    expect(laid.at(9)).toEqual({ x: -COLUMN, y: -ROW });
+    // A ring further out once the first is full.
+    for (const id of [10, 11]) {
+      const p = laid.at(id);
+      expect(Math.max(Math.abs(p.x / COLUMN), Math.abs(p.y / ROW))).toBe(2);
+    }
+    expect(problems(laid)).toEqual([]);
   });
 
-  it('keeps systems dragged there (or locked), and leaves a tidy chain alone', () => {
+  it("never cascades home's systems down one column", () => {
+    const laid = healed(star(10));
+    const columns = new Set(laid.systems.map((s) => s.position.x));
+    const rows = new Set(laid.systems.map((s) => s.position.y));
+    expect(columns.size).toBeGreaterThanOrEqual(3);
+    expect(rows.size).toBeGreaterThanOrEqual(3);
+  });
+
+  it('keeps systems dragged there (or locked), and leaves a laid out chain alone', () => {
     expect([...heal(strayed(), [3]).keys()]).toEqual([2, 4]);
-    const tidy = new Chain().put(1, { x: 0, y: 0 }, { status: 'home' });
-    for (const id of [2, 3, 4, 5, 6]) tidy.jump(1, id);
-    tidy.jump(6, 7);
-    expect(heal(tidy).size).toBe(0);
+    const chain = healed(star(5, { 2: [7, 8], 3: [9], 7: [10] }));
+    expect(heal(chain).size).toBe(0);
   });
 
-  it('brings a strayed system’s own children along', () => {
+  it('grows every branch outwards, away from home', () => {
+    const laid = healed(star(4, { 2: [6, 7], 3: [8, 9], 4: [10], 5: [11], 6: [12], 8: [13] }));
+    const far = (p: Position) => Math.hypot(p.x / COLUMN, p.y / ROW);
+    for (const c of laid.connections) {
+      expect(far(laid.at(c.target))).toBeGreaterThan(far(laid.at(c.source)));
+      // Next to the system it hangs off.
+      expect(Math.abs(laid.at(c.target).x - laid.at(c.source).x)).toBeLessThanOrEqual(COLUMN);
+      expect(Math.abs(laid.at(c.target).y - laid.at(c.source).y)).toBeLessThanOrEqual(ROW);
+    }
+    // The branch right of home goes on right, the one left of it on left.
+    expect(laid.at(6)).toEqual({ x: 2 * COLUMN, y: 0 });
+    expect(laid.at(8)).toEqual({ x: -2 * COLUMN, y: 0 });
+    expect(problems(laid)).toEqual([]);
+  });
+
+  it("brings a strayed system's own children along", () => {
     const chain = new Chain()
       .put(1, { x: 0, y: 0 }, { status: 'home' })
       .put(2, { x: 4 * COLUMN, y: 20 * ROW })
@@ -371,84 +413,40 @@ describe('a map healing its layout', () => {
     );
   });
 
-  it('moves one far above its parent, or columns away, too', () => {
-    const chain = new Chain()
-      .put(1, { x: 0, y: 0 }, { status: 'home' })
-      .put(2, { x: 0, y: -8 * ROW })
-      .put(3, { x: 4 * COLUMN, y: 0 })
-      .link(1, 2)
-      .link(1, 3);
+  it('keeps a big chain readable', () => {
+    const tree: Record<number, number[]> = {
+      2: [5, 6, 7],
+      3: [8, 9],
+      4: [10, 11],
+      5: [12, 13],
+      6: [14],
+      7: [15, 16],
+      8: [17, 18, 19],
+      10: [20],
+      12: [21],
+      15: [22, 23],
+      18: [24],
+      20: [25, 26],
+    };
+    const laid = healed(star(3, tree));
+    expect(problems(laid)).toEqual([]);
+    for (const c of laid.connections) {
+      expect(Math.abs(laid.at(c.target).x - laid.at(c.source).x)).toBeLessThanOrEqual(2 * COLUMN);
+      expect(Math.abs(laid.at(c.target).y - laid.at(c.source).y)).toBeLessThanOrEqual(2 * ROW);
+    }
+  });
+
+  it('adds a new system beside its parent without moving the rest', () => {
+    const chain = healed(star(3, { 2: [5] }));
+    chain.put(6, { x: 9 * COLUMN, y: 9 * ROW }).link(2, 6);
     const moved = heal(chain);
-    expect(moved.get(2)).toEqual({ x: COLUMN, y: 0 });
-    expect(moved.get(3)).toEqual({ x: COLUMN, y: ROW });
+    expect([...moved.keys()]).toEqual([6]);
+    const p = moved.get(6)!;
+    expect(Math.abs(p.x - chain.at(2).x)).toBeLessThanOrEqual(COLUMN);
+    expect(Math.abs(p.y - chain.at(2).y)).toBeLessThanOrEqual(ROW);
   });
 
-  it('gives every branch rows of its own, grandchildren right of their parent', () => {
-    // A merged map as it stood: home's children spread over seven rows, a grandchild left of its
-    // parent, two chains not linked to home standing in home's column.
-    const chain = new Chain()
-      .put(1, { x: 0, y: 0 }, { status: 'home', locked: true })
-      .put(2, { x: COLUMN, y: 3 * ROW })
-      .put(3, { x: COLUMN, y: 10 * ROW })
-      .put(4, { x: 2 * COLUMN, y: 6 * ROW })
-      .put(5, { x: COLUMN, y: 7 * ROW })
-      .put(6, { x: COLUMN, y: ROW })
-      .put(7, { x: COLUMN, y: 4 * ROW })
-      .put(8, { x: 2 * COLUMN, y: 9 * ROW })
-      .put(9, { x: COLUMN, y: 11 * ROW })
-      .put(10, { x: COLUMN, y: 0 })
-      .put(11, { x: 2 * COLUMN, y: 0 })
-      .put(12, { x: 2 * COLUMN, y: -ROW })
-      .put(13, { x: 3 * COLUMN, y: -ROW })
-      .link(1, 2)
-      .link(1, 3)
-      .link(4, 3)
-      .link(1, 5)
-      .link(1, 6)
-      .link(3, 7)
-      .link(7, 8)
-      .link(9, 1)
-      .link(11, 10)
-      .link(1, 12)
-      .link(13, 12);
-    const laid = layOutTree(
-      chain.systems.map((s) => ({ id: s.solarSystemId, position: s.position, home: s.status === 'home' })),
-      chain.connections.map((c) => ({ source: c.source, target: c.target })),
-      new Set([1]),
-    );
-    expect(Object.fromEntries(laid)).toEqual({
-      1: { x: 0, y: 0 },
-      2: { x: COLUMN, y: 0 },
-      3: { x: COLUMN, y: ROW },
-      4: { x: 2 * COLUMN, y: ROW },
-      7: { x: 2 * COLUMN, y: 2 * ROW },
-      8: { x: 3 * COLUMN, y: 2 * ROW },
-      5: { x: COLUMN, y: 3 * ROW },
-      6: { x: COLUMN, y: 4 * ROW },
-      9: { x: COLUMN, y: 5 * ROW },
-      12: { x: COLUMN, y: 6 * ROW },
-      13: { x: 2 * COLUMN, y: 6 * ROW },
-      // Not linked to home: a group of its own, two columns right of everything, at the top.
-      10: { x: 5 * COLUMN, y: 0 },
-      11: { x: 6 * COLUMN, y: 0 },
-    });
-  });
-
-  it('puts a new system under its siblings and moves the branches below it down', () => {
-    const chain = new Chain().put(1, { x: 0, y: 0 }, { status: 'home' });
-    chain.jump(1, 2);
-    chain.jump(1, 3);
-    chain.jump(2, 4);
-    chain.put(5, { x: 9 * COLUMN, y: 9 * ROW }).link(2, 5);
-    expect(heal(chain)).toEqual(
-      new Map([
-        [5, { x: 2 * COLUMN, y: ROW }],
-        [3, { x: COLUMN, y: 2 * ROW }],
-      ]),
-    );
-  });
-
-  it('lays what hangs off a dragged system out beside it', () => {
+  it('lays what hangs off a dragged system out around it', () => {
     const chain = new Chain()
       .put(1, { x: 0, y: 0 }, { status: 'home' })
       .put(2, { x: 5 * COLUMN, y: 5 * ROW })
@@ -465,24 +463,21 @@ describe('a map healing its layout', () => {
     );
   });
 
-  it('keeps a chain not linked to home where it stands only while it fits there whole', () => {
+  it('keeps a chain not linked to home where it stands only while it lays out there as alone', () => {
     const chain = new Chain().put(1, { x: 0, y: 0 }, { status: 'home' });
-    chain.jump(1, 2);
-    chain.jump(1, 3);
-    chain.jump(1, 4);
+    for (const id of [2, 3, 4]) chain.put(id, { x: 0, y: 0 }).link(1, id);
     // A lone system and a cut-off pair, clear of the chain: they stay.
     chain.put(5, { x: 0, y: 6 * ROW }).put(6, { x: 3 * COLUMN, y: -3 * ROW });
     chain.put(7, { x: 4 * COLUMN, y: -3 * ROW }).link(6, 7);
-    // A free spot left of home's children, its own children would land among them: it moves.
+    // A free spot left of the branch going left: its own child would land on that branch, so it moves.
+    chain.put(10, { x: 0, y: 0 }).link(3, 10);
     chain
-      .put(8, { x: 0, y: 2 * ROW })
+      .put(8, { x: -3 * COLUMN, y: 0 })
       .put(9, { x: COLUMN, y: 5 * ROW })
       .link(8, 9);
-    expect(heal(chain)).toEqual(
-      new Map([
-        [8, { x: 6 * COLUMN, y: -3 * ROW }],
-        [9, { x: 7 * COLUMN, y: -3 * ROW }],
-      ]),
-    );
+    const moved = heal(chain);
+    expect(moved.get(8)).toEqual({ x: 6 * COLUMN, y: -3 * ROW });
+    expect(moved.get(9)).toEqual({ x: 7 * COLUMN, y: -3 * ROW });
+    expect([...moved.keys()].filter((id) => id >= 5 && id <= 7)).toEqual([]);
   });
 });

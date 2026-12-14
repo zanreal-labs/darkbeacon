@@ -326,20 +326,111 @@ export interface ChainNode extends PlacementNode {
   home?: boolean;
 }
 
+// Costs of the radial layout, in rings: a slot one ring further from the parent costs 1.
+/** A slot on a diagonal of its parent rather than beside, above or below it. */
+const DIAGONAL = 0.4;
+/** A slot no further from the root than its parent: the chain should grow outwards. */
+const INWARD = 3;
+/** A turn away from the way the branch was heading, at most twice this for turning back. */
+const TURN = 0.3;
+
+/** The root's first ring, in the order its children take it: beside, below and above, then the corners. */
+const AROUND: ReadonlyArray<readonly [number, number]> = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+  [1, 1],
+  [-1, 1],
+  [1, -1],
+  [-1, -1],
+];
+
+/** Slots `reach` columns or rows from a system (its ring), as column and row steps. */
+function ring(reach: number): Array<readonly [number, number]> {
+  if (reach === 1) return [...AROUND];
+  const steps: Array<readonly [number, number]> = [];
+  for (let j = -reach; j <= reach; j++)
+    for (let i = -reach; i <= reach; i++)
+      if (Math.max(Math.abs(i), Math.abs(j)) === reach) steps.push([i, j]);
+  return steps;
+}
+
+/** What the radial layout has put down so far: footprints, boxes and tree links. */
+class Layout {
+  readonly placed = new Map<number, Position>();
+  private readonly taken: Rect[] = [];
+  private readonly segments: Segment[] = [];
+
+  put(id: number, p: Position): void {
+    this.placed.set(id, p);
+    this.taken.push(footprint(p, CLEARANCE));
+  }
+
+  link(a: number, b: number): void {
+    const p = this.placed.get(a);
+    const q = this.placed.get(b);
+    if (p && q) this.segments.push({ a: centre(p), b: centre(q), ends: [a, b] });
+  }
+
+  free(p: Position): boolean {
+    const own = footprint(p, CLEARANCE);
+    return !this.taken.some((r) => overlaps(own, r));
+  }
+
+  /** What is wrong with a system at `p` linked to `parent`: links under it, its link over others. */
+  penalty(p: Position, parent: number): number {
+    let cost = 0;
+    const box = rect(p, SYSTEM_BOX);
+    const own = footprint(p);
+    for (const s of this.segments) {
+      if (segmentHitsRect(s.a, s.b, box)) cost += ON_EDGE;
+      else if (segmentHitsRect(s.a, s.b, own)) cost += ON_CHIPS;
+    }
+    const a = centre(this.placed.get(parent)!);
+    const b = centre(p);
+    for (const [id, q] of this.placed) {
+      if (id === parent) continue;
+      if (segmentHitsRect(a, b, rect(q, SYSTEM_BOX))) cost += THROUGH_NODE;
+    }
+    for (const s of this.segments) {
+      if (s.ends.includes(parent)) continue;
+      if (segmentsCross(a, b, s.a, s.b)) cost += CROSSING;
+    }
+    return cost;
+  }
+
+  snapshot(): { size: number; taken: number; segments: number; ids: number[] } {
+    return {
+      size: this.placed.size,
+      taken: this.taken.length,
+      segments: this.segments.length,
+      ids: [...this.placed.keys()],
+    };
+  }
+
+  restore(s: ReturnType<Layout['snapshot']>): void {
+    for (const id of [...this.placed.keys()]) if (!s.ids.includes(id)) this.placed.delete(id);
+    this.taken.length = s.taken;
+    this.segments.length = s.segments;
+  }
+}
+
 /**
- * The whole chain laid out as a tree, the way mappers lay one out by hand (see docs/decisions.md,
- * "Maps lay themselves out"): every system one column right of the one it hangs off, its first
- * child in its own row and each further child under everything the child before it brought along,
- * so branches never share rows, links never cross and no system sits on another. The chain grows
- * from its home, else from the first of `nodes` (the oldest); a further chain from its hub (the
- * system with the most connections, the oldest of those); who hangs off whom is
- * walked breadth first over `links` in order, so a new system joins at the bottom of its parent's
- * children. The first root stays where it is, and so does a further chain (one not linked to
- * the first, a lone system, one a closed wormhole cut off) while it fits there whole, every system
- * in the row it belongs in, among what is laid out before it; else it opens a group of its own
- * two columns right of everything laid out, at the top.
- * Systems in `keep` (locked, or put there by hand) stay, their own children laid out beside them;
- * a slot one of them covers moves the system meant for it down. Returns every system's spot.
+ * The whole chain laid out around its home, the way mappers lay one out by hand (see
+ * docs/decisions.md, "Maps lay themselves out around home"): home's own connections take the
+ * slots around it (right, left, below, above, then the corners, then the next ring), and every
+ * branch grows outwards from there, away from home, each system in the free slot nearest the one
+ * it hangs off that keeps going outwards, costed against links crossing, links through other
+ * systems and systems on links. A system's children are placed together, before any of them
+ * brings its own, so a branch stays around the system it hangs off. The chain grows from its
+ * home, else from the first of `nodes` (the oldest); a further chain from its hub (the system with
+ * the most connections, the oldest of those); who hangs off whom is walked breadth first over
+ * `links` in order. The first root stays where it is, and so does a further chain (one not linked
+ * to the first, a lone system, one a closed wormhole cut off) while it lays out there exactly as
+ * it would on its own; else it opens a group of its own two columns right of everything laid
+ * out, at the top. Systems in `keep` (locked, or put there by hand) stay, their own children laid
+ * out around them. Returns every system's spot.
  */
 export function layOutTree(
   nodes: readonly ChainNode[],
@@ -378,83 +469,86 @@ export function layOutTree(
     }
   }
 
-  const placed = new Map<number, Position>();
-  const taken: Rect[] = [];
-  /** Systems put since the group being tried started (`undefined`: no trial). */
-  let trial: number[] | undefined;
-  /** Whether a system of the group being tried had to go below its row. */
-  let crowded = false;
-  const put = (id: number, p: Position) => {
-    placed.set(id, p);
-    taken.push(footprint(p, CLEARANCE));
-    trial?.push(id);
-  };
-  for (const id of keep) {
-    const p = at.get(id);
-    if (p) put(id, p);
-  }
-  const free = (p: Position) => {
-    const own = footprint(p, CLEARANCE);
-    return !taken.some((r) => overlaps(own, r));
-  };
-  /** The first free slot in column `x` from row `y` down. */
-  const slot = (x: number, y: number): Position => {
-    for (let i = 0; i < SEARCH_LIMIT; i++) {
-      const p = { x, y: y + i * SYSTEM_PLACEMENT.y };
-      if (!free(p)) continue;
-      if (i > 0) crowded = true;
-      return p;
+  const withKept = () => {
+    const layout = new Layout();
+    for (const id of keep) {
+      const p = at.get(id);
+      if (p) layout.put(id, p);
     }
-    return { x, y };
+    return layout;
   };
-  /** Lays out `id`'s children from its row down; returns the row under the last of them. */
-  const children = (id: number, own: Position): number => {
-    let row = own.y;
-    for (const child of childrenOf.get(id) ?? []) row = lay(child, own.x + SYSTEM_PLACEMENT.x, row);
-    return row;
-  };
-  /** Lays out `id` and what hangs off it from row `y` of column `x`; returns the row under them. */
-  const lay = (id: number, x: number, y: number): number => {
-    if (keep.has(id)) {
-      children(id, placed.get(id)!);
-      return y;
+
+  /** The free slot for a child of `parent` (at `from`, reached from `back`) in a chain grown from `origin`. */
+  const spot = (layout: Layout, parent: number, from: Position, back: Position | null, origin: Position) => {
+    const unit = (p: Position) => ({ x: p.x / SYSTEM_PLACEMENT.x, y: p.y / SYSTEM_PLACEMENT.y });
+    const out = unit({ x: from.x - origin.x, y: from.y - origin.y });
+    const heading = back ? unit({ x: from.x - back.x, y: from.y - back.y }) : null;
+    const headingLength = heading ? Math.hypot(heading.x, heading.y) : 0;
+    const best = new Cheapest();
+    for (let reach = 1; reach < SEARCH_LIMIT && !best.beats(reach); reach++) {
+      for (const [i, j] of ring(reach)) {
+        const p = onMapGrid({ x: from.x + i * SYSTEM_PLACEMENT.x, y: from.y + j * SYSTEM_PLACEMENT.y });
+        if (!layout.free(p)) continue;
+        let cost = reach + (i !== 0 && j !== 0 ? DIAGONAL : 0);
+        if (back) {
+          const further = (out.x + i) ** 2 + (out.y + j) ** 2;
+          if (further <= out.x ** 2 + out.y ** 2 + 1e-9) cost += INWARD;
+          if (headingLength > 0)
+            cost += TURN * (1 - (heading!.x * i + heading!.y * j) / (headingLength * Math.hypot(i, j)));
+        }
+        best.offer(p, cost + layout.penalty(p, parent));
+      }
     }
-    const own = slot(x, y);
-    put(id, own);
-    return Math.max(children(id, own), own.y + SYSTEM_PLACEMENT.y);
+    return best.spot ?? onMapGrid({ x: from.x + SYSTEM_PLACEMENT.x, y: from.y });
+  };
+
+  /** Lays out what hangs off `id` (already placed) around it: its children first, then theirs. */
+  const grow = (layout: Layout, id: number, back: Position | null, origin: Position) => {
+    const from = layout.placed.get(id)!;
+    const kids = childrenOf.get(id) ?? [];
+    for (const child of kids) {
+      if (!keep.has(child)) layout.put(child, spot(layout, id, from, back, origin));
+      layout.link(id, child);
+    }
+    for (const child of kids) grow(layout, child, from, keep.has(child) ? layout.placed.get(child)! : origin);
+  };
+
+  const layout = withKept();
+  /** Lays out the chain of `root` with the root at `p`. */
+  const chain = (target: Layout, root: number, p: Position) => {
+    if (!keep.has(root)) target.put(root, p);
+    const own = target.placed.get(root)!;
+    grow(target, root, null, own);
   };
 
   roots.forEach((root, i) => {
-    if (keep.has(root)) {
-      children(root, placed.get(root)!);
-      return;
-    }
     const own = at.get(root)!;
-    if (i === 0 || placed.size === 0) {
-      lay(root, own.x, own.y);
+    if (keep.has(root) || i === 0 || layout.placed.size === 0) {
+      chain(layout, root, own);
       return;
     }
-    // A further chain stays where it stands when it fits there whole, every system in its row.
-    if (free(own)) {
-      const before = taken.length;
-      [trial, crowded] = [[], false];
-      lay(root, own.x, own.y);
-      const tried = trial;
-      trial = undefined;
-      if (!crowded) return;
-      for (const id of tried) placed.delete(id);
-      taken.length = before;
+    // A further chain stays where it stands when it lays out there as it would on its own.
+    if (layout.free(own)) {
+      const before = layout.snapshot();
+      chain(layout, root, own);
+      const alone = withKept();
+      chain(alone, root, own);
+      const same = [...alone.placed].every(([id, p]) => {
+        const q = layout.placed.get(id);
+        return q !== undefined && q.x === p.x && q.y === p.y;
+      });
+      if (same) return;
+      layout.restore(before);
     }
     let maxX = -Infinity;
     let minY = Infinity;
-    for (const p of placed.values()) {
+    for (const p of layout.placed.values()) {
       maxX = Math.max(maxX, p.x);
       minY = Math.min(minY, p.y);
     }
-    const start = onMapGrid({ x: maxX + 2 * SYSTEM_PLACEMENT.x, y: minY });
-    lay(root, start.x, start.y);
+    chain(layout, root, onMapGrid({ x: maxX + 2 * SYSTEM_PLACEMENT.x, y: minY }));
   });
-  return placed;
+  return layout.placed;
 }
 
 /**
