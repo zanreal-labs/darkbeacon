@@ -350,8 +350,8 @@ describeEachDialect('routing and connections over HTTP', (t) => {
     expect(home.body.routes[0]!.mouth.name).toBe('Tama');
     expect(home.body.routes.every((r) => !r.viaEveScout)).toBe(true);
 
-    // Exits: a hole out to 4O-239, one bridge from the 1DQ1-A hub. An exit's hubs are the
-    // autopilot's (stargates only), whatever the mode and options: the bridge does not count.
+    // Exits: a hole out to 4O-239, one bridge from the 1DQ1-A hub. An exit's hubs take the map's
+    // bridges, whatever the mode and options of the query: the bridge counts.
     await request('POST', `/api/maps/${mapId}/systems`, 'alice', { solarSystemId: t5 });
     await request('POST', `/api/maps/${mapId}/connections`, 'alice', { source: HOME, target: t5 });
     const byGates = (
@@ -368,7 +368,7 @@ describeEachDialect('routing and connections over HTTP', (t) => {
       expect(
         out.hubs.find((h) => h.solarSystemId === dq),
         query,
-      ).toMatchObject({ jumps: byGates });
+      ).toMatchObject({ jumps: 1 });
     }
 
     expect((await request('DELETE', `/api/maps/${mapId}/bridges`, 'alice')).status).toBe(204);

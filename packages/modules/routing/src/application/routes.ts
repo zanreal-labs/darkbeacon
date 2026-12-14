@@ -93,11 +93,12 @@ const THERA = 31000005;
 const TURNUR = 30002086;
 
 /**
- * How an exit's hubs are routed: as the game's autopilot flies, the shortest way over stargates
- * only. No wormhole of the map (an exit would borrow another exit's way out), no EVE-Scout hole
- * and no jump bridge, whoever looks and whatever their route options.
+ * How an exit's hubs are routed: the shortest way over stargates and the map's Ansiblex bridges
+ * (the owner, 2026-12-14: the chip under 04EI-U said "C-J6MT 10j" by stargates while the Routes
+ * panel, over the bridges, said 6). No wormhole of the map (an exit would borrow another exit's
+ * way out, Z19-B8 "Rens 6j") and no EVE-Scout hole, whatever the viewer's route options.
  */
-const GATES_ONLY: RouteOptions = { ...DEFAULT_ROUTE_OPTIONS, thera: false, bridges: false, chain: false };
+const EXIT_OPTIONS: RouteOptions = { ...DEFAULT_ROUTE_OPTIONS, thera: false, bridges: true, chain: false };
 
 /** Static types that lead to known space count as exits. */
 const KNOWN_SPACE: ReadonlySet<WormholeDestination> = new Set(['hs', 'ls', 'ns']);
@@ -310,26 +311,30 @@ export class RouteQueries {
   }
 
   /**
-   * The exits with the viewer's hubs (their own ones too). Every exit is routed stargates only,
-   * the shortest way (`GATES_ONLY`): the route options of the query do not change it.
+   * The exits with the viewer's hubs (their own ones too). Every exit is routed over stargates
+   * and the map's bridges the viewer's alliance may take, the shortest way (`EXIT_OPTIONS`): the
+   * route options of the query do not change it.
    */
   async exits(actor: Actor | null, mapId: string, _query?: ExitsQuery): Promise<MapExitsDto> {
     await requireMapRole(this.deps.access, actor, mapId, 'viewer');
     const policy = policyFor('shortest');
+    const pilot =
+      actor?.kind === 'account' && this.deps.alliances ? await this.deps.alliances.pilotOf(actor.id) : null;
     return {
       mode: 'shortest',
       exits: await this.exitsOf(
         chainFor(actor, mapId),
         policy,
         await this.hubsFor(mapId, policy, actor),
-        GATES_ONLY,
-        null,
+        EXIT_OPTIONS,
+        pilot,
       ),
     };
   }
 
   /**
-   * Exits for everyone on the map (trade and map hubs, stargates only, the shortest way): what
+   * Exits for everyone on the map (trade and map hubs, stargates and every bridge of the map,
+   * the shortest way): what
    * `routes.exits_changed` and map snapshots carry. No authorization; callers decide who sees it.
    * `own`: the exits of the map's own chain (what its public link shows), never of the maps it merges.
    */
@@ -339,7 +344,7 @@ export class RouteQueries {
     // computed once per state of the chain and its hubs, not once per snapshot.
     return this.deps.router.derived(chainKey, 'sharedExits', async () => {
       const policy = policyFor('shortest');
-      return this.exitsOf(chainKey, policy, await this.hubsFor(mapId, policy, null), GATES_ONLY, null);
+      return this.exitsOf(chainKey, policy, await this.hubsFor(mapId, policy, null), EXIT_OPTIONS, null);
     });
   }
 
@@ -396,7 +401,7 @@ export class RouteQueries {
 
   /**
    * The chain's exits. A connected exit's hubs are the ways from that system on its own, as the
-   * options allow (`GATES_ONLY` for the exits shown): through the chain an exit would only borrow
+   * options allow (`EXIT_OPTIONS` for the exits shown): through the chain an exit would only borrow
    * another exit's way out (Z19-B8 showed Rens 6j, back through the chain and out of Gyng, while
    * Rens is 27 gates from it), and the owner wants the autopilot's way, not Thera's.
    */

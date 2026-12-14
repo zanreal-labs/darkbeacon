@@ -18,6 +18,7 @@
 
   // Android has no push yet (no FCM): the bell's switch says why instead of asking.
   const ANDROID = '__PLATFORM__' === 'android';
+  const IOS = '__PLATFORM__' === 'ios';
 
   /** Asks for permission (once), registers with APNs: this device's token, in lower case. */
   const pushToken = async () => {
@@ -105,7 +106,7 @@
     painted = colour;
     invoke('set_status_bar_colour', { colour }).catch(() => {});
   };
-  if ('__PLATFORM__' === 'ios') {
+  if (IOS) {
     let frame = 0;
     const later = () => {
       cancelAnimationFrame(frame);
@@ -114,12 +115,20 @@
     const watch = () => {
       later();
       const observer = new MutationObserver(later);
-      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
-      if (document.body) observer.observe(document.body, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class', 'style', 'data-theme'],
+      });
+      if (document.body)
+        observer.observe(document.body, {
+          attributes: true,
+          attributeFilter: ['class', 'style', 'data-theme'],
+        });
       matchMedia('(prefers-color-scheme: dark)').addEventListener('change', later);
       window.addEventListener('pageshow', later);
     };
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch, { once: true });
+    if (document.readyState === 'loading')
+      document.addEventListener('DOMContentLoaded', watch, { once: true });
     else watch();
   }
 

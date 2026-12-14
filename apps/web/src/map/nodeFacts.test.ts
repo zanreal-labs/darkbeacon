@@ -106,15 +106,17 @@ describe('exit hubs', () => {
     const chip = exitChips(viewer, shared, false).get(30002537)!;
     expect(chip).toMatchObject({ name: 'Dodixie', jumps: 19, rules: 'viewer' });
     expect(nearestHubTitle(chip, 'Amamake')).toBe(
-      'Nearest hub: Dodixie, 19 jumps from Amamake, through mixed space; by stargates only, the shortest way, as the autopilot flies',
+      "Nearest hub: Dodixie, 19 jumps from Amamake, through mixed space; the shortest way over stargates and the map's Ansiblex bridges",
     );
     // Until the viewer's own exits load, no chip rather than one their own hubs would contradict.
     expect(exitChips(undefined, shared, false).size).toBe(0);
     // Where they cannot be had (a public view, a failed request) the map-wide ones stand in,
-    // routed the same way (stargates only).
+    // routed the same way (stargates and the map's bridges).
     const fallback = exitChips(undefined, shared, true).get(30002537)!;
     expect(fallback).toMatchObject({ jumps: 44, rules: 'shared' });
-    expect(nearestHubTitle(fallback, 'Amamake')).toMatch(/; by stargates only, the shortest way/);
+    expect(nearestHubTitle(fallback, 'Amamake')).toMatch(
+      /; the shortest way over stargates and the map's Ansiblex bridges$/,
+    );
   });
 
   it('colours the route space square in the game palette, not a theme colour', () => {
