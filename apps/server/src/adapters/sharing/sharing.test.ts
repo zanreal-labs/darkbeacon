@@ -1155,7 +1155,8 @@ describeEachDialect('sharing and merged chains', (t) => {
       await env.systems.add(bob, corpC.id, { solarSystemId: shattered, position: { x: -9000, y: 9000 } });
       await env.connections.add(bob, corpC.id, { source: jita, target: shattered });
       await env.settle();
-      expect(await at(shattered)).toEqual({ x: before.jita.x + 360, y: before.jita.y + 144 });
+      // Jita's second system: on Jita's other side from the first, in its row.
+      expect(await at(shattered)).toEqual({ x: before.jita.x - 360, y: before.jita.y });
       // A system moved on the composite stays where it was put.
       await env.writes.moveSystems(dave, alliance.id, {
         positions: [{ solarSystemId: jita, x: 48, y: 960 }],
@@ -1183,8 +1184,8 @@ describeEachDialect('sharing and merged chains', (t) => {
       await env.connections.add(bob, corpC.id, { source: jita, target: shattered });
       await env.settle();
       const back = (await view(alliance.id)).systems.find((s) => s.solarSystemId === shattered)!.position;
-      expect(back.x).toBe(j.x + 360);
-      expect(Math.abs(back.y - j.y)).toBeLessThanOrEqual(3 * 144);
+      expect(Math.abs(back.x - j.x)).toBeLessThanOrEqual(360);
+      expect(Math.abs(back.y - j.y)).toBeLessThanOrEqual(144);
     });
 
     it('moves a system its layout keeps far off its neighbour back beside it, never a dragged one', async () => {
@@ -1202,8 +1203,8 @@ describeEachDialect('sharing and merged chains', (t) => {
       await env.merger.rebuildAll();
       await env.settle();
       const healed = await at(shattered);
-      expect(healed.x).toBe(j.x + 360);
-      expect(Math.abs(healed.y - j.y)).toBeLessThanOrEqual(3 * 144);
+      expect(Math.abs(healed.x - j.x)).toBeLessThanOrEqual(360);
+      expect(Math.abs(healed.y - j.y)).toBeLessThanOrEqual(144);
       // Dragged there by a viewer: it stays, a rebuild included.
       await env.writes.moveSystems(carol, alliance.id, {
         positions: [{ solarSystemId: shattered, x: far.x, y: far.y }],

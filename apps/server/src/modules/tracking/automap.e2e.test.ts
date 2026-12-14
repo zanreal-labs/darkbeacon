@@ -183,7 +183,9 @@ describeEachDialect('auto-mapping a tracked pilot’s jumps', (t) => {
     await vi.waitFor(async () => expect((await systems()).has(G)).toBe(true));
     const at = await systems();
     const p = (id: number) => at.get(id)!.position;
-    // Each one column (360 px) right of the system it was reached from, on the map grid.
+    // Each next to the system it was reached from (a column and a row at most), further from
+    // home, on the map grid.
+    const far = (id: number) => Math.hypot((p(id).x - p(J105443).x) / 360, (p(id).y - p(J105443).y) / 144);
     for (const [from, to] of [
       [J105443, A],
       [A, B],
@@ -193,13 +195,14 @@ describeEachDialect('auto-mapping a tracked pilot’s jumps', (t) => {
       [A, F],
       [F, G],
     ] as const) {
-      expect(p(to).x - p(from).x).toBe(360);
+      expect(Math.abs(p(to).x - p(from).x)).toBeLessThanOrEqual(360);
+      expect(Math.abs(p(to).y - p(from).y)).toBeLessThanOrEqual(144);
+      expect(far(to)).toBeGreaterThan(far(from));
       expect(Number.isInteger(p(to).y / 24)).toBe(true);
     }
-    // A tree: every branch has rows of its own. A's two (B-C, and the K162 F-G under it) come
-    // before its sibling D; no two systems share a slot.
-    expect(p(F)).toEqual({ x: p(B).x, y: p(B).y + 144 });
-    expect(p(D)).toEqual({ x: p(A).x, y: p(A).y + 288 });
+    // Around home: A right of it, D on its other side; no two systems share a slot.
+    expect(p(A)).toEqual({ x: p(J105443).x + 360, y: p(J105443).y });
+    expect(p(D)).toEqual({ x: p(J105443).x - 360, y: p(J105443).y });
     const slots = [...at.values()].map((s) => `${s.position.x},${s.position.y}`);
     expect(new Set(slots).size).toBe(slots.length);
   });
