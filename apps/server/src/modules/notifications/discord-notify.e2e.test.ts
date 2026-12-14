@@ -221,7 +221,7 @@ describeEachDialect('Discord notifications of a map', (t) => {
           ),
         },
         { name: 'FC', value: 'Ayla Vex' },
-        { name: 'Comms', value: '[Op 1](https://discord.gg/op1)' },
+        { name: 'Comms', value: 'Op 1 [discord.gg/op1](https://discord.gg/op1)' },
         { name: 'Doctrine', value: 'Ferox fleet' },
       ],
       footer: { text: expect.stringMatching(/^Sent by .+$/) },
