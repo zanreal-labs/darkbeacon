@@ -124,6 +124,8 @@ export interface SystemMenuContext {
   plugins: readonly SlotEntry<'systemContextMenu'>[];
   /** The user's own characters; those whose EVE grant allows it can set the in-game route. */
   characters?: readonly CharacterDto[];
+  /** Which of them are in game now; route items offer only those (all while unknown). */
+  onlineCharacterIds?: ReadonlySet<number>;
   notify?: Notify;
   /** Opens the map's Labels settings (managers). */
   onManageLabels?(): void;
@@ -367,6 +369,7 @@ export function systemMenu(ctx: SystemMenuContext): MenuItem[] {
       ctx.characters,
       { solarSystemId: id, name: ctx.name, wormhole: isWormholeSpace(ctx.info) },
       ctx.notify,
+      ctx.onlineCharacterIds,
     ),
     ...hubMenu(ctx.routes, { solarSystemId: id, name: ctx.name }),
     ...hide,

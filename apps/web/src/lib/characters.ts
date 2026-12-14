@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   buildPath,
@@ -39,6 +40,28 @@ export function useMyTracking({
     refetchInterval: every,
     enabled,
   });
+}
+
+/**
+ * My characters that are in game now: the map's presence (live, for those tracked on it) first,
+ * then what tracking last read for the rest. Undefined until tracking answers, so nobody is
+ * hidden for being not yet known.
+ */
+export function useOnlineCharacterIds(
+  presence: ReadonlyMap<number, { characterId: number; online: boolean }>,
+  enabled = true,
+): ReadonlySet<number> | undefined {
+  const tracking = useMyTracking({ enabled });
+  const data = tracking.data;
+  return useMemo(() => {
+    if (!data) return undefined;
+    const online = new Set<number>();
+    for (const c of data.characters) {
+      const live = presence.get(c.characterId);
+      if (live ? live.online : c.online === true) online.add(c.characterId);
+    }
+    return online;
+  }, [data, presence]);
 }
 
 /** Tracks or stops tracking one of my characters on a map; refreshes what depends on it. */
