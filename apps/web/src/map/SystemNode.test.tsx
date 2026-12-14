@@ -183,7 +183,7 @@ describe('SystemNode', () => {
       'rgb(77, 203, 245)',
     );
     expect(await hintOf(screen.getByText('Jita 4j'))).toMatch(
-      /^Nearest hub: Jita, 4 jumps from .+, all in high-sec; by stargates only, the shortest way/,
+      /^Nearest hub: Jita, 4 jumps from .+, all in high-sec; the shortest way over stargates and the map's Ansiblex bridges$/,
     );
     unmount();
     const mixed = renderNode({ hub: { name: 'Amarr', jumps: 9, space: 'mixed', rules: 'viewer' } });

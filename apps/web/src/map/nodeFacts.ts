@@ -195,8 +195,8 @@ export function destinationPill(destination: WormholeDestination): Exclude<Class
 
 /**
  * Nearest hub under an exit, as the routing API answers it: "Jita 4j" and the route's space. The
- * way is the game's autopilot's: the shortest over stargates only, never through the chain's
- * wormholes, an EVE-Scout hole or a bridge. `rules` says whose hubs: `viewer` the viewer's own
+ * way is the shortest over stargates and the map's Ansiblex bridges, never through the chain's
+ * wormholes or an EVE-Scout hole. `rules` says whose hubs: `viewer` the viewer's own
  * exits (their own hubs too); `shared` the map-wide fallback (trade and map hubs), shown only when
  * the viewer's own could not be loaded.
  */
@@ -264,5 +264,5 @@ export function exitChips(
 export function nearestHubTitle(hub: NearestHub, from: string): string {
   const jumps = `${hub.jumps} jump${hub.jumps === 1 ? '' : 's'} from ${from}`;
   const space = hub.space ? `, ${ROUTE_SPACE_TEXT[hub.space]}` : '';
-  return `Nearest hub: ${hub.name}, ${jumps}${space}; by stargates only, the shortest way, as the autopilot flies`;
+  return `Nearest hub: ${hub.name}, ${jumps}${space}; the shortest way over stargates and the map's Ansiblex bridges`;
 }

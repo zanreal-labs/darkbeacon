@@ -254,10 +254,10 @@ describeEachDialect('routing over a map', (t) => {
     expect(exits[2]!.statics).toEqual([{ code: 'B274', destination: 'hs' }]);
   });
 
-  it("routes the widget through EVE-Scout's holes, an exit's hubs over stargates only", async () => {
+  it("routes the widget through EVE-Scout's holes, an exit's hubs never through one", async () => {
     // The widget takes the holes the viewer's options allow (Dodixie 19 through a Turnur hole
-    // where the gates take 44). An exit's hubs are the autopilot's: the owner wants "only the
-    // router" under an exit, so no hole, whatever the options.
+    // where the gates take 44). An exit's hubs never take a hole, whatever the options (this map
+    // has no bridges, so they are the stargates' jumps here).
     await hubs.setMapHubs(alice, map.id, [S.jita, S.amarr, S.dodixie, S.rens, S.hek]);
     const thera = 31000005;
     const nextToDodixie = universe.gateNeighbours(S.dodixie)[0]!;
@@ -313,7 +313,7 @@ describeEachDialect('routing over a map', (t) => {
     ]);
 
     // The map-wide exits (what every viewer's snapshot carries) and the viewer's own, in any mode
-    // and with any options: stargates only, the shortest way.
+    // and with any options: no hole, the shortest way.
     const shared = (await queries.sharedExits(map.id)).find((e) => e.solarSystemId === S.tama)!;
     expect(shared.hubs.find((h) => h.solarSystemId === S.dodixie)!.jumps).toBe(8);
     const gates = new RouteGraph(router.base);
@@ -471,7 +471,7 @@ describeEachDialect('routing over a map', (t) => {
     expect(alone.unreachable).toBe('isolated');
   });
 
-  it('gives each exit the autopilot way to the hubs: stargates only, never the chain, a hole or a bridge', async () => {
+  it("gives each exit its own way to the hubs: stargates and the map's bridges, never the chain or a hole", async () => {
     // The report, on the map "Dziewicze Dziury" (2026-12-08): under the exit Z19-B8 (The Spire,
     // null-sec) the chip said "Rens 6j". That way went back into the chain: Z19-B8, the home C3
     // J164751, J154642, J132048 and out of Gyng, two gates from Rens. By stargates Rens is 27
@@ -511,8 +511,9 @@ describeEachDialect('routing over a map', (t) => {
       30004807,
       30004230,
     ]);
-    // A Thera hole next to Z19-B8 and one next to Hek, and an Ansiblex out of Z19-B8: none of them
-    // may shorten an exit's hint (the owner: "only the router").
+    // A Thera hole next to Z19-B8 and one next to Hek: neither may shorten an exit's hint. An
+    // Ansiblex out of Z19-B8 does (the owner, 2026-12-14: under 04EI-U the chip said "C-J6MT 10j"
+    // by stargates while the Routes panel, over the map's bridges, said 6).
     const thera = 31000005;
     const state = {
       timeStatus: 'normal' as const,
@@ -561,23 +562,35 @@ describeEachDialect('routing over a map', (t) => {
     );
     const z19 = exits.get('Z19-B8')!;
     const gyng = exits.get('Gyng')!;
-    expect(z19.nearest).toMatchObject({ name: 'C-J6MT', jumps: 18 });
-    expect(z19.hubs.find((h) => h.name === 'Rens')!.jumps).toBe(27);
-    expect(z19.hubs.find((h) => h.name === 'Hek')!.jumps).toBe(24);
+    // Over the bridge: Z19-B8, the gate next to Rens, Rens. Hek over the bridge and on by gates
+    // (7), not 4 through the Thera holes next to Z19-B8 and Hek.
+    expect(z19.nearest).toMatchObject({ name: 'Rens', jumps: 2 });
+    expect(z19.hubs.find((h) => h.name === 'Hek')!.jumps).toBe(7);
     expect(gyng.nearest).toMatchObject({ name: 'Rens', jumps: 2 });
-    // Every exit, every hub: the jumps of the stargates alone from that exit.
+    // Every exit, every hub: what a route from that exit over stargates and bridges says, with the
+    // chain and EVE-Scout's holes left out.
+    const own = async (from: number, to: number) =>
+      (
+        await queries.route(bob, dd.id, {
+          from,
+          to,
+          mode: 'shortest',
+          chain: false,
+          thera: false,
+          bridges: true,
+        })
+      ).jumps;
     for (const exit of exits.values()) {
       if (exit.kind !== 'connected') continue;
       for (const hub of exit.hubs)
         expect(hub.jumps, `${exit.name} > ${hub.name}`).toBe(
-          gateJumps(exit.solarSystemId, hub.solarSystemId),
+          await own(exit.solarSystemId, hub.solarSystemId),
         );
     }
     // The map-wide exits (snapshots, public views, the MCP) too.
     const shared = (await queries.sharedExits(dd.id)).find((e) => e.solarSystemId === C.z19)!;
-    expect(shared.nearest).toMatchObject({ name: 'C-J6MT', jumps: 18 });
-    expect(shared.hubs.find((h) => h.name === 'Rens')!.jumps).toBe(27);
-    expect(shared.hubs.find((h) => h.name === 'Hek')!.jumps).toBe(24);
+    expect(shared.nearest).toMatchObject({ name: 'Rens', jumps: 2 });
+    expect(shared.hubs.find((h) => h.name === 'Hek')!.jumps).toBe(7);
 
     // The Routes widget from a selected system still goes through the chain: that is its job.
     const widget = await queries.hubRoutes(bob, dd.id, {
@@ -617,7 +630,7 @@ describeEachDialect('routing over a map', (t) => {
       expect.any(String) as string,
       'Rens',
     ]);
-    const own = await queries.route(bob, dd.id, {
+    const byGates = await queries.route(bob, dd.id, {
       from: C.z19,
       to: S.rens,
       mode: 'shortest',
@@ -625,8 +638,8 @@ describeEachDialect('routing over a map', (t) => {
       thera: false,
       bridges: false,
     });
-    expect(own.jumps).toBe(27);
-    expect(own.steps.every((s) => s.via === 'gate' || s.via === 'start')).toBe(true);
+    expect(byGates.jumps).toBe(27);
+    expect(byGates.steps.every((s) => s.via === 'gate' || s.via === 'start')).toBe(true);
   });
 
   it("routes a pilot over their own alliance's bridges and ownerless ones, never another alliance's", async () => {
@@ -708,7 +721,7 @@ describeEachDialect('routing over a map', (t) => {
       ).toBeGreaterThan(1);
     }
 
-    // Hub routes judge the bridges by the pilot; an exit's hubs never take one.
+    // Hub routes judge the bridges by the pilot, and so do an exit's hubs (by the main).
     await hubs.setMapHubs(alice, map.id, [own[1], foreign[1]]);
     const toHubs = async (from: number) =>
       new Map(
@@ -728,11 +741,18 @@ describeEachDialect('routing over a map', (t) => {
     const byGates = (
       await routes.route(bob, map.id, { from: own[0], to: own[1], mode: 'shortest', bridges: false })
     ).jumps;
-    expect(exit.hubs.find((h) => h.solarSystemId === own[1])!.jumps).toBe(byGates);
+    expect(byGates).toBeGreaterThan(1);
+    expect(exit.hubs.find((h) => h.solarSystemId === own[1])!.jumps).toBe(1);
+    // The route options of the query change nothing: the main's alliance decides.
     const altExit = (
       await routes.exits(alice, map.id, { mode: 'pilot', characterId: 9002, securityStatus: 0 })
     ).exits.find((e) => e.solarSystemId === own[0])!;
-    expect(altExit.hubs.find((h) => h.solarSystemId === own[1])!.jumps).toBe(byGates);
+    expect(altExit.hubs.find((h) => h.solarSystemId === own[1])!.jumps).toBe(1);
+    // Bob flies for nobody known: every bridge of the map, as the map-wide exits.
+    const bobExit = (await routes.exits(bob, map.id, { mode: 'shortest' })).exits.find(
+      (e) => e.solarSystemId === own[0],
+    )!;
+    expect(bobExit.hubs.find((h) => h.solarSystemId === own[1])!.jumps).toBe(1);
   });
 
   it('hides routes from people who cannot see the map', async () => {
