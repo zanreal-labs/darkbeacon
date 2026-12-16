@@ -1,5 +1,5 @@
 // darkbeacon.space on Cloudflare Workers: the static build in dist/ behind worker.ts (PostHog proxy
-// at /ingest and the response headers). Deployed by .github/workflows/site.yml on main, or by hand
+// at /ingest and the response headers). Deployed by Cloudflare Workers Builds on main (root site, build `npm ci && npx astro check && npm run build`, deploy `npx wrangler deploy`, build var PUBLIC_GA_MEASUREMENT_ID), or by hand
 // with `npm run build && npx wrangler deploy` from this directory.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
