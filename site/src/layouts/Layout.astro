@@ -6,7 +6,6 @@ import '../styles/site.css';
 import '../styles/sections.css';
 import '../styles/motion.css';
 import sansFont from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url';
-import Analytics from '@vercel/analytics/astro';
 import Footer from '../components/Footer.astro';
 import Nav from '../components/Nav.astro';
 import AgentPill from '../components/AgentPill.astro';
@@ -50,10 +49,6 @@ const ogImage = new URL(ogPath, SITE_URL + '/').href;
 // integrations/llms.ts). Neither for a page kept out of search.
 const graph = noindex ? undefined : structuredData({ path, canonical, title, description, ogImage, ogImageAlt }, jsonLd);
 const markdown = noindex ? undefined : `${SITE_URL}${markdownPath(path)}`;
-
-// Web Analytics only reports from Vercel, so it is only on the page in Vercel builds: local dev and
-// local production builds carry no script and make no requests to /_vercel/insights.
-const analytics = process.env.VERCEL === '1';
 
 // The agent pill points to /mcp-setup, so that page goes without it.
 const agentPill = path !== '/mcp-setup';
@@ -115,7 +110,6 @@ const agentPill = path !== '/mcp-setup';
       import '../scripts/warp';
       import '../scripts/motion';
     </script>
-    {analytics && <Analytics />}
     <Consent />
   </body>
 </html>

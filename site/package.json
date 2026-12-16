@@ -2,7 +2,7 @@
   "name": "darkbeacon-site",
   "private": true,
   "type": "module",
-  "description": "The Darkbeacon marketing site. Not part of the pnpm workspace; built on its own (Vercel Root Directory: site).",
+  "description": "The Darkbeacon marketing site. Not part of the pnpm workspace; built on its own and served by a Cloudflare Worker (wrangler.jsonc).",
   "engines": {
     "node": ">=26"
   },
@@ -10,14 +10,14 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "check": "astro check"
+    "check": "astro check",
+    "deploy": "astro build && wrangler deploy"
   },
   "dependencies": {
     "@astrojs/sitemap": "3.7.4",
     "@c15t/core": "3.1.0",
     "@fontsource-variable/geist": "5.3.0",
     "@fontsource-variable/geist-mono": "5.3.0",
-    "@vercel/analytics": "2.0.1",
     "@vgpu/wgsl": "^0.6.0",
     "astro": "^7.4.11",
     "posthog-js": "^1.447.12",
@@ -27,6 +27,7 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@types/turndown": "5.0.6",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "wrangler": "^4.174.0"
   }
 }

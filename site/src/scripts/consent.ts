@@ -8,8 +8,7 @@
  *   nothing optional is on until it is accepted.
  * - Categories: `necessary` (always; it only remembers the choice) and `measurement` (PostHog
  *   with a stored id, scripts/analytics.ts). There is no marketing category, as nothing on the
- *   site advertises. Vercel Web Analytics stays outside the banner: it sets no cookie and keeps
- *   nothing in the browser (see /privacy).
+ *   site advertises.
  * - Withdrawal: c15t removes PostHog's cookies and storage and reloads the page, so the code that
  *   already ran under consent is gone and PostHog starts again in cookieless mode.
  *
