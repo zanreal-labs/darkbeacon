@@ -21,11 +21,11 @@ const lastmod = (url: string): string | undefined => {
   }
 };
 
-// Static output: `npm run build` writes plain files to dist/. Vercel detects Astro and serves them.
+// Static output: `npm run build` writes plain files to dist/. worker.ts serves them on Cloudflare.
 export default defineConfig({
   site: SITE_URL,
   output: 'static',
-  // Pages are files (sponsor.html) served without extension by Vercel's cleanUrls, so canonical,
+  // Pages are files (sponsor.html) served without extension (wrangler.jsonc html_handling), so canonical,
   // Open Graph and sitemap URLs are /sponsor, exactly what is served.
   trailingSlash: 'never',
   // llms: the Markdown twins of every page, /llms.txt and /llms-full.txt (integrations/llms.ts).

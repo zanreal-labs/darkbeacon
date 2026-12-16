@@ -10,7 +10,7 @@
  *
  * These are generated after the build, not as Astro endpoints, because the twins are made from the
  * rendered pages, which an endpoint cannot read while the same build is rendering them.
- * None of them is a page, so none is in the sitemap; vercel.json sets their content types.
+ * None of them is a page, so none is in the sitemap; worker.ts sets their content types.
  */
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';

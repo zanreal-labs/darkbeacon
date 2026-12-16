@@ -1,0 +1,24 @@
+// darkbeacon.space on Cloudflare Workers: the static build in dist/ behind worker.ts (PostHog proxy
+// at /ingest and the response headers). Deployed by .github/workflows/site.yml on main, or by hand
+// with `npm run build && npx wrangler deploy` from this directory.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "darkbeacon-site",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS",
+    // Every request goes through worker.ts, which adds the headers; assets are still served from
+    // Cloudflare's cache, the Worker only wraps them.
+    "run_worker_first": true,
+    // sponsor.html is served at /sponsor (and /sponsor.html redirects there), as Vercel's cleanUrls did.
+    "html_handling": "auto-trailing-slash",
+    // Astro's 404.html, with status 404, for any path that is not a file.
+    "not_found_handling": "404-page"
+  },
+  "routes": [{ "pattern": "darkbeacon.space", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true }
+}

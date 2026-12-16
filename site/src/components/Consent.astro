@@ -9,7 +9,7 @@
  * answered. Accept, Reject and Customise look the same: no choice is pushed.
  *
  * Google Analytics 4, when PUBLIC_GA_MEASUREMENT_ID is set at build time (a `G-...` id; the
- * Vercel project's environment), runs under Google Consent Mode v2 in advanced mode: the
+ * site workflow's environment, .github/workflows/site.yml), runs under Google Consent Mode v2 in advanced mode: the
  * consent defaults (everything denied) are set before the tag can load, a choice already stored
  * by c15t is applied right after them, and gtag.js itself loads when the browser is idle after
  * the first paint. While `analytics_storage` is denied, GA sends cookieless pings only; once

@@ -39,7 +39,7 @@ export const DONATION_CHARACTER_ID = 2121597908;
 
 /**
  * Google Analytics 4 measurement id (`G-...`), from PUBLIC_GA_MEASUREMENT_ID at build time (set in
- * the Vercel project). Unset or malformed: no Google code on the site and no mention of it on
+ * the site workflow, .github/workflows/site.yml). Unset or malformed: no Google code on the site and no mention of it on
  * /privacy. Runs under Consent Mode v2 (components/Consent.astro).
  */
 const gaEnv = (env.PUBLIC_GA_MEASUREMENT_ID ?? '').trim();

@@ -5,7 +5,7 @@
  * telemetry uses (packages/modules/telemetry/src/domain/defaults.ts). Every event carries
  * `origin: 'site'`, so site traffic is told apart from the app's `server` and `web` events.
  *
- * Requests go to this site's own /ingest path, which vercel.json rewrites to PostHog's EU hosts:
+ * Requests go to this site's own /ingest path, which worker.ts proxies to PostHog's EU hosts:
  * no third-party request leaves the page, and ad blockers that block posthog.com do not skew
  * the numbers.
  *

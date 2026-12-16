@@ -3,15 +3,14 @@ import Layout from '../layouts/Layout.astro';
 import { GA_MEASUREMENT_ID, REPO_URL } from '../config';
 
 // Follows what the site actually runs: scripts/analytics.ts (PostHog), scripts/consent.ts (c15t),
-// the Vercel Web Analytics component in layouts/Layout.astro and the /ingest rewrites in
-// vercel.json. The controller is the one named in ZanReal's own privacy policy
+// the /ingest proxy and the hosting in worker.ts (Cloudflare Workers). The controller is the one named in ZanReal's own privacy policy
 // (https://zanreal.com/legal/privacy). Change this page whenever any of those change.
 
 const title = 'Privacy and cookies';
 const description = `What darkbeacon.space measures, with and without your consent: PostHog analytics (EU)${
   GA_MEASUREMENT_ID ? ', Google Analytics' : ''
-}, Vercel Web Analytics, the cookies involved and how to change your choice.`;
-const updated = '2026-10-19';
+}, where the site is hosted, the cookies involved and how to change your choice.`;
+const updated = '2026-12-16';
 const TELEMETRY_URL = `${REPO_URL}/blob/main/docs/telemetry.md`;
 
 /** Everything the site can keep in the browser, and when. */
@@ -54,7 +53,7 @@ const storage = [
       <h1 class="page-title">Privacy and cookies</h1>
       <p class="page-lede">
         What this site measures, what it keeps in your browser, and how to change your mind.{' '}
-        <span>Last updated <time datetime={updated}>19 October 2026</time>.</span>
+        <span>Last updated <time datetime={updated}>16 December 2026</time>.</span>
       </p>
     </header>
 
@@ -146,14 +145,13 @@ const storage = [
         )
       }
 
-      <section aria-labelledby="vercel">
-        <h2 id="vercel">Hosting and Vercel Web Analytics</h2>
+      <section aria-labelledby="hosting">
+        <h2 id="hosting">Hosting</h2>
         <p>
-          The site is hosted by <a href="https://vercel.com">Vercel</a>, which processes your IP address to deliver the pages
-          and keeps short-lived server logs. We also use Vercel Web Analytics, which counts page views without cookies or any
-          other storage in your browser: visitors are told apart by a hash of the request that is discarded after 24 hours.
-          It records the page, the referrer, your country and the type of browser, system and device. Because it stores
-          nothing on your device, it is not part of the cookie choice.
+          The site is served by <a href="https://www.cloudflare.com">Cloudflare</a> (Workers), which processes your IP
+          address to deliver the pages and protect them from abuse, and keeps short-lived request logs. Cloudflare may set
+          strictly necessary security cookies when it checks for bots. We run no other analytics than the ones described
+          above.
         </p>
       </section>
 
