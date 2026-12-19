@@ -233,15 +233,33 @@ async function run() {
           const dock = page.getByRole('list', { name: 'Widgets' });
           await dock.waitFor();
           await check(page, ctx, 'widget-dock', 'ul[aria-label="Widgets"]');
-          const buttons = dock.getByRole('button');
-          const count = await buttons.count();
-          for (let i = 0; i < count; i++) {
-            await buttons.nth(i).click();
+          // Past five widgets the last button is More, a menu with the rest.
+          const buttons = dock.locator('button:not([aria-haspopup])');
+          const more = dock.getByRole('button', { name: 'More' });
+          const checkShown = async () => {
             await settle(page, 900);
             for (const id of await shownIds())
               await check(page, ctx, `widget-${id}`, `[data-widget="${id}"]`);
+          };
+          const count = await buttons.count();
+          for (let i = 0; i < count; i++) {
+            await buttons.nth(i).click();
+            await checkShown();
             await buttons.nth(i).click();
             await settle(page, 500);
+          }
+          if (await more.count()) {
+            await more.click();
+            await check(page, ctx, 'widget-more', '[role="menu"]');
+            const rest = await page.getByRole('menuitem').count();
+            await page.keyboard.press('Escape');
+            for (let i = 0; i < rest; i++) {
+              await more.click();
+              await page.getByRole('menuitem').nth(i).click();
+              await checkShown();
+              await page.keyboard.press('Escape');
+              await settle(page, 500);
+            }
           }
           if (!count) throw new Error('no widget in the dock');
         } else {

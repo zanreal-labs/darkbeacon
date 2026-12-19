@@ -102,8 +102,13 @@ button.railLink {
   background: var(--dbk-color-bg);
 }
 
-.mobileLogo {
+/* The rail's menu on phones (PhoneNavMenu), where the logo would be. */
+.phoneNav {
   display: none;
+}
+
+.phoneNavMenu {
+  min-width: 220px;
 }
 
 .breadcrumbs {
@@ -474,9 +479,28 @@ button.railLink {
     display: none;
   }
 
-  .mobileLogo {
+  .phoneNav {
     display: inline-grid;
+    flex: none;
     place-items: center;
+    width: 40px;
+    height: 40px;
+    margin-left: calc(-1 * var(--dbk-space-2));
+    padding: 0;
+    border: 0;
+    border-radius: var(--dbk-radius);
+    background: none;
+    color: var(--dbk-color-text);
+    cursor: pointer;
+  }
+
+  .phoneNav svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .phoneNav[aria-expanded='true'] {
+    background: var(--dbk-color-surface-hover);
   }
 
   .topbar {
@@ -515,7 +539,7 @@ button.railLink {
     height: 20px;
   }
 
-  .topbar:has(.breadcrumbs[data-nested]) .mobileLogo {
+  .topbar:has(.breadcrumbs[data-nested]) .phoneNav {
     display: none;
   }
 

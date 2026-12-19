@@ -25,17 +25,39 @@ export function useManagedMap(pathname: string): MapSummaryDto | null {
 }
 
 /**
- * The rail's settings button, at the bottom of the rail above Help, on every page so the rail never
- * shifts. On a map it opens that map's settings in a dialog over it (`?settings=`); elsewhere (the
- * jump planner, characters) it goes to the map opened last, with its settings open.
+ * Where Map settings leads: on a map with a settings section, that map's settings in a dialog over
+ * it (`?settings=`); elsewhere (the jump planner, characters) the map opened last, settings open.
  */
-export function MapSettingsRailButton() {
+export function useMapSettingsEntry():
+  | { kind: 'open'; label: string; open: boolean; show(): void }
+  | { kind: 'link'; label: string; href: string } {
   const map = useManagedMap(usePathname());
   const settings = useMapSettings();
   const maps = useCachedData<MapSummaryDto[]>(mapsKey);
   const me = useCachedData<MeDto | null>(meKey);
-  if (map) {
-    const open = settings.section !== null;
+  if (map)
+    return {
+      kind: 'open',
+      label: 'Map settings',
+      open: settings.section !== null,
+      show: () => settings.show(mapSettingsSections(mapPermissions(map.role))[0]!),
+    };
+  const last = orderedMaps(maps ?? [], me?.account.recentMapIds ?? []).find(
+    (m) => mapSettingsSections(mapPermissions(m.role)).length > 0,
+  );
+  return {
+    kind: 'link',
+    label: last ? `Map settings: ${last.name}` : 'Map settings',
+    href: last
+      ? `/m/${encodeURIComponent(last.slug)}?${MAP_SETTINGS_PARAM}=${mapSettingsSections(mapPermissions(last.role))[0]!}`
+      : '/',
+  };
+}
+
+/** The rail's settings button, at the bottom of the rail above Help, on every page so the rail never shifts. */
+export function MapSettingsRailButton() {
+  const entry = useMapSettingsEntry();
+  if (entry.kind === 'open')
     return (
       <Tooltip content="Map settings" side="right">
         <button
@@ -43,23 +65,16 @@ export function MapSettingsRailButton() {
           className={styles.railLink}
           aria-label="Map settings"
           aria-haspopup="dialog"
-          aria-expanded={open}
-          onClick={() => settings.show(mapSettingsSections(mapPermissions(map.role))[0]!)}
+          aria-expanded={entry.open}
+          onClick={entry.show}
         >
           <Settings />
         </button>
       </Tooltip>
     );
-  }
-  const last = orderedMaps(maps ?? [], me?.account.recentMapIds ?? []).find(
-    (m) => mapSettingsSections(mapPermissions(m.role)).length > 0,
-  );
-  const href = last
-    ? `/m/${encodeURIComponent(last.slug)}?${MAP_SETTINGS_PARAM}=${mapSettingsSections(mapPermissions(last.role))[0]!}`
-    : '/';
   return (
-    <Tooltip content={last ? `Map settings: ${last.name}` : 'Map settings'} side="right">
-      <Link href={href} className={styles.railLink} aria-label="Map settings">
+    <Tooltip content={entry.label} side="right">
+      <Link href={entry.href} className={styles.railLink} aria-label="Map settings">
         <Settings />
       </Link>
     </Tooltip>

@@ -13,6 +13,7 @@ import {
 import {
   Building2,
   Crosshair,
+  Ellipsis,
   History,
   Info,
   Megaphone,
@@ -70,7 +71,7 @@ import {
   useSignaturePaste,
 } from './SignaturesSection';
 import { firstSightOfMotd, MotdWidget, type MotdState } from './MotdWidget';
-import { PanelDrawer, usePhone } from '../../ui';
+import { Menu, MenuContent, MenuItem, MenuTrigger, PanelDrawer, usePhone } from '../../ui';
 import { StructuresSection, useStructurePaste } from './StructuresSection';
 import { useMapPaste } from './useMapPaste';
 import { SystemInfoWidget } from './SystemDetails';
@@ -96,6 +97,9 @@ const ICONS: Record<string, ComponentType> = {
 
 /** The dock's short word for a widget. */
 const SHORT: Record<string, string> = { motd: 'MOTD', info: 'System', signatures: 'Sigs' };
+
+/** The most buttons the phone dock holds; past it, the last one is More. */
+const DOCK_MAX = 5;
 
 /** A window whose content got shorter waits this long before it shrinks (it may only be loading). */
 const SHRINK_DELAY = 400;
@@ -312,6 +316,10 @@ export function MapWidgets(props: Props) {
     onCover({ left, right, rightBottom, bottom, measured });
   }, [left, right, rightBottom, bottom, measured, onCover]);
 
+  // Phones: up to five buttons in the dock; with more widgets, the first four and More with the rest.
+  const docked = visible.length > DOCK_MAX ? visible.slice(0, DOCK_MAX - 1) : visible;
+  const more = visible.slice(docked.length);
+
   // A widget hidden while open in the sheet closes it.
   if (open && !visible.includes(open)) setOpen(null);
 
@@ -385,7 +393,7 @@ export function MapWidgets(props: Props) {
             {content}
             {visible.length > 0 && (
               <ul className={win.dock} aria-label="Widgets">
-                {visible.map((id) => {
+                {docked.map((id) => {
                   const Icon = ICONS[id] ?? Puzzle;
                   const badge = badges[id];
                   const title = titles.get(id) ?? id;
@@ -414,6 +422,41 @@ export function MapWidgets(props: Props) {
                     </li>
                   );
                 })}
+                {more.length > 0 && (
+                  <li>
+                    <Menu>
+                      <MenuTrigger
+                        className={win.dockButton}
+                        aria-label="More"
+                        aria-pressed={open !== null && more.includes(open)}
+                      >
+                        <Ellipsis aria-hidden />
+                        <span aria-hidden>More</span>
+                      </MenuTrigger>
+                      <MenuContent
+                        side="top"
+                        align="end"
+                        sideOffset={10}
+                        // Focus goes to the sheet that opens, not back to More.
+                        onCloseAutoFocus={(e) => e.preventDefault()}
+                      >
+                        {more.map((id) => {
+                          const Icon = ICONS[id] ?? Puzzle;
+                          return (
+                            <MenuItem
+                              key={id}
+                              icon={<Icon />}
+                              trailing={badges[id]?.count || undefined}
+                              onSelect={() => setOpen(id)}
+                            >
+                              {titles.get(id) ?? id}
+                            </MenuItem>
+                          );
+                        })}
+                      </MenuContent>
+                    </Menu>
+                  </li>
+                )}
               </ul>
             )}
           </>

@@ -310,16 +310,6 @@
   flex: 1 0 auto;
 }
 
-/* More tabs than fit (7 or more on a phone): five and a half show, the half one saying the pill
-   scrolls sideways to the rest. */
-.dock:has(> li:nth-child(7)) {
-  container-type: inline-size;
-}
-
-.dock:has(> li:nth-child(7)) .dockButton {
-  min-width: calc((100cqw - 8px) / 5.5);
-}
-
 .dockButton:active {
   background: var(--dbk-color-surface-hover);
 }
