@@ -24,6 +24,7 @@ export const MAP_SETTINGS_SECTIONS = [
   'tracking',
   'view',
   'history',
+  'scanning',
   'danger',
 ] as const;
 export type MapSettingsSection = (typeof MAP_SETTINGS_SECTIONS)[number];
@@ -40,8 +41,8 @@ export function isPersonalSection(section: string | null): section is 'tracking'
   return (PERSONAL_SECTIONS as readonly (string | null)[]).includes(section);
 }
 
-/** What everyone on the map has: the map's history. */
-const FOR_EVERYONE: readonly MapSettingsSection[] = ['history'];
+/** What everyone on the map has: who scanned what, and the map's history. */
+const FOR_EVERYONE: readonly MapSettingsSection[] = ['history', 'scanning'];
 
 /** What managers may change; every other section is for the map's admins. */
 const FOR_MANAGERS: readonly MapSettingsSection[] = [

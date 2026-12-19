@@ -7,3 +7,18 @@
 .revert {
   margin-left: auto;
 }
+
+/* The place in the scan ranking, before the portrait. */
+.rank {
+  min-width: 2ch;
+  color: var(--dbk-color-text-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Wormholes scanned, at the end of the row. */
+.count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

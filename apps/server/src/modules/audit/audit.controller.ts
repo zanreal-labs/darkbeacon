@@ -6,7 +6,9 @@ import {
   AuditQuery,
   nestPath,
   routes,
+  ScanRankingQuery,
   UndoActionRequest,
+  type ScanRankingDto,
   type UndoResultDto,
   type AuditEntryDto,
   type AuditPageDto,
@@ -52,6 +54,15 @@ export class AuditController {
     @Query(new ZodPipe(AuditQuery)) query: AuditQuery,
   ): Promise<AuditPageDto> {
     return this.trail.mapHistory(actor, mapId, query, { connectionId });
+  }
+
+  @Get(nestPath(r.scanRanking.path))
+  scanRanking(
+    @CurrentActor() actor: Actor | null,
+    @Param('mapId') mapId: string,
+    @Query(new ZodPipe(ScanRankingQuery)) query: ScanRankingQuery,
+  ): Promise<ScanRankingDto> {
+    return this.trail.scanRanking(actor, mapId, query);
   }
 
   @Get(nestPath(r.mapExport.path))

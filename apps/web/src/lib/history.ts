@@ -1,12 +1,13 @@
 'use client';
 
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   buildPath,
   routes,
   type AuditEntryDto,
   type AuditPageDto,
   type AuditRevertDto,
+  type ScanRankingDto,
 } from '@darkbeacon/shared';
 import { api } from './api';
 
@@ -25,6 +26,8 @@ export const historyKeys = {
   all: ['history'] as const,
   map: (mapId: string, filters: HistoryFilters = {}) => ['history', 'map', mapId, filters] as const,
   instance: (filters: HistoryFilters = {}) => ['history', 'instance', filters] as const,
+  scanRanking: (mapId: string, since: number | undefined) =>
+    ['history', 'scan-ranking', mapId, since ?? null] as const,
 };
 
 /** `?accountId=…&types=…` from filters and extras; empty values are left out. */
@@ -101,4 +104,13 @@ export function historyExportUrl(
   const path = mapId ? buildPath(routes.audit.mapExport.path, { mapId }) : routes.audit.instanceExport.path;
   const { connectionId: _c, ...rest } = filters;
   return `${path}${query({ ...rest, format })}`;
+}
+
+/** Who scanned how many wormholes on a map since `since` (everything kept without it). */
+export function useScanRanking(mapId: string, since: number | undefined) {
+  return useQuery({
+    queryKey: historyKeys.scanRanking(mapId, since),
+    queryFn: () =>
+      api<ScanRankingDto>(`${buildPath(routes.audit.scanRanking.path, { mapId })}${query({ since })}`),
+  });
 }

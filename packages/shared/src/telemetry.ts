@@ -130,6 +130,8 @@ export const TelemetrySection = z.enum([
   'support',
   /** Tracking, from the characters dialog (my characters on the map). */
   'tracking',
+  /** Map settings, Scanning (who scanned the most wormholes). */
+  'scanning',
 ]);
 /** Map panels (the widget dock); `plugin` for any plugin widget. */
 export const TelemetryPanel = z.enum([
