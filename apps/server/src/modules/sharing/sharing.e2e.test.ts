@@ -221,7 +221,7 @@ describeEachDialect('merged chains over HTTP and /ws', (t) => {
     expect(after.sources!.map((s) => s.name)).toEqual(['Alliance chain']);
   });
 
-  it('keeps a name and custom label cleared on the composite cleared over intel a source keeps hidden', async () => {
+  it('keeps a name cleared on the composite cleared over intel a source keeps hidden, but not the custom label', async () => {
     const alice = await signIn('alice'); // Corp A's admin: maps C5 and sets nothing on it
     const bob = await signIn('bob'); // the intel map's admin: named C5, then hid it
     const carol = await signIn('carol'); // the alliance chain's admin
@@ -268,8 +268,9 @@ describeEachDialect('merged chains over HTTP and /ws', (t) => {
         (await dave.call<StreamSnapshotDto>('GET', `/api/streams/${encodeURIComponent(stream)}/snapshot`))
           .data as MapSnapshot
       ).systems!.find((s) => s.solarSystemId === C5);
+    // Hidden on the intel map, C5 kept its name; its custom label went with it.
     await vi.waitFor(async () =>
-      expect(await shown()).toMatchObject({ customName: 'Graniczny, Jita 5', customLabel: 'S' }),
+      expect(await shown()).toMatchObject({ customName: 'Graniczny, Jita 5', customLabel: null }),
     );
 
     // Cleared on the composite: only Corp A shows C5, and it holds no name already.
