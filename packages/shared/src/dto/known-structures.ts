@@ -53,18 +53,29 @@ export const StructureStatusDto = z.object({
 export type StructureStatusDto = z.infer<typeof StructureStatusDto>;
 
 const DAY_MS = 24 * 60 * 60_000;
-/** Fuel for less than this is worth a look... */
+/** Fuel for less than this is worth knowing about... */
+export const FUEL_WATCH_MS = 30 * DAY_MS;
+/** ...less than this eats into the reserve... */
+export const FUEL_RESERVE_MS = 14 * DAY_MS;
+/** ...less than this needs a refuel... */
 export const FUEL_LOW_MS = 7 * DAY_MS;
-/** ...and less than this needs a refuel now. */
-export const FUEL_CRITICAL_MS = 2 * DAY_MS;
+/** ...and less than this needs it now. */
+export const FUEL_CRITICAL_MS = DAY_MS;
 
 /** What is wrong with a structure, worst first; null when nothing is. */
 export type StructureTrouble =
-  'reinforced' | 'vulnerable' | 'unanchoring' | 'low-power' | 'fuel-critical' | 'fuel-low';
+  | 'reinforced'
+  | 'vulnerable'
+  | 'unanchoring'
+  | 'low-power'
+  | 'fuel-critical'
+  | 'fuel-low'
+  | 'fuel-reserve'
+  | 'fuel-watch';
 
 /**
  * The worst thing about a structure now: reinforced (a timer runs), open to the next stage of an
- * attack, unanchoring, out of fuel (low power), fuel for under two days, under a week.
+ * attack, unanchoring, out of fuel (low power), fuel for under a day, 7 days, 14 days (the reserve), 30 days.
  */
 export function structureTrouble(status: StructureStatusDto, now: number): StructureTrouble | null {
   if (status.state === 'armor_reinforce' || status.state === 'hull_reinforce') return 'reinforced';
@@ -74,6 +85,8 @@ export function structureTrouble(status: StructureStatusDto, now: number): Struc
   const left = status.fuelExpires - now;
   if (left < FUEL_CRITICAL_MS) return 'fuel-critical';
   if (left < FUEL_LOW_MS) return 'fuel-low';
+  if (left < FUEL_RESERVE_MS) return 'fuel-reserve';
+  if (left < FUEL_WATCH_MS) return 'fuel-watch';
   return null;
 }
 

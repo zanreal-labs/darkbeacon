@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { describeEachDialect } from '@darkbeacon/db/testing';
 import { CORPORATION_STRUCTURES_READ_SCOPE, EsiStructuresError } from '@darkbeacon/routing';
 import { EsiCorporationStructureReader, toCorporationStructure } from './esi-corporation-structures.js';
-import { KyselyCorporationStructureRepository } from './kysely-corporation-structures.js';
+import {
+  KyselyCorporationStructureRepository,
+  KyselyStructureAlertState,
+} from './kysely-corporation-structures.js';
 
 const NOW = Date.parse('2026-12-04T12:00:00Z');
 const JITA = 30000142;
@@ -131,5 +134,22 @@ describeEachDialect('KyselyCorporationStructureRepository', (t) => {
     await repo.replace(98000001, [], NOW + 2);
     expect(await repo.ofCorporations([98000001])).toEqual([]);
     expect((await repo.readTimes([98000001])).get(98000001)).toBe(NOW + 2);
+  });
+});
+
+describeEachDialect('KyselyStructureAlertState', (t) => {
+  it('keeps what was told and the fuel of each structure, and forgets them', async () => {
+    const state = new KyselyStructureAlertState(t.db);
+    await state.set(1035000000001, { key: null, fuelExpires: NOW + 86_400_000 }, NOW);
+    await state.set(1035000000002, { key: 'fuel-low', fuelExpires: null }, NOW);
+    await state.set(1035000000001, { key: 'fuel-low', fuelExpires: NOW + 3_600_000 }, NOW);
+    expect(await state.all()).toEqual(
+      new Map([
+        [1035000000001, { key: 'fuel-low', fuelExpires: NOW + 3_600_000 }],
+        [1035000000002, { key: 'fuel-low', fuelExpires: null }],
+      ]),
+    );
+    await state.forget([1035000000002]);
+    expect([...(await state.all()).keys()]).toEqual([1035000000001]);
   });
 });

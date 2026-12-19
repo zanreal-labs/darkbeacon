@@ -3,9 +3,11 @@ import { ManualClock } from '@darkbeacon/core';
 import type { StructureStatusDto } from '@darkbeacon/shared';
 import {
   StructureAlerts,
+  fuelChange,
   worthTelling,
   type StructureAlertState,
   type StructureNotice,
+  type ToldState,
 } from './structure-alerts.js';
 import type { CorporationStructure } from './structure-status.js';
 
@@ -14,7 +16,7 @@ const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 
 const fine = (patch: Partial<StructureStatusDto> = {}): StructureStatusDto => ({
-  fuelExpires: NOW + 30 * DAY,
+  fuelExpires: NOW + 60 * DAY,
   state: 'shield_vulnerable',
   stateTimerStart: null,
   stateTimerEnd: null,
@@ -26,12 +28,12 @@ const fine = (patch: Partial<StructureStatusDto> = {}): StructureStatusDto => ({
 });
 
 class MemoryState implements StructureAlertState {
-  rows = new Map<number, string | null>();
+  rows = new Map<number, ToldState>();
   async all() {
     return new Map(this.rows);
   }
-  async set(id: number, key: string | null) {
-    this.rows.set(id, key);
+  async set(id: number, state: ToldState) {
+    this.rows.set(id, state);
   }
   async forget(ids: readonly number[]) {
     for (const id of ids) this.rows.delete(id);
@@ -83,20 +85,20 @@ describe('structure alerts', () => {
     set([fab(fine({ fuelExpires: NOW + 3 * DAY })), fab(fine(), 2)]);
     expect(await alerts.check()).toBe(0); // already low on fuel at the first check: no news
 
-    // Fuel keeps burning: under two days is worse news.
-    clock.advance(DAY + HOUR);
+    // Fuel keeps burning: under a day is worse news.
+    clock.advance(2 * DAY + HOUR);
     expect(await alerts.check()).toBe(2);
     expect(raised.map((n) => [n.mapId, n.title, n.severity])).toEqual([
-      ['home', 'Whatever Fab: Fuel for under 2 days', 'danger'],
-      ['ally', 'Whatever Fab: Fuel for under 2 days', 'danger'],
+      ['home', 'Whatever Fab: Fuel for under a day', 'danger'],
+      ['ally', 'Whatever Fab: Fuel for under a day', 'danger'],
     ]);
-    expect(raised[0]!.body).toMatch(/^J164751: fuel runs out /);
+    expect(raised[0]!.body).toMatch(/^J164751: fuel for 23 h, runs out /);
     // The parts, for Discord to word the place as the map names it.
     expect(raised[0]!.data).toEqual({
       solarSystemId: 31001269,
       structure: 'Whatever Fab',
-      trouble: 'Fuel for under 2 days',
-      detail: `Fuel runs out ${new Date(NOW + 3 * DAY).toISOString().slice(0, 16).replace('T', ' ')} ET`,
+      trouble: 'Fuel for under a day',
+      detail: `Fuel for 23 h, runs out ${new Date(NOW + 3 * DAY).toISOString().slice(0, 16).replace('T', ' ')} ET`,
     });
     expect(await alerts.check()).toBe(0); // told once
 
@@ -109,8 +111,59 @@ describe('structure alerts', () => {
     expect(await alerts.check()).toBe(2);
   });
 
-  it('says nothing of fuel brought back, and tells again once trouble returns', async () => {
-    expect(worthTelling(null, 'fuel-low')).toBe(true);
+  it('tells each fuel level once as it burns down: 30 days, the 14-day reserve, 7 days, a day', async () => {
+    const { alerts, raised, set, fab, clock } = setup();
+    set([fab(fine({ fuelExpires: NOW + 31 * DAY }))]);
+    await alerts.check();
+    const seen: Array<[string, string]> = [];
+    for (let check = 0; check < 62; check++) {
+      clock.advance(DAY / 2);
+      await alerts.check();
+    }
+    for (const n of raised.filter((r) => r.mapId === 'home')) seen.push([n.title, n.severity]);
+    expect(seen).toEqual([
+      ['Whatever Fab: Fuel for under 30 days', 'info'],
+      ['Whatever Fab: Fuel reserve: under 14 days', 'warning'],
+      ['Whatever Fab: Fuel for under 7 days', 'danger'],
+      ['Whatever Fab: Fuel for under a day', 'danger'],
+      ['Whatever Fab: Out of fuel: low power', 'danger'],
+    ]);
+  });
+
+  it('tells fuel added with how long it lasts now, and fuel taken, but not ESI rounding', async () => {
+    expect(fuelChange(null, NOW)).toBeNull();
+    expect(fuelChange(NOW, NOW + 30 * 60_000)).toBeNull();
+    expect(fuelChange(NOW, NOW + DAY)).toBe('refuelled');
+    expect(fuelChange(NOW, NOW - DAY)).toBe('fuel-shorter');
+
+    const { alerts, raised, set, fab } = setup();
+    set([fab(fine({ fuelExpires: NOW + 40 * DAY }))]);
+    await alerts.check();
+    set([fab(fine({ fuelExpires: NOW + 40 * DAY + 10 * 60_000 }))]);
+    expect(await alerts.check()).toBe(0);
+    set([fab(fine({ fuelExpires: NOW + 50 * DAY + 6 * HOUR }))]);
+    expect(await alerts.check()).toBe(2);
+    expect(raised[0]).toMatchObject({ title: 'Whatever Fab: Refuelled', severity: 'info' });
+    expect(raised[0]!.body).toMatch(/^J164751: fuel for 50 days 6 h, runs out .* \(was .*\)$/);
+    set([fab(fine({ fuelExpires: NOW + 45 * DAY }))]);
+    expect(await alerts.check()).toBe(2);
+    expect(raised.at(-1)).toMatchObject({ title: 'Whatever Fab: Fuel runs out sooner', severity: 'warning' });
+  });
+
+  it('tells a refuel, not "under 30 days", when fuel is first kept or known again', async () => {
+    const { alerts, raised, set, fab, state } = setup();
+    // As left by the release before fuel was kept: told fine, fuel unknown.
+    state.rows.set(1, { key: null, fuelExpires: null });
+    set([fab(fine({ fuelExpires: NOW + 24 * DAY }))]);
+    expect(await alerts.check()).toBe(2);
+    expect(raised[0]).toMatchObject({ title: 'Whatever Fab: Refuelled', severity: 'info' });
+    expect(raised[0]!.body).toMatch(/^J164751: fuel for 24 days 0 h, runs out [^(]*$/);
+    expect(await alerts.check()).toBe(0);
+  });
+
+  it('tells fuel brought back as a refuel, and tells again once trouble returns', async () => {
+    expect(worthTelling(null, 'fuel-watch')).toBe(true);
+    expect(worthTelling('fuel-watch', 'fuel-reserve')).toBe(true);
     expect(worthTelling('fuel-low', 'fuel-critical')).toBe(true);
     expect(worthTelling('fuel-critical', 'fuel-low')).toBe(false);
     expect(worthTelling('low-power', 'fuel-critical')).toBe(false);
@@ -120,15 +173,16 @@ describe('structure alerts', () => {
     const { alerts, raised, set, fab, state } = setup();
     set([fab(fine())]);
     await alerts.check();
-    set([fab(fine({ fuelExpires: NOW + 5 * DAY }))]);
+    set([fab(fine({ fuelExpires: NOW + 20 * DAY }))]);
     await alerts.check();
     set([fab(fine())]);
     await alerts.check();
-    set([fab(fine({ fuelExpires: NOW + 5 * DAY }))]);
+    set([fab(fine({ fuelExpires: NOW + 20 * DAY }))]);
     await alerts.check();
     expect(raised.filter((n) => n.mapId === 'home').map((n) => n.title)).toEqual([
-      'Whatever Fab: Fuel for under a week',
-      'Whatever Fab: Fuel for under a week',
+      'Whatever Fab: Fuel for under 30 days',
+      'Whatever Fab: Refuelled',
+      'Whatever Fab: Fuel for under 30 days',
     ]);
     // A structure no longer read is forgotten.
     set([]);
