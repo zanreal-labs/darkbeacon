@@ -149,6 +149,9 @@ export class MappingReverter implements ChangeReverter {
           solarSystemId,
           ...(before?.position ? { position: before.position } : {}),
         });
+        // The custom label went with the system; putting the system back puts it back too.
+        if (before?.customLabel)
+          await this.uc.systems.update(actor, mapId, solarSystemId, { customLabel: before.customLabel });
         return;
       }
       case 'connection.added': {

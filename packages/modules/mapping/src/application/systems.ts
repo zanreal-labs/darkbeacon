@@ -24,7 +24,8 @@ import { guardPinged } from './pings.js';
 
 /**
  * Systems on a map. Removing a system only hides it: its attributes and signatures stay, its
- * connections go, and nothing about it is published until it is added again (restored).
+ * connections and its custom label go, and nothing about it is published until it is added again
+ * (restored).
  */
 export class SystemUseCases extends MappingUseCases {
   /** Adds a system, restores a hidden one, or returns the visible one unchanged. */
@@ -242,9 +243,12 @@ export class SystemUseCases extends MappingUseCases {
       throw new ForbiddenError('A locked connection leads to the system; a map manager can remove it');
   }
 
-  /** `before`: the system as it was shown, kept as the removed snapshot. */
+  /**
+   * `before`: the system as it was shown, kept as the removed snapshot (an undo takes the custom
+   * label back from it). The custom label goes with the system: added again later, it has none.
+   */
   private async hide(events: EventBatch, system: MapSystem, before: MapSystem): Promise<void> {
-    const hidden = { ...system, visible: false };
+    const hidden = { ...system, visible: false, customLabel: null };
     await this.ports.systems.update(hidden);
     for (const connection of await this.ports.connections.listForSystem(system.mapId, system.solarSystemId)) {
       // Gone with its system (removed here, or deleted on a synced Wanderer map): maps merging

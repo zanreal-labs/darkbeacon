@@ -138,7 +138,7 @@ interface DomainEvent<T = unknown> {
   WH1, WH2, WH3 to start with), both editable by manager+.
 - System on map: solar system id, position, custom name, temporary name, status, description (markdown),
   Tags (`labelIds`), Labels (`systemLabelIds`) and one custom label, locked, visible (hidden systems keep
-  their intel; nothing routes to hidden systems). The old free-text tag is kept but not used.
+  their intel but not their custom label, which goes with the system; nothing routes to hidden systems). The old free-text tag is kept but not used.
 - Connection: source, target, type (wormhole|gate|bridge), time status, mass status, ship size, mass-saved flag,
   dangerous, bubbled (none|source|target|both).
 - Signature: system, eve id, group, type, name, description, linked connection, timestamps; paste parser

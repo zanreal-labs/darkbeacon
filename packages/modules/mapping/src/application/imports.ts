@@ -216,6 +216,8 @@ export class ChainImportUseCases extends MappingUseCases {
         ...patch,
         updatedAt: changeTime(current.updatedAt, changedAt, now),
       };
+      // Deleted at the source: its custom label goes with it, as when someone removes it here.
+      if (current.visible && !next.visible) next.customLabel = null;
       await this.ports.systems.update(next);
       if (current.visible && !next.visible) {
         await this.hidden(events, next, current);

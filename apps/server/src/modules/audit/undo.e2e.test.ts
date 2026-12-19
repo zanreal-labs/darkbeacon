@@ -167,6 +167,7 @@ describeEachDialect('undo of a gesture', (t) => {
         json: { solarSystemId: id, position: { x, y: x } },
       });
     await alice.json(`${m}/systems/${HOME}`, { method: 'PATCH', json: { status: 'home' } });
+    await alice.json(`${m}/systems/${C2}`, { method: 'PATCH', json: { customLabel: 'bait' } });
     const toC2 = await alice.json<ConnectionDto>(`${m}/connections`, {
       method: 'POST',
       json: { source: HOME, target: C2 },
@@ -207,7 +208,11 @@ describeEachDialect('undo of a gesture', (t) => {
     await alice.json(`${m}/history/${removal.id}/revert`, { method: 'POST' });
 
     const after = await snapshot(alice, map.id);
-    expect(after.systems.find((s) => s.solarSystemId === C2)?.visible).toBe(true);
+    // Its custom label went with it and comes back with it.
+    expect(after.systems.find((s) => s.solarSystemId === C2)).toMatchObject({
+      visible: true,
+      customLabel: 'bait',
+    });
     const strip = (c: ConnectionDto) => {
       const { updatedAt: _u, ...rest } = c;
       return rest;
