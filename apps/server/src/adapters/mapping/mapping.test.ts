@@ -266,7 +266,11 @@ describeEachDialect('mapping use cases', (t) => {
   it('hides a removed system, keeps its intel and restores it', async () => {
     await systems.add(bob, map.id, { solarSystemId: SYSTEMS.c2 });
     await systems.add(bob, map.id, { solarSystemId: SYSTEMS.c5 });
-    await systems.update(bob, map.id, SYSTEMS.c5, { customName: 'Farm', description: 'notes' });
+    await systems.update(bob, map.id, SYSTEMS.c5, {
+      customName: 'Farm',
+      description: 'notes',
+      customLabel: 'bait',
+    });
     const link = await connections.add(bob, map.id, { source: SYSTEMS.c2, target: SYSTEMS.c5 });
     const here = await signatures.add(bob, map.id, SYSTEMS.c5, { eveId: 'ABC-123' });
     const there = await signatures.add(bob, map.id, SYSTEMS.c2, { eveId: 'XYZ-987' });
@@ -305,9 +309,11 @@ describeEachDialect('mapping use cases', (t) => {
 
     const restoredAt = await head();
     const restored = await systems.add(bob, map.id, { solarSystemId: SYSTEMS.c5, position: { x: 7, y: 8 } });
+    // Its custom label went with it.
     expect(restored).toMatchObject({
       customName: 'Farm',
       description: 'notes',
+      customLabel: null,
       visible: true,
       position: { x: 7, y: 8 },
     });
@@ -318,10 +324,11 @@ describeEachDialect('mapping use cases', (t) => {
     ]);
 
     // Hiding through an update works the same way, and so does restoring.
+    await systems.update(bob, map.id, SYSTEMS.c5, { customLabel: 'again' });
     await systems.update(bob, map.id, SYSTEMS.c5, { visible: false });
     expect((await snapshots.snapshot(bob, map.id)).systems).toHaveLength(1);
     const back = await systems.update(bob, map.id, SYSTEMS.c5, { visible: true, tag: 'B' });
-    expect(back).toMatchObject({ visible: true, tag: 'B', customName: 'Farm' });
+    expect(back).toMatchObject({ visible: true, tag: 'B', customName: 'Farm', customLabel: null });
   });
 
   it('places systems nobody dragged by the map’s placement rule', async () => {

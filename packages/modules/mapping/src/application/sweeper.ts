@@ -155,7 +155,8 @@ export class ChainSweeper extends MappingUseCases {
           for (const system of stale) {
             const current = await this.ports.systems.find(mapId, system.solarSystemId);
             if (!current?.visible || current.locked) continue;
-            const hidden: MapSystem = { ...current, visible: false, updatedAt: now };
+            // Its custom label goes with it, as when someone removes it.
+            const hidden: MapSystem = { ...current, visible: false, customLabel: null, updatedAt: now };
             await this.ports.systems.update(hidden);
             events.add('system.removed', { solarSystemId: current.solarSystemId }, current);
             result.hidden += 1;
