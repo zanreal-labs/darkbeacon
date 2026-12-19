@@ -117,6 +117,34 @@ export const AuditExportQuery = AuditQuery.omit({ before: true, limit: true }).e
 });
 export type AuditExportQuery = z.infer<typeof AuditExportQuery>;
 
+/** Who scanned how many wormholes on a map: since when (epoch ms, or everything kept). */
+export const ScanRankingQuery = z.object({
+  since: z.coerce.number().int().nonnegative().optional(),
+});
+export type ScanRankingQuery = z.infer<typeof ScanRankingQuery>;
+
+/**
+ * One person in the ranking: the character in use when they scanned (their main), how many
+ * wormholes they identified (a signature added or turned into a wormhole) and how many
+ * signatures they added in all.
+ */
+export const ScanRankingRowDto = z.object({
+  accountId: Id.nullable(),
+  characterId: EveId.nullable(),
+  name: z.string(),
+  wormholes: z.number().int().nonnegative(),
+  signatures: z.number().int().nonnegative(),
+});
+export type ScanRankingRowDto = z.infer<typeof ScanRankingRowDto>;
+
+export const ScanRankingDto = z.object({
+  /** Most wormholes first, then most signatures, then by name. */
+  rows: z.array(ScanRankingRowDto),
+  /** More changes than one ranking reads were made in the period: the oldest are not counted. */
+  truncated: z.boolean(),
+});
+export type ScanRankingDto = z.infer<typeof ScanRankingDto>;
+
 /** Result of reverting one change: the entries the revert wrote. */
 export const AuditRevertDto = z.object({ reverted: Id, entries: z.array(AuditEntryDto) });
 export type AuditRevertDto = z.infer<typeof AuditRevertDto>;

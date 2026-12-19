@@ -1878,6 +1878,16 @@ export const routes = {
       query: dto.AuditQuery,
       response: dto.AuditPageDto,
     }),
+    /** Who scanned how many wormholes (and signatures) on the map, from its history. */
+    scanRanking: route({
+      method: 'GET',
+      path: '/api/maps/:mapId/scan-ranking',
+      auth: 'account',
+      scope: { resource: 'audit', action: 'read' },
+      mapRole: 'viewer',
+      query: dto.ScanRankingQuery,
+      response: dto.ScanRankingDto,
+    }),
     /** `format=csv|json`; a file download (`content-disposition: attachment`). */
     mapExport: route({
       method: 'GET',

@@ -12,6 +12,7 @@ import type {
   MapDto,
   MapSystemDto,
   MeDto,
+  ScanRankingDto,
   SignatureDto,
 } from '@darkbeacon/shared';
 import { createApp } from '../../app.js';
@@ -278,6 +279,50 @@ describeEachDialect('audit trail over HTTP', (t) => {
     const created = (await history(alice, `${m}/history?types=map.created`))[0]!;
     expect(created.revertible).toBe(false);
     expect((await alice.request(`${m}/history/${created.id}/revert`, { method: 'POST' })).status).toBe(400);
+  });
+
+  it('ranks who scanned the most wormholes on a map', async () => {
+    const { browser: alice, me: aliceMe } = await signIn('alice', 'Alice Main');
+    const { browser: bob, me: bobMe } = await signIn('bob', 'Bob Alt');
+    const map = await alice.json<MapDto>('/api/maps', { method: 'POST', json: { name: 'Chain' } });
+    const m = `/api/maps/${map.id}`;
+    await alice.json(`${m}/access-rules`, {
+      method: 'POST',
+      json: { subjectKind: 'account', subjectId: bobMe.account.id, role: 'member' },
+    });
+    await alice.json(`${m}/systems`, { method: 'POST', json: { solarSystemId: JITA } });
+    const add = (b: Browser, eveId: string, group?: string) =>
+      b.json<SignatureDto>(`${m}/systems/${JITA}/signatures`, {
+        method: 'POST',
+        json: { eveId, ...(group ? { group } : {}) },
+      });
+    const unknown = await add(alice, 'AAA-111');
+    await add(alice, 'AAA-222', 'gas');
+    await add(bob, 'BBB-111', 'wormhole');
+    await add(bob, 'BBB-222', 'wormhole');
+    // Alice scans her unknown signature down to a wormhole.
+    await alice.json(`${m}/signatures/${unknown.id}`, { method: 'PATCH', json: { group: 'wormhole' } });
+
+    const ranking = await bob.json<ScanRankingDto>(`${m}/scan-ranking`);
+    expect(ranking.truncated).toBe(false);
+    expect(ranking.rows).toEqual([
+      {
+        accountId: bobMe.account.id,
+        characterId: bobMe.characters[0]!.id,
+        name: 'Bob Alt',
+        wormholes: 2,
+        signatures: 2,
+      },
+      {
+        accountId: aliceMe.account.id,
+        characterId: aliceMe.characters[0]!.id,
+        name: 'Alice Main',
+        wormholes: 1,
+        signatures: 2,
+      },
+    ]);
+    const later = await bob.json<ScanRankingDto>(`${m}/scan-ranking?since=${Date.now() + 60_000}`);
+    expect(later.rows).toEqual([]);
   });
 
   it('records Labels and the custom label of systems and the list of Labels, and reverts them', async () => {

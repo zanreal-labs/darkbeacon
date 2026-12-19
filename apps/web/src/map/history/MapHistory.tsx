@@ -68,7 +68,7 @@ export const MAP_HISTORY_KINDS = [
 ] as const;
 
 /** `since` of a period, fixed when it is picked (a moving `since` would refetch forever). */
-function sinceOf(period: string, now: number): number | undefined {
+export function sinceOf(period: string, now: number): number | undefined {
   const ms = PERIODS.find((p) => p.value === period)?.ms;
   return ms ? Math.floor((now - ms) / 60_000) * 60_000 : undefined;
 }

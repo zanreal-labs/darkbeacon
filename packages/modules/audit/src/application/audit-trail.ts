@@ -21,10 +21,13 @@ import type {
   AuditQuery,
   AuditRevertDto,
   AuditVerifyDto,
+  ScanRankingDto,
+  ScanRankingQuery,
   UndoFailureDto,
   UndoResultDto,
 } from '@darkbeacon/shared';
 import { decodeCursor, encodeCursor, toEntry, type StoredEvent } from '../domain/entries.js';
+import { scanRanking, SCAN_TYPES } from '../domain/scan-ranking.js';
 import { undoPlan } from '../domain/undo.js';
 import type {
   AuditFilter,
@@ -47,6 +50,8 @@ const ACTION_LIMIT = 2_000;
 /** Exports stop here; narrow the filters (time, person, type) for more. */
 export const EXPORT_LIMIT = 50_000;
 const EXPORT_PAGE = 500;
+/** A ranking reads at most this many signature changes, newest first. */
+export const RANKING_LIMIT = 50_000;
 
 /** Where a map history looks: the whole map, or one system or connection on it. */
 export type MapFocus = { solarSystemId: number } | { connectionId: string } | null;
@@ -82,6 +87,31 @@ export class AuditTrail {
   async mapExport(actor: Actor | null, mapId: string, query: AuditQuery): Promise<AuditEntryDto[]> {
     const { showOrigin, shown } = await this.mapView(actor, mapId);
     return this.everything(this.mapFilter(mapId, query, null), showOrigin, true, shown);
+  }
+
+  /** Who scanned how many wormholes on the map since `query.since` (viewers and up). */
+  async scanRanking(actor: Actor | null, mapId: string, query: ScanRankingQuery): Promise<ScanRankingDto> {
+    const { shown } = await this.mapView(actor, mapId);
+    const filter: AuditFilter = {
+      scopes: [{ stream: mapStream(mapId) }],
+      types: SCAN_TYPES,
+      since: query.since,
+    };
+    const rows: StoredEvent[] = [];
+    let before = null;
+    let truncated = false;
+    for (;;) {
+      const page = await this.deps.store.page(filter, before, EXPORT_PAGE);
+      rows.push(...page.filter(shown));
+      const last = page.at(-1);
+      if (page.length < EXPORT_PAGE || !last) break;
+      if (rows.length >= RANKING_LIMIT) {
+        truncated = true;
+        break;
+      }
+      before = { occurredAt: last.event.occurredAt, seq: last.event.seq, stream: last.event.stream };
+    }
+    return { rows: scanRanking(rows), truncated };
   }
 
   async instanceAudit(actor: Actor | null, query: AuditQuery): Promise<AuditPageDto> {

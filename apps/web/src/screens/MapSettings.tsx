@@ -34,6 +34,7 @@ import {
   Tags,
   Trash2,
   TriangleAlert,
+  Trophy,
   Type,
   Users,
   Waypoints,
@@ -76,6 +77,7 @@ import { useMapSettings } from '../lib/useMapSettings';
 import { BookmarkLabelSettings } from '../map/BookmarkSettings';
 import { CanvasSettings } from '../map/canvas/CanvasSettings';
 import { MapHistory } from '../map/history/MapHistory';
+import { ScanRanking } from '../map/history/ScanRanking';
 import { BridgesSettings, RoutesSettings } from '../map/routes/RoutingSettings';
 import { PluginSlot } from '../plugins/PluginSlot';
 import {
@@ -329,6 +331,17 @@ const SECTIONS: readonly Section[] = [
     render: (map, can) => (
       <Pane>
         <MapHistory key={map.id} map={map} can={can} />
+      </Pane>
+    ),
+  },
+  {
+    id: 'scanning',
+    title: 'Scanning',
+    icon: <Trophy />,
+    find: ['Scanning', 'Ranking', 'Wormholes scanned'],
+    render: (map) => (
+      <Pane>
+        <ScanRanking key={map.id} map={map} />
       </Pane>
     ),
   },

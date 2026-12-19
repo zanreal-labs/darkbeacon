@@ -265,6 +265,7 @@ describe('map settings dialog', () => {
       'Import',
       'Copy and hand over',
       'History',
+      'Scanning',
     ]);
     expect(screen.getByRole('tab', { name: 'Access', selected: true })).toBeTruthy();
   });
@@ -274,7 +275,7 @@ describe('map settings dialog', () => {
     const view = open('/m/home-chain', 'viewer');
     await user.click(await screen.findByRole('button', { name: 'Map settings' }));
     await screen.findByRole('dialog', { name: 'Map settings' });
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['History']);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['History', 'Scanning']);
     expect(screen.getByRole('tab', { name: 'History', selected: true })).toBeTruthy();
     view.unmount();
     window.history.replaceState(null, '', '/account');
