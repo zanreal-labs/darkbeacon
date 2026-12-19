@@ -532,7 +532,7 @@ describe('JumpPage', () => {
       );
       expect(grant.signIn()).toMatchObject({
         path: '/api/auth/eve/login',
-        extras: 'assets,wallet,structures,jumps,fatigue',
+        extras: 'assets,wallet,structures,jumps,fatigue,notifications',
       });
       expect(grant.chain()).toMatchObject({ left: [], of: 1 });
       // Nothing passes: the route cannot land anywhere between its points.
@@ -684,7 +684,7 @@ describe('JumpPage', () => {
     await user.click(within(panel).getByRole('button', { name: 'Grant access' }));
     expect(grant.signIn()).toMatchObject({
       path: '/api/auth/eve/login',
-      extras: 'assets,wallet,structures,jumps,fatigue',
+      extras: 'assets,wallet,structures,jumps,fatigue,notifications',
     });
     expect(grant.signIn()!.returnTo).toMatch(/^\/jump/);
     // Nothing from ESI: the remembered levels stay, and the card says they are assumed.
@@ -720,7 +720,7 @@ describe('JumpPage', () => {
     expect(others).toEqual([]);
     const grant = catchGrant();
     await user.click(fatigue!);
-    expect(grant.signIn()).toMatchObject({ extras: 'assets,wallet,structures,jumps,fatigue' });
+    expect(grant.signIn()).toMatchObject({ extras: 'assets,wallet,structures,jumps,fatigue,notifications' });
   });
 
   it('keeps levels picked by hand without warning that they are assumed', async () => {

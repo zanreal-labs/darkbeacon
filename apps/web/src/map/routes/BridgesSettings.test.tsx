@@ -83,7 +83,7 @@ describe('finding jump bridges in the map settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
     expect(grant.signIn()).toMatchObject({
       path: '/api/auth/eve/login',
-      extras: 'assets,wallet,structures,jumps,fatigue',
+      extras: 'assets,wallet,structures,jumps,fatigue,notifications',
     });
     expect(grant.chain()).toMatchObject({ left: [], of: 1 });
   });

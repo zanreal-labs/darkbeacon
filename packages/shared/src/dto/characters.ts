@@ -4,9 +4,16 @@ import { EveId, Id, Timestamp } from './common.js';
 /**
  * Scopes a character grants only when its owner opts in: assets (ship fit mass), wallet,
  * structures (the structures it may use, to find jump bridges) and jumps (its skills and jump
- * fatigue, for the jump planner).
+ * fatigue, for the jump planner) and notifications (its corporation's structures attacked).
  */
-export const OptionalEveScope = z.enum(['assets', 'wallet', 'structures', 'jumps', 'fatigue']);
+export const OptionalEveScope = z.enum([
+  'assets',
+  'wallet',
+  'structures',
+  'jumps',
+  'fatigue',
+  'notifications',
+]);
 export type OptionalEveScope = z.infer<typeof OptionalEveScope>;
 
 /** What each ESI scope Darkbeacon asks for is used for, in words people recognise. */
@@ -27,6 +34,7 @@ export const EVE_SCOPE_LABELS: Readonly<Record<string, string>> = {
     'Structures: public citadels and the ones you may use (Keepstars, Fortizars, jump bridges)',
   'esi-skills.read_skills.v1': 'Skills (jump planner)',
   'esi-characters.read_fatigue.v1': 'Jump fatigue (jump planner)',
+  'esi-characters.read_notifications.v1': 'Notifications (structures under attack)',
 };
 
 /** A readable name for an ESI scope (the scope itself when it is not one Darkbeacon knows). */
@@ -257,5 +265,13 @@ export const EVE_ACCESS_FEATURES: readonly EveAccessFeature[] = [
     description: 'Its jump fatigue in the jump planner.',
     scopes: ['esi-characters.read_fatigue.v1'],
     extra: 'fatigue',
+  },
+  {
+    id: 'notifications',
+    title: 'Structure attacks',
+    description:
+      "Its corporation's structures under attack, out of shields or armor, on the maps within minutes.",
+    scopes: ['esi-characters.read_notifications.v1'],
+    extra: 'notifications',
   },
 ];

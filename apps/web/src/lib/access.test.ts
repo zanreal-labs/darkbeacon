@@ -41,14 +41,21 @@ describe('character access', () => {
 
   it('counts the features still locked: optional ones not granted and required ones linked before', () => {
     const ids = (c: Parameters<typeof lockedFeatures>[0]) => lockedFeatures(c).map((f) => f.id);
-    expect(ids(character())).toEqual(['wallet', 'assets', 'structures', 'jumps', 'fatigue']);
-    expect(ids(character({ extras: ['structures', 'jumps'] }))).toEqual(['wallet', 'assets', 'fatigue']);
-    expect(ids(character({ extras: ['wallet', 'assets', 'structures', 'jumps', 'fatigue'] }))).toEqual([]);
+    expect(ids(character())).toEqual(['wallet', 'assets', 'structures', 'jumps', 'fatigue', 'notifications']);
+    expect(ids(character({ extras: ['structures', 'jumps'] }))).toEqual([
+      'wallet',
+      'assets',
+      'fatigue',
+      'notifications',
+    ]);
+    expect(
+      ids(character({ extras: ['wallet', 'assets', 'structures', 'jumps', 'fatigue', 'notifications'] })),
+    ).toEqual([]);
     // Linked before standings were asked for: they are locked too, and the page grants them.
     expect(
       ids(
         character({
-          extras: ['wallet', 'assets', 'structures', 'jumps', 'fatigue'],
+          extras: ['wallet', 'assets', 'structures', 'jumps', 'fatigue', 'notifications'],
           missingScopes: ['esi-alliances.read_contacts.v1'],
         }),
       ),

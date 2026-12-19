@@ -11,7 +11,14 @@ describe('Grant access', () => {
     expect(new URL(href, 'http://localhost').pathname).toBe('/api/auth/eve/login');
     expect(params.get('returnTo')).toBe('/m/home');
     expect(params.get('extras')?.split(',')).toEqual([...ALL_EXTRAS]);
-    expect([...ALL_EXTRAS].sort()).toEqual(['assets', 'fatigue', 'jumps', 'structures', 'wallet']);
+    expect([...ALL_EXTRAS].sort()).toEqual([
+      'assets',
+      'fatigue',
+      'jumps',
+      'notifications',
+      'structures',
+      'wallet',
+    ]);
     // One character: nothing left after it.
     expect(chain).toEqual({ left: [], of: 1, returnTo: '/m/home' });
     expect(nextInChain(chain)).toBeNull();

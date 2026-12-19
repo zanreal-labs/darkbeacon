@@ -31,6 +31,8 @@ import {
   RouteWatches,
   sameStructure,
   StructureAlerts,
+  StructureAttacks,
+  STRUCTURE_ATTACKS_CHECK_MS,
   StructureStatusBook,
   StructureSystems,
   STRUCTURE_STATUS_CHECK_MS,
@@ -81,6 +83,10 @@ import {
   StaticStationCatalog,
 } from '../../adapters/routing/external-adapters.js';
 import { EsiCorporationStructureReader } from '../../adapters/routing/esi-corporation-structures.js';
+import {
+  EsiCharacterNotificationReader,
+  KyselyToldAttacks,
+} from '../../adapters/routing/esi-character-notifications.js';
 import {
   KyselyCorporationStructureRepository,
   KyselyStructureAlertState,
@@ -184,6 +190,7 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
     @Inject(StructureScan) private readonly structureScan: StructureScan,
     @Inject(StructureStatusBook) private readonly structureStatus: StructureStatusBook,
     @Inject(StructureAlerts) private readonly structureAlerts: StructureAlerts,
+    @Inject(StructureAttacks) private readonly structureAttacks: StructureAttacks,
     @Inject(RealtimeRegistry) private readonly registry: RealtimeRegistry,
     @Inject(EventConsumers) private readonly consumers: EventConsumers,
     @Inject(EVENT_BUS) private readonly bus: EventBus,
@@ -385,6 +392,25 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
       }
     };
     setTimeout(() => void readStructureStatus(), 60_000).unref();
+    // Attacks on our corporations' structures, from the in-game notifications of their characters.
+    let readingAttacks = false;
+    const readStructureAttacks = async () => {
+      if (!this.leadership.isLeader() || readingAttacks) return;
+      readingAttacks = true;
+      try {
+        const done = await this.structureAttacks.run();
+        if (done.sent > 0 || done.failed > 0)
+          this.logger.log(
+            `structure attacks: ${done.sent} notifications sent from ${done.read} characters` +
+              (done.failed ? `, EVE did not answer for ${done.failed}` : ''),
+          );
+      } catch (error) {
+        this.logger.warn(`structure attacks: ${error instanceof Error ? error.message : String(error)}`);
+      } finally {
+        readingAttacks = false;
+      }
+    };
+    setTimeout(() => void readStructureAttacks(), 75_000).unref();
     const lookAtAllWatches = async () => {
       if (!this.leadership.isLeader()) return;
       try {
@@ -400,6 +426,7 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
       setInterval(() => void readPublicStructures(), PUBLIC_STRUCTURES_CHECK_MS).unref(),
       setInterval(() => void scanStructures(), STRUCTURE_SCAN_CHECK_MS).unref(),
       setInterval(() => void readStructureStatus(), STRUCTURE_STATUS_CHECK_MS).unref(),
+      setInterval(() => void readStructureAttacks(), STRUCTURE_ATTACKS_CHECK_MS).unref(),
     );
   }
 
@@ -727,6 +754,75 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
         });
       },
       inject: [Database, UNIVERSE_CATALOG, Inbox, CLOCK],
+    },
+    {
+      provide: StructureAttacks,
+      useFactory: (
+        config: AppConfig,
+        characters: CharacterService,
+        pilots: PilotDirectory,
+        database: Database,
+        universe: RoutingUniverse,
+        inbox: Inbox,
+        clock: Clock,
+        fetchFn: typeof fetch,
+      ) => {
+        const systemName = (id: number) => universe.getSystem(id)?.name ?? null;
+        const notes = database.db<{
+          map_structures: { map_id: string; solar_system_id: number; name: string; owner: string | null };
+        }>();
+        const structures = new KyselyCorporationStructureRepository(database);
+        return new StructureAttacks({
+          characters,
+          reader: new EsiCharacterNotificationReader({
+            userAgent: userAgent(config),
+            scopes: (id) => characters.scopes(id),
+            accessToken: (id) => characters.accessToken(id),
+            fetch: fetchFn,
+            baseUrl: config.esiBaseUrl,
+          }),
+          told: new KyselyToldAttacks(database),
+          structure: async (structureId, solarSystemId) =>
+            (await structures.inSystems([solarSystemId])).find((s) => s.structureId === structureId) ?? null,
+          // By name and owner when its corporation was read, else every structure noted in the
+          // system that the character's corporation owns.
+          notedOn: async ({ solarSystemId, read, characterId }) => {
+            const rows = await notes
+              .selectFrom('map_structures')
+              .select(['map_id', 'name', 'owner'])
+              .where('solar_system_id', '=', solarSystemId)
+              .execute();
+            const corporationId = read
+              ? null
+              : ((await pilots.affiliation(characterId).catch(() => null))?.corporationId ?? null);
+            return [
+              ...new Set(
+                rows
+                  .filter((r) => {
+                    const owner = json.decode<{ id: number | null }>(r.owner);
+                    return read
+                      ? sameStructure({ name: r.name, owner }, read, systemName(solarSystemId) ?? '')
+                      : corporationId !== null && owner?.id === corporationId;
+                  })
+                  .map((r) => r.map_id),
+              ),
+            ];
+          },
+          systemName,
+          raise: (notice) => inbox.raise(notice),
+          clock,
+        });
+      },
+      inject: [
+        APP_CONFIG,
+        CharacterService,
+        PILOT_DIRECTORY,
+        Database,
+        UNIVERSE_CATALOG,
+        Inbox,
+        CLOCK,
+        HTTP_FETCH,
+      ],
     },
     {
       provide: KnownStructures,

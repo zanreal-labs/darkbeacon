@@ -11,5 +11,6 @@ export * from './structure-systems.js';
 export * from './structure-scan.js';
 export * from './structure-status.js';
 export * from './structure-alerts.js';
+export * from './structure-attacks.js';
 export * from './structure-viewer.js';
 export * from './watches.js';

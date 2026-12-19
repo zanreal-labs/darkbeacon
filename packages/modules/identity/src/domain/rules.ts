@@ -66,6 +66,12 @@ export const SKILLS_SCOPE = 'esi-skills.read_skills.v1';
 export const FATIGUE_SCOPE = 'esi-characters.read_fatigue.v1';
 
 /**
+ * A character's in-game notifications (`GET /characters/{id}/notifications`): its corporation's
+ * structures under attack, shields and armor lost, destroyed, told on the maps within minutes.
+ */
+export const NOTIFICATIONS_SCOPE = 'esi-characters.read_notifications.v1';
+
+/**
  * Scopes a character only grants when its owner opts in (linking again with `extras`), each
  * extra one or more: the assets to weigh the ship actually flown, the wallet balance on the
  * characters page, the structures it may use, to find the jump bridges it can take, and its
@@ -79,10 +85,11 @@ export const OPTIONAL_EVE_SCOPES = {
   structures: [UNIVERSE_STRUCTURES_SCOPE],
   jumps: [SKILLS_SCOPE],
   fatigue: [FATIGUE_SCOPE],
+  notifications: [NOTIFICATIONS_SCOPE],
 } as const satisfies Record<string, readonly string[]>;
 export type OptionalEveScope = keyof typeof OPTIONAL_EVE_SCOPES;
 
-/** The extras named in a `?extras=assets,wallet,structures,jumps,fatigue` value; unknown ones are ignored. */
+/** The extras named in a `?extras=assets,wallet,structures,jumps,fatigue,notifications` value; unknown ones are ignored. */
 export function parseExtras(value: unknown): OptionalEveScope[] {
   if (typeof value !== 'string') return [];
   const names = value.split(',').map((v) => v.trim());

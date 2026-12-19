@@ -131,8 +131,8 @@ describe('the avatar menu', () => {
     me = withMain({ extras: ['wallet', 'structures'], missingScopes: [] });
     await openCharacters();
     const item = await screen.findByRole('menuitem', { name: /Unlock more features/ });
-    // Assets, jumps and fatigue: the main's, not the alt's five.
-    expect(item.textContent).toBe('Unlock more features3');
+    // Assets, jumps, fatigue and notifications: the main's, not the alt's six.
+    expect(item.textContent).toBe('Unlock more features4');
     fireEvent.click(item);
     await waitFor(() =>
       expect(`${window.location.pathname}${window.location.search}`).toBe(
@@ -142,7 +142,10 @@ describe('the avatar menu', () => {
   });
 
   it('shows nothing to unlock when everything is granted', async () => {
-    me = withMain({ extras: ['wallet', 'assets', 'structures', 'jumps', 'fatigue'], missingScopes: [] });
+    me = withMain({
+      extras: ['wallet', 'assets', 'structures', 'jumps', 'fatigue', 'notifications'],
+      missingScopes: [],
+    });
     await openCharacters();
     // EVE sign-in is known to be on: the submenu offers linking another character.
     await screen.findByRole('menuitem', { name: 'Link character' });
