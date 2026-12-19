@@ -2,8 +2,8 @@
 
 import { Clock, Fuel, PlugZap, ShieldAlert, ShieldOff, Unplug } from 'lucide-react';
 import {
-  FUEL_CRITICAL_MS,
   FUEL_LOW_MS,
+  FUEL_RESERVE_MS,
   structureTrouble,
   type KnownStructureDto,
   type StructureDto,
@@ -55,14 +55,16 @@ export const TROUBLE_TEXT: Record<StructureTrouble, string> = {
   vulnerable: 'Vulnerable',
   unanchoring: 'Unanchoring',
   'low-power': 'Low power: no fuel',
-  'fuel-critical': 'Fuel for under 2 days',
-  'fuel-low': 'Fuel for under a week',
+  'fuel-critical': 'Fuel for under a day',
+  'fuel-low': 'Fuel for under 7 days',
+  'fuel-reserve': 'Fuel reserve: under 14 days',
+  'fuel-watch': 'Fuel for under 30 days',
 };
 
 /** How bad a trouble is: `danger` needs someone now, `warning` soon. */
 export function troubleTone(trouble: StructureTrouble | null): 'danger' | 'warning' | undefined {
-  if (trouble === null) return undefined;
-  return trouble === 'fuel-low' || trouble === 'unanchoring' ? 'warning' : 'danger';
+  if (trouble === null || trouble === 'fuel-watch') return undefined;
+  return trouble === 'fuel-reserve' || trouble === 'unanchoring' ? 'warning' : 'danger';
 }
 
 /**
@@ -82,9 +84,9 @@ export function StructureStatusLine({
   const fuelTone =
     fuelLeft === null || fuelLeft <= 0
       ? 'danger'
-      : fuelLeft < FUEL_CRITICAL_MS
+      : fuelLeft < FUEL_LOW_MS
         ? 'danger'
-        : fuelLeft < FUEL_LOW_MS
+        : fuelLeft < FUEL_RESERVE_MS
           ? 'warning'
           : undefined;
   const state = STATE_LABEL[status.state];
@@ -155,8 +157,10 @@ export function worstTrouble(statuses: readonly StructureStatusDto[], now: numbe
     'vulnerable',
     'low-power',
     'fuel-critical',
-    'unanchoring',
     'fuel-low',
+    'unanchoring',
+    'fuel-reserve',
+    'fuel-watch',
   ];
   let worst: StructureTrouble | null = null;
   for (const s of statuses) {

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { ManualClock } from '@darkbeacon/core';
-import { FUEL_CRITICAL_MS, FUEL_LOW_MS, structureTrouble, type StructureStatusDto } from '@darkbeacon/shared';
+import {
+  FUEL_CRITICAL_MS,
+  FUEL_LOW_MS,
+  FUEL_RESERVE_MS,
+  FUEL_WATCH_MS,
+  structureTrouble,
+  type StructureStatusDto,
+} from '@darkbeacon/shared';
 import { EsiStructuresError } from '../domain/bridges.js';
 import {
   CORPORATION_STRUCTURES_READ_SCOPE,
@@ -185,6 +192,8 @@ describe('what is wrong with a structure', () => {
     expect(structureTrouble(status({ fuelExpires: NOW - 1 }), NOW)).toBe('low-power');
     expect(structureTrouble(status({ fuelExpires: NOW + FUEL_CRITICAL_MS - 1 }), NOW)).toBe('fuel-critical');
     expect(structureTrouble(status({ fuelExpires: NOW + FUEL_LOW_MS - 1 }), NOW)).toBe('fuel-low');
-    expect(structureTrouble(status({ fuelExpires: NOW + FUEL_LOW_MS }), NOW)).toBeNull();
+    expect(structureTrouble(status({ fuelExpires: NOW + FUEL_RESERVE_MS - 1 }), NOW)).toBe('fuel-reserve');
+    expect(structureTrouble(status({ fuelExpires: NOW + FUEL_WATCH_MS - 1 }), NOW)).toBe('fuel-watch');
+    expect(structureTrouble(status({ fuelExpires: NOW + FUEL_WATCH_MS }), NOW)).toBeNull();
   });
 });

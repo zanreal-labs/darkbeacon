@@ -3,6 +3,7 @@ import type {
   CorporationStructure,
   CorporationStructureRepository,
   StructureAlertState,
+  ToldState,
 } from '@darkbeacon/routing';
 import type { StructureStatusDto } from '@darkbeacon/shared';
 
@@ -18,7 +19,12 @@ interface CorporationStructureTables {
     read_at: number;
   };
   routing_corporation_structure_reads: { corporation_id: number; read_at: number };
-  routing_structure_alerts: { structure_id: number; trouble: string | null; at: number };
+  routing_structure_alerts: {
+    structure_id: number;
+    trouble: string | null;
+    fuel_expires: number | null;
+    at: number;
+  };
 }
 
 /** Rows per insert: well under SQLite's bound-parameter limit. */
@@ -144,19 +150,25 @@ export class KyselyStructureAlertState implements StructureAlertState {
     return this.database.db<CorporationStructureTables>();
   }
 
-  async all(): Promise<Map<number, string | null>> {
+  async all(): Promise<Map<number, ToldState>> {
     const rows = await this.db
       .selectFrom('routing_structure_alerts')
-      .select(['structure_id', 'trouble'])
+      .select(['structure_id', 'trouble', 'fuel_expires'])
       .execute();
-    return new Map(rows.map((r) => [Number(r.structure_id), r.trouble]));
+    return new Map(
+      rows.map((r) => [
+        Number(r.structure_id),
+        { key: r.trouble, fuelExpires: r.fuel_expires === null ? null : Number(r.fuel_expires) },
+      ]),
+    );
   }
 
-  async set(structureId: number, key: string | null, at: number): Promise<void> {
+  async set(structureId: number, state: ToldState, at: number): Promise<void> {
+    const row = { trouble: state.key, fuel_expires: state.fuelExpires, at };
     await this.db
       .insertInto('routing_structure_alerts')
-      .values({ structure_id: structureId, trouble: key, at })
-      .onConflict((oc) => oc.column('structure_id').doUpdateSet({ trouble: key, at }))
+      .values({ structure_id: structureId, ...row })
+      .onConflict((oc) => oc.column('structure_id').doUpdateSet(row))
       .execute();
   }
 
