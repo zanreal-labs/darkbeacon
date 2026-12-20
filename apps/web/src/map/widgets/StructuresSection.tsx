@@ -32,6 +32,7 @@ import {
 import { WidgetWindow } from './WidgetWindow';
 import { ownerOf, StructureEditor, type StructureDraft } from './StructureEditor';
 import { replacedByEve, StructureStatusLine } from './StructureStatus';
+import { StructureFuelSheet } from './StructureFuelSheet';
 import { useSystemList } from './useSystemList';
 import { useStandings } from '../../lib/intel';
 import { NodeHint } from '../NodeIntel';
@@ -448,56 +449,85 @@ function KnownStructures({
 }) {
   const standings = useStandings();
   const now = useNow();
+  const [opened, setOpened] = useState<number | null>(null);
+  const sheet = structures.find((s) => s.id === opened && s.status);
+  const open = (s: KnownStructureDto) => s.status && setOpened(s.id);
   return (
-    <table className={`${styles.table} ${own.structureTable} ${own.knownTable}`}>
-      <thead>
-        <tr>
-          <th scope="col">In EVE</th>
-          <th scope="col" className={own.ownerHead}>
-            Owner
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {structures.map((s) => (
-          <tr key={s.id} data-source={s.source}>
-            <td>
-              <NodeHint text={[s.typeName, s.name, sourceLabel(s)].filter(Boolean).join('\n')}>
-                <span className={own.structureName}>
-                  {s.typeId ? (
+    <>
+      {sheet?.status && (
+        <StructureFuelSheet
+          structure={{ ...sheet, status: sheet.status }}
+          title={structureLabel(sheet, systemName)}
+          open
+          onOpenChange={(o) => !o && setOpened(null)}
+        />
+      )}
+      <table className={`${styles.table} ${own.structureTable} ${own.knownTable}`}>
+        <thead>
+          <tr>
+            <th scope="col">In EVE</th>
+            <th scope="col" className={own.ownerHead}>
+              Owner
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {structures.map((s) => (
+            <tr
+              key={s.id}
+              data-source={s.source}
+              {...(s.status
+                ? {
+                    'data-opens': true,
+                    tabIndex: 0,
+                    'aria-label': `${structureLabel(s, systemName)}: fuel and details`,
+                    onClick: () => open(s),
+                    onKeyDown: (e: KeyboardEvent) => {
+                      if (e.key !== 'Enter' && e.key !== ' ') return;
+                      e.preventDefault();
+                      open(s);
+                    },
+                  }
+                : {})}
+            >
+              <td>
+                <NodeHint text={[s.typeName, s.name, sourceLabel(s)].filter(Boolean).join('\n')}>
+                  <span className={own.structureName}>
+                    {s.typeId ? (
+                      <Avatar
+                        src={`https://images.evetech.net/types/${s.typeId}/icon?size=32`}
+                        name={s.typeName ?? s.name}
+                        size={18}
+                        shape="rounded"
+                      />
+                    ) : (
+                      <Building2 aria-hidden className={own.stationIcon} />
+                    )}
+                    {structureKindText(s) && <b className={own.structureKind}>{structureKindText(s)}</b>}
+                    <span className={styles.ellipsis}>{structureLabel(s, systemName)}</span>
+                  </span>
+                </NodeHint>
+                {s.status && <StructureStatusLine status={s.status} now={now} />}
+              </td>
+              <td className={own.ownerCell}>
+                {s.owner ? (
+                  <span className={own.owner}>
                     <Avatar
-                      src={`https://images.evetech.net/types/${s.typeId}/icon?size=32`}
-                      name={s.typeName ?? s.name}
-                      size={18}
+                      src={corporationLogoUrl(s.owner.id, 32)}
+                      name={s.owner.name ?? ''}
+                      size={16}
                       shape="rounded"
                     />
-                  ) : (
-                    <Building2 aria-hidden className={own.stationIcon} />
-                  )}
-                  {structureKindText(s) && <b className={own.structureKind}>{structureKindText(s)}</b>}
-                  <span className={styles.ellipsis}>{structureLabel(s, systemName)}</span>
-                </span>
-              </NodeHint>
-              {s.status && <StructureStatusLine status={s.status} now={now} />}
-            </td>
-            <td className={own.ownerCell}>
-              {s.owner ? (
-                <span className={own.owner}>
-                  <Avatar
-                    src={corporationLogoUrl(s.owner.id, 32)}
-                    name={s.owner.name ?? ''}
-                    size={16}
-                    shape="rounded"
-                  />
-                  <OwnerTag owner={s.owner} standings={standings} className={styles.ellipsis} />
-                </span>
-              ) : (
-                <span className="subtle">NPC</span>
-              )}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+                    <OwnerTag owner={s.owner} standings={standings} className={styles.ellipsis} />
+                  </span>
+                ) : (
+                  <span className="subtle">NPC</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   );
 }

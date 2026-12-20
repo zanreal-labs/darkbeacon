@@ -1,5 +1,10 @@
 import type { Clock } from '@darkbeacon/core';
-import { structureTrouble, type StructureStatusDto, type StructureTrouble } from '@darkbeacon/shared';
+import {
+  fuelPerHour,
+  structureTrouble,
+  type StructureStatusDto,
+  type StructureTrouble,
+} from '@darkbeacon/shared';
 import type { CorporationStructure } from './structure-status.js';
 
 /** How a structure stood at the last check: what the bell said (null: fine), and its fuel. */
@@ -26,9 +31,32 @@ export interface StructureNotice {
   body: string;
   url: null;
   author: null;
-  /** The parts, for a message to word on its own (Discord names the system as the map does). */
-  data: { solarSystemId: number; structure: string; trouble: string; detail: string };
+  /**
+   * The parts, for a message to word on its own (Discord names the system as the map does): the
+   * first structure's at the top (older messages read only these), and every structure of this
+   * check in `structures`, one section each.
+   */
+  data: StructureNoticePart & { structures: StructureNoticePart[] };
 }
+
+/** One structure of a notice. */
+export type StructureNoticePart = {
+  solarSystemId: number;
+  structure: string;
+  trouble: string;
+  detail: string;
+  /** The structure's type (Athanor, Astrahus), for its picture; null when ESI left it out. */
+  typeId: number | null;
+  /** Fuel blocks it burns an hour with its online services; null when unknown. */
+  perHour: number | null;
+  /** When what `lead` says happens (fuel runs out, a timer ends), for a live time; null: none. */
+  at: number | null;
+  /** "Fuel runs out", "Armor timer ends", "Unanchors": what happens `at`. */
+  lead: string | null;
+  /** When fuel ran out before a refuel (or before it was taken). */
+  was: number | null;
+  severity: 'info' | 'warning' | 'danger';
+};
 
 export interface StructureAlertsDeps {
   /** Every structure read from EVE, with its status. */
@@ -39,6 +67,11 @@ export interface StructureAlertsDeps {
     structures: readonly CorporationStructure[],
   ): Promise<Array<{ structureId: number; mapId: string }>>;
   systemName(solarSystemId: number): string | null;
+  /**
+   * How this map writes these systems (`pingPlace`: "Whatever Bay (Home)", "J120412 (WH1 > WH2)"),
+   * the same as everywhere in the app; one left out is written by its EVE name.
+   */
+  placeNames?(mapId: string, solarSystemIds: readonly number[]): Promise<ReadonlyMap<number, string>>;
   raise(notice: StructureNotice): Promise<unknown>;
   clock: Clock;
 }
@@ -71,6 +104,9 @@ const SEVERITY: Partial<Record<News, StructureNotice['severity']>> = {
   'fuel-shorter': 'warning',
   unanchoring: 'warning',
 };
+
+/** Loudest first: a notice is as loud as its loudest structure. */
+const LOUDNESS: ReadonlyArray<StructureNotice['severity']> = ['danger', 'warning', 'info'];
 
 const STATE_TEXT: Partial<Record<StructureStatusDto['state'], string>> = {
   armor_reinforce: 'Armor timer',
@@ -126,7 +162,7 @@ const eveTime = (at: number) => `${new Date(at).toISOString().slice(0, 16).repla
 export class StructureAlerts {
   constructor(private readonly deps: StructureAlertsDeps) {}
 
-  /** Compares now with what was last told; how many notifications went out. */
+  /** Compares now with what was last told; how many notifications (one a map) went out. */
   async check(): Promise<number> {
     const now = this.deps.clock.now();
     const [structures, told] = await Promise.all([this.deps.structures.all(), this.deps.state.all()]);
@@ -160,33 +196,46 @@ export class StructureAlerts {
     if (news.length === 0) return 0;
 
     const maps = await this.deps.notedOn(news.map((n) => n.structure));
-    let sent = 0;
+    // One notice a map for everything of this check, a section for each structure.
+    const byMap = new Map<string, Array<{ part: StructureNoticePart; system: string; body: string }>>();
     for (const { structure, trouble, fuelBefore } of news) {
       const detail = this.detail(structure, trouble, fuelBefore);
       const system = this.deps.systemName(structure.solarSystemId) ?? `System ${structure.solarSystemId}`;
-      const body = `${system}: ${detail}`;
-      const title = `${this.label(structure)}: ${TITLE[trouble]}`;
-      const data = {
+      const part: StructureNoticePart = {
         solarSystemId: structure.solarSystemId,
         structure: this.label(structure),
         trouble: TITLE[trouble],
         detail: detail.charAt(0).toUpperCase() + detail.slice(1),
+        typeId: structure.typeId,
+        perHour: fuelPerHour(structure.typeId, structure.status.services),
+        ...this.when(structure, trouble, fuelBefore),
+        severity: SEVERITY[trouble] ?? 'danger',
       };
-      for (const { mapId } of maps.filter((m) => m.structureId === structure.structureId)) {
-        await this.deps.raise({
-          mapId,
-          kind: 'structure',
-          severity: SEVERITY[trouble] ?? 'danger',
-          title,
-          body,
-          url: null,
-          author: null,
-          data,
-        });
-        sent++;
-      }
+      const body = `${part.structure}: ${detail}`;
+      for (const { mapId } of maps.filter((m) => m.structureId === structure.structureId))
+        byMap.set(mapId, [...(byMap.get(mapId) ?? []), { part, system, body }]);
     }
-    return sent;
+    for (const [mapId, list] of byMap) {
+      const parts = list.map((l) => l.part);
+      // Where they are as the title; what happened to each, a section (line) of its own.
+      const ids = [...new Set(parts.map((p) => p.solarSystemId))];
+      const places =
+        (await this.deps.placeNames?.(mapId, ids).catch(() => null)) ?? new Map<number, string>();
+      const where = ids
+        .map((id) => places.get(id) ?? list.find((l) => l.part.solarSystemId === id)!.system)
+        .join(', ');
+      await this.deps.raise({
+        mapId,
+        kind: 'structure',
+        severity: LOUDNESS.find((level) => parts.some((p) => p.severity === level)) ?? 'danger',
+        title: `Structures in ${where}`,
+        body: list.map((l) => l.body).join('\n'),
+        url: null,
+        author: null,
+        data: { ...parts[0]!, structures: parts },
+      });
+    }
+    return byMap.size;
   }
 
   /** The structure's name without EVE's "<System> - " prefix. */
@@ -196,15 +245,35 @@ export class StructureAlerts {
     return prefix && s.name.startsWith(prefix) ? s.name.slice(prefix.length) : s.name;
   }
 
-  /** What and when: "fuel runs out 2026-12-11 03:40 ET", "Armor timer, ends ...". */
+  /** The moment the notice is about, for a message that shows times live (Discord). */
+  private when(
+    s: CorporationStructure,
+    trouble: News,
+    fuelBefore: number | null,
+  ): { at: number | null; lead: string | null; was: number | null } {
+    const status = s.status;
+    if (trouble === 'reinforced' || trouble === 'vulnerable')
+      return {
+        at: status.stateTimerEnd,
+        lead: `${STATE_TEXT[status.state] ?? 'Timer'} ends`,
+        was: null,
+      };
+    if (trouble === 'unanchoring') return { at: status.unanchorsAt, lead: 'Unanchors', was: null };
+    if (trouble === 'low-power' || status.fuelExpires === null) return { at: null, lead: null, was: null };
+    const moved = trouble === 'refuelled' || trouble === 'fuel-shorter';
+    return { at: status.fuelExpires, lead: 'Fuel runs out', was: moved ? fuelBefore : null };
+  }
+
+  /** What, for the bell: "fuel for 29 days 16 h (was 14 days 2 h)", "Armor timer, ends ...". */
   private detail(s: CorporationStructure, trouble: News, fuelBefore: number | null): string {
     const status = s.status;
     const fuel = status.fuelExpires;
+    const now = this.deps.clock.now();
     if (fuel !== null && trouble !== 'low-power' && (trouble.startsWith('fuel') || trouble === 'refuelled'))
       return (
-        `fuel for ${lasts(fuel - this.deps.clock.now())}, runs out ${eveTime(fuel)}` +
+        `fuel for ${lasts(fuel - now)}` +
         ((trouble === 'refuelled' || trouble === 'fuel-shorter') && fuelBefore !== null
-          ? ` (was ${eveTime(fuelBefore)})`
+          ? ` (was ${lasts(fuelBefore - now)})`
           : '')
       );
     return trouble === 'reinforced' || trouble === 'vulnerable'

@@ -49,6 +49,11 @@ export const StructureStatusDto = z.object({
   unanchorsAt: z.number().nullable(),
   /** When this was read from EVE. */
   readAt: z.number(),
+  /**
+   * When the fuel ran out at each read where that moved (a refuel, a service on or off), oldest
+   * first, for the last 90 days: the fuel's burndown.
+   */
+  fuelHistory: z.array(z.object({ at: z.number(), fuelExpires: z.number().nullable() })).optional(),
 });
 export type StructureStatusDto = z.infer<typeof StructureStatusDto>;
 

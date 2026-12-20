@@ -146,6 +146,39 @@ describe('the notifications bell', () => {
     await screen.findByRole('button', { name: 'Notifications' });
   });
 
+  it('shows each structure of a structure notice as a section of its own', async () => {
+    const user = userEvent.setup();
+    const part = (structure: string, typeId: number, days: number) => ({
+      solarSystemId: 31001269,
+      structure,
+      trouble: 'Refuelled',
+      detail: 'Fuel for 50 days',
+      typeId,
+      perHour: 12,
+      at: Date.now() + days * 86_400_000 + 60_000,
+      lead: 'Fuel runs out',
+      was: null,
+      severity: 'info',
+    });
+    const fab = part('Whatever Fab', 35835, 50);
+    inbox = {
+      notifications: [
+        notice({
+          title: 'Whatever Fab, Whatever Bay: Refuelled',
+          body: 'Whatever Fab, J164751: fuel for 50 days\nWhatever Bay, J164751: fuel for 76 days',
+          data: { ...fab, structures: [fab, part('Whatever Bay', 35832, 76)] },
+        }),
+      ],
+      unread: 1,
+    };
+    open('/');
+    await user.click(await screen.findByRole('button', { name: 'Notifications, 1 new' }));
+    expect(screen.getByText('Whatever Fab')).toBeTruthy();
+    expect(screen.getByText('Whatever Bay')).toBeTruthy();
+    expect(screen.getByText('Refuelled, fuel runs out in 50d 0h')).toBeTruthy();
+    expect(screen.getByText('Refuelled, fuel runs out in 76d 0h')).toBeTruthy();
+  });
+
   it('says so when there is nothing, and offers no alert off a map', async () => {
     const user = userEvent.setup();
     open('/');

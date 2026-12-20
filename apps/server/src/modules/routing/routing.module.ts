@@ -55,7 +55,8 @@ import {
   type StationCatalog,
   type WaypointGateway,
 } from '@darkbeacon/routing';
-import { isEventOfType, LOCAL_INSTANCE, type RouteMode } from '@darkbeacon/shared';
+import { isEventOfType, LOCAL_INSTANCE, pingPlace, type PlaceMap, type RouteMode } from '@darkbeacon/shared';
+import { PluginPortProviders } from '../../plugins/plugin-host.js';
 import {
   EsiPilotDirectory,
   HttpWaypointGateway,
@@ -687,7 +688,13 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
     },
     {
       provide: StructureAlerts,
-      useFactory: (database: Database, universe: RoutingUniverse, inbox: Inbox, clock: Clock) => {
+      useFactory: (
+        database: Database,
+        universe: RoutingUniverse,
+        inbox: Inbox,
+        clock: Clock,
+        ports: PluginPortProviders,
+      ) => {
         const systemName = (id: number) => universe.getSystem(id)?.name ?? null;
         const notes = database.db<{
           map_structures: { map_id: string; solar_system_id: number; name: string; owner: string | null };
@@ -698,6 +705,18 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
           systemName,
           clock,
           raise: (notice) => inbox.raise(notice),
+          // The map's own names for its systems, as the app and Discord write them.
+          placeNames: async (mapId, ids) => {
+            const snapshot = await ports.mapSnapshot?.(mapId);
+            if (!snapshot?.systems) return new Map();
+            const map: PlaceMap = {
+              systems: snapshot.systems,
+              connections: snapshot.connections ?? [],
+              systemLabels: snapshot.map?.systemLabels ?? [],
+              nameOf: (id) => systemName(id) ?? undefined,
+            };
+            return new Map(ids.map((id) => [id, pingPlace(id, map)]));
+          },
           notedOn: async (structures) => {
             const systems = [...new Set(structures.map((s) => s.solarSystemId))];
             if (systems.length === 0) return [];
@@ -726,7 +745,7 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
           },
         });
       },
-      inject: [Database, UNIVERSE_CATALOG, Inbox, CLOCK],
+      inject: [Database, UNIVERSE_CATALOG, Inbox, CLOCK, PluginPortProviders],
     },
     {
       provide: KnownStructures,

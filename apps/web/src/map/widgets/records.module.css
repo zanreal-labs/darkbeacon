@@ -239,3 +239,17 @@
   color: var(--dbk-color-text-muted);
   font-size: var(--dbk-font-size-small);
 }
+
+/* A structure read from EVE opens its fuel and details. */
+.knownTable tr[data-opens] {
+  cursor: pointer;
+}
+
+.knownTable tr[data-opens]:hover {
+  background: var(--dbk-color-surface-hover);
+}
+
+.knownTable tr[data-opens]:focus-visible {
+  outline: 2px solid var(--dbk-color-focus);
+  outline-offset: -2px;
+}

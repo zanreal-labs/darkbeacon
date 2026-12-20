@@ -45,6 +45,7 @@ function setup() {
   const state = new MemoryState();
   let structures: CorporationStructure[] = [];
   const raised: StructureNotice[] = [];
+  const places = new Map<number, string>();
   const alerts = new StructureAlerts({
     structures: { all: async () => structures },
     state,
@@ -57,9 +58,13 @@ function setup() {
               { structureId: 1, mapId: 'home' },
               { structureId: 1, mapId: 'ally' },
             ]
-          : [],
+          : s.structureId === 2
+            ? [{ structureId: 2, mapId: 'home' }]
+            : [],
       ),
     raise: async (n) => raised.push(n),
+    placeNames: async (_mapId, ids) =>
+      new Map(ids.flatMap((id) => (places.has(id) ? [[id, places.get(id)!]] : []))),
   });
   const fab = (status: StructureStatusDto, id = 1): CorporationStructure => ({
     structureId: id,
@@ -74,10 +79,14 @@ function setup() {
     state,
     clock,
     raised,
+    places,
     set: (list: CorporationStructure[]) => (structures = list),
     fab,
   };
 }
+
+/** What a notice says of its (first) structure: "Whatever Fab: Refuelled". */
+const said = (n: StructureNotice) => `${n.data.structure}: ${n.data.trouble}`;
 
 describe('structure alerts', () => {
   it('learns how things stand first, then tells each map a structure is noted on of new trouble once', async () => {
@@ -88,27 +97,84 @@ describe('structure alerts', () => {
     // Fuel keeps burning: under a day is worse news.
     clock.advance(2 * DAY + HOUR);
     expect(await alerts.check()).toBe(2);
-    expect(raised.map((n) => [n.mapId, n.title, n.severity])).toEqual([
+    expect(raised.map((n) => [n.mapId, said(n), n.severity])).toEqual([
       ['home', 'Whatever Fab: Fuel for under a day', 'danger'],
       ['ally', 'Whatever Fab: Fuel for under a day', 'danger'],
     ]);
-    expect(raised[0]!.body).toMatch(/^J164751: fuel for 23 h, runs out /);
+    expect(raised[0]!.body).toBe('Whatever Fab: fuel for 23 h');
     // The parts, for Discord to word the place as the map names it.
-    expect(raised[0]!.data).toEqual({
+    const part = {
       solarSystemId: 31001269,
       structure: 'Whatever Fab',
       trouble: 'Fuel for under a day',
-      detail: `Fuel for 23 h, runs out ${new Date(NOW + 3 * DAY).toISOString().slice(0, 16).replace('T', ' ')} ET`,
-    });
+      detail: 'Fuel for 23 h',
+      typeId: 35835,
+      perHour: null,
+      at: NOW + 3 * DAY,
+      lead: 'Fuel runs out',
+      was: null,
+      severity: 'danger',
+    };
+    expect(raised[0]!.data).toEqual({ ...part, structures: [part] });
     expect(await alerts.check()).toBe(0); // told once
 
     // Attacked: the armor timer, then the hull timer, each once.
     set([fab(fine({ state: 'armor_reinforce', stateTimerEnd: NOW + 2 * DAY }))]);
     expect(await alerts.check()).toBe(2);
-    expect(raised.at(-1)).toMatchObject({ title: 'Whatever Fab: Reinforced', severity: 'danger' });
-    expect(raised.at(-1)!.body).toMatch(/^J164751: Armor timer, ends /);
+    expect([said(raised.at(-1)!), raised.at(-1)!.severity]).toEqual(['Whatever Fab: Reinforced', 'danger']);
+    expect(raised.at(-1)!.body).toMatch(/^Whatever Fab: Armor timer, ends /);
     set([fab(fine({ state: 'hull_reinforce' }))]);
     expect(await alerts.check()).toBe(2);
+  });
+
+  it('tells every structure that changed in one notice a map, a section each, the loudest severity', async () => {
+    const { alerts, raised, set, fab, clock, places } = setup();
+    const bay = (status: StructureStatusDto): CorporationStructure => ({
+      ...fab(status, 2),
+      name: 'J164751 - Whatever Bay',
+      typeId: 35832,
+    });
+    set([fab(fine({ fuelExpires: NOW + 40 * DAY })), bay(fine({ fuelExpires: NOW + 10 * DAY }))]);
+    await alerts.check();
+    clock.advance(HOUR);
+    set([
+      fab(
+        fine({
+          fuelExpires: NOW + 50 * DAY,
+          services: [
+            { name: 'Moon Drilling', online: true },
+            { name: 'Reprocessing', online: true },
+          ],
+        }),
+      ),
+      bay(fine({ fuelExpires: NOW + 10 * DAY })),
+    ]);
+    expect(await alerts.check()).toBe(2); // one notice for each of the two maps
+    const home = raised.find((n) => n.mapId === 'home')!;
+    expect(said(home)).toBe('Whatever Fab: Refuelled'); // only what changed
+    expect(home.title).toBe('Structures in J164751'); // where they are
+    expect(home.data.structures.map((p) => p.perHour)).toEqual([12]);
+
+    // Both change at once: one notice, a section each.
+    raised.length = 0;
+    clock.advance(HOUR);
+    set([fab(fine({ fuelExpires: NOW + 60 * DAY })), bay(fine({ fuelExpires: NOW + 70 * DAY }))]);
+    expect(await alerts.check()).toBe(2);
+    const both = raised.find((n) => n.mapId === 'home')!;
+    expect(both).toMatchObject({ title: 'Structures in J164751', severity: 'info' });
+
+    // Where, as the map names it (home's own name), the same as everywhere in the app.
+    raised.length = 0;
+    places.set(31001269, 'Whatever Bay (Home)');
+    clock.advance(HOUR);
+    set([fab(fine({ fuelExpires: NOW + 80 * DAY })), bay(fine({ fuelExpires: NOW + 70 * DAY }))]);
+    await alerts.check();
+    expect(raised.map((n) => n.title)).toEqual([
+      'Structures in Whatever Bay (Home)',
+      'Structures in Whatever Bay (Home)',
+    ]);
+    expect(both.data.structures.map((p) => p.structure)).toEqual(['Whatever Fab', 'Whatever Bay']);
+    expect(both.body.split('\n')).toHaveLength(2);
   });
 
   it('tells each fuel level once as it burns down: 30 days, the 14-day reserve, 7 days, a day', async () => {
@@ -120,7 +186,7 @@ describe('structure alerts', () => {
       clock.advance(DAY / 2);
       await alerts.check();
     }
-    for (const n of raised.filter((r) => r.mapId === 'home')) seen.push([n.title, n.severity]);
+    for (const n of raised.filter((r) => r.mapId === 'home')) seen.push([said(n), n.severity]);
     expect(seen).toEqual([
       ['Whatever Fab: Fuel for under 30 days', 'info'],
       ['Whatever Fab: Fuel reserve: under 14 days', 'warning'],
@@ -143,11 +209,18 @@ describe('structure alerts', () => {
     expect(await alerts.check()).toBe(0);
     set([fab(fine({ fuelExpires: NOW + 50 * DAY + 6 * HOUR }))]);
     expect(await alerts.check()).toBe(2);
-    expect(raised[0]).toMatchObject({ title: 'Whatever Fab: Refuelled', severity: 'info' });
-    expect(raised[0]!.body).toMatch(/^J164751: fuel for 50 days 6 h, runs out .* \(was .*\)$/);
+    expect([said(raised[0]!), raised[0]!.severity]).toEqual(['Whatever Fab: Refuelled', 'info']);
+    expect(raised[0]!.body).toBe('Whatever Fab: fuel for 50 days 6 h (was 40 days 0 h)');
+    expect(raised[0]!.data).toMatchObject({
+      at: NOW + 50 * DAY + 6 * HOUR,
+      was: NOW + 40 * DAY + 10 * 60_000,
+    });
     set([fab(fine({ fuelExpires: NOW + 45 * DAY }))]);
     expect(await alerts.check()).toBe(2);
-    expect(raised.at(-1)).toMatchObject({ title: 'Whatever Fab: Fuel runs out sooner', severity: 'warning' });
+    expect([said(raised.at(-1)!), raised.at(-1)!.severity]).toEqual([
+      'Whatever Fab: Fuel runs out sooner',
+      'warning',
+    ]);
   });
 
   it('tells a refuel, not "under 30 days", when fuel is first kept or known again', async () => {
@@ -156,8 +229,9 @@ describe('structure alerts', () => {
     state.rows.set(1, { key: null, fuelExpires: null });
     set([fab(fine({ fuelExpires: NOW + 24 * DAY }))]);
     expect(await alerts.check()).toBe(2);
-    expect(raised[0]).toMatchObject({ title: 'Whatever Fab: Refuelled', severity: 'info' });
-    expect(raised[0]!.body).toMatch(/^J164751: fuel for 24 days 0 h, runs out [^(]*$/);
+    expect([said(raised[0]!), raised[0]!.severity]).toEqual(['Whatever Fab: Refuelled', 'info']);
+    expect(raised[0]!.body).toBe('Whatever Fab: fuel for 24 days 0 h');
+    expect(raised[0]!.data).toMatchObject({ at: NOW + 24 * DAY, was: null });
     expect(await alerts.check()).toBe(0);
   });
 
@@ -179,7 +253,7 @@ describe('structure alerts', () => {
     await alerts.check();
     set([fab(fine({ fuelExpires: NOW + 20 * DAY }))]);
     await alerts.check();
-    expect(raised.filter((n) => n.mapId === 'home').map((n) => n.title)).toEqual([
+    expect(raised.filter((n) => n.mapId === 'home').map(said)).toEqual([
       'Whatever Fab: Fuel for under 30 days',
       'Whatever Fab: Refuelled',
       'Whatever Fab: Fuel for under 30 days',
