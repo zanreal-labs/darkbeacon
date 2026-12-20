@@ -8,7 +8,7 @@ import {
   type KnownStructureDto,
   type StructureStatusDto,
 } from '@darkbeacon/shared';
-import { DialogPanel, Field, Input, Row, Rows, SheetBody, SheetHeader, StatusDot } from '../../ui';
+import { DialogPanel, Field, Input, Row, Rows, SheetHeader, StatusDot } from '../../ui';
 import { StructureStatusLine, timeLeft } from './StructureStatus';
 import styles from './StructureFuelSheet.module.css';
 
@@ -139,7 +139,7 @@ export function StructureFuelSheet({
   return (
     <DialogPanel open={open} onOpenChange={onOpenChange} width={420} aria-describedby={undefined}>
       <SheetHeader title={title} summary={structure.typeName ?? undefined} />
-      <SheetBody className={styles.body}>
+      <div className={styles.body}>
         <StructureStatusLine status={status} now={now} />
         <BurndownChart status={status} now={now} />
         <Rows className={styles.flush}>
@@ -190,7 +190,7 @@ export function StructureFuelSheet({
             ))}
           </Rows>
         )}
-      </SheetBody>
+      </div>
     </DialogPanel>
   );
 }

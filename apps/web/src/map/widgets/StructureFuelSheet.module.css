@@ -1,12 +1,17 @@
+/* Its own body, padded (as the roll planner's): SheetBody has no box of its own on wide screens. */
 .body {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--dbk-space-4);
+  min-height: 0;
   padding: var(--dbk-space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* Lists reach the sheet's edges: their rows keep the same inset as the rest. */
-.flush {
+.body .flush {
   margin-inline: calc(-1 * var(--dbk-space-4));
 }
 
@@ -59,7 +64,7 @@
 
 /* Rows sit 4px closer to the edge on phones: their text lines up with the rest again. */
 @media (max-width: 640px) {
-  .flush {
+  .body .flush {
     padding-inline: var(--dbk-space-1);
   }
 }
