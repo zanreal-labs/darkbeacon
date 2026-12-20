@@ -20,6 +20,7 @@ import { api, ApiError } from '../lib/api';
 import { useCachedData } from '../lib/maps';
 import { mapsKey, meKey } from '../lib/session-keys';
 import {
+  Avatar,
   Button,
   DialogPanel,
   IconButton,
@@ -27,6 +28,7 @@ import {
   PopoverContent,
   PopoverTrigger,
   SheetFooter,
+  ShipRender,
   SheetHeader,
   SkeletonRows,
   Tooltip,
@@ -40,6 +42,7 @@ import { centreSystem, openAlertComposer, useAcknowledge, useBellSync, useIsFc }
 import { PingCard } from '../map/alerts/PingDetails';
 import { useCardUndo } from '../map/alerts/usePingNow';
 import styles from './NotificationsMenu.module.css';
+import { timeLeft } from '../map/widgets/StructureStatus';
 
 export const notificationsKey = ['notifications'] as const;
 const POLL_MS = 60_000;
@@ -318,6 +321,7 @@ function NotificationItem({
   onDismiss(id: string): void;
 }) {
   if (n.kind === 'alert') return <PingItem n={n} now={now} onNavigate={onNavigate} onDismiss={onDismiss} />;
+  const parts = n.kind === 'structure' ? structureParts(n.data) : [];
   const meta = (
     <span className={styles.meta}>
       <span className={styles.metaLine}>{n.author ? `by ${n.author} on ${n.mapName}` : n.mapName}</span>
@@ -335,7 +339,11 @@ function NotificationItem({
       <span className={styles.dot} data-severity={n.severity} aria-hidden />
       <span className={styles.text}>
         <span className={styles.title}>{n.title}</span>
-        {n.body && <span className={styles.body}>{n.body}</span>}
+        {parts.length > 0 ? (
+          <StructureParts parts={parts} now={now} />
+        ) : (
+          n.body && <span className={styles.body}>{n.body}</span>
+        )}
         {meta}
       </span>
     </>
@@ -358,6 +366,59 @@ function NotificationItem({
         onClick={() => onDismiss(n.id)}
       />
     </li>
+  );
+}
+
+interface StructurePart {
+  structure: string;
+  trouble: string;
+  detail: string | null;
+  typeId: number | null;
+  at: number | null;
+  lead: string | null;
+}
+
+/** The structures of a structure notice, each that changed (older notices: none, the body). */
+function structureParts(data: NotificationDto['data']): StructurePart[] {
+  const list = Array.isArray(data?.structures) ? (data.structures as unknown[]) : [];
+  return list.flatMap((d) => {
+    if (!d || typeof d !== 'object') return [];
+    const p = d as Record<string, unknown>;
+    if (typeof p.structure !== 'string' || typeof p.trouble !== 'string') return [];
+    return [
+      {
+        structure: p.structure,
+        trouble: p.trouble,
+        detail: typeof p.detail === 'string' ? p.detail : null,
+        typeId: typeof p.typeId === 'number' ? p.typeId : null,
+        at: typeof p.at === 'number' ? p.at : null,
+        lead: typeof p.lead === 'string' ? p.lead : null,
+      },
+    ];
+  });
+}
+
+/** A section for each structure: its picture, name, what happened and when, counting down. */
+function StructureParts({ parts, now }: { parts: StructurePart[]; now: number }) {
+  return (
+    <span className={styles.structures}>
+      {parts.map((p) => (
+        <span key={p.structure} className={styles.structure}>
+          {p.typeId !== null ? (
+            <ShipRender typeId={p.typeId} name={p.structure} size={32} />
+          ) : (
+            <Avatar name={p.structure} size={32} shape="rounded" />
+          )}
+          <span className={styles.text}>
+            <span className={styles.structureName}>{p.structure}</span>
+            <span>{p.trouble}</span>
+            <span className={styles.structureWhen}>
+              {p.at !== null && p.lead ? `${p.lead} in ${timeLeft(p.at - now)}` : p.detail}
+            </span>
+          </span>
+        </span>
+      ))}
+    </span>
   );
 }
 

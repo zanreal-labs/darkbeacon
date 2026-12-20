@@ -10,6 +10,8 @@ import {
 } from '@darkbeacon/shared';
 import { EsiStructuresError } from '../domain/bridges.js';
 import {
+  fuelHistory,
+  FUEL_HISTORY_MS,
   CORPORATION_STRUCTURES_READ_SCOPE,
   STRUCTURE_STATUS_EVERY_MS,
   StructureStatusBook,
@@ -195,5 +197,32 @@ describe('what is wrong with a structure', () => {
     expect(structureTrouble(status({ fuelExpires: NOW + FUEL_RESERVE_MS - 1 }), NOW)).toBe('fuel-reserve');
     expect(structureTrouble(status({ fuelExpires: NOW + FUEL_WATCH_MS - 1 }), NOW)).toBe('fuel-watch');
     expect(structureTrouble(status({ fuelExpires: NOW + FUEL_WATCH_MS }), NOW)).toBeNull();
+  });
+});
+
+describe("a structure's fuel history", () => {
+  it('starts with the last read, adds a read whose fuel end moved, and keeps 90 days', () => {
+    const first = fuelHistory(undefined, status({ fuelExpires: NOW + 10 * 24 * HOUR }), NOW);
+    expect(first).toEqual([{ at: NOW, fuelExpires: NOW + 10 * 24 * HOUR }]);
+    const before = status({ fuelExpires: NOW + 10 * 24 * HOUR, fuelHistory: first });
+    // Burning: the end does not move, nothing new.
+    expect(fuelHistory(before, status({ fuelExpires: NOW + 10 * 24 * HOUR + 60_000 }), NOW + HOUR)).toEqual(
+      first,
+    );
+    // Refuelled.
+    const refuel = fuelHistory(before, status({ fuelExpires: NOW + 40 * 24 * HOUR }), NOW + 2 * HOUR);
+    expect(refuel).toEqual([...first, { at: NOW + 2 * HOUR, fuelExpires: NOW + 40 * 24 * HOUR }]);
+    // Old entries go, but the last one before the window stays to draw from.
+    const later = NOW + 2 * HOUR + FUEL_HISTORY_MS + HOUR;
+    expect(
+      fuelHistory(status({ fuelHistory: refuel }), status({ fuelExpires: null }), later).map((h) => h.at),
+    ).toEqual([NOW + 2 * HOUR, later]);
+    // A status kept before the history: its read stands in.
+    expect(
+      fuelHistory(status({ readAt: NOW - HOUR }), status({ fuelExpires: NOW + 60 * 24 * HOUR }), NOW),
+    ).toEqual([
+      { at: NOW - HOUR, fuelExpires: NOW + 30 * 24 * HOUR },
+      { at: NOW, fuelExpires: NOW + 60 * 24 * HOUR },
+    ]);
   });
 });

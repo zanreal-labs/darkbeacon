@@ -57,7 +57,9 @@ function setup() {
               { structureId: 1, mapId: 'home' },
               { structureId: 1, mapId: 'ally' },
             ]
-          : [],
+          : s.structureId === 2
+            ? [{ structureId: 2, mapId: 'home' }]
+            : [],
       ),
     raise: async (n) => raised.push(n),
   });
@@ -92,14 +94,21 @@ describe('structure alerts', () => {
       ['home', 'Whatever Fab: Fuel for under a day', 'danger'],
       ['ally', 'Whatever Fab: Fuel for under a day', 'danger'],
     ]);
-    expect(raised[0]!.body).toMatch(/^J164751: fuel for 23 h, runs out /);
+    expect(raised[0]!.body).toBe('J164751: fuel for 23 h');
     // The parts, for Discord to word the place as the map names it.
-    expect(raised[0]!.data).toEqual({
+    const part = {
       solarSystemId: 31001269,
       structure: 'Whatever Fab',
       trouble: 'Fuel for under a day',
-      detail: `Fuel for 23 h, runs out ${new Date(NOW + 3 * DAY).toISOString().slice(0, 16).replace('T', ' ')} ET`,
-    });
+      detail: 'Fuel for 23 h',
+      typeId: 35835,
+      perHour: null,
+      at: NOW + 3 * DAY,
+      lead: 'Fuel runs out',
+      was: null,
+      severity: 'danger',
+    };
+    expect(raised[0]!.data).toEqual({ ...part, structures: [part] });
     expect(await alerts.check()).toBe(0); // told once
 
     // Attacked: the armor timer, then the hull timer, each once.
@@ -109,6 +118,44 @@ describe('structure alerts', () => {
     expect(raised.at(-1)!.body).toMatch(/^J164751: Armor timer, ends /);
     set([fab(fine({ state: 'hull_reinforce' }))]);
     expect(await alerts.check()).toBe(2);
+  });
+
+  it('tells every structure that changed in one notice a map, a section each, the loudest severity', async () => {
+    const { alerts, raised, set, fab, clock } = setup();
+    const bay = (status: StructureStatusDto): CorporationStructure => ({
+      ...fab(status, 2),
+      name: 'J164751 - Whatever Bay',
+      typeId: 35832,
+    });
+    set([fab(fine({ fuelExpires: NOW + 40 * DAY })), bay(fine({ fuelExpires: NOW + 10 * DAY }))]);
+    await alerts.check();
+    clock.advance(HOUR);
+    set([
+      fab(
+        fine({
+          fuelExpires: NOW + 50 * DAY,
+          services: [
+            { name: 'Moon Drilling', online: true },
+            { name: 'Reprocessing', online: true },
+          ],
+        }),
+      ),
+      bay(fine({ fuelExpires: NOW + 10 * DAY })),
+    ]);
+    expect(await alerts.check()).toBe(2); // one notice for each of the two maps
+    const home = raised.find((n) => n.mapId === 'home')!;
+    expect(home.title).toBe('Whatever Fab: Refuelled'); // only what changed
+    expect(home.data.structures.map((p) => p.perHour)).toEqual([12]);
+
+    // Both change at once: one notice, a section each.
+    raised.length = 0;
+    clock.advance(HOUR);
+    set([fab(fine({ fuelExpires: NOW + 60 * DAY })), bay(fine({ fuelExpires: NOW + 70 * DAY }))]);
+    expect(await alerts.check()).toBe(2);
+    const both = raised.find((n) => n.mapId === 'home')!;
+    expect(both).toMatchObject({ title: 'Whatever Fab, Whatever Bay: Refuelled', severity: 'info' });
+    expect(both.data.structures.map((p) => p.structure)).toEqual(['Whatever Fab', 'Whatever Bay']);
+    expect(both.body.split('\n')).toHaveLength(2);
   });
 
   it('tells each fuel level once as it burns down: 30 days, the 14-day reserve, 7 days, a day', async () => {
@@ -144,7 +191,11 @@ describe('structure alerts', () => {
     set([fab(fine({ fuelExpires: NOW + 50 * DAY + 6 * HOUR }))]);
     expect(await alerts.check()).toBe(2);
     expect(raised[0]).toMatchObject({ title: 'Whatever Fab: Refuelled', severity: 'info' });
-    expect(raised[0]!.body).toMatch(/^J164751: fuel for 50 days 6 h, runs out .* \(was .*\)$/);
+    expect(raised[0]!.body).toBe('J164751: fuel for 50 days 6 h (was 40 days 0 h)');
+    expect(raised[0]!.data).toMatchObject({
+      at: NOW + 50 * DAY + 6 * HOUR,
+      was: NOW + 40 * DAY + 10 * 60_000,
+    });
     set([fab(fine({ fuelExpires: NOW + 45 * DAY }))]);
     expect(await alerts.check()).toBe(2);
     expect(raised.at(-1)).toMatchObject({ title: 'Whatever Fab: Fuel runs out sooner', severity: 'warning' });
@@ -157,7 +208,8 @@ describe('structure alerts', () => {
     set([fab(fine({ fuelExpires: NOW + 24 * DAY }))]);
     expect(await alerts.check()).toBe(2);
     expect(raised[0]).toMatchObject({ title: 'Whatever Fab: Refuelled', severity: 'info' });
-    expect(raised[0]!.body).toMatch(/^J164751: fuel for 24 days 0 h, runs out [^(]*$/);
+    expect(raised[0]!.body).toBe('J164751: fuel for 24 days 0 h');
+    expect(raised[0]!.data).toMatchObject({ at: NOW + 24 * DAY, was: null });
     expect(await alerts.check()).toBe(0);
   });
 

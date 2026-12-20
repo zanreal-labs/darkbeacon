@@ -102,6 +102,30 @@ a.link:hover {
   overflow-wrap: anywhere;
 }
 
+/* A structure notice: a section for each structure that changed. */
+.structures {
+  display: grid;
+  gap: var(--dbk-space-2);
+  margin-block: var(--dbk-space-1);
+}
+
+.structure {
+  display: flex;
+  gap: var(--dbk-space-2);
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.structureName {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.structureWhen {
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+}
+
 /* Where, who and when: the secondary text colour (at least 4.5:1 on every background here), a
    piece to a line, no separators. */
 .meta {

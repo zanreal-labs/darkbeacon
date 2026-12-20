@@ -182,22 +182,91 @@ describe('what notifications say', () => {
     const written = raised({ title: 'Hostiles in J164751 (WH1 > WH2)', solarSystemId: 31000003 });
     expect(written.embed.title).toBe('Hostiles in J164751 (WH1 > WH2)');
 
-    // A structure: the place as the title, the trouble, the structure and when as plain lines.
+    // A structure: what happened to it as the title, the place, and when in Discord's live time.
     const fuel = raised({
       kind: 'structure',
-      title: 'Whatever Fab: Fuel for under 2 days',
-      body: 'J100001: fuel runs out 2026-12-11 03:40 ET',
+      title: 'Whatever Fab: Fuel for under 7 days',
+      body: 'J100001: fuel for 5 days 2 h',
       data: {
         solarSystemId: 31000001,
         structure: 'Whatever Fab',
-        trouble: 'Fuel for under 2 days',
-        detail: 'Fuel runs out 2026-12-11 03:40 ET',
+        trouble: 'Fuel for under 7 days',
+        detail: 'Fuel for 5 days 2 h',
+        at: 1_800_000_000_000,
+        lead: 'Fuel runs out',
+        was: null,
       },
     });
     expect(fuel.embed).toMatchObject({
-      title: 'Whatever Bay (Home)',
-      description: 'Fuel for under 2 days\nStructure: Whatever Fab\nFuel runs out 2026-12-11 03:40 ET',
+      title: 'Whatever Fab: Fuel for under 7 days',
+      description: 'Whatever Bay (Home)\nFuel runs out <t:1800000000:R> (<t:1800000000:f>)',
       url: 'https://beacon.example/m/home-chain?system=31000001',
+    });
+    const refuel = raised({
+      kind: 'structure',
+      data: {
+        solarSystemId: 31000001,
+        structure: 'Whatever Fab',
+        trouble: 'Refuelled',
+        detail: 'Fuel for 29 days 16 h (was 14 days 2 h)',
+        at: 1_800_000_000_000,
+        lead: 'Fuel runs out',
+        was: 1_799_000_000_000,
+      },
+    });
+    expect(refuel.embed.description).toBe(
+      'Whatever Bay (Home)\nWas running out <t:1799000000:R>, now <t:1800000000:R> (<t:1800000000:f>)',
+    );
+    // Kept before live times: the words it came with.
+    const old = raised({
+      kind: 'structure',
+      data: {
+        solarSystemId: 31000001,
+        structure: 'Whatever Fab',
+        trouble: 'Refuelled',
+        detail: 'Fuel for 3 h',
+      },
+    });
+    expect(old.embed.description).toBe('Whatever Bay (Home)\nFuel for 3 h');
+
+    // Every structure that changed in one message: a section each, the place once, the burn rate
+    // and the structure's picture.
+    const fab = {
+      solarSystemId: 31000001,
+      structure: 'Whatever Fab',
+      trouble: 'Refuelled',
+      detail: 'Fuel for 50 days 0 h (was 14 days 0 h)',
+      typeId: 35835,
+      perHour: 12,
+      at: 1_800_000_000_000,
+      lead: 'Fuel runs out',
+      was: 1_799_000_000_000,
+    };
+    const bay = {
+      ...fab,
+      structure: 'Whatever Bay',
+      typeId: 35832,
+      perHour: 19.5,
+      was: null,
+      trouble: 'Fuel for under 7 days',
+    };
+    const both = raised({ kind: 'structure', data: { ...fab, structures: [fab, bay] } });
+    expect(both.embed).toMatchObject({
+      title: '2 structures',
+      description: 'Whatever Bay (Home)',
+      thumbnail: { url: 'https://images.evetech.net/types/35835/render?size=128' },
+      fields: [
+        {
+          name: 'Whatever Fab: Refuelled',
+          value:
+            'Was running out <t:1799000000:R>, now <t:1800000000:R> (<t:1800000000:f>)\nBurns 12 blocks an hour, 288 blocks a day',
+        },
+        {
+          name: 'Whatever Bay: Fuel for under 7 days',
+          value:
+            'Fuel runs out <t:1800000000:R> (<t:1800000000:f>)\nBurns 19.5 blocks an hour, 468 blocks a day',
+        },
+      ],
     });
 
     // A route alert names its exit as the map does.

@@ -468,31 +468,50 @@ export function notificationNote(view: MapView, n: NotificationRaisedDto, people
     );
   const route = n.kind === 'route';
   const exit = route && typeof n.data?.exitSystemId === 'number' ? n.data.exitSystemId : undefined;
-  const structure = n.kind === 'structure' ? structureOf(n.data) : null;
+  const parts = n.kind === 'structure' ? structuresOf(n.data) : [];
+  const structure = parts[0] ?? null;
   const system = n.solarSystemId ?? exit ?? structure?.solarSystemId;
   const text = route && n.body ? placedText(view, n.body, exit, true) : n.body;
+  // Structures: one message, a section for each structure that changed, the system once when
+  // they share it.
+  const oneSystem = parts.every((p) => p.solarSystemId === structure?.solarSystemId);
   const body = structure
-    ? {
-        description: [
-          structure.trouble,
-          ...(structure.structure ? [`Structure: ${structure.structure}`] : []),
-          ...(structure.detail ? [structure.detail] : []),
-        ]
-          .map((line) => plainText(line))
-          .join('\n'),
-      }
+    ? parts.length === 1
+      ? {
+          description: [
+            plainText(placeName(view, structure.solarSystemId)),
+            ...structureLines(structure),
+          ].join('\n'),
+        }
+      : {
+          ...(oneSystem ? { description: plainText(placeName(view, structure.solarSystemId)) } : {}),
+          fields: parts.slice(0, 25).map((p) => ({
+            name: `${p.structure}: ${p.trouble}`.slice(0, 256),
+            value:
+              [...(oneSystem ? [] : [plainText(placeName(view, p.solarSystemId))]), ...structureLines(p)]
+                .join('\n')
+                .slice(0, 1024) || '-',
+          })),
+        }
     : lines(text ? text.slice(0, 2000) : null, [
         ['System', system !== undefined && !route ? placeName(view, system) : null],
         ['From', n.author?.slice(0, 100)],
       ]);
+  const title = structure
+    ? parts.length === 1
+      ? [structure.structure, structure.trouble].filter(Boolean).join(': ')
+      : `${parts.length} structures`
+    : n.title;
+  const typeId = parts.find((p) => p.typeId !== null)?.typeId;
   return {
     kind: NOTIFICATION_KIND[n.kind],
     ...(route ? {} : { urgent: n.severity === 'danger' }),
     ...(route && n.accountId ? { ping: { accountId: n.accountId } } : {}),
     key: `notification:${n.id}`,
     embed: {
-      title: (structure ? placeName(view, structure.solarSystemId) : n.title).slice(0, 256),
+      title: title.slice(0, 256),
       ...body,
+      ...(typeId ? { thumbnail: { url: `https://images.evetech.net/types/${typeId}/render?size=128` } } : {}),
       url: mapLink(view, system),
       color: route ? COLORS.exit : SEVERITY_COLOR[n.severity],
       footer: footer(view),
@@ -507,16 +526,56 @@ interface StructureData {
   structure: string;
   trouble: string;
   detail: string | null;
+  typeId: number | null;
+  /** Fuel blocks an hour. */
+  perHour: number | null;
+  /** When what `lead` says happens, epoch ms (shown as Discord's live time). */
+  at: number | null;
+  lead: string | null;
+  /** When fuel ran out before it moved. */
+  was: number | null;
 }
 
-function structureOf(data: NotificationRaisedDto['data']): StructureData | null {
+/** Discord's own time, in each reader's zone: `<t:…:R>` "in 2 months", `<t:…:f>` the date. */
+const live = (at: number, style: 'R' | 'f') => `<t:${Math.floor(at / 1000)}:${style}>`;
+
+/**
+ * A structure's lines: when ("Was running out in 14 days, now in a month (date)", "Fuel runs out
+ * in 3 days (date)") and what it burns ("Burns 12 blocks an hour, 288 a day").
+ */
+function structureLines(s: StructureData): string[] {
+  const burn =
+    s.perHour !== null ? [`Burns ${blocks(s.perHour)} an hour, ${blocks(s.perHour * 24)} a day`] : [];
+  if (s.at === null) return [...(s.detail ? [plainText(s.detail)] : []), ...burn];
+  const at = `${live(s.at, 'R')} (${live(s.at, 'f')})`;
+  if (s.was !== null) return [`Was running out ${live(s.was, 'R')}, now ${at}`, ...burn];
+  return [`${plainText(s.lead ?? 'At')} ${at}`, ...burn];
+}
+
+const blocks = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)} ${n === 1 ? 'block' : 'blocks'}`;
+
+function structureOf(data: Record<string, unknown> | null | undefined): StructureData | null {
   if (!data || typeof data.solarSystemId !== 'number' || typeof data.trouble !== 'string') return null;
   return {
     solarSystemId: data.solarSystemId,
     trouble: data.trouble,
     structure: typeof data.structure === 'string' ? data.structure : '',
     detail: typeof data.detail === 'string' ? data.detail : null,
+    typeId: typeof data.typeId === 'number' ? data.typeId : null,
+    perHour: typeof data.perHour === 'number' ? data.perHour : null,
+    at: typeof data.at === 'number' ? data.at : null,
+    lead: typeof data.lead === 'string' ? data.lead : null,
+    was: typeof data.was === 'number' ? data.was : null,
   };
+}
+
+/** Every structure of a notice: `data.structures`, or the one at the top of older notices. */
+function structuresOf(data: NotificationRaisedDto['data']): StructureData[] {
+  const list = Array.isArray(data?.structures) ? (data.structures as unknown[]) : null;
+  const parts = (list ?? [data]).flatMap((d) =>
+    d && typeof d === 'object' ? [structureOf(d as Record<string, unknown>)].filter((x) => x !== null) : [],
+  );
+  return parts;
 }
 
 export function arrival(view: MapView, character: string, systemId: number, at: number): Note {
