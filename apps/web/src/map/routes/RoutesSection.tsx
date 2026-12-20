@@ -129,10 +129,12 @@ export function RoutesWidget(props: Props) {
   };
   const hubs = useHubs(mapId);
   const watches = useRouteWatches(mapId, can.edit);
+  const myId = useMe().data?.account.id ?? null;
   const counts = {
     map: hubs.data?.map.length ?? 0,
     personal: hubs.data?.personal.length ?? 0,
-    alerts: watches.data?.watches.length ?? 0,
+    // Only the viewer's own: others' alerts are theirs alone.
+    alerts: (watches.data?.watches ?? []).filter((w) => w.accountId === myId).length,
   };
   const canAdd = tab === 'personal' || (tab === 'map' && can.edit);
   // On a phone the tabs are the app's segmented control as it is, across the sheet.
@@ -298,7 +300,7 @@ function RoutesBody({
           <p className={styles.hint}>Loading</p>
         ) : (
           <div className={styles.alertAdd}>
-            {(watches.data?.watches.length ?? 0) === 0 && <p className={styles.hint}>No route alerts yet.</p>}
+            {mine.length === 0 && <p className={styles.hint}>No route alerts yet.</p>}
             <AlertPopover
               key={watching?.target?.solarSystemId ?? 'any'}
               mapId={mapId}

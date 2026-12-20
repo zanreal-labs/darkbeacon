@@ -56,8 +56,9 @@ function left(expiresAt: number, now: number): string {
 }
 
 /**
- * The route alerts as one quiet line of chips: where to, the limit and rule, and the route while
- * one is open ("Amarr ≤10 HS, 9j via Irnin"). × removes one; a map admin also sees others'.
+ * The viewer's own route alerts as one quiet line of chips: where to, the limit and rule, and the
+ * route while one is open ("Amarr ≤10 HS, 9j via Irnin"). × removes one. Others' alerts (which a
+ * map admin is sent too) are theirs alone and never shown.
  */
 export function WatchChips({
   mapId,
@@ -72,10 +73,11 @@ export function WatchChips({
   const { remove } = useRouteWatchActions(mapId, toast);
   // Rendered again whenever the list is read (every minute at most), close enough for hours left.
   const [now] = useState(() => Date.now());
-  if (list.watches.length === 0) return null;
+  const own = list.watches.filter((w) => w.accountId === myAccountId);
+  if (own.length === 0) return null;
   return (
     <ul className={styles.watches} aria-label="Route alerts">
-      {list.watches.map((watch) => {
+      {own.map((watch) => {
         const mine = watch.accountId === myAccountId;
         const route = watch.route;
         return (
