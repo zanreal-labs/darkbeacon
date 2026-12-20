@@ -139,7 +139,9 @@ export function AppShell({
             </span>
           </nav>
           <header className={styles.topbar}>
-            <PhoneNavMenu />
+            <Suspense fallback={<span className={styles.phoneNav} aria-hidden />}>
+              <PhoneNavMenu />
+            </Suspense>
             <Suspense fallback={<Skeleton width={120} height={12} />}>
               <Breadcrumbs />
             </Suspense>
