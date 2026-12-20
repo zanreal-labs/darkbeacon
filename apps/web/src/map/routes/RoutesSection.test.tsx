@@ -413,6 +413,26 @@ describe('routes section', () => {
     expect(await screen.findByText('Alert removed: Jita')).toBeTruthy();
   });
 
+  it("shows only my own route alerts, never others' (which an admin is sent too)", async () => {
+    watchList = {
+      home: null,
+      watches: [
+        watch({ maxJumps: 7 }),
+        watch({
+          id: 'w2',
+          accountId: 'acc-other',
+          ownerName: 'Someone else',
+          target: { solarSystemId: 30002187, name: 'Amarr', security: 1 },
+        }),
+      ],
+    };
+    section();
+    const chips = await screen.findByRole('list', { name: 'Route alerts' });
+    expect(within(chips).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(chips).queryByText(/Amarr/)).toBeNull();
+    expect(screen.queryByText(/Someone else/)).toBeNull();
+  });
+
   it('says once that alerts come to the bell when Discord is not linked, without blocking', async () => {
     server.use(
       http.get(routes.discordNotify.routeWatches.path, () =>
