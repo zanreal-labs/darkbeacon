@@ -686,7 +686,7 @@ export function paneMenu(ctx: PaneMenuContext): MenuItem[] {
         ? [
             {
               kind: 'action',
-              label: 'Site checks',
+              label: 'Site alerts',
               icon: <ScanSearch />,
               onSelect: ctx.onSiteChecks,
             } as const,

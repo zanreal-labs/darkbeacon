@@ -7,6 +7,7 @@ import { BookmarkNumbering, BookmarkTemplate } from './bookmarks.js';
 import { EveId, Id, Timestamp } from './common.js';
 import { PingRoles } from './notifications.js';
 import { MapViewDto } from './views.js';
+import { SiteAlerts } from './site-checks.js';
 
 export const MapScope = z.enum(['wormhole', 'high', 'low', 'null', 'pochven']);
 export type MapScope = z.infer<typeof MapScope>;
@@ -46,6 +47,12 @@ export const MapSettings = z.object({
   autoMap: AutoMapRulesDto.optional(),
   /** Who may ping the map, and send strategic pings (admins set it). Absent: every member. */
   pings: PingRoles.optional(),
+  /**
+   * Sites everyone on the map hears about (admins set it): part of a site's name each
+   * ("Rampant Drone Fabricator"). A matching site scanned on the map raises a notification (kind
+   * `site`) for the bell and Discord's Site alerts. Absent: none.
+   */
+  siteAlerts: SiteAlerts.optional(),
 });
 export type MapSettings = z.infer<typeof MapSettings>;
 

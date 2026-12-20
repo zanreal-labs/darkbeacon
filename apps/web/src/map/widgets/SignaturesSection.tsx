@@ -403,14 +403,17 @@ export function SignaturesSection({
   const track = async (check: Omit<SiteCheckDto, 'id'>) => {
     const current = preferences.siteChecks ?? [];
     if (current.length >= SITE_CHECKS_MAX) {
-      toast({ title: `You already have ${SITE_CHECKS_MAX} site checks on this map`, tone: 'warning' });
+      toast({
+        title: `You already have ${SITE_CHECKS_MAX} site alerts of your own on this map`,
+        tone: 'warning',
+      });
       return;
     }
     let id = newCheckId();
     while (current.some((c) => c.id === id)) id = newCheckId();
     try {
       await updatePreferences({ siteChecks: [...current, { id, ...check }] });
-      toast({ title: 'Tracked in Site checks', tone: 'success', duration: 2000 });
+      toast({ title: 'Tracked in Site alerts', tone: 'success', duration: 2000 });
     } catch {
       toast({ title: 'The check was not saved', tone: 'danger' });
     }

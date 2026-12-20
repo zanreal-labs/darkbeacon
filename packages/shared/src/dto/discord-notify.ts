@@ -51,6 +51,8 @@ export const DiscordNotifyKind = z.enum([
   'strategic',
   /** Peacetime pings, and alerts without a level: they wait out quiet hours. */
   'peacetime',
+  /** A site the map's admins asked about (Site alerts) scanned on the map. */
+  'sites',
 ]);
 export type DiscordNotifyKind = z.infer<typeof DiscordNotifyKind>;
 
@@ -159,6 +161,7 @@ export const DISCORD_DESTINATION_KINDS = [
   'danger',
   'arrivals',
   'structures',
+  'sites',
   'connections',
 ] as const satisfies readonly DiscordNotifyKind[];
 export type DiscordDestinationKind = (typeof DISCORD_DESTINATION_KINDS)[number];

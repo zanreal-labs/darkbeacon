@@ -1110,7 +1110,14 @@ export function MapView({
           />
         )}
 
-        <ChecksDialog checks={siteChecks} state={state} universe={universe} loaded={store.loaded} />
+        <ChecksDialog
+          checks={siteChecks}
+          state={state}
+          universe={universe}
+          loaded={store.loaded}
+          map={map}
+          canAdmin={can.admin}
+        />
         {tidying && (
           <TidyChainDialog mapId={map.id} open={tidying} onOpenChange={setTidying} nameOf={endName} />
         )}

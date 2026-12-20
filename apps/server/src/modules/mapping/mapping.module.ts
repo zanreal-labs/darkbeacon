@@ -76,6 +76,7 @@ import {
 } from './mapping.controllers.js';
 import { CommentsController, StructuresController } from './intel.controllers.js';
 import { SignatureSweep } from './signature-sweep.js';
+import { tellSiteAlert } from './site-alerts.js';
 import { MergedWriteRouter } from './merged-writes.js';
 import { AdminMapsController, MapLifecycleController } from './lifecycle.controllers.js';
 import { MAP_FILE_LIMIT, MAP_FILE_TYPE, MapFilesController } from './transfer.controller.js';
@@ -319,6 +320,8 @@ export class MappingModule implements OnModuleInit, OnApplicationBootstrap {
     @Inject(ChainPresenceUseCases) private readonly presence: ChainPresenceUseCases,
     @Inject(AsyncAuditScope) private readonly audit: AsyncAuditScope,
     @Inject(HttpAdapterHost) private readonly http: HttpAdapterHost,
+    @Inject(MAPPING_PORTS) private readonly ports: MappingPorts,
+    @Inject(ModuleRef) private readonly modules: ModuleRef,
   ) {}
 
   /** Wormholes mapped before bookmark numbers existed get theirs once, as the server. */
@@ -383,6 +386,26 @@ export class MappingModule implements OnModuleInit, OnApplicationBootstrap {
         const stream = parseStream(event.stream);
         if (stream?.kind !== 'map' || !this.presence.moves(stream.id, event.type, event.data)) return;
         await this.presence.record(stream.id);
+      },
+    });
+    // A site the map's admins asked about, scanned on the map: everyone on it hears once.
+    this.consumers.register({
+      name: 'mapping.site-alerts',
+      streams: ['map'],
+      types: ['signature.added', 'signature.updated'],
+      // After the commit, as the bell and Discord are told: a failure never holds up the map.
+      handle: async (event) => async () => {
+        let inbox: Inbox;
+        try {
+          inbox = this.modules.get(Inbox, { strict: false });
+        } catch {
+          return;
+        }
+        await tellSiteAlert(event, { ports: this.ports, inbox }).catch((error: unknown) =>
+          this.logger.warn(
+            `site alert not raised: ${error instanceof Error ? error.message : String(error)}`,
+          ),
+        );
       },
     });
     // Access answers map roles from map ownership; it cannot inject mapping directly (DI cycle).

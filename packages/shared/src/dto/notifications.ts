@@ -48,9 +48,10 @@ export type NotificationSeverity = z.infer<typeof NotificationSeverity>;
  * What raised a notification: `alert` someone sent it to the map; `structure` one of the map's
  * structures as EVE reads it for its corporation (fuel running low, a timer, unanchoring); `route`
  * a route alert of the viewer's opened (only they get it); `eol` a connection the viewer set to
- * notify when EOL turned end of life or critical mass (only they get it).
+ * notify when EOL turned end of life or critical mass (only they get it); `site` a site the map's
+ * admins asked about (`MapSettings.siteAlerts`) was scanned on the map.
  */
-export const NotificationKind = z.enum(['alert', 'structure', 'route', 'eol']);
+export const NotificationKind = z.enum(['alert', 'structure', 'route', 'eol', 'site']);
 export type NotificationKind = z.infer<typeof NotificationKind>;
 
 /**

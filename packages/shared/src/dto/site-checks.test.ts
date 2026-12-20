@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeSiteCheck, siteCheckCategoryOf, SiteChecks, type SiteCheckDto } from './site-checks.js';
+import {
+  normalizeSiteCheck,
+  siteAlertOf,
+  SiteAlerts,
+  siteCheckCategoryOf,
+  SiteChecks,
+  type SiteCheckDto,
+} from './site-checks.js';
 
 const check = (extra: Partial<SiteCheckDto>): SiteCheckDto => ({
   id: 'c',
@@ -67,5 +74,27 @@ describe('a check as it is meant', () => {
       check({ id: 'c', group: null, name: 'Rampant' }),
     ].map(normalizeSiteCheck);
     expect(SiteChecks.safeParse(meant).success).toBe(true);
+  });
+});
+
+describe('siteAlertOf', () => {
+  const alerts = ['Rampant Drone Fabricator', 'Vast Frontier'];
+  it('finds the alert in a scanned site name, any case', () => {
+    expect(siteAlertOf({ group: 'combat', name: 'rampant drone fabricator' }, alerts)).toBe(
+      'Rampant Drone Fabricator',
+    );
+    expect(siteAlertOf({ group: 'gas', name: 'Vast Frontier Reservoir' }, alerts)).toBe('Vast Frontier');
+  });
+  it('says nothing for wormholes, unscanned or unnamed signatures and maps without alerts', () => {
+    expect(siteAlertOf({ group: 'wormhole', name: 'Rampant Drone Fabricator' }, alerts)).toBeNull();
+    expect(siteAlertOf({ group: 'unknown', name: null }, alerts)).toBeNull();
+    expect(siteAlertOf({ group: 'combat', name: null }, alerts)).toBeNull();
+    expect(siteAlertOf({ group: 'combat', name: 'Rampant Drone Fabricator' }, undefined)).toBeNull();
+  });
+});
+
+describe('SiteAlerts', () => {
+  it('drops blanks and repeats', () => {
+    expect(SiteAlerts.parse([' Rampant ', '', 'rampant', 'Vast'])).toEqual(['Rampant', 'Vast']);
   });
 });

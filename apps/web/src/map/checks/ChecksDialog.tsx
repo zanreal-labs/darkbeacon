@@ -1,14 +1,19 @@
 'use client';
 
 import { useId, useMemo, useState, type FormEvent } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import {
   SITE_CHECK_GROUP_LABEL,
   SITE_CHECK_MAX_JUMPS,
   SITE_CHECK_NAME_MAX,
+  SITE_ALERTS_MAX,
   SITE_CHECKS_MAX,
   SiteCheckGroup,
+  buildPath,
   normalizeSiteCheck,
+  routes,
+  type MapDto,
   type MapSystemDto,
   type SignatureDto,
   type SiteCheckDto,
@@ -26,6 +31,7 @@ import {
   SkeletonRows,
   useToast,
 } from '../../ui';
+import { api, ApiError } from '../../lib/api';
 import type { MapState } from '../mapState';
 import { systemDisplayName } from '../SystemNode';
 import { checkTitle, matchesCheck, type CheckResult } from './compute';
@@ -70,15 +76,20 @@ interface Props {
   universe: ReadonlyMap<number, UniverseSystemDto>;
   /** The map's systems and connections arrived. */
   loaded: boolean;
+  /** The map, for its site alerts (everyone's); absent: only the viewer's own checks. */
+  map?: MapDto;
+  /** The viewer is an admin of the map: they keep its site alerts. */
+  canAdmin?: boolean;
 }
 
 /**
- * Site checks, managed in a dialog (the map's right-click menu, a signature's "Tracked"): where
- * they count from, each check as one line ("Gas within 3 jumps") with how many sites answer it,
- * its editor, and one-tap adds. The sites themselves show on the map, as the Sites tag on the
- * systems that have them.
+ * Site alerts, in one dialog (the map's toolbar, its right-click menu, a signature's "Tracked"):
+ * first the viewer's own checks (where they count from, each as one line, "Gas within 3 jumps",
+ * with how many sites answer it, its editor, one-tap adds), shown on the map as the Sites tag on
+ * the systems that have them; then the map's site alerts, which tell everyone on the map (the bell,
+ * Discord) when such a site is scanned, kept by its admins.
  */
-export function ChecksDialog({ checks, state, universe, loaded }: Props) {
+export function ChecksDialog({ checks, state, universe, loaded, map, canAdmin = false }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const full = checks.checks.length >= SITE_CHECKS_MAX;
   const ready = checks.settled && loaded;
@@ -91,7 +102,7 @@ export function ChecksDialog({ checks, state, universe, loaded }: Props) {
       }}
     >
       <DialogContent
-        title="Site checks"
+        title="Site alerts"
         width={420}
         sheetOnPhone
         footer={
@@ -117,9 +128,9 @@ export function ChecksDialog({ checks, state, universe, loaded }: Props) {
         ) : checks.checks.length === 0 && !checks.adding ? (
           <div className={styles.body}>
             <div className={styles.empty}>
-              <p className={styles.muted}>No site checks yet.</p>
+              <p className={styles.muted}>Nothing you track yet.</p>
               <Button size="sm" variant="ghost" icon={<Plus />} onClick={checks.add}>
-                Add a site check
+                Track sites
               </Button>
             </div>
             <QuickAdds checks={checks} />
@@ -170,6 +181,7 @@ export function ChecksDialog({ checks, state, universe, loaded }: Props) {
             {!checks.adding && <QuickAdds checks={checks} />}
           </div>
         )}
+        {ready && map && <MapSiteAlerts map={map} canAdmin={canAdmin} />}
       </DialogContent>
     </Dialog>
   );
@@ -455,5 +467,85 @@ function CheckEditor({
         </Button>
       </div>
     </form>
+  );
+}
+
+/**
+ * The map's site alerts: part of a site's name each ("Rampant Drone Fabricator"). Whoever scans
+ * such a site on the map, everyone on it is told (the bell, and Discord where a notification takes
+ * Site alerts). Admins add and remove them; everyone else sees which there are, when there are.
+ */
+function MapSiteAlerts({ map, canAdmin }: { map: MapDto; canAdmin: boolean }) {
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [name, setName] = useState('');
+  const alerts = map.settings.siteAlerts ?? [];
+  const save = useMutation({
+    mutationFn: (siteAlerts: string[]) =>
+      api<MapDto>(buildPath(routes.maps.update.path, { mapId: map.id }), {
+        method: 'PATCH',
+        json: { settings: { siteAlerts } },
+      }),
+    onSuccess: (next) => {
+      queryClient.setQueryData(['map', next.slug], next);
+      setName('');
+    },
+    onError: (error) =>
+      toast({
+        title: 'Not saved',
+        description: error instanceof ApiError ? error.message : 'Network error',
+        tone: 'danger',
+      }),
+  });
+  if (!canAdmin && alerts.length === 0) return null;
+  const typed = name.trim();
+  const known = alerts.some((a) => a.toLowerCase() === typed.toLowerCase());
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!typed || known || save.isPending) return;
+    save.mutate([...alerts, typed]);
+  };
+  return (
+    <section className={styles.mapAlerts} aria-label="For everyone on the map">
+      <header className={styles.mapAlertsHead}>
+        <span className={styles.checkTitle}>For everyone on the map</span>
+      </header>
+      <p className={styles.muted}>When one of these is scanned, everyone here is told, on Discord too.</p>
+      {alerts.length > 0 && (
+        <ul className={styles.mapAlertList}>
+          {alerts.map((alert) => (
+            <li key={alert} className={styles.mapAlert}>
+              <span className={styles.mapAlertName}>{alert}</span>
+              {canAdmin && (
+                <IconButton
+                  size="sm"
+                  label={`Stop alerting ${alert}`}
+                  tooltipSide="left"
+                  icon={<X />}
+                  disabled={save.isPending}
+                  onClick={() => save.mutate(alerts.filter((a) => a !== alert))}
+                />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {canAdmin && alerts.length < SITE_ALERTS_MAX && (
+        <form className={styles.mapAlertAdd} onSubmit={submit} aria-label="New site alert">
+          <Field label="Site's name" hideLabel>
+            <Input
+              value={name}
+              maxLength={SITE_CHECK_NAME_MAX}
+              placeholder="Part of a site's name"
+              autoComplete="off"
+              onChange={(e) => setName(e.target.value)}
+            />
+          </Field>
+          <Button type="submit" variant="secondary" disabled={!typed || known} loading={save.isPending}>
+            Add
+          </Button>
+        </form>
+      )}
+    </section>
   );
 }

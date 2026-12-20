@@ -26,6 +26,7 @@ export const KINDS: readonly DiscordNotifyKind[] = [
   'routes',
   'strategic',
   'peacetime',
+  'sites',
 ];
 /** The ping levels: each has its own switch and its own mentions. */
 export const PING_KINDS: readonly DiscordPingKind[] = ['strategic', 'peacetime'];
@@ -60,6 +61,7 @@ export const DESTINATION_KINDS: readonly DiscordDestinationKind[] = [
   'danger',
   'arrivals',
   'structures',
+  'sites',
   'connections',
 ];
 /** Most notifications per map (`DISCORD_DESTINATIONS_MAX`). */

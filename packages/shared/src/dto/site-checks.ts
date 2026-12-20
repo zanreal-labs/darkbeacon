@@ -76,3 +76,37 @@ export const SiteChecks = z
   .refine((checks) => new Set(checks.map((c) => c.id)).size === checks.length, {
     message: 'check ids must be unique',
   });
+
+/** Most site alerts one map keeps. */
+export const SITE_ALERTS_MAX = 20;
+
+/**
+ * A map's site alerts: part of a site's name each, any case, told to everyone on the map when a
+ * site with it is scanned (`MapSettings.siteAlerts`). Blanks and repeats are dropped.
+ */
+export const SiteAlerts = z
+  .array(z.string().trim().max(SITE_CHECK_NAME_MAX))
+  .max(SITE_ALERTS_MAX)
+  .transform((names) => {
+    const seen = new Set<string>();
+    return names.filter((n) => {
+      const key = n.toLowerCase();
+      if (!n || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  });
+
+/**
+ * The map's site alert a signature answers: a site (never a wormhole or what is not scanned yet)
+ * whose name has the alert's text in it, any case. The first one, or null.
+ */
+export function siteAlertOf(
+  signature: { group: string; name: string | null },
+  alerts: readonly string[] | undefined,
+): string | null {
+  if (!alerts?.length || !signature.name || signature.group === 'wormhole' || signature.group === 'unknown')
+    return null;
+  const name = signature.name.toLowerCase();
+  return alerts.find((a) => a && name.includes(a.toLowerCase())) ?? null;
+}
