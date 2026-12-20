@@ -192,7 +192,7 @@ export class StructureAlerts {
 
     const maps = await this.deps.notedOn(news.map((n) => n.structure));
     // One notice a map for everything of this check, a section for each structure.
-    const byMap = new Map<string, Array<{ part: StructureNoticePart; body: string }>>();
+    const byMap = new Map<string, Array<{ part: StructureNoticePart; system: string; body: string }>>();
     for (const { structure, trouble, fuelBefore } of news) {
       const detail = this.detail(structure, trouble, fuelBefore);
       const system = this.deps.systemName(structure.solarSystemId) ?? `System ${structure.solarSystemId}`;
@@ -206,25 +206,20 @@ export class StructureAlerts {
         ...this.when(structure, trouble, fuelBefore),
         severity: SEVERITY[trouble] ?? 'danger',
       };
-      const body = `${system}: ${detail}`;
+      const body = `${part.structure}: ${detail}`;
       for (const { mapId } of maps.filter((m) => m.structureId === structure.structureId))
-        byMap.set(mapId, [...(byMap.get(mapId) ?? []), { part, body }]);
+        byMap.set(mapId, [...(byMap.get(mapId) ?? []), { part, system, body }]);
     }
     for (const [mapId, list] of byMap) {
       const parts = list.map((l) => l.part);
-      const first = { ...parts[0]!, body: list[0]!.body };
-      const troubles = new Set(parts.map((p) => p.trouble));
+      // Where they are as the title; what happened to each, a section (line) of its own.
+      const where = [...new Set(list.map((l) => l.system))].join(', ');
       await this.deps.raise({
         mapId,
         kind: 'structure',
         severity: LOUDNESS.find((level) => parts.some((p) => p.severity === level)) ?? 'danger',
-        title:
-          parts.length === 1
-            ? `${first.structure}: ${first.trouble}`
-            : troubles.size === 1
-              ? `${parts.map((p) => p.structure).join(', ')}: ${first.trouble}`
-              : `Structures: ${parts.map((p) => p.structure).join(', ')}`,
-        body: list.length === 1 ? first.body : list.map((l) => `${l.part.structure}, ${l.body}`).join('\n'),
+        title: `Structures in ${where}`,
+        body: list.map((l) => l.body).join('\n'),
         url: null,
         author: null,
         data: { ...parts[0]!, structures: parts },

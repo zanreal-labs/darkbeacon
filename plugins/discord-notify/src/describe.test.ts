@@ -198,8 +198,13 @@ describe('what notifications say', () => {
       },
     });
     expect(fuel.embed).toMatchObject({
-      title: 'Whatever Fab: Fuel for under 7 days',
-      description: 'Whatever Bay (Home)\nFuel runs out <t:1800000000:R> (<t:1800000000:f>)',
+      title: 'Structures in Whatever Bay (Home)',
+      fields: [
+        {
+          name: 'Whatever Fab: Fuel for under 7 days',
+          value: 'Fuel runs out <t:1800000000:R> (<t:1800000000:f>)',
+        },
+      ],
       url: 'https://beacon.example/m/home-chain?system=31000001',
     });
     const refuel = raised({
@@ -214,8 +219,8 @@ describe('what notifications say', () => {
         was: 1_799_000_000_000,
       },
     });
-    expect(refuel.embed.description).toBe(
-      'Whatever Bay (Home)\nWas running out <t:1799000000:R>, now <t:1800000000:R> (<t:1800000000:f>)',
+    expect(refuel.embed.fields![0]!.value).toBe(
+      'Was running out <t:1799000000:R>, now <t:1800000000:R> (<t:1800000000:f>)',
     );
     // Kept before live times: the words it came with.
     const old = raised({
@@ -227,7 +232,7 @@ describe('what notifications say', () => {
         detail: 'Fuel for 3 h',
       },
     });
-    expect(old.embed.description).toBe('Whatever Bay (Home)\nFuel for 3 h');
+    expect(old.embed.fields![0]!.value).toBe('Fuel for 3 h');
 
     // Every structure that changed in one message: a section each, the place once, the burn rate
     // and the structure's picture.
@@ -252,8 +257,7 @@ describe('what notifications say', () => {
     };
     const both = raised({ kind: 'structure', data: { ...fab, structures: [fab, bay] } });
     expect(both.embed).toMatchObject({
-      title: '2 structures',
-      description: 'Whatever Bay (Home)',
+      title: 'Structures in Whatever Bay (Home)',
       thumbnail: { url: 'https://images.evetech.net/types/35835/render?size=128' },
       fields: [
         {
@@ -946,7 +950,7 @@ describe('link spoofing in what people write', () => {
         detail: null,
       },
     } as never);
-    expect(maskedLinks(structure.embed.description!)).toEqual([]);
+    expect(maskedLinks(structure.embed.fields!.map((f) => `${f.name}\n${f.value}`).join('\n'))).toEqual([]);
   });
 
   it('stays within what Discord takes, counting the escapes', () => {

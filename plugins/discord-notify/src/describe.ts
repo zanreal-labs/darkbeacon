@@ -472,35 +472,20 @@ export function notificationNote(view: MapView, n: NotificationRaisedDto, people
   const structure = parts[0] ?? null;
   const system = n.solarSystemId ?? exit ?? structure?.solarSystemId;
   const text = route && n.body ? placedText(view, n.body, exit, true) : n.body;
-  // Structures: one message, a section for each structure that changed, the system once when
-  // they share it.
-  const oneSystem = parts.every((p) => p.solarSystemId === structure?.solarSystemId);
   const body = structure
-    ? parts.length === 1
-      ? {
-          description: [
-            plainText(placeName(view, structure.solarSystemId)),
-            ...structureLines(structure),
-          ].join('\n'),
-        }
-      : {
-          ...(oneSystem ? { description: plainText(placeName(view, structure.solarSystemId)) } : {}),
-          fields: parts.slice(0, 25).map((p) => ({
-            name: `${p.structure}: ${p.trouble}`.slice(0, 256),
-            value:
-              [...(oneSystem ? [] : [plainText(placeName(view, p.solarSystemId))]), ...structureLines(p)]
-                .join('\n')
-                .slice(0, 1024) || '-',
-          })),
-        }
+    ? {
+        fields: parts.slice(0, 25).map((p) => ({
+          name: plainText(`${p.structure}: ${p.trouble}`, 256),
+          value: structureLines(p).join('\n').slice(0, 1024) || '-',
+        })),
+      }
     : lines(text ? text.slice(0, 2000) : null, [
         ['System', system !== undefined && !route ? placeName(view, system) : null],
         ['From', n.author?.slice(0, 100)],
       ]);
+  // Structures: where they are as the title, a section for each that changed.
   const title = structure
-    ? parts.length === 1
-      ? [structure.structure, structure.trouble].filter(Boolean).join(': ')
-      : `${parts.length} structures`
+    ? `Structures in ${[...new Set(parts.map((p) => placeName(view, p.solarSystemId)))].join(', ')}`
     : n.title;
   const typeId = parts.find((p) => p.typeId !== null)?.typeId;
   return {
