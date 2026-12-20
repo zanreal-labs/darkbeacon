@@ -22,6 +22,7 @@ import {
   Maximize,
   Minus,
   Plus,
+  ScanSearch,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useMapSettings } from '../lib/useMapSettings';
@@ -29,6 +30,7 @@ import type { MapPermissions } from '../lib/roles';
 import { Dialog, DialogContent, IconButton } from '../ui';
 import { BookmarkLabelSettings } from './BookmarkSettings';
 import { MapLegend } from './MapLegend';
+import { openSiteChecks } from './checks/useSiteChecks';
 import { DEFAULT_CANVAS_PREFS, setCanvasPrefs, useCanvasPrefs } from './canvas/prefs';
 import styles from './MapControls.module.css';
 
@@ -148,6 +150,16 @@ export function MapControls({
             />
             {labels && <BookmarkDialog mapId={mapId} can={can} />}
           </Dialog>
+        )}
+        {!readOnly && (
+          <IconButton
+            tooltipSide="right"
+            size="sm"
+            label="Site alerts"
+            icon={<ScanSearch />}
+            aria-haspopup="dialog"
+            onClick={openSiteChecks}
+          />
         )}
         {!readOnly && (
           <IconButton

@@ -123,6 +123,7 @@ export class MapUseCases extends MappingUseCases {
             ? { offlineForManagersOnly: request.settings.offlineForManagersOnly }
             : {}),
           ...(request.settings?.autoMap ? { autoMap: request.settings.autoMap } : {}),
+          ...(request.settings?.siteAlerts ? { siteAlerts: request.settings.siteAlerts } : {}),
         },
       };
       // Who may ping: every member is the default, kept as no setting at all.

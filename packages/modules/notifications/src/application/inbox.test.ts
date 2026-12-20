@@ -147,6 +147,27 @@ function setup(pings: Record<string, PingRoles> = {}, fcs: string[] = [], withNa
 const token = (n: number) => n.toString(16).padStart(2, '0').repeat(32);
 
 describe('the bell', () => {
+  it('raises a notice once: the same one again (raiseOnce) says nothing new', async () => {
+    const { inbox, notifications } = setup();
+    const notice = {
+      mapId: 'A',
+      kind: 'site' as const,
+      severity: 'info' as const,
+      title: 'Rampant Drone Fabricator',
+      body: 'ABC-123 in J100001',
+      url: null,
+      author: null,
+      data: { signatureId: 's1' },
+    };
+    const same = (n: { data?: Record<string, unknown> | null }) => n.data?.signatureId === 's1';
+    expect(await inbox.raiseOnce(notice, same)).not.toBeNull();
+    expect(await inbox.raiseOnce(notice, same)).toBeNull();
+    expect(
+      await inbox.raiseOnce({ ...notice, data: { signatureId: 's2' } }, (n) => n.data?.signatureId === 's2'),
+    ).not.toBeNull();
+    expect((await notifications.listForMaps(['A'], 10, '')).filter((n) => n.kind === 'site')).toHaveLength(2);
+  });
+
   it("sends a member's alert to everyone who may view the map, in the list and on their devices", async () => {
     const { inbox, subscriptions, pushed, gone } = setup();
     for (const [who, endpoint] of [

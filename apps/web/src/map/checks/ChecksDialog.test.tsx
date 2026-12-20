@@ -87,7 +87,7 @@ const renderChecks = async (map?: MapState) => {
     </>,
   );
   fireEvent.click(screen.getByRole('button', { name: 'Open site checks' }));
-  await screen.findByRole('dialog', { name: 'Site checks' });
+  await screen.findByRole('dialog', { name: 'Site alerts' });
   return view;
 };
 const marks = () => new Map(JSON.parse(screen.getByTestId('marks').textContent!) as [number, string][]);
@@ -204,7 +204,7 @@ describe('Site checks in one tap', () => {
     const user = userEvent.setup();
     stored = [];
     await renderChecks();
-    expect(await screen.findByText('No site checks yet.')).toBeTruthy();
+    expect(await screen.findByText('Nothing you track yet.')).toBeTruthy();
     const quick = screen.getByRole('group', { name: 'Quick add' });
     expect(
       within(quick)

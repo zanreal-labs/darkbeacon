@@ -78,6 +78,9 @@ export interface InboxDeps {
 /** What a map notification is raised with; the inbox stamps the rest. */
 export type RaisedNotification = Omit<MapNotification, 'id' | 'createdAt'>;
 
+/** How many of a map's newest notifications `raiseOnce` looks through. */
+const ONCE_LOOK_BACK = 200;
+
 /**
  * The bell: notifications of a map are kept for it, every account that may view the map sees
  * them (no list of recipients: what an account sees follows its access) unless one is for a single
@@ -114,6 +117,20 @@ export class Inbox implements Notifier {
     await this.deps.publish?.(notification);
     await this.pushOut(notification).catch((error: unknown) => this.deps.onPushError?.(error));
     return notification;
+  }
+
+  /**
+   * Raises it unless the map's recent notifications (the newest `ONCE_LOOK_BACK`, for everyone)
+   * hold one `same` says is it already: a site scanned again, renamed or moved stays one notice.
+   * Null when it was raised before.
+   */
+  async raiseOnce(
+    raised: RaisedNotification,
+    same: (earlier: MapNotification) => boolean,
+  ): Promise<MapNotification | null> {
+    const recent = await this.deps.notifications.listForMaps([raised.mapId], ONCE_LOOK_BACK, '');
+    if (recent.some((n) => n.kind === raised.kind && same(n))) return null;
+    return this.raise(raised);
   }
 
   /**

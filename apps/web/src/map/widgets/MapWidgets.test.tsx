@@ -496,16 +496,16 @@ describe('the map view', () => {
     view();
     fireEvent.click(await node(WH));
     await screen.findByRole('region', { name: 'Kills' });
-    expect(screen.queryByRole('region', { name: 'Site checks' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Site alerts' })).toBeNull();
     fireEvent.contextMenu(document.querySelector<HTMLElement>('.react-flow__pane')!, {
       clientX: 300,
       clientY: 300,
     });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Widgets' }));
     const sub = await screen.findByRole('menu', { name: 'Widgets' });
-    expect(within(sub).queryByRole('menuitemcheckbox', { name: 'Site checks' })).toBeNull();
-    fireEvent.click(screen.getAllByRole('menuitem', { name: 'Site checks' })[0]!);
-    expect(await screen.findByRole('dialog', { name: 'Site checks' })).toBeTruthy();
+    expect(within(sub).queryByRole('menuitemcheckbox', { name: 'Site alerts' })).toBeNull();
+    fireEvent.click(screen.getAllByRole('menuitem', { name: 'Site alerts' })[0]!);
+    expect(await screen.findByRole('dialog', { name: 'Site alerts' })).toBeTruthy();
     // A layout kept with the old window drops it.
     expect(
       parseLayout({
