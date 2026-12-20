@@ -175,8 +175,8 @@ describe('the notifications bell', () => {
     await user.click(await screen.findByRole('button', { name: 'Notifications, 1 new' }));
     expect(screen.getByText('Whatever Fab')).toBeTruthy();
     expect(screen.getByText('Whatever Bay')).toBeTruthy();
-    expect(screen.getByText('Fuel runs out in 50d 0h')).toBeTruthy();
-    expect(screen.getByText('Fuel runs out in 76d 0h')).toBeTruthy();
+    expect(screen.getByText('Refuelled, fuel runs out in 50d 0h')).toBeTruthy();
+    expect(screen.getByText('Refuelled, fuel runs out in 76d 0h')).toBeTruthy();
   });
 
   it('says so when there is nothing, and offers no alert off a map', async () => {

@@ -372,7 +372,6 @@ function NotificationItem({
 interface StructurePart {
   structure: string;
   trouble: string;
-  detail: string | null;
   typeId: number | null;
   at: number | null;
   lead: string | null;
@@ -389,13 +388,20 @@ function structureParts(data: NotificationDto['data']): StructurePart[] {
       {
         structure: p.structure,
         trouble: p.trouble,
-        detail: typeof p.detail === 'string' ? p.detail : null,
         typeId: typeof p.typeId === 'number' ? p.typeId : null,
         at: typeof p.at === 'number' ? p.at : null,
         lead: typeof p.lead === 'string' ? p.lead : null,
       },
     ];
   });
+}
+
+/** What happened and when, in one line: "Refuelled, fuel runs out in 50d 2h", "Fuel runs out in 6d". */
+function structureLine(p: StructurePart, now: number): string {
+  if (p.at === null || !p.lead) return p.trouble;
+  const when = `in ${timeLeft(p.at - now)}`;
+  if (p.trouble.startsWith('Fuel')) return `${p.lead} ${when}`;
+  return `${p.trouble}, ${p.lead.charAt(0).toLowerCase()}${p.lead.slice(1)} ${when}`;
 }
 
 /** A section for each structure: its picture, name, what happened and when, counting down. */
@@ -411,10 +417,7 @@ function StructureParts({ parts, now }: { parts: StructurePart[]; now: number })
           )}
           <span className={styles.text}>
             <span className={styles.structureName}>{p.structure}</span>
-            <span>{p.trouble}</span>
-            <span className={styles.structureWhen}>
-              {p.at !== null && p.lead ? `${p.lead} in ${timeLeft(p.at - now)}` : p.detail}
-            </span>
+            <span className={styles.structureWhen}>{structureLine(p, now)}</span>
           </span>
         </span>
       ))}

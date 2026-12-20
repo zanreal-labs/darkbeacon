@@ -475,8 +475,8 @@ export function notificationNote(view: MapView, n: NotificationRaisedDto, people
   const body = structure
     ? {
         fields: parts.slice(0, 25).map((p) => ({
-          name: plainText(`${p.structure}: ${p.trouble}`, 256),
-          value: structureLines(p).join('\n').slice(0, 1024) || '-',
+          name: plainText(p.structure, 256) || '-',
+          value: structureLine(p).slice(0, 1024),
         })),
       }
     : lines(text ? text.slice(0, 2000) : null, [
@@ -525,19 +525,16 @@ interface StructureData {
 const live = (at: number, style: 'R' | 'f') => `<t:${Math.floor(at / 1000)}:${style}>`;
 
 /**
- * A structure's lines: when ("Was running out in 14 days, now in a month (date)", "Fuel runs out
- * in 3 days (date)") and what it burns ("Burns 12 blocks an hour, 288 a day").
+ * A structure's one line: what happened and when, in Discord's live time ("Refuelled, fuel runs
+ * out in 2 months", "Fuel runs out in 6 days", "Reinforced, armor timer ends in 5 hours"); just what happened without a time.
  */
-function structureLines(s: StructureData): string[] {
-  const burn =
-    s.perHour !== null ? [`Burns ${blocks(s.perHour)} an hour, ${blocks(s.perHour * 24)} a day`] : [];
-  if (s.at === null) return [...(s.detail ? [plainText(s.detail)] : []), ...burn];
-  const at = `${live(s.at, 'R')} (${live(s.at, 'f')})`;
-  if (s.was !== null) return [`Was running out ${live(s.was, 'R')}, now ${at}`, ...burn];
-  return [`${plainText(s.lead ?? 'At')} ${at}`, ...burn];
+function structureLine(s: StructureData): string {
+  if (s.at === null) return plainText(s.trouble);
+  const lead = s.lead ?? 'At';
+  // "Fuel for under 7 days" says no more than when it runs out.
+  if (s.trouble.startsWith('Fuel')) return `${plainText(lead)} ${live(s.at, 'R')}`;
+  return `${plainText(s.trouble)}, ${plainText(lead.charAt(0).toLowerCase() + lead.slice(1))} ${live(s.at, 'R')}`;
 }
-
-const blocks = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)} ${n === 1 ? 'block' : 'blocks'}`;
 
 function structureOf(data: Record<string, unknown> | null | undefined): StructureData | null {
   if (!data || typeof data.solarSystemId !== 'number' || typeof data.trouble !== 'string') return null;

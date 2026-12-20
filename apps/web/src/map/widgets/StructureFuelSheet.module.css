@@ -56,3 +56,10 @@
 .bring b {
   font-weight: 650;
 }
+
+/* Rows sit 4px closer to the edge on phones: their text lines up with the rest again. */
+@media (max-width: 640px) {
+  .flush {
+    padding-inline: var(--dbk-space-1);
+  }
+}

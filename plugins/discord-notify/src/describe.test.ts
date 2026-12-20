@@ -199,12 +199,7 @@ describe('what notifications say', () => {
     });
     expect(fuel.embed).toMatchObject({
       title: 'Structures in Whatever Bay (Home)',
-      fields: [
-        {
-          name: 'Whatever Fab: Fuel for under 7 days',
-          value: 'Fuel runs out <t:1800000000:R> (<t:1800000000:f>)',
-        },
-      ],
+      fields: [{ name: 'Whatever Fab', value: 'Fuel runs out <t:1800000000:R>' }],
       url: 'https://beacon.example/m/home-chain?system=31000001',
     });
     const refuel = raised({
@@ -219,9 +214,7 @@ describe('what notifications say', () => {
         was: 1_799_000_000_000,
       },
     });
-    expect(refuel.embed.fields![0]!.value).toBe(
-      'Was running out <t:1799000000:R>, now <t:1800000000:R> (<t:1800000000:f>)',
-    );
+    expect(refuel.embed.fields![0]!.value).toBe('Refuelled, fuel runs out <t:1800000000:R>');
     // Kept before live times: the words it came with.
     const old = raised({
       kind: 'structure',
@@ -232,7 +225,7 @@ describe('what notifications say', () => {
         detail: 'Fuel for 3 h',
       },
     });
-    expect(old.embed.fields![0]!.value).toBe('Fuel for 3 h');
+    expect(old.embed.fields![0]!.value).toBe('Refuelled');
 
     // Every structure that changed in one message: a section each, the place once, the burn rate
     // and the structure's picture.
@@ -260,16 +253,8 @@ describe('what notifications say', () => {
       title: 'Structures in Whatever Bay (Home)',
       thumbnail: { url: 'https://images.evetech.net/types/35835/render?size=128' },
       fields: [
-        {
-          name: 'Whatever Fab: Refuelled',
-          value:
-            'Was running out <t:1799000000:R>, now <t:1800000000:R> (<t:1800000000:f>)\nBurns 12 blocks an hour, 288 blocks a day',
-        },
-        {
-          name: 'Whatever Bay: Fuel for under 7 days',
-          value:
-            'Fuel runs out <t:1800000000:R> (<t:1800000000:f>)\nBurns 19.5 blocks an hour, 468 blocks a day',
-        },
+        { name: 'Whatever Fab', value: 'Refuelled, fuel runs out <t:1800000000:R>' },
+        { name: 'Whatever Bay', value: 'Fuel runs out <t:1800000000:R>' },
       ],
     });
 
