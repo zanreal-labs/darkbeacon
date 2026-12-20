@@ -45,6 +45,7 @@ function setup() {
   const state = new MemoryState();
   let structures: CorporationStructure[] = [];
   const raised: StructureNotice[] = [];
+  const places = new Map<number, string>();
   const alerts = new StructureAlerts({
     structures: { all: async () => structures },
     state,
@@ -62,6 +63,8 @@ function setup() {
             : [],
       ),
     raise: async (n) => raised.push(n),
+    placeNames: async (_mapId, ids) =>
+      new Map(ids.flatMap((id) => (places.has(id) ? [[id, places.get(id)!]] : []))),
   });
   const fab = (status: StructureStatusDto, id = 1): CorporationStructure => ({
     structureId: id,
@@ -76,6 +79,7 @@ function setup() {
     state,
     clock,
     raised,
+    places,
     set: (list: CorporationStructure[]) => (structures = list),
     fab,
   };
@@ -124,7 +128,7 @@ describe('structure alerts', () => {
   });
 
   it('tells every structure that changed in one notice a map, a section each, the loudest severity', async () => {
-    const { alerts, raised, set, fab, clock } = setup();
+    const { alerts, raised, set, fab, clock, places } = setup();
     const bay = (status: StructureStatusDto): CorporationStructure => ({
       ...fab(status, 2),
       name: 'J164751 - Whatever Bay',
@@ -158,6 +162,17 @@ describe('structure alerts', () => {
     expect(await alerts.check()).toBe(2);
     const both = raised.find((n) => n.mapId === 'home')!;
     expect(both).toMatchObject({ title: 'Structures in J164751', severity: 'info' });
+
+    // Where, as the map names it (home's own name), the same as everywhere in the app.
+    raised.length = 0;
+    places.set(31001269, 'Whatever Bay (Home)');
+    clock.advance(HOUR);
+    set([fab(fine({ fuelExpires: NOW + 80 * DAY })), bay(fine({ fuelExpires: NOW + 70 * DAY }))]);
+    await alerts.check();
+    expect(raised.map((n) => n.title)).toEqual([
+      'Structures in Whatever Bay (Home)',
+      'Structures in Whatever Bay (Home)',
+    ]);
     expect(both.data.structures.map((p) => p.structure)).toEqual(['Whatever Fab', 'Whatever Bay']);
     expect(both.body.split('\n')).toHaveLength(2);
   });

@@ -67,6 +67,11 @@ export interface StructureAlertsDeps {
     structures: readonly CorporationStructure[],
   ): Promise<Array<{ structureId: number; mapId: string }>>;
   systemName(solarSystemId: number): string | null;
+  /**
+   * How this map writes these systems (`pingPlace`: "Whatever Bay (Home)", "J120412 (WH1 > WH2)"),
+   * the same as everywhere in the app; one left out is written by its EVE name.
+   */
+  placeNames?(mapId: string, solarSystemIds: readonly number[]): Promise<ReadonlyMap<number, string>>;
   raise(notice: StructureNotice): Promise<unknown>;
   clock: Clock;
 }
@@ -213,7 +218,12 @@ export class StructureAlerts {
     for (const [mapId, list] of byMap) {
       const parts = list.map((l) => l.part);
       // Where they are as the title; what happened to each, a section (line) of its own.
-      const where = [...new Set(list.map((l) => l.system))].join(', ');
+      const ids = [...new Set(parts.map((p) => p.solarSystemId))];
+      const places =
+        (await this.deps.placeNames?.(mapId, ids).catch(() => null)) ?? new Map<number, string>();
+      const where = ids
+        .map((id) => places.get(id) ?? list.find((l) => l.part.solarSystemId === id)!.system)
+        .join(', ');
       await this.deps.raise({
         mapId,
         kind: 'structure',
