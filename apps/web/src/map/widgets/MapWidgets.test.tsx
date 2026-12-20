@@ -882,6 +882,28 @@ describe('widget windows', () => {
     expect(within(dock).getByRole('button', { name: 'Local 0' }).getAttribute('aria-pressed')).toBe('false');
     expect(region('Local').closest('[role="dialog"]')!.getAttribute('data-state')).toBe('closed');
   });
+  it('puts the widgets past five behind More in the phone dock', async () => {
+    screenWidth(true);
+    window.localStorage.setItem(
+      LAYOUT_KEY,
+      JSON.stringify({ ...EMPTY_LAYOUT, visible: [...WITH_LOCAL, 'connections', 'history'] }),
+    );
+    const user = userEvent.setup();
+    wrap(<Widgets state={{}} />);
+    const dock = screen.getByRole('list', { name: 'Widgets' });
+    const labels = within(dock)
+      .getAllByRole('button')
+      .map((b) => b.getAttribute('aria-label'));
+    expect(labels).toEqual(['System info', 'Signatures 0', 'Local 0', 'Routes', 'More']);
+
+    await user.click(within(dock).getByRole('button', { name: 'More' }));
+    const items = screen.getAllByRole('menuitem').map((i) => i.textContent);
+    expect(items[0]).toMatch(/^Kills/);
+    expect(items.slice(1)).toEqual(['Connections', 'History']);
+    await user.click(screen.getByRole('menuitem', { name: 'History' }));
+    expect(region('History')).toBeTruthy();
+    expect(within(dock).getByRole('button', { name: 'More' }).getAttribute('aria-pressed')).toBe('true');
+  });
 });
 
 describe('the widgets', () => {

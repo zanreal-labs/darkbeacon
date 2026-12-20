@@ -15,6 +15,7 @@ import { LogoMark } from './Logo';
 import { MapSettingsRailButton } from './MapSettingsButton';
 import { NativePush } from './NativePush';
 import { NavLink } from './NavLink';
+import { PhoneNavMenu } from './PhoneNavMenu';
 import { NewVersion } from './NewVersion';
 import { TelemetryRoot } from './Telemetry';
 import { ThemeMenu } from './ThemeMenu';
@@ -138,9 +139,7 @@ export function AppShell({
             </span>
           </nav>
           <header className={styles.topbar}>
-            <Link href="/" className={styles.mobileLogo} aria-label="Darkbeacon home">
-              <LogoMark size={22} />
-            </Link>
+            <PhoneNavMenu />
             <Suspense fallback={<Skeleton width={120} height={12} />}>
               <Breadcrumbs />
             </Suspense>
