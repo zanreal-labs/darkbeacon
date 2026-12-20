@@ -1,7 +1,13 @@
 .body {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--dbk-space-4);
+  padding: var(--dbk-space-4);
+}
+
+/* Lists reach the sheet's edges: their rows keep the same inset as the rest. */
+.flush {
+  margin-inline: calc(-1 * var(--dbk-space-4));
 }
 
 /* Days of fuel over time: what burned, solid; the way to empty, dashed. */

@@ -142,7 +142,7 @@ export function StructureFuelSheet({
       <SheetBody className={styles.body}>
         <StructureStatusLine status={status} now={now} />
         <BurndownChart status={status} now={now} />
-        <Rows>
+        <Rows className={styles.flush}>
           <Row
             title="Fuel runs out"
             meta={
@@ -177,7 +177,7 @@ export function StructureFuelSheet({
           </p>
         )}
         {status.services.length > 0 && (
-          <Rows aria-label="Services">
+          <Rows className={styles.flush} aria-label="Services">
             {status.services.map((s) => (
               <Row
                 key={s.name}
