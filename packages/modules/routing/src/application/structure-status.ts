@@ -56,6 +56,38 @@ export interface StructureStatusDeps {
   clock: Clock;
 }
 
+/** How long the fuel's history goes back. */
+export const FUEL_HISTORY_MS = 90 * 24 * 60 * 60_000;
+/** A move of when fuel runs out smaller than this is ESI rounding, not news for the history. */
+const FUEL_MOVE_MS = 60 * 60_000;
+
+/**
+ * The fuel's history after a read: the last one carried on, with this read's fuel end added when
+ * it moved (or when there is none yet), trimmed to `FUEL_HISTORY_MS` (the last entry before the
+ * window stays, to draw from).
+ */
+export function fuelHistory(
+  previous: StructureStatusDto | undefined,
+  now: StructureStatusDto,
+  at: number,
+): NonNullable<StructureStatusDto['fuelHistory']> {
+  const history = [
+    ...(previous?.fuelHistory ??
+      (previous ? [{ at: previous.readAt, fuelExpires: previous.fuelExpires }] : [])),
+  ];
+  const last = history.at(-1);
+  const moved =
+    !last ||
+    (last.fuelExpires === null) !== (now.fuelExpires === null) ||
+    (last.fuelExpires !== null &&
+      now.fuelExpires !== null &&
+      Math.abs(last.fuelExpires - now.fuelExpires) >= FUEL_MOVE_MS);
+  if (moved) history.push({ at, fuelExpires: now.fuelExpires });
+  const keepFrom = history.findIndex((h) => h.at >= at - FUEL_HISTORY_MS);
+  if (keepFrom === -1) return history.slice(-1);
+  return keepFrom === 0 ? history : history.slice(keepFrom - 1);
+}
+
 /**
  * Fuel, state and timers of my corporations' structures. Optional: a corporation is read only
  * while one of its linked characters granted corporation structures (the scope the jump bridges
@@ -142,7 +174,15 @@ export class StructureStatusBook {
         const answer = await this.deps.reader.structures(characterId);
         // A character that moved corporation since identity last looked answers for its new one.
         if (answer.corporationId !== corporationId) continue;
-        await this.deps.repo.replace(corporationId, answer.structures, this.deps.clock.now());
+        const now = this.deps.clock.now();
+        const before = new Map(
+          (await this.deps.repo.ofCorporations([corporationId])).map((s) => [s.structureId, s.status]),
+        );
+        const structures = answer.structures.map((s) => ({
+          ...s,
+          status: { ...s.status, fuelHistory: fuelHistory(before.get(s.structureId), s.status, now) },
+        }));
+        await this.deps.repo.replace(corporationId, structures, now);
         return answer.structures.length;
       } catch (error) {
         if (error instanceof EsiStructuresError && error.reason !== 'unavailable') continue;
