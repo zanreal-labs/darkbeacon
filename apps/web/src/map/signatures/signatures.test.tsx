@@ -377,19 +377,15 @@ describe('CommentsSection', () => {
 });
 
 describe('link signature after a jump', () => {
-  it('offers the unlinked wormholes of the system you came from when your jump made a connection', async () => {
-    setSignaturePrefs({ linkOnSplash: true });
+  function jumpSetup(signatures: SignatureDto[], connection: ConnectionDto) {
+    setSignaturePrefs({ linkOnJump: true });
     server.use(
       http.get(routes.accounts.me.path, () => HttpResponse.json(meFixture())),
       http.get(buildPath(routes.maps.getPreferences.path, { mapId: MAP_ID }), () =>
         HttpResponse.json({ viewport: null, bookmarkTemplate: null, bookmarkOrder: null, updatedAt: 0 }),
       ),
     );
-    const me = meFixture().characters[0]!.id;
-    const fresh = connectionFixture('c9', SYSTEM, HS);
-    const sig = signatureFixture('s1', SYSTEM, 'ABC-123', { group: 'wormhole', type: 'D845' });
     const updateSignature = vi.fn(async () => true);
-    const user = userEvent.setup();
     const { queryClient } = renderWithProviders(
       <TooltipProvider>
         <SignatureLayer
@@ -400,8 +396,8 @@ describe('link signature after a jump', () => {
               [SYSTEM, systemFixture(SYSTEM)],
               [HS, systemFixture(HS)],
             ]),
-            connections: new Map([[fresh.id, fresh]]),
-            signatures: new Map([[sig.id, sig]]),
+            connections: new Map([[connection.id, connection]]),
+            signatures: new Map(signatures.map((s) => [s.id, s])),
           }}
           universe={universe}
           store={{ updateSignature, updateSystem: vi.fn(async () => true) }}
@@ -413,17 +409,79 @@ describe('link signature after a jump', () => {
     );
     const socket = FakeSocket.last!;
     act(() => socket.open());
-    await waitFor(() => expect(queryClient.getQueryData(['me'])).toBeTruthy());
     const stream = `map:${MAP_ID}`;
-    act(() =>
-      socket.push(
-        eventMessage(stream, 'character.jumped', { characterId: me, from: SYSTEM, to: HS, shipTypeId: null }),
-      ),
+    const me = meFixture().characters[0]!.id;
+    return {
+      updateSignature,
+      ready: () => waitFor(() => expect(queryClient.getQueryData(['me'])).toBeTruthy()),
+      jump: () =>
+        act(() =>
+          socket.push(
+            eventMessage(stream, 'character.jumped', {
+              characterId: me,
+              from: SYSTEM,
+              to: HS,
+              shipTypeId: null,
+            }),
+          ),
+        ),
+      added: () => act(() => socket.push(eventMessage(stream, 'connection.added', connection))),
+    };
+  }
+
+  it('links the one signature that fits at once when your jump made a connection', async () => {
+    const fresh = connectionFixture('c9', SYSTEM, HS);
+    const sig = signatureFixture('s1', SYSTEM, 'ABC-123', { group: 'wormhole', type: 'D845' });
+    const t = jumpSetup([sig], fresh);
+    await t.ready();
+    t.jump();
+    t.added();
+    await waitFor(() => expect(t.updateSignature).toHaveBeenCalledWith('s1', { connectionId: 'c9' }));
+    expect(await screen.findByText('Linked ABC-123 to Jita')).toBeTruthy();
+    expect(screen.queryByText('Which signature did you jump through?')).toBeNull();
+  });
+
+  it('picks the one whose type leads to the class you landed in', async () => {
+    const fresh = connectionFixture('c9', SYSTEM, HS);
+    const t = jumpSetup(
+      [
+        signatureFixture('s1', SYSTEM, 'ABC-123', { group: 'wormhole', type: 'D845' }),
+        signatureFixture('s2', SYSTEM, 'DEF-456', { group: 'wormhole' }),
+      ],
+      fresh,
     );
-    act(() => socket.push(eventMessage(stream, 'connection.added', fresh)));
+    await t.ready();
+    t.added();
+    t.jump();
+    await waitFor(() => expect(t.updateSignature).toHaveBeenCalledWith('s1', { connectionId: 'c9' }));
+  });
+
+  it('asks which when several fit', async () => {
+    const fresh = connectionFixture('c9', SYSTEM, HS);
+    const t = jumpSetup(
+      [
+        signatureFixture('s1', SYSTEM, 'ABC-123', { group: 'wormhole' }),
+        signatureFixture('s2', SYSTEM, 'DEF-456', { group: 'unknown' }),
+      ],
+      fresh,
+    );
+    const user = userEvent.setup();
+    await t.ready();
+    t.jump();
+    t.added();
     expect(await screen.findByText('Which signature did you jump through?')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: /ABC-123/ }));
-    expect(updateSignature).toHaveBeenCalledWith('s1', { connectionId: 'c9' });
+    expect(t.updateSignature).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: /DEF-456/ }));
+    expect(t.updateSignature).toHaveBeenCalledWith('s2', { connectionId: 'c9' });
+  });
+
+  it('links on a jump through a wormhole already on the map, unless that end is linked', async () => {
+    const known = connectionFixture('c9', SYSTEM, HS, { type: 'wormhole' });
+    const sig = signatureFixture('s1', SYSTEM, 'ABC-123', { group: 'wormhole' });
+    const t = jumpSetup([sig], known);
+    await t.ready();
+    t.jump();
+    await waitFor(() => expect(t.updateSignature).toHaveBeenCalledWith('s1', { connectionId: 'c9' }));
   });
 });
 
