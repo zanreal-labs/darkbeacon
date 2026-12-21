@@ -13,6 +13,7 @@ import {
 import { useReactFlow } from '@xyflow/react';
 import {
   mayPing,
+  pingPlace,
   SYSTEM_NODE_CENTRE,
   SYSTEM_PLACEMENT,
   type ConnectionDto,
@@ -77,6 +78,7 @@ import { CENTRE_SYSTEM_EVENT, openAlertComposer, useIsFc } from '../map/alerts/a
 import { EditSystemDialog } from '../map/widgets/EditSystemDialog';
 import { PresenceActivityContext } from '../map/presence/activity';
 import { MapWidgets, type WidgetCover } from '../map/widgets/MapWidgets';
+import type { PasteChoices } from '../map/widgets/PasteWhere';
 import { usePhone } from '../map/widgets/storage';
 import { useWidgetsLayout } from '../map/widgets/useWidgetsLayout';
 import { useMotd } from '../map/widgets/MotdWidget';
@@ -523,6 +525,21 @@ export function MapView({
     bar: pickBar,
   } = usePickSystem(alertSystems, searchEntries);
 
+  // Nothing selected shows home; while the viewer's characters are online elsewhere on the map, a
+  // paste asks whether it is for home or for where they are.
+  const pasteChoices = useMemo((): PasteChoices | null => {
+    if (system || !home) return null;
+    const here = new Set<number>();
+    for (const c of state.characters.values()) {
+      if (!c.online || c.solarSystemId === null || c.solarSystemId === home.solarSystemId) continue;
+      if (!(c.accountId === myAccount || myCharacters.has(c.characterId))) continue;
+      if (state.systems.get(c.solarSystemId)?.visible) here.add(c.solarSystemId);
+    }
+    if (here.size === 0) return null;
+    const choice = (id: number) => ({ solarSystemId: id, label: pingPlace(id, placeMap) });
+    return { home: choice(home.solarSystemId), here: [...here].map(choice) };
+  }, [system, home, state.characters, state.systems, myAccount, myCharacters, placeMap]);
+
   // "Select the system you jump into": a jump of one of the viewer's characters selects where it lands.
   const lastSeen = useRef(new Map<number, number | null>());
   useEffect(() => {
@@ -532,7 +549,7 @@ export function MapView({
       const before = seen.get(c.characterId);
       seen.set(c.characterId, c.solarSystemId);
       if (
-        prefs.selectOnJump &&
+        prefs.selectJumped &&
         before !== undefined &&
         c.solarSystemId !== null &&
         before !== c.solarSystemId &&
@@ -541,7 +558,7 @@ export function MapView({
         select(c.solarSystemId, true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when characters move
-  }, [state.characters, prefs.selectOnJump, myAccount, myCharacters]);
+  }, [state.characters, prefs.selectJumped, myAccount, myCharacters]);
 
   /** Delete on a selection, or "Remove" in its menu: what may go goes, in one gesture. */
   const removeSelection = (selected: CanvasSelection) => {
@@ -1038,6 +1055,7 @@ export function MapView({
             widgetSystem && <ProvenanceLine provenance={widgetSystem.provenance} sources={state.sources} />
           }
           chainPresence={chainPresence}
+          pasteChoices={pasteChoices}
         />
 
         <EditSystemDialog

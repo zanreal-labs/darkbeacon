@@ -96,8 +96,8 @@ export function CanvasSettings() {
             <Switch
               label="Select the system you jump into"
               description="When one of your characters jumps, the system it lands in is selected and its panel opens."
-              checked={prefs.selectOnJump}
-              onCheckedChange={(on) => setCanvasPrefs({ selectOnJump: on })}
+              checked={prefs.selectJumped}
+              onCheckedChange={(on) => setCanvasPrefs({ selectJumped: on })}
             />
           </div>
         </CardBody>

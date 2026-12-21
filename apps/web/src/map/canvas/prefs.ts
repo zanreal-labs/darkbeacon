@@ -37,8 +37,11 @@ export interface CanvasPrefs {
   softBackground: boolean;
   /** A left drag on the canvas draws a selection box and a right drag pans (Pathfinder's way). */
   dragSelects: boolean;
-  /** When one of your characters jumps into a system, it is selected. */
-  selectOnJump: boolean;
+  /**
+   * When one of your characters jumps into a system, it is selected. On by default; stored under a
+   * new key because the old one (`selectOnJump`, off by default) was written into every saved set.
+   */
+  selectJumped: boolean;
   dotlan: DotlanTarget;
 }
 
@@ -49,7 +52,7 @@ export const DEFAULT_CANVAS_PREFS: CanvasPrefs = {
   background: 'dots',
   softBackground: false,
   dragSelects: false,
-  selectOnJump: false,
+  selectJumped: true,
   dotlan: 'system',
 };
 
@@ -74,7 +77,7 @@ const VALID: { [K in keyof CanvasPrefs]: (v: unknown) => v is CanvasPrefs[K] } =
   background: oneOf(['dots', 'lines', 'none'] as const),
   softBackground: isBool,
   dragSelects: isBool,
-  selectOnJump: isBool,
+  selectJumped: isBool,
   dotlan: oneOf(DOTLAN_TARGETS),
 };
 

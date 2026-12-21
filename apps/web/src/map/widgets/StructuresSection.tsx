@@ -71,12 +71,13 @@ export function useStructurePaste(mapId: string, solarSystemId: number | null) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const submit = useCallback(
-    async (text: string) => {
-      if (solarSystemId === null || !text.trim() || busy) return;
+    async (text: string, to?: number) => {
+      const target = to ?? solarSystemId;
+      if (target === null || !text.trim() || busy) return;
       setBusy(true);
       try {
         const r = await api<PasteStructuresResult>(
-          buildPath(routes.structures.paste.path, { mapId, solarSystemId }),
+          buildPath(routes.structures.paste.path, { mapId, solarSystemId: target }),
           { method: 'POST', json: { text } },
         );
         toast({
