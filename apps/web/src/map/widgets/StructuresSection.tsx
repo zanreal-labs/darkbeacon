@@ -436,10 +436,6 @@ const SOURCE_LABEL: Record<KnownStructureDto['source'], string> = {
   access: 'You have access',
 };
 
-/** Where a row comes from, with "your corporation's" for one whose fuel and state are read. */
-const sourceLabel = (s: KnownStructureDto) =>
-  s.status ? 'Fuel and state read from EVE for its corporation' : SOURCE_LABEL[s.source];
-
 /** What EVE says is in the system: read-only, owner by ticker, where the row comes from on hover. */
 function KnownStructures({
   structures,
@@ -492,7 +488,7 @@ function KnownStructures({
                 : {})}
             >
               <td>
-                <NodeHint text={[s.typeName, s.name, sourceLabel(s)].filter(Boolean).join('\n')}>
+                <NodeHint text={[s.typeName, s.name, SOURCE_LABEL[s.source]].filter(Boolean).join('\n')}>
                   <span className={own.structureName}>
                     {s.typeId ? (
                       <Avatar
@@ -508,7 +504,7 @@ function KnownStructures({
                     <span className={styles.ellipsis}>{structureLabel(s, systemName)}</span>
                   </span>
                 </NodeHint>
-                {s.status && <StructureStatusLine status={s.status} now={now} />}
+                {s.status && <StructureStatusLine status={s.status} now={now} fuel={false} />}
               </td>
               <td className={own.ownerCell}>
                 {s.owner ? (

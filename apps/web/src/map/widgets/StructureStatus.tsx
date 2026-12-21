@@ -75,10 +75,13 @@ export function StructureStatusLine({
   status,
   now,
   className,
+  fuel = true,
 }: {
   status: StructureStatusDto;
   now: number;
   className?: string;
+  /** Lists leave fuel to the structure's details. */
+  fuel?: boolean;
 }) {
   const fuelLeft = status.fuelExpires === null ? null : status.fuelExpires - now;
   const fuelTone =
@@ -97,21 +100,22 @@ export function StructureStatusLine({
         ? 'danger'
         : undefined;
   const offline = status.services.filter((s) => !s.online);
-  const read = `Read from EVE ${timeLeft(now - status.readAt)} ago`;
   return (
     <span className={className ? `${styles.line} ${className}` : styles.line} aria-label="Structure status">
-      <NodeHint
-        text={
-          status.fuelExpires === null
-            ? `No fuel: low power (shield and armor only, services off)\n${read}`
-            : `Fuel runs out ${eveTime(status.fuelExpires)}\n${read}`
-        }
-      >
-        <span className={styles.chip} data-tone={fuelTone}>
-          {fuelLeft === null || fuelLeft <= 0 ? <Unplug aria-hidden /> : <Fuel aria-hidden />}
-          {fuelLeft === null || fuelLeft <= 0 ? 'Low power' : timeLeft(fuelLeft)}
-        </span>
-      </NodeHint>
+      {fuel && (
+        <NodeHint
+          text={
+            status.fuelExpires === null
+              ? 'No fuel: low power (shield and armor only, services off)'
+              : `Fuel runs out ${eveTime(status.fuelExpires)}`
+          }
+        >
+          <span className={styles.chip} data-tone={fuelTone}>
+            {fuelLeft === null || fuelLeft <= 0 ? <Unplug aria-hidden /> : <Fuel aria-hidden />}
+            {fuelLeft === null || fuelLeft <= 0 ? 'Low power' : timeLeft(fuelLeft)}
+          </span>
+        </NodeHint>
+      )}
       {state && (
         <NodeHint
           text={status.stateTimerEnd !== null ? `${state}: ends ${eveTime(status.stateTimerEnd)}` : state}
