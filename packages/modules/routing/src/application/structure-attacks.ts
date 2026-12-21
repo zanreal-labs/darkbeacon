@@ -1,6 +1,6 @@
 import type { Clock } from '@darkbeacon/core';
 import { UPWELL_TYPE_NAMES } from '../domain/structures.js';
-import type { StructureNotice } from './structure-alerts.js';
+import type { StructureNotice, StructureNoticePart } from './structure-alerts.js';
 import type { CorporationStructure } from './structure-status.js';
 import type { ScopedCharacters } from '../ports/index.js';
 
@@ -148,12 +148,18 @@ export class StructureAttacks {
         : read.name
       : ((typeId !== null ? UPWELL_TYPE_NAMES.get(typeId) : undefined) ?? `Structure ${structureId}`);
     const detail = this.detail(kind, fields, n.timestamp);
-    const data = {
+    const part: StructureNoticePart = {
       solarSystemId,
       structure: label,
       trouble: TITLE[kind],
       detail: detail.charAt(0).toUpperCase() + detail.slice(1),
+      typeId: read?.typeId ?? typeId,
+      perHour: null,
+      ...this.when(kind, fields, n.timestamp),
+      was: null,
+      severity: 'danger',
     };
+    const data = { ...part, structures: [part] };
     for (const mapId of maps)
       await this.deps.raise({
         mapId,
@@ -166,6 +172,17 @@ export class StructureAttacks {
         data,
       });
     return maps.length;
+  }
+
+  /** The moment the notice is about, for a message that shows times live (Discord). */
+  private when(kind: AttackKind, f: Record<string, string>, at: number): { at: number; lead: string } {
+    if (kind === 'StructureUnderAttack') return { at, lead: 'Attacked' };
+    if (kind === 'StructureDestroyed') return { at, lead: 'Destroyed' };
+    const left = num(f.timeLeft);
+    const lead = kind === 'StructureLostShields' ? 'Armor timer ends' : 'Hull timer ends';
+    return left === null
+      ? { at, lead: kind === 'StructureLostShields' ? 'Shields lost' : 'Armor lost' }
+      : { at: at + left / TICKS_PER_MS, lead };
   }
 
   /** "shield 45%, armor 100%, hull 100%, by Corp [Alliance]", "armor timer ends ...". */
