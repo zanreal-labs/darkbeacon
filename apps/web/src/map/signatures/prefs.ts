@@ -36,8 +36,12 @@ export interface SignaturePrefs {
   deleteConnectionWithSigs: boolean;
   /** Removing a linked signature removes the one that leads back, when it is the only one. */
   backLinks: boolean;
-  /** After a jump of yours makes a new connection, offer to link one of the signatures. */
-  linkOnSplash: boolean;
+  /**
+   * After a jump of yours through a wormhole, link the signature you came through: at once when
+   * only one fits, else ask which. On by default; a new key because the old one (`linkOnSplash`,
+   * off by default) was written into every saved set.
+   */
+  linkOnJump: boolean;
   /**
    * When you link a signature, for the system it leads to (bookmark templates, empty: off; as
    * Wanderer's auto temp name, custom label and tag on link, with Labels for tags): copy its
@@ -64,7 +68,7 @@ export const DEFAULT_SIGNATURE_PREFS: SignaturePrefs = {
   undoSeconds: 10,
   deleteConnectionWithSigs: false,
   backLinks: true,
-  linkOnSplash: false,
+  linkOnJump: true,
   onLink: { copyLabel: true, tempName: '', customLabel: '', label: '' },
 };
 

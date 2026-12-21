@@ -13,7 +13,7 @@ import {
 import { cssVar } from '@darkbeacon/theme-sdk';
 import { useStream } from '../../lib/RealtimeProvider';
 import { useMe } from '../../lib/session';
-import { Button, Dialog, DialogClose, DialogContent } from '../../ui';
+import { Button, Dialog, DialogClose, DialogContent, useToast } from '../../ui';
 import { systemClass } from '../../lib/universe';
 import { systemDisplayName } from '../SystemNode';
 import type { MapStore } from '../useMapStore';
@@ -61,10 +61,30 @@ export function linkCandidates(
 }
 
 /**
+ * The signature a jump through `connection` from `systemId` most likely went through, when one
+ * stands out: the only candidate, or the only one whose type says it leads to the class on the
+ * other side. Null when it takes a person to tell.
+ */
+export function guessJumpSignature(
+  systemId: number,
+  connection: ConnectionDto,
+  candidates: readonly SignatureDto[],
+  universe: Map<number, UniverseSystemDto>,
+): SignatureDto | null {
+  if (candidates.length === 1) return candidates[0]!;
+  const otherId = connection.source === systemId ? connection.target : connection.source;
+  const destination = destinationOfClass(universe.get(otherId)?.whClass);
+  if (!destination) return null;
+  const sure = candidates.filter((s) => signatureLeadsTo(s)?.includes(destination));
+  return sure.length === 1 ? sure[0]! : null;
+}
+
+/**
  * Signature parts of the map that live outside the sidebar: the bubbled marker on nodes, the
- * "link a signature" prompt for a connection (from its menu) and,
- * when the preference is on, after one of your jumps made a new connection (Wanderer's link
- * signature on splash).
+ * "link a signature" prompt for a connection (from its menu) and, when the preference is on (it
+ * is by default), after one of your jumps through a wormhole whose end you came from has no
+ * signature linked yet (Wanderer's link signature on splash): the one that stands out is linked at
+ * once (`guessJumpSignature`), else the prompt asks which.
  */
 export function SignatureLayer({
   mapId,
@@ -105,13 +125,20 @@ export function SignatureLayer({
   // A jump of yours and the connection it made, in either order: offer the signatures of the
   // system you came from.
   const signaturesRef = useRef(state.signatures);
+  const connectionsRef = useRef(state.connections);
   const universeRef = useRef(universe);
   useEffect(() => {
     signaturesRef.current = state.signatures;
+    connectionsRef.current = state.connections;
     universeRef.current = universe;
   });
+  const toast = useToast();
+  const name = (id: number) => {
+    const s = state.systems.get(id);
+    return s ? systemDisplayName(s, universe.get(id)) : (universe.get(id)?.name ?? String(id));
+  };
   useStream(`map:${mapId}`, (message) => {
-    if (message.op !== 'event' || !canEdit || !signaturePrefs().linkOnSplash) return;
+    if (message.op !== 'event' || !canEdit || !signaturePrefs().linkOnJump) return;
     const event = message.event as TypedEvent;
     const now = Date.now();
     const mine = new Set(me.data?.characters.map((c) => c.id));
@@ -122,8 +149,25 @@ export function SignatureLayer({
         target: connection.target,
         type: 'wormhole',
       } as ConnectionDto;
-      if (linkCandidates(from, found, signaturesRef.current.values(), universeRef.current).length > 0)
+      const signatures = [...signaturesRef.current.values()];
+      // Already linked at this end: nothing to ask.
+      if (signatures.some((s) => s.solarSystemId === from && s.connectionId === found.id)) return;
+      const candidates = linkCandidates(from, found, signatures, universeRef.current);
+      if (candidates.length === 0) return;
+      const guess = guessJumpSignature(from, found, candidates, universeRef.current);
+      if (!guess) {
         setPrompt({ connectionId: connection.connectionId, from });
+        return;
+      }
+      void linkSignature(store, guess.id, found.id).then((ok) => {
+        if (!ok) return;
+        const to = found.source === from ? found.target : found.source;
+        toast({
+          title: `Linked ${guess.eveId} to ${name(to)}`,
+          tone: 'success',
+          action: { label: 'Undo', onClick: () => void linkSignature(store, guess.id, null) },
+        });
+      });
     };
     if (event.type === 'character.jumped' && mine.has(event.data.characterId)) {
       const jump = { from: event.data.from, to: event.data.to, at: now };
@@ -131,7 +175,15 @@ export function SignatureLayer({
       const made = added.current.find(
         (c) => now - c.at < SPLASH_WINDOW_MS && new Set([c.source, c.target, jump.from, jump.to]).size === 2,
       );
+      // Through a wormhole already on the map: that connection; a new one comes as connection.added.
+      const known = made
+        ? undefined
+        : [...connectionsRef.current.values()].find(
+            (c) => c.type === 'wormhole' && new Set([c.source, c.target, jump.from, jump.to]).size === 2,
+          );
       if (made) offer(made, jump.from);
+      else if (known)
+        offer({ connectionId: known.id, source: known.source, target: known.target }, jump.from);
     } else if (event.type === 'connection.added' && event.data.type === 'wormhole') {
       const made = {
         connectionId: event.data.id,
@@ -148,10 +200,6 @@ export function SignatureLayer({
   });
 
   const connection = prompt ? state.connections.get(prompt.connectionId) : undefined;
-  const name = (id: number) => {
-    const s = state.systems.get(id);
-    return s ? systemDisplayName(s, universe.get(id)) : (universe.get(id)?.name ?? String(id));
-  };
 
   return (
     <>

@@ -158,11 +158,11 @@ export function SignatureSettingsMenu({ can }: { can: { edit: boolean } }) {
                   Remove the signature that leads back
                 </MenuCheckboxItem>
                 <MenuCheckboxItem
-                  checked={prefs.linkOnSplash}
+                  checked={prefs.linkOnJump}
                   onSelect={keep}
-                  onCheckedChange={(linkOnSplash) => set({ linkOnSplash })}
+                  onCheckedChange={(linkOnJump) => set({ linkOnJump })}
                 >
-                  Offer to link a signature after a jump
+                  Link the signature you jump through
                 </MenuCheckboxItem>
                 <MenuSeparator />
                 <MenuLabel>
