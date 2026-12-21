@@ -88,7 +88,9 @@ export function StructuresPeek({
                   <span>{structureLabel(d, name)}</span>
                 </NodeHint>
                 <OwnerTag owner={d.owner} standings={standings} />
-                {d.status && <StructureStatusLine status={d.status} now={now} className={styles.status} />}
+                {d.status && (
+                  <StructureStatusLine status={d.status} now={now} className={styles.status} fuel={false} />
+                )}
               </li>
             ))}
             {shown.length < docks.length && (

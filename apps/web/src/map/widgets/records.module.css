@@ -131,6 +131,12 @@
   user-select: none;
 }
 
+/* Room between the separator lines and the names and icons. */
+table.structureTable td {
+  padding-top: var(--dbk-space-2);
+  padding-bottom: var(--dbk-space-2);
+}
+
 .stationIcon {
   flex: none;
   width: 18px;
@@ -158,11 +164,6 @@
    gives way before it leaves the window. */
 .knownTable th:nth-child(2) {
   width: 104px;
-}
-
-.knownTable td {
-  padding-top: 4px;
-  padding-bottom: 4px;
 }
 
 .knownTable .ownerHead,
