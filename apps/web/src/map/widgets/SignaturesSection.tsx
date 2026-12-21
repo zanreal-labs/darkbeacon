@@ -97,7 +97,8 @@ export interface SignaturePaste {
   busy: boolean;
   replace: boolean;
   setReplace(replace: boolean): void;
-  submit(text: string): Promise<void>;
+  /** Into the system the hook is for, or `to` (the paste asked where). */
+  submit(text: string, to?: number): Promise<void>;
 }
 
 /**
@@ -116,24 +117,25 @@ export function useSignaturePaste(
   const { pasteSignatures } = store;
   const activity = useActivity();
   const submit = useCallback(
-    async (text: string) => {
-      if (solarSystemId === null || !text.trim() || busy) return;
+    async (text: string, to?: number) => {
+      const target = to ?? solarSystemId;
+      if (target === null || !text.trim() || busy) return;
       setBusy(true);
       // The others see "pasting scan" on the system until the grace time after it is in.
       activity.begin('paste-scan', {
         verb: 'pasting',
-        target: { kind: 'system', id: String(solarSystemId) },
+        target: { kind: 'system', id: String(target) },
       });
       let result: Awaited<ReturnType<typeof pasteSignatures>>;
       try {
-        result = await pasteSignatures(solarSystemId, { text, mode: replace ? 'replace' : 'merge' });
+        result = await pasteSignatures(target, { text, mode: replace ? 'replace' : 'merge' });
       } finally {
         activity.end('paste-scan');
         setBusy(false);
       }
       if (!result) return;
       toast({ ...pasteSummary(result), tone: 'success' });
-      if (result.removedSignatures?.length) rememberRemoved(mapId, solarSystemId, result.removedSignatures);
+      if (result.removedSignatures?.length) rememberRemoved(mapId, target, result.removedSignatures);
       if (replace && !signaturePrefs().keepLazyDelete) setReplace(false);
     },
     [mapId, solarSystemId, busy, pasteSignatures, replace, toast, activity],

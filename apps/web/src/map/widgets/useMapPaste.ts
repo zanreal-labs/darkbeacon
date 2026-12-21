@@ -28,47 +28,42 @@ export async function dscanShips(text: string): Promise<string> {
  * (`classifyPaste`): probe scanner rows to the system's signatures, a structure's timer and the
  * d-scan's Upwell structures to its structures, the d-scan's ships to the ping composer ("3 Sabre,
  * 2 Loki", about the system), a fit to the fit field of a dialog open now. Anything else says
- * "Nothing to paste". The map's own copied systems are left to their handler.
+ * "Nothing to paste". The map's own copied systems are left to their handler. With `where`, a
+ * paste for a system first asks which one (home shown only because nothing is selected).
  */
 export function useMapPaste({
   enabled,
   solarSystemId,
   signatures,
   structures,
+  where,
 }: {
   enabled: boolean;
   solarSystemId: number;
-  signatures: { submit(text: string): Promise<void> };
-  structures: { submit(text: string): Promise<void> };
+  signatures: { submit(text: string, to?: number): Promise<void> };
+  structures: { submit(text: string, to?: number): Promise<void> };
+  /** Settles with the system to paste into, `undefined` for this one, `null` to drop the paste. */
+  where?: () => Promise<number | null | undefined>;
 }): void {
   const toast = useToast();
   const nothing = () => toast({ title: 'Nothing to paste', tone: 'info' });
-  const onPaste = useEffectEvent((e: ClipboardEvent) => {
-    // Not into a field someone types in; the signatures' paste field (phones) is the map's.
-    const field = e.target instanceof HTMLElement && e.target.closest('[data-map-paste]');
-    if (e.defaultPrevented || (editable(e.target) && !field)) return;
-    const text = e.clipboardData?.getData('text/plain') ?? '';
-    if (readCopiedSystems(text)) return;
-    e.preventDefault();
-    switch (classifyPaste(text)) {
-      case 'fit': {
-        const fill = fitPasteTarget();
-        if (fill) fill(text.trim());
-        else nothing();
-        return;
-      }
+  const deliver = async (kind: 'signatures' | 'structures' | 'dscan', text: string) => {
+    const to = where ? await where() : undefined;
+    if (to === null) return;
+    const system = to ?? solarSystemId;
+    switch (kind) {
       case 'signatures':
-        void signatures.submit(text);
+        void signatures.submit(text, system);
         return;
       case 'structures':
-        void structures.submit(text);
+        void structures.submit(text, system);
         return;
       case 'dscan': {
         const kept = structureLines(text);
-        if (kept) void structures.submit(kept);
+        if (kept) void structures.submit(kept, system);
         void dscanShips(text).then(
           (summary) => {
-            if (summary) openAlertComposer({ solarSystemId, message: { title: summary } });
+            if (summary) openAlertComposer({ solarSystemId: system, message: { title: summary } });
             else if (!kept) nothing();
           },
           () => {
@@ -77,6 +72,28 @@ export function useMapPaste({
         );
         return;
       }
+    }
+  };
+  const onPaste = useEffectEvent((e: ClipboardEvent) => {
+    // Not into a field someone types in; the signatures' paste field (phones) is the map's.
+    const field = e.target instanceof HTMLElement && e.target.closest('[data-map-paste]');
+    if (e.defaultPrevented || (editable(e.target) && !field)) return;
+    const text = e.clipboardData?.getData('text/plain') ?? '';
+    if (readCopiedSystems(text)) return;
+    e.preventDefault();
+    const kind = classifyPaste(text);
+    switch (kind) {
+      case 'fit': {
+        const fill = fitPasteTarget();
+        if (fill) fill(text.trim());
+        else nothing();
+        return;
+      }
+      case 'signatures':
+      case 'structures':
+      case 'dscan':
+        void deliver(kind, text);
+        return;
       default:
         nothing();
     }

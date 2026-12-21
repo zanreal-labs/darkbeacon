@@ -73,6 +73,7 @@ import {
 import { firstSightOfMotd, MotdWidget, type MotdState } from './MotdWidget';
 import { Menu, MenuContent, MenuItem, MenuTrigger, PanelDrawer, usePhone } from '../../ui';
 import { StructuresSection, useStructurePaste } from './StructuresSection';
+import { usePasteWhere, type PasteChoices } from './PasteWhere';
 import { useMapPaste } from './useMapPaste';
 import { SystemInfoWidget } from './SystemDetails';
 import type { WidgetsController } from './useWidgetsLayout';
@@ -191,6 +192,8 @@ interface Props {
   note?: ReactNode;
   /** When systems were last in the chain from home (System info says it for the selected one). */
   chainPresence?: ChainPresenceLookup;
+  /** Nothing is selected and the viewer is away from home: a paste asks which system it is for. */
+  pasteChoices?: PasteChoices | null;
 }
 
 /**
@@ -491,6 +494,7 @@ function SystemWidgets({
   onPing,
   note,
   chainPresence,
+  pasteChoices = null,
   visible,
   phone,
   refetchPresence,
@@ -512,12 +516,16 @@ function SystemWidgets({
   const standings = useStandings();
   const [localOptions] = useLocalOptions();
 
-  // Ctrl+V anywhere on the map goes where the clipboard belongs (see useMapPaste).
+  // Ctrl+V anywhere on the map goes where the clipboard belongs (see useMapPaste); with home shown
+  // only because nothing is selected and the viewer elsewhere, it asks which system first and
+  // selects the one picked.
+  const pasteWhere = usePasteWhere(pasteChoices, onSelectSystem);
   useMapPaste({
     enabled: can.edit,
     solarSystemId: id,
     signatures: signaturePaste,
     structures: structurePaste,
+    where: pasteWhere.ask,
   });
 
   const signatures = [...state.signatures.values()].filter((s) => s.solarSystemId === id);
@@ -540,6 +548,7 @@ function SystemWidgets({
 
   return (
     <>
+      {pasteWhere.dialog}
       {show('info') && (
         <SystemInfoWidget
           mapId={mapId}
