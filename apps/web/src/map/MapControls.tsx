@@ -15,6 +15,7 @@ import { useQuery } from '@tanstack/react-query';
 import { buildPath, routes, type MapDto } from '@darkbeacon/shared';
 import {
   Bookmark,
+  Flame,
   History,
   Info,
   LocateFixed,
@@ -30,6 +31,7 @@ import type { MapPermissions } from '../lib/roles';
 import { Dialog, DialogContent, IconButton } from '../ui';
 import { BookmarkLabelSettings } from './BookmarkSettings';
 import { MapLegend } from './MapLegend';
+import { EvictionsSheet } from './evictions/EvictionsSheet';
 import { openSiteChecks } from './checks/useSiteChecks';
 import { DEFAULT_CANVAS_PREFS, setCanvasPrefs, useCanvasPrefs } from './canvas/prefs';
 import styles from './MapControls.module.css';
@@ -37,6 +39,7 @@ import styles from './MapControls.module.css';
 interface Props {
   mapId: string;
   can: MapPermissions;
+  onSelectSystem(solarSystemId: number): void;
   /** Fit the whole chain (F). */
   onFit(): void;
   /** Center on my character (C). */
@@ -70,6 +73,7 @@ function BookmarkDialog({ mapId, can }: { mapId: string; can: MapPermissions }) 
 export function MapControls({
   mapId,
   can,
+  onSelectSystem,
   onFit,
   onCenterMe,
   located,
@@ -80,6 +84,7 @@ export function MapControls({
   const rf = useReactFlow();
   const legendId = useId();
   const [labels, setLabels] = useState(false);
+  const [evictions, setEvictions] = useState(false);
   const settings = useMapSettings();
   const barRef = useRef<HTMLDivElement>(null);
   const legendAt = useBeside(barRef, legend);
@@ -95,6 +100,14 @@ export function MapControls({
 
   return (
     <Panel position="bottom-left" className={styles.panel}>
+      {!readOnly && (
+        <EvictionsSheet
+          mapId={mapId}
+          open={evictions}
+          onOpenChange={setEvictions}
+          onSelectSystem={onSelectSystem}
+        />
+      )}
       <div
         ref={barRef}
         className={styles.bar}
@@ -159,6 +172,16 @@ export function MapControls({
             icon={<ScanSearch />}
             aria-haspopup="dialog"
             onClick={openSiteChecks}
+          />
+        )}
+        {!readOnly && (
+          <IconButton
+            tooltipSide="right"
+            size="sm"
+            label="Evictions"
+            icon={<Flame />}
+            aria-haspopup="dialog"
+            onClick={() => setEvictions(true)}
           />
         )}
         {!readOnly && (

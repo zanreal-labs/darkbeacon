@@ -2,6 +2,7 @@ import { actorRef, mapStream, newEvent, type Actor, type Clock, type EventLog } 
 import { DAY, HOUR, MINUTE } from '../domain/activity.js';
 import type { Killmail } from '../domain/killmail.js';
 import { isWormholeSpace } from '../domain/sovereignty.js';
+import { EVICTIONS_FOR, HOME_GROUPS } from '../domain/threats.js';
 import type {
   ActivitySource,
   IntelChange,
@@ -33,8 +34,6 @@ const WATCHED_TTL = 30_000;
 const MIN_REFRESH = MINUTE;
 /** Killmails of systems on no map are kept this long: they show threats on the way anywhere. */
 const ELSEWHERE_FOR = 6 * HOUR;
-/** The same in wormhole space, where an eviction takes days. */
-const ELSEWHERE_WORMHOLES_FOR = 3 * DAY;
 
 const INTEL: Actor = { kind: 'system', id: 'intel' };
 
@@ -73,6 +72,9 @@ export class IntelJobs {
   /** The threats viewers were last told of, per system on a map. */
   private told = new Map<number, string>();
   private readonly queue: number[] = [];
+  /** Structure groups whose past losses are still to fetch, and the systems that lost one. */
+  private losses: number[] = [];
+  private readonly sieged = new Set<number>();
   private watched: { ids: Set<number>; at: number } | null = null;
   private readonly onMap = new Map<string, { ids: Set<number>; at: number }>();
   private lastAlive = -Infinity;
@@ -94,7 +96,9 @@ export class IntelJobs {
       // Killmails since the feed last ran are lost unless it resumes from its position; then every
       // system's history is fetched again.
       const aliveAt = await repo.state<number>('feed:alive');
-      if (aliveAt === null || clock.now() - aliveAt > RESUME_WITHIN) await repo.dropCoverage();
+      const missed = aliveAt === null || clock.now() - aliveAt > RESUME_WITHIN;
+      if (missed) await repo.dropCoverage();
+      if (missed || (await repo.state('evictions:past')) === null) this.losses = [...HOME_GROUPS];
       feed.start({
         wanted: async () => (await this.watchedSystems()).size > 0,
         onKill: (kill) => this.ingest([kill], 'feed'),
@@ -229,12 +233,15 @@ export class IntelJobs {
     if (!history) return Infinity;
     const watched = await this.watchedSystems();
     let systemId: number | undefined;
-    while ((systemId = this.queue[0]) !== undefined && !watched.has(systemId)) this.queue.shift();
-    if (systemId === undefined) return now + HISTORY_GAP;
+    while ((systemId = this.queue[0]) !== undefined && !watched.has(systemId) && !this.sieged.has(systemId))
+      this.queue.shift();
+    if (systemId === undefined) return this.fetchLosses(history, now);
     const result = await history.recent(systemId, HISTORY_SECONDS);
     if (!result.ok) return Math.max(result.retryAt, now + HISTORY_GAP);
     this.queue.shift();
     await this.ingest(result.data.kills, 'history');
+    this.sieged.delete(systemId);
+    if (!watched.has(systemId)) return now + HISTORY_GAP;
     const oldest = Math.min(...result.data.kills.map((k) => k.time));
     await this.deps.repo.setCoverage(systemId, {
       since: result.data.capped && Number.isFinite(oldest) ? oldest : now - HISTORY_SECONDS * 1000,
@@ -244,18 +251,42 @@ export class IntelJobs {
     return now + HISTORY_GAP;
   }
 
+  /**
+   * Structures lost in wormhole space before the feed was followed, then the history of the systems
+   * that lost them: the evictions that began or ended meanwhile.
+   */
+  private async fetchLosses(history: KillHistory, now: number): Promise<number> {
+    const groupId = this.losses[0];
+    if (groupId === undefined || !history.wormholeLosses) return now + HISTORY_GAP;
+    const result = await history.wormholeLosses(groupId);
+    if (!result.ok) return Math.max(result.retryAt, now + HISTORY_GAP);
+    this.losses.shift();
+    const recent = result.data.filter((k) => now - k.time <= EVICTIONS_FOR);
+    await this.ingest(recent, 'history');
+    for (const { systemId } of recent) {
+      if (this.sieged.has(systemId) || this.queue.includes(systemId)) continue;
+      this.sieged.add(systemId);
+      this.queue.push(systemId);
+    }
+    if (this.losses.length === 0) await this.deps.repo.setState('evictions:past', now);
+    return now + HISTORY_GAP;
+  }
+
   private async prune(): Promise<number> {
     const now = this.deps.clock.now();
     const { repo } = this.deps;
-    await repo.pruneKills(now - (this.deps.killDays ?? DEFAULT_KILL_DAYS) * DAY);
+    const keep = (this.deps.killDays ?? DEFAULT_KILL_DAYS) * DAY;
+    await repo.pruneKills(now - Math.max(keep, EVICTIONS_FOR));
+    // Wormhole space keeps them as long as evictions are listed.
+    const knownSpace = (await repo.killSystems(now - Math.min(keep, ELSEWHERE_FOR))).filter(
+      (id) => !isWormholeSpace(this.deps.universe.space(id)),
+    );
     const watched = await this.watchedSystems();
-    const elsewhere = (await repo.killSystems(now - ELSEWHERE_FOR)).filter((id) => !watched.has(id));
-    const inWormholes = (id: number) => isWormholeSpace(this.deps.universe.space(id));
+    await repo.pruneKills(now - keep, knownSpace);
     await repo.pruneKills(
       now - ELSEWHERE_FOR,
-      elsewhere.filter((id) => !inWormholes(id)),
+      knownSpace.filter((id) => !watched.has(id)),
     );
-    await repo.pruneKills(now - ELSEWHERE_WORMHOLES_FOR, elsewhere.filter(inWormholes));
     await repo.pruneActivity(now - 26 * HOUR);
     await repo.pruneNames(now - 30 * DAY);
     return now + HOUR;
@@ -294,7 +325,7 @@ export class IntelJobs {
     const wanted = kills.filter((k) => {
       if (watched.has(k.systemId)) return true;
       const wormhole = isWormholeSpace(this.deps.universe.space(k.systemId));
-      return now - k.time <= (wormhole ? ELSEWHERE_WORMHOLES_FOR : ELSEWHERE_FOR);
+      return now - k.time <= (wormhole ? EVICTIONS_FOR : ELSEWHERE_FOR);
     });
     if (wanted.length === 0) return;
     const added = await this.deps.repo.addKills(wanted);

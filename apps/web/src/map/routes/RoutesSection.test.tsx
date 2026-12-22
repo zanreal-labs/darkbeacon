@@ -197,6 +197,7 @@ describe('routes section', () => {
         kills: 4,
         pilots: 6,
         structures: 0,
+        value: 4e8,
         gate: { id: 50001248, name: 'Perimeter' },
         groups: [],
       },

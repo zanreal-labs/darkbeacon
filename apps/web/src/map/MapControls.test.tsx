@@ -22,6 +22,7 @@ function Harness({ onFit, onCenterMe }: { onFit(): void; onCenterMe(): void }) {
         <div style={{ width: 800, height: 600 }}>
           <ReactFlow nodes={[]} edges={[]}>
             <MapControls
+              onSelectSystem={() => {}}
               mapId={MAP_ID}
               can={mapPermissions('member')}
               onFit={onFit}

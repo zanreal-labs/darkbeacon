@@ -326,7 +326,7 @@ describe('SystemNode', () => {
     expect(screen.queryByRole('button', { name: /kills? in the last hour/ })).toBeNull();
   });
 
-  it('tags a gate camp, a battle or an eviction under the node, first in the row', async () => {
+  it('tags a gate camp or an eviction under the node, first in the row', async () => {
     renderNode({
       intel: intel({
         kills1h: 6,
@@ -339,6 +339,7 @@ describe('SystemNode', () => {
             kills: 5,
             pilots: 40,
             structures: 2,
+            value: 9e9,
             gate: null,
             groups: [
               {
@@ -362,6 +363,30 @@ describe('SystemNode', () => {
     expect(popup.textContent).toContain('HOLE');
     fireEvent.pointerLeave(tag, { pointerType: 'mouse' });
     mapPopups.clear();
+  });
+
+  it('leaves a battle to the kills tag', () => {
+    renderNode({
+      intel: intel({
+        kills1h: 9,
+        threats: [
+          {
+            kind: 'battle',
+            solarSystemId: 31000001,
+            since: Date.now() - 600_000,
+            lastAt: Date.now() - 60_000,
+            kills: 9,
+            pilots: 40,
+            structures: 0,
+            value: 2e9,
+            gate: null,
+            groups: [],
+          },
+        ],
+      }),
+    });
+    expect(screen.getByRole('button', { name: /^9 kills in the last hour/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Battle' })).toBeNull();
   });
 
   it('hangs the holder below the node on the right, a faction by its short name, nothing in wormholes', async () => {

@@ -175,6 +175,11 @@ export class IntelController {
     return this.queries.allThreats(actor);
   }
 
+  @Get(nestPath(routes.intel.evictions.path))
+  evictions(@CurrentActor() actor: Actor | null) {
+    return this.queries.evictions(actor);
+  }
+
   @Get(nestPath(routes.intel.map.path))
   map(@CurrentActor() actor: Actor | null, @Param('mapId') mapId: string) {
     return this.queries.mapIntel(actor, mapId);
@@ -351,7 +356,7 @@ export class StandingsRuntime implements OnModuleInit, OnModuleDestroy {
 /**
  * System intel: sovereignty and ESI's hourly figures, zKillboard's killmails of systems on maps,
  * names from ESI; `GET /api/maps/:mapId/intel`, `.../intel/systems/:id`, `.../kills`,
- * `GET /api/intel/threats`, pushes to the maps' viewers and `kill.reported` events.
+ * `GET /api/intel/threats` and `.../evictions`, pushes to the maps' viewers and `kill.reported` events.
  */
 @Global()
 @Module({

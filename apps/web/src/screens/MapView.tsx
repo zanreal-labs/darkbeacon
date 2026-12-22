@@ -852,6 +852,7 @@ export function MapView({
             if (id !== null) setSelectedConnection(null);
             setSelected(id);
           }}
+          onShowSystem={(id) => select(id, true)}
           onSelectConnection={(id) => {
             if (id === null) return setSelectedConnection(null);
             if (id !== selectedConnection) setPanel(true);

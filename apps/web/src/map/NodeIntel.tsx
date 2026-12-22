@@ -155,8 +155,16 @@ export function killsText(kills: number, pods?: number | null): string {
 }
 
 /**
- * A gate camp, battle or eviction going on in the system, as a tag before its kills; hovering says
- * how big, how long ago and who. One tag a kind, whatever the number of camped gates.
+ * What of a system's threats its node shows: a gate camp or an eviction. A battle is in its kills
+ * already.
+ */
+export function nodeThreats(threats: readonly ThreatDto[] | undefined): ThreatDto[] {
+  return (threats ?? []).filter((t) => t.kind !== 'battle');
+}
+
+/**
+ * A gate camp or eviction going on in the system, as a tag before its kills; hovering says how
+ * big, how long ago and who. One tag a kind, whatever the number of camped gates.
  */
 export function NodeThreats({ threats, className }: { threats: readonly ThreatDto[]; className?: string }) {
   return [...new Set(threats.map((t) => t.kind))].map((kind) => {

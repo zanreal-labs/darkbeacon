@@ -31,6 +31,8 @@ export interface Threat {
   pilots: number;
   /** Upwell structures and starbases destroyed (evictions). */
   structures: number;
+  /** ISK destroyed, everything counted. */
+  value: number;
   /** The stargate a camp sits on. */
   gateId: number | null;
   /** Who does it, most pilots first (at most three). */
@@ -59,8 +61,12 @@ const BATTLE_PILOTS = 20;
 /** Smaller groups do not count: duels and ganks at a trade hub are no battle. */
 const BATTLE_GROUP = 3;
 
-/** Evictions are read this far back: structures come out of their timers a day or more apart. */
+/** Structures lost this close together are one eviction: their timers run out a day or more apart. */
 export const EVICTION_WINDOW = 48 * HOUR;
+/** Past evictions are listed this far back. */
+export const EVICTIONS_FOR = 14 * 24 * HOUR;
+/** Item groups of the structures an eviction starts with: citadels, engineering complexes, refineries. */
+export const HOME_GROUPS = [1657, 1404, 1406] as const;
 /** An eviction with nothing destroyed for this long is over. */
 const EVICTION_QUIET = 12 * HOUR;
 /** Ships that must die around a single structure; an abandoned one is shot without a fight. */
@@ -148,6 +154,7 @@ function battleOf(systemId: number, ships: readonly Killmail[], now: number): Th
     kills: ships.length,
     pilots,
     structures: 0,
+    value: sum(ships.map((k) => k.value ?? 0)),
     gateId: null,
     groups: topGroups(most),
   };
@@ -185,6 +192,7 @@ function campsOf(systemId: number, ships: readonly Killmail[], now: number): Thr
       kills: best.kills.length,
       pilots: Math.max(...best.kills.map((k) => sum(attackersOf(k).values()))),
       structures: 0,
+      value: sum(best.kills.map((k) => k.value ?? 0)),
       gateId,
       groups: topGroups(most),
     });
@@ -204,37 +212,60 @@ export function detectFights(kills: readonly Killmail[], now: number): Threat[] 
   });
 }
 
-/**
- * Evictions going on in wormhole space, from every killmail of the systems that lost an Upwell
- * structure in the last `EVICTION_WINDOW`: a second structure (a starbase counts) or a fight goes
- * with the first. Killmails seldom warn before that: structures are reinforced without one.
- */
-export function detectEvictions(kills: readonly Killmail[], now: number): Threat[] {
-  const pvp = kills.filter((k) => !k.npc && k.time <= now);
-  return [...bySystem(pvp)].flatMap(([systemId, all]): Threat[] => {
-    const homes = all.filter((k) => isHomeStructure(k) && k.time > now - EVICTION_WINDOW);
-    if (homes.length === 0) return [];
-    const start = Math.min(...homes.map((k) => k.time)) - EVICTION_LEAD;
-    const related = all.filter((k) => k.time >= start);
+/** Structures lost this close together, with what died around them until it went quiet. */
+function siegesOf(systemId: number, all: readonly Killmail[]): Threat[] {
+  const kills = [...all].sort((a, b) => a.time - b.time);
+  const sieges: Killmail[][] = [];
+  for (const kill of kills.filter(isHomeStructure)) {
+    const siege = sieges.at(-1);
+    if (siege && kill.time - siege.at(-1)!.time <= EVICTION_WINDOW) siege.push(kill);
+    else sieges.push([kill]);
+  }
+  return sieges.flatMap((homes): Threat[] => {
+    let end = homes.at(-1)!.time;
+    for (const kill of kills)
+      if (kill.time > end && kill.time - end <= EVICTION_QUIET && isLoss(kill)) end = kill.time;
+    const related = kills.filter((k) => k.time >= homes[0]!.time - EVICTION_LEAD && k.time <= end);
     const structures = related.filter((k) => k.category === STRUCTURE || k.category === STARBASE);
     const ships = related.filter(isShip);
     if (structures.length < 2 && ships.length < EVICTION_SHIPS) return [];
-    const counted = [...structures, ...ships];
-    const at = span(counted);
-    if (now - at.lastAt > EVICTION_QUIET) return [];
     // Who shot the structures, not who came for the wrecks.
     const most = strengths(structures);
     return [
       {
         kind: 'eviction',
         systemId,
-        ...at,
+        ...span([...structures, ...ships]),
         kills: ships.length,
         pilots: sum(most.values()),
         structures: structures.length,
+        value: sum(related.map((k) => k.value ?? 0)),
         gateId: null,
         groups: topGroups(most),
       },
     ];
   });
+}
+
+const isLoss = (kill: Killmail) => kill.category === STRUCTURE || kill.category === STARBASE || isShip(kill);
+
+/**
+ * Evictions in wormhole space, over or not, newest first, from every killmail of the systems that
+ * lost an Upwell structure: a second structure (a starbase counts) or a fight goes with the first.
+ * Killmails seldom warn before that: structures are reinforced without one.
+ */
+export function findEvictions(kills: readonly Killmail[], now: number): Threat[] {
+  return [...bySystem(kills.filter((k) => !k.npc && k.time <= now))]
+    .flatMap(([systemId, all]) => siegesOf(systemId, all))
+    .sort((a, b) => b.lastAt - a.lastAt);
+}
+
+/** Whether an eviction still goes on. */
+export function isOngoing(eviction: Pick<Threat, 'lastAt'>, now: number): boolean {
+  return now - eviction.lastAt <= EVICTION_QUIET;
+}
+
+/** The evictions going on now. */
+export function detectEvictions(kills: readonly Killmail[], now: number): Threat[] {
+  return findEvictions(kills, now).filter((e) => isOngoing(e, now));
 }

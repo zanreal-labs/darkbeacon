@@ -222,6 +222,7 @@ describeEachDialect('intel jobs and queries', (ctx) => {
   let events: DomainEvent[];
   let history: Map<number, Killmail[]>;
   let historyCalls: number[];
+  let losses: Map<number, Killmail[]>;
 
   beforeEach(async () => {
     env = mappingTestPorts(ctx.db);
@@ -240,6 +241,7 @@ describeEachDialect('intel jobs and queries', (ctx) => {
     publisher = new FakePublisher();
     history = new Map();
     historyCalls = [];
+    losses = new Map();
     let live = () => false;
     queries = new IntelQueries({
       repo,
@@ -264,6 +266,7 @@ describeEachDialect('intel jobs and queries', (ctx) => {
           historyCalls.push(systemId);
           return ok({ kills: history.get(systemId) ?? [], capped: false }, NOW);
         },
+        wormholeLosses: async (groupId) => ok(losses.get(groupId) ?? [], NOW),
       },
       sovereignty: {
         claims: async () =>
@@ -446,6 +449,35 @@ describeEachDialect('intel jobs and queries', (ctx) => {
     await jobs.tick();
     expect(await repo.kills(amarr, 0)).toEqual([]);
     expect(await repo.kills(S.oneDq, 0)).toHaveLength(2);
+  });
+
+  it('lists the evictions from before the feed ran, live ones apart, and keeps their killmails', async () => {
+    const elsewhere = 31001924;
+    const structure = (id: number, days: number): Killmail => ({
+      ...kill(id, elsewhere, NOW - days * 24 * HOUR),
+      category: 65,
+    });
+    losses.set(1657, [structure(1, 9), structure(2, 8), structure(3, 30)]);
+    losses.set(1406, [structure(4, 0.1)]);
+    history.set(elsewhere, [
+      structure(4, 0.1),
+      ...[5, 6, 7].map((id) => kill(id, elsewhere, NOW - 2 * HOUR)),
+    ]);
+    for (let i = 0; i < 9; i++) {
+      await jobs.tick();
+      env.clock.advance(2_000);
+    }
+    expect(historyCalls).toContain(elsewhere);
+    // A system on no map gets no coverage, and nobody is told.
+    expect((await repo.coverage([elsewhere])).size).toBe(0);
+    expect((await queries.evictions(bob)).evictions).toMatchObject([
+      { solarSystemId: elsewhere, ongoing: true, structures: 1, kills: 3, value: 100_000_000 },
+      { solarSystemId: elsewhere, ongoing: false, structures: 2, kills: 0 },
+    ]);
+    await expect(queries.evictions(null)).rejects.toBeInstanceOf(UnauthenticatedError);
+    env.clock.advance(HOUR);
+    await jobs.tick();
+    expect((await repo.kills(elsewhere, 0)).map((k) => k.id).sort()).toEqual([1, 2, 4, 5, 6, 7]);
   });
 
   it('lists a system on the map with its hours, killmails and who is active, for viewers only', async () => {

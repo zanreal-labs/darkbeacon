@@ -57,7 +57,7 @@ export interface Overlay {
    * colour, and Turnur's are joined to Turnur (`turnur`, its index; Thera is off the map).
    */
   holes?: { turnur: number | null; marks: readonly HoleMark[] } | null;
-  /** Systems with a gate camp (a crosshair) or a battle (a burst) going on, always named. */
+  /** Systems with a gate camp or a battle going on: they glow, and are named where there is room. */
   threats?: ReadonlyMap<number, ThreatKind>;
 }
 
@@ -131,6 +131,11 @@ export function alternativeAt(
     }
   });
   return best;
+}
+
+/** Red for a gate camp, amber for a battle. */
+function threatColor(kind: ThreatKind, palette: Palette): string {
+  return kind === 'battle' ? palette.warning : palette.danger;
 }
 
 export function dotRadius(scale: number): number {
@@ -321,6 +326,24 @@ export function drawStarMap(
     ctx.stroke();
   }
 
+  // Threats: a soft glow under a camped system or a battle; the system reads as before on it.
+  for (const [i, kind] of overlay.threats ?? []) {
+    const x = sx(i);
+    const y = sy(i);
+    if (!visible(x, y)) continue;
+    ctx.fillStyle = threatColor(kind, palette);
+    ctx.globalAlpha = 0.07;
+    for (let d = r + 13; d > r + 1; d -= 2) {
+      ctx.beginPath();
+      ctx.arc(x, y, d, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.arc(x, y, Math.max(3, r), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   // Other routes first, faint, so the chosen one reads on top of them.
   ctx.globalAlpha = 0.4;
   for (const alt of overlay.alternatives) {
@@ -392,8 +415,13 @@ export function drawStarMap(
     ctx.arc(x, y, 8, 0, Math.PI * 2);
     ctx.fillStyle = leg.kind === 'jump' ? palette.accent : palette.canvas;
     ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = leg.kind === 'jump' ? palette.canvas : palette.text;
+    const threat = overlay.threats?.get(leg.to);
+    ctx.lineWidth = threat ? 2.5 : 1.5;
+    ctx.strokeStyle = threat
+      ? threatColor(threat, palette)
+      : leg.kind === 'jump'
+        ? palette.canvas
+        : palette.text;
     ctx.stroke();
     ctx.fillStyle = leg.kind === 'jump' ? palette.accentContrast : palette.text;
     ctx.fillText(String(n + 1), x, y + 0.5);
@@ -412,45 +440,13 @@ export function drawStarMap(
     ctx.fillStyle = filled ? palette.accent : palette.canvas;
     ctx.fill();
     ctx.lineWidth = 3;
-    ctx.strokeStyle = palette.accent;
+    const threat = overlay.threats?.get(i);
+    ctx.strokeStyle = threat ? threatColor(threat, palette) : palette.accent;
     ctx.stroke();
     ctx.beginPath();
     ctx.arc(x, y, 3.5, 0, Math.PI * 2);
     ctx.fillStyle = filled ? palette.accentContrast : palette.accent;
     ctx.fill();
-  }
-
-  // Threats: a crosshair on a gate camp, a burst on a battle, around the route's own markers.
-  const onRoute = new Set(route.flatMap((leg) => [leg.from, leg.to]));
-  for (const [i, kind] of overlay.threats ?? []) {
-    const x = sx(i);
-    const y = sy(i);
-    if (!visible(x, y)) continue;
-    const d = onRoute.has(i) ? 13 : Math.max(6, r + 3);
-    ctx.beginPath();
-    if (kind === 'battle') {
-      for (let k = 0; k < 16; k++) {
-        const a = (k * Math.PI) / 8;
-        const at = k % 2 === 0 ? d + 3 : d - 1;
-        if (k === 0) ctx.moveTo(x + at * Math.cos(a), y + at * Math.sin(a));
-        else ctx.lineTo(x + at * Math.cos(a), y + at * Math.sin(a));
-      }
-      ctx.closePath();
-    } else {
-      ctx.arc(x, y, d, 0, Math.PI * 2);
-      for (const [dx, dy] of [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ] as const) {
-        ctx.moveTo(x + dx * (d - 2), y + dy * (d - 2));
-        ctx.lineTo(x + dx * (d + 4), y + dy * (d + 4));
-      }
-    }
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = kind === 'battle' ? palette.warning : palette.danger;
-    ctx.stroke();
   }
 
   if (overlay.hover !== null) {
@@ -523,10 +519,10 @@ function drawLabels(
   for (const i of [overlay.origin, overlay.destination, overlay.hover]) if (i !== null) important.add(i);
   for (const i of important) label(i, 600, 13, palette.text, true);
   // Threats come before every other name.
-  for (const [i, kind] of overlay.threats ?? []) {
+  for (const i of overlay.threats?.keys() ?? []) {
     if (important.has(i)) continue;
     important.add(i);
-    label(i, 600, 12, kind === 'battle' ? palette.warning : palette.danger, false);
+    label(i, 500, 12, palette.text, false);
   }
   // The systems with the docks picked are named where there is room, before the rest.
   if (overlay.highlight && scale >= SYSTEM_LABELS_FROM / 2) {

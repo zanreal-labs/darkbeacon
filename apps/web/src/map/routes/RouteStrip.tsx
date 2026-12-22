@@ -128,7 +128,7 @@ interface Props {
  * A route as a row of small marks, one per system after the start, as Wanderer draws it: 8 px
  * marks 2 px apart, wrapping, shaped and coloured by the kind of space (see `stepLook`). Hovering
  * one names it at once - its security or class in that colour, its name and a threat going on
- * there (a system with one is ringed in red) - and fades the others. The name is the shared tooltip: in a portal, so the widget's scrolling list
+ * there (a system with one is underlined in red) - and fades the others. The name is the shared tooltip: in a portal, so the widget's scrolling list
  * and its tab bar never cover it, and below the mark where there is no room above (the first row).
  */
 export function RouteStrip({ steps, onSelect, onMenu }: Props) {

@@ -39,6 +39,8 @@ export interface KillHistory {
     systemId: number,
     pastSeconds: number,
   ): Promise<SourceResult<{ kills: Killmail[]; capped: boolean }>>;
+  /** The newest losses of an item group (structures) in wormhole space, some weeks back. */
+  wormholeLosses?(groupId: number): Promise<SourceResult<Killmail[]>>;
 }
 
 /** zKillboard's live feed of every new killmail (R2Z2). */

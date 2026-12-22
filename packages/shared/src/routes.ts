@@ -3001,6 +3001,13 @@ export const routes = {
       scope: { resource: 'universe', action: 'read' },
       response: dto.ThreatsDto,
     }),
+    evictions: route({
+      method: 'GET',
+      path: '/api/intel/evictions',
+      auth: 'account',
+      scope: { resource: 'universe', action: 'read' },
+      response: dto.EvictionsDto,
+    }),
     /** The signed-in account's standings (contacts of its characters). */
     standings: route({
       method: 'GET',

@@ -19,6 +19,7 @@ import type {
   SystemIntelDto,
   ThreatDto,
   ThreatsDto,
+  EvictionsDto,
 } from '@darkbeacon/shared';
 import { activitySeries, DAY, HOUR, killSplitLastHour, lastHours, latestHour } from '../domain/activity.js';
 import { activeGroups, type ActiveGroup } from '../domain/groups.js';
@@ -35,7 +36,10 @@ import {
   detectEvictions,
   detectFights,
   EVICTION_WINDOW,
+  EVICTIONS_FOR,
+  findEvictions,
   FIGHT_WINDOW,
+  isOngoing,
   STRUCTURE,
   type Threat,
 } from '../domain/threats.js';
@@ -66,9 +70,12 @@ export interface IntelQueriesDeps {
 const REGION_TTL = 5 * 60_000;
 /** Threats are worked out again after a new killmail, and this often (they end with time). */
 const THREATS_TTL = 15_000;
+/** Past evictions take the killmails of two weeks: worked out again this often. */
+const EVICTIONS_TTL = 60_000;
 
 export class IntelQueries {
   private regions: { holders: Map<string, RegionHolder>; at: number } | null = null;
+  private sieges: { evictions: Promise<Threat[]>; at: number } | null = null;
   private known: { threats: Promise<Threat[]>; at: number } | null = null;
 
   constructor(private readonly deps: IntelQueriesDeps) {}
@@ -92,15 +99,40 @@ export class IntelQueries {
   }
 
   private async detect(now: number): Promise<Threat[]> {
-    const { repo, universe } = this.deps;
-    const [recent, losing] = await Promise.all([
-      repo.killsSince(now - FIGHT_WINDOW),
-      repo.systemsLosing(STRUCTURE, now - EVICTION_WINDOW),
+    const [recent, sieges] = await Promise.all([
+      this.deps.repo.killsSince(now - FIGHT_WINDOW),
+      this.siegeKills(now - EVICTION_WINDOW),
     ]);
-    const holes = losing.filter((id) => isWormholeSpace(universe.space(id)));
-    // A day more than the window: the fights before the first structure died.
-    const sieges = await repo.killsIn(holes, now - EVICTION_WINDOW - DAY, SIEGE_KILLS);
     return [...detectEvictions(sieges, now), ...detectFights(recent, now)];
+  }
+
+  /** Killmails of the wormhole systems that lost a structure since then. */
+  private async siegeKills(since: number) {
+    const { repo, universe } = this.deps;
+    const losing = await repo.systemsLosing(STRUCTURE, since);
+    const holes = losing.filter((id) => isWormholeSpace(universe.space(id)));
+    // Two days more: the structures and fights before.
+    return repo.killsIn(holes, since - 2 * DAY, SIEGE_KILLS);
+  }
+
+  /** The evictions of the last two weeks, those going on first, for a signed-in account. */
+  async evictions(actor: Actor | null): Promise<EvictionsDto> {
+    requireAccount(actor);
+    const now = this.deps.clock.now();
+    if (!this.sieges || now - this.sieges.at >= EVICTIONS_TTL) {
+      const kills = this.siegeKills(now - EVICTIONS_FOR);
+      const sieges = { evictions: kills.then((all) => findEvictions(all, now)), at: now };
+      this.sieges = sieges;
+      sieges.evictions.catch(() => {
+        if (this.sieges === sieges) this.sieges = null;
+      });
+    }
+    const found = await this.sieges.evictions;
+    const dtos = await this.threatDtos(found);
+    return {
+      evictions: dtos.map((dto) => ({ ...dto, ongoing: isOngoing(dto, now) })),
+      live: this.deps.live(),
+    };
   }
 
   /** Every threat going on in New Eden, newest first, for a signed-in account. */
@@ -125,6 +157,7 @@ export class IntelQueries {
       kills: t.kills,
       pilots: t.pilots,
       structures: t.structures,
+      value: t.value,
       gate: t.gateId === null ? null : { id: t.gateId, name: book.get(t.gateId)?.name ?? null },
       groups: t.groups.map((g) => ({ kind: g.kind, entity: entityOf(g.id, book)!, pilots: g.pilots })),
     }));

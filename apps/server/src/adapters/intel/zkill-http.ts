@@ -108,23 +108,32 @@ export class ZkillHistory implements KillHistory {
     systemId: number,
     pastSeconds: number,
   ): Promise<SourceResult<{ kills: Killmail[]; capped: boolean }>> {
+    const seconds = Math.min(604_800, Math.max(3600, Math.ceil(pastSeconds / 3600) * 3600));
+    const result = await this.ask(`kills/solarSystemID/${systemId}/pastSeconds/${seconds}/`);
+    if (!result.ok) return result;
+    const kills = result.data.filter((k) => k.systemId === systemId);
+    return { ...result, data: { kills, capped: result.data.length >= 200 } };
+  }
+
+  /** `GET /api/losses/w-space/groupID/{id}/`: the newest 200, weeks of structures. */
+  wormholeLosses(groupId: number): Promise<SourceResult<Killmail[]>> {
+    return this.ask(`losses/w-space/groupID/${groupId}/`);
+  }
+
+  private async ask(path: string): Promise<SourceResult<Killmail[]>> {
     const now = this.options.clock.now();
     if (now < this.pausedUntil) return { ok: false, retryAt: this.pausedUntil, reason: 'paused' };
-    const seconds = Math.min(604_800, Math.max(3600, Math.ceil(pastSeconds / 3600) * 3600));
     const base = (this.options.baseUrl ?? 'https://zkillboard.com').replace(/\/+$/, '');
     let response: Response;
     try {
-      response = await (this.options.fetch ?? fetch)(
-        `${base}/api/kills/solarSystemID/${systemId}/pastSeconds/${seconds}/`,
-        {
-          headers: {
-            accept: 'application/json',
-            'accept-encoding': 'gzip',
-            'user-agent': this.options.userAgent,
-          },
-          signal: AbortSignal.timeout(30 * SECOND),
+      response = await (this.options.fetch ?? fetch)(`${base}/api/${path}`, {
+        headers: {
+          accept: 'application/json',
+          'accept-encoding': 'gzip',
+          'user-agent': this.options.userAgent,
         },
-      );
+        signal: AbortSignal.timeout(30 * SECOND),
+      });
     } catch (error) {
       this.options.metrics?.zkillRequest('api', 'error');
       return this.backoff(now, `request failed: ${String(error)}`);
@@ -155,10 +164,7 @@ export class ZkillHistory implements KillHistory {
     if (!Array.isArray(body))
       return this.backoff(now, isRecord(body) ? String(body.error) : 'unexpected answer');
     this.failures = 0;
-    const kills = body
-      .flatMap((entry) => parseKillPackage(entry) ?? [])
-      .filter((k) => k.systemId === systemId);
-    return { ok: true, data: { kills, capped: body.length >= 200 }, nextAt: now };
+    return { ok: true, data: body.flatMap((entry) => parseKillPackage(entry) ?? []), nextAt: now };
   }
 
   private backoff(now: number, reason: string) {

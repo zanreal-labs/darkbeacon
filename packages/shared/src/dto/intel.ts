@@ -59,6 +59,8 @@ export const ThreatDto = z.object({
   pilots: z.number().int().nonnegative(),
   /** Structures destroyed (evictions). */
   structures: z.number().int().nonnegative(),
+  /** ISK destroyed. */
+  value: z.number().nonnegative(),
   /** The stargate of a camp, named by the system it leads to. */
   gate: z.object({ id: EveId, name: z.string().nullable() }).nullable(),
   /** Who does it, most pilots first (at most three). */
@@ -80,6 +82,13 @@ export const ThreatsDto = z.object({
 });
 export type ThreatsDto = z.infer<typeof ThreatsDto>;
 
+/** `GET /api/intel/evictions`: the wormhole evictions of the last two weeks, newest first. */
+export const EvictionsDto = z.object({
+  evictions: z.array(ThreatDto.extend({ ongoing: z.boolean() })),
+  live: z.boolean(),
+});
+export type EvictionsDto = z.infer<typeof EvictionsDto>;
+
 export const THREAT_LABELS: Readonly<Record<ThreatKind, string>> = {
   'gate-camp': 'Gate camp',
   battle: 'Battle',
@@ -96,13 +105,18 @@ export function threatTitle(threat: Pick<ThreatDto, 'kind' | 'gate'>): string {
     : label;
 }
 
-/** Its size: "5 ships lost, 8+ pilots", "2 structures and 11 ships lost, 13+ pilots". */
-export function threatSize(threat: Pick<ThreatDto, 'kills' | 'pilots' | 'structures'>): string {
+/** What it cost: "5 ships lost", "2 structures and 11 ships lost". */
+export function threatLosses(threat: Pick<ThreatDto, 'kills' | 'structures'>): string {
   const lost = [
     ...(threat.structures > 0 ? [count(threat.structures, 'structure')] : []),
     ...(threat.kills > 0 ? [count(threat.kills, 'ship')] : []),
   ].join(' and ');
-  return `${lost} lost, ${threat.pilots}+ pilots`;
+  return `${lost} lost`;
+}
+
+/** Its size: "5 ships lost, 8+ pilots". */
+export function threatSize(threat: Pick<ThreatDto, 'kills' | 'pilots' | 'structures'>): string {
+  return `${threatLosses(threat)}, ${threat.pilots}+ pilots`;
 }
 
 /** What a node shows about a system: who holds it and how busy it is. */

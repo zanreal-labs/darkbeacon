@@ -1285,7 +1285,7 @@ describe('JumpPage', () => {
     });
 
     it('warns of a gate camp and a battle on the way, in a folded run too', async () => {
-      const threat = { since: Date.now() - 900_000, kills: 6, structures: 0, groups: [] };
+      const threat = { since: Date.now() - 900_000, kills: 6, structures: 0, value: 6e8, groups: [] };
       server.use(
         http.get(routes.routing.route.path, () =>
           HttpResponse.json({

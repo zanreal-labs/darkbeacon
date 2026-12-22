@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   detectEvictions,
   detectFights,
+  findEvictions,
   groupAttackers,
   HOUR,
   MINUTE,
@@ -70,6 +71,7 @@ describe('gate camps', () => {
         kills: 2,
         pilots: 6,
         structures: 0,
+        value: 2e6,
         gateId: GATE,
         groups: [{ kind: 'alliance', id: CAMPERS, pilots: 6 }],
       },
@@ -165,6 +167,19 @@ describe('evictions', () => {
     expect(detectEvictions([structure(60, { category: 23 }), structure(50, { category: 23 })], NOW)).toEqual(
       [],
     );
+  });
+
+  it('is found when it is over too, two far apart as two, newest first', () => {
+    const DAY = 24 * 60;
+    const old = [structure(10 * DAY), structure(9 * DAY)];
+    const recent = [structure(3 * DAY), structure(2 * DAY), ship(2 * DAY - 60), ship(DAY)];
+    const found = findEvictions([...old, ...recent], NOW);
+    // What dies a day after the last structure is not part of it.
+    expect(found).toMatchObject([
+      { structures: 2, kills: 1, value: 3e6 },
+      { structures: 2, kills: 0, value: 2e6 },
+    ]);
+    expect(detectEvictions([...old, ...recent], NOW)).toEqual([]);
   });
 
   it('is over after 12 quiet hours', () => {

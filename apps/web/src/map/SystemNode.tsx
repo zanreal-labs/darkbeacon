@@ -36,6 +36,7 @@ import {
   NodeKills,
   NodePopup,
   NodeSovereignty,
+  nodeThreats,
   NodeThreats,
   ShatteredMark,
 } from './NodeIntel';
@@ -311,7 +312,7 @@ export const SystemNode = memo(function SystemNode({
   const toast = useToast();
   const name = nodeName(system, info);
   const kills = intel?.kills1h ?? 0;
-  const threats = intel?.threats ?? [];
+  const threats = nodeThreats(intel?.threats);
   // With pinned systems or a kill tag the row under the node is long: the holder joins it.
   const sovInRow = pinnedWays.length > 0 || kills > 0 || threats.length > 0;
   const sovereignty = (
