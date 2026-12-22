@@ -24,6 +24,7 @@ import {
   type JumpUniverseDto,
   type MapIntelDto,
   type RouteDto,
+  type ThreatKind,
 } from '@darkbeacon/shared';
 import { api } from '../lib/api';
 import { useMapTrackingSettings, useMyTracking } from '../lib/characters';
@@ -42,6 +43,7 @@ import {
   type ForeignSpace,
 } from '../jump/JumpPanel';
 import { holderStanding, useStandings } from '../lib/intel';
+import { useThreats } from '../lib/threats';
 import { useSystemMarks } from '../jump/marks';
 import { MapFilter } from '../jump/MapFilter';
 import { HolesToggle } from '../jump/HolesToggle';
@@ -460,6 +462,18 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
         : null,
     [settings.holes, scout.data, model],
   );
+  // Gate camps and battles going on: marked on the map, on the route's systems and their cards.
+  const threats = useThreats();
+  const threatMarks = useMemo(
+    () =>
+      new Map<number, ThreatKind>(
+        [...threats].flatMap(([id, list]) => {
+          const at = model.indexById.get(id);
+          return at === undefined ? [] : [[at, list[0]!.kind]];
+        }),
+      ),
+    [threats, model],
+  );
   // A route without a start is flown live: it starts where my character is (wormhole space too)
   // and follows it, the one the map follows (or my main there) first.
   const mapTracking = useMapTrackingSettings(mapId ?? '', { enabled: wantsLive && mapId !== null });
@@ -735,6 +749,7 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
       favourites: favouriteSet,
       highlight,
       holes,
+      threats: threatMarks,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- drawnLeg reads travel and tripDrawn
     [
@@ -753,6 +768,7 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
       favouriteSet,
       highlight,
       holes,
+      threatMarks,
       travel,
       tripDrawn,
     ],
@@ -884,6 +900,7 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
     chainName: exits.includes(system) ? (chain?.map ?? null) : null,
     travel,
     holes: holesFor(scout.data, model.ids[system]!),
+    threats: threats.get(model.ids[system]!) ?? [],
     onClose: () => setPinned(null),
     onOrigin: () => {
       setOrigin(system);
@@ -1033,6 +1050,7 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
           avoidSystems={avoidSystems}
           avoidRegions={avoidRegions}
           heldBy={heldBy}
+          threats={threats}
           docksIn={docks.bySystem}
           dockSystems={dockSystems}
           rangeLy={rangeLy}
@@ -1095,6 +1113,7 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
           place={live.place}
           hop={live.hop}
           warning={live.warning}
+          threats={threats}
           onShare={shareLive}
           phone={phone}
           open={liveSheetOpen}

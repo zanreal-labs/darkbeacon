@@ -326,6 +326,44 @@ describe('SystemNode', () => {
     expect(screen.queryByRole('button', { name: /kills? in the last hour/ })).toBeNull();
   });
 
+  it('tags a gate camp, a battle or an eviction under the node, first in the row', async () => {
+    renderNode({
+      intel: intel({
+        kills1h: 6,
+        threats: [
+          {
+            kind: 'eviction',
+            solarSystemId: 31000001,
+            since: Date.now() - 7_200_000,
+            lastAt: Date.now() - 600_000,
+            kills: 5,
+            pilots: 40,
+            structures: 2,
+            gate: null,
+            groups: [
+              {
+                kind: 'alliance',
+                entity: { id: 99000002, name: 'Hole Control', ticker: 'HOLE' },
+                pilots: 40,
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    const tag = screen.getByRole('button', { name: 'Eviction' });
+    expect(tag.nextElementSibling).toBe(screen.getByRole('button', { name: /^6 kills in the last hour/ }));
+    fireEvent.pointerEnter(tag, { pointerType: 'mouse' });
+    fireEvent.pointerMove(tag, { pointerType: 'mouse' });
+    const popup = await screen.findByRole('tooltip');
+    expect(popup.textContent).toContain('2 structures');
+    expect(popup.textContent).toContain('40+ pilots');
+    expect(popup.textContent).toContain('10m ago');
+    expect(popup.textContent).toContain('HOLE');
+    fireEvent.pointerLeave(tag, { pointerType: 'mouse' });
+    mapPopups.clear();
+  });
+
   it('hangs the holder below the node on the right, a faction by its short name, nothing in wormholes', async () => {
     const { container, unmount } = renderNode({
       info: nullSec,

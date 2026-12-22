@@ -40,6 +40,71 @@ export const SovereigntyDto = z.object({
 });
 export type SovereigntyDto = z.infer<typeof SovereigntyDto>;
 
+/**
+ * A danger read from killmails: a gate camp, a battle, an eviction in wormhole space. Public game
+ * data, for any system.
+ */
+export const ThreatKind = z.enum(['gate-camp', 'battle', 'eviction']);
+export type ThreatKind = z.infer<typeof ThreatKind>;
+
+export const ThreatDto = z.object({
+  kind: ThreatKind,
+  solarSystemId: EveId,
+  /** Its first and its newest killmail. */
+  since: Timestamp,
+  lastAt: Timestamp,
+  /** Ships destroyed, pods left out. */
+  kills: z.number().int().nonnegative(),
+  /** The fewest pilots that can have been there. */
+  pilots: z.number().int().nonnegative(),
+  /** Structures destroyed (evictions). */
+  structures: z.number().int().nonnegative(),
+  /** The stargate of a camp, named by the system it leads to. */
+  gate: z.object({ id: EveId, name: z.string().nullable() }).nullable(),
+  /** Who does it, most pilots first (at most three). */
+  groups: z.array(
+    z.object({
+      kind: z.enum(['corporation', 'alliance']),
+      entity: IntelEntityDto,
+      pilots: z.number().int().nonnegative(),
+    }),
+  ),
+});
+export type ThreatDto = z.infer<typeof ThreatDto>;
+
+/** `GET /api/intel/threats`: every threat going on in New Eden. */
+export const ThreatsDto = z.object({
+  threats: z.array(ThreatDto),
+  /** Whether killmails are followed live; without that nothing new is noticed. */
+  live: z.boolean(),
+});
+export type ThreatsDto = z.infer<typeof ThreatsDto>;
+
+export const THREAT_LABELS: Readonly<Record<ThreatKind, string>> = {
+  'gate-camp': 'Gate camp',
+  battle: 'Battle',
+  eviction: 'Eviction',
+};
+
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/** What a threat is, in a few words: "Gate camp on the Perimeter gate". */
+export function threatTitle(threat: Pick<ThreatDto, 'kind' | 'gate'>): string {
+  const label = THREAT_LABELS[threat.kind];
+  return threat.kind === 'gate-camp' && threat.gate?.name
+    ? `${label} on the ${threat.gate.name} gate`
+    : label;
+}
+
+/** Its size: "5 ships lost, 8+ pilots", "2 structures and 11 ships lost, 13+ pilots". */
+export function threatSize(threat: Pick<ThreatDto, 'kills' | 'pilots' | 'structures'>): string {
+  const lost = [
+    ...(threat.structures > 0 ? [count(threat.structures, 'structure')] : []),
+    ...(threat.kills > 0 ? [count(threat.kills, 'ship')] : []),
+  ].join(' and ');
+  return `${lost} lost, ${threat.pilots}+ pilots`;
+}
+
 /** What a node shows about a system: who holds it and how busy it is. */
 export const SystemIntelDto = z.object({
   solarSystemId: EveId,
@@ -69,6 +134,8 @@ export const SystemIntelDto = z.object({
   jumps1h: z.number().int().nonnegative().nullable(),
   /** Time of the newest killmail known for the system. */
   lastKillAt: Timestamp.nullable(),
+  /** Dangers going on there. Optional: a server from before it leaves it out. */
+  threats: z.array(ThreatDto).optional(),
 });
 export type SystemIntelDto = z.infer<typeof SystemIntelDto>;
 

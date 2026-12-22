@@ -1,0 +1,39 @@
+.badge {
+  flex: none;
+}
+
+.facts {
+  display: grid;
+  gap: var(--dbk-space-2);
+  margin: var(--dbk-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--dbk-font-size-small);
+}
+
+.facts li {
+  display: grid;
+  gap: 2px;
+}
+
+.facts strong {
+  display: flex;
+  align-items: center;
+  gap: var(--dbk-space-1);
+  color: var(--dbk-color-danger);
+  font-weight: 600;
+}
+
+.facts strong[data-kind='battle'] {
+  color: var(--dbk-color-warning);
+}
+
+.facts strong svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.facts span {
+  overflow-wrap: anywhere;
+}

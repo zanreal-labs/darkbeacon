@@ -170,6 +170,11 @@ export class IntelController {
     return this.queries.systemsIntel(actor, query.ids);
   }
 
+  @Get(nestPath(routes.intel.threats.path))
+  threats(@CurrentActor() actor: Actor | null) {
+    return this.queries.allThreats(actor);
+  }
+
   @Get(nestPath(routes.intel.map.path))
   map(@CurrentActor() actor: Actor | null, @Param('mapId') mapId: string) {
     return this.queries.mapIntel(actor, mapId);
@@ -345,8 +350,8 @@ export class StandingsRuntime implements OnModuleInit, OnModuleDestroy {
 
 /**
  * System intel: sovereignty and ESI's hourly figures, zKillboard's killmails of systems on maps,
- * names from ESI; `GET /api/maps/:mapId/intel`, `.../intel/systems/:id`, `.../kills`, pushes to
- * the maps' viewers and `kill.reported` events.
+ * names from ESI; `GET /api/maps/:mapId/intel`, `.../intel/systems/:id`, `.../kills`,
+ * `GET /api/intel/threats`, pushes to the maps' viewers and `kill.reported` events.
  */
 @Global()
 @Module({
@@ -431,6 +436,7 @@ export class StandingsRuntime implements OnModuleInit, OnModuleDestroy {
         repo: IntelRepository,
         queries: IntelQueries,
         systems: MappingIntelSystems,
+        universe: StaticUniverseCatalog,
         hub: RealtimeHub,
         events: EventLog,
         client: EsiPublicClient,
@@ -453,6 +459,7 @@ export class StandingsRuntime implements OnModuleInit, OnModuleDestroy {
           repo,
           queries,
           systems,
+          universe: new CatalogIntelUniverse(universe),
           publisher: new HubIntelPublisher(hub),
           // Replicas: the leader runs the jobs and every replica pushes to its own viewers.
           ...(config.cluster === 'postgres' ? { changes: new SignalIntelChanges(signals) } : {}),
@@ -485,6 +492,7 @@ export class StandingsRuntime implements OnModuleInit, OnModuleDestroy {
         INTEL_REPOSITORY,
         IntelQueries,
         MappingIntelSystems,
+        UNIVERSE_CATALOG,
         RealtimeHub,
         EVENT_LOG,
         EsiPublicClient,

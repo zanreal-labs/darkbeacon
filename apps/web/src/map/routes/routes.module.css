@@ -294,6 +294,20 @@
   clip-path: polygon(50% 0, 0 100%, 100% 100%);
 }
 
+/* A gate camp, battle or eviction there: a red ring (a triangle is painted, or its clip cuts it). */
+.step[data-threat] {
+  margin: 0 2px;
+  outline: 2px solid var(--dbk-color-danger);
+  outline-offset: 1px;
+}
+
+.step[data-threat][data-shape='triangle'] {
+  clip-path: none;
+  background:
+    linear-gradient(to bottom right, transparent 50%, var(--step-color) 50%) left / 50% 100% no-repeat,
+    linear-gradient(to bottom left, transparent 50%, var(--step-color) 50%) right / 50% 100% no-repeat;
+}
+
 .strip[data-hovering] .step:not([data-active]) {
   opacity: 0.3;
 }
@@ -309,6 +323,11 @@
   gap: 4px;
   align-items: baseline;
   white-space: nowrap;
+}
+
+.stepTipThreat {
+  color: var(--dbk-color-danger);
+  font-weight: 600;
 }
 
 /* The class or security filled with its colour, as on the node's pill, its text whichever reads. */

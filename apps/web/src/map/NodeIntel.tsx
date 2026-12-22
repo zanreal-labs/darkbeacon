@@ -14,9 +14,18 @@ import {
   type ReactNode,
 } from 'react';
 import { Skull, Sparkle } from 'lucide-react';
-import { killHeat, type StandingTone, type SystemIntelDto, type WormholeEffect } from '@darkbeacon/shared';
+import {
+  killHeat,
+  THREAT_LABELS,
+  threatTitle,
+  type StandingTone,
+  type SystemIntelDto,
+  type ThreatDto,
+  type WormholeEffect,
+} from '@darkbeacon/shared';
 import { cssVar, type TokenName } from '@darkbeacon/theme-sdk';
 import { ago, formatIsk, groupLabel, groupOf, useMapKills } from '../lib/intel';
+import { ThreatFacts, ThreatIcon } from '../lib/threats';
 import { cx, Tooltip } from '../ui';
 import { HOVER_DELAY_MS, mapPopups, usePopupOpen } from './mapPopups';
 import { STANDING_COLOR, STANDING_LABEL } from './nodeFacts';
@@ -143,6 +152,30 @@ export function killsText(kills: number, pods?: number | null): string {
   if (pods === null || pods === undefined || pods > kills) return total;
   const ships = kills - pods;
   return `${total}: ${ships} ship${ships === 1 ? '' : 's'}, ${pods} pod${pods === 1 ? '' : 's'}`;
+}
+
+/**
+ * A gate camp, battle or eviction going on in the system, as a tag before its kills; hovering says
+ * how big, how long ago and who. One tag a kind, whatever the number of camped gates.
+ */
+export function NodeThreats({ threats, className }: { threats: readonly ThreatDto[]; className?: string }) {
+  return [...new Set(threats.map((t) => t.kind))].map((kind) => {
+    const own = threats.filter((t) => t.kind === kind);
+    return (
+      <NodePopup key={kind} side="bottom" align="start" content={<ThreatFacts threats={own} />}>
+        <button
+          type="button"
+          className={cx(className, styles.threat, 'nodrag nopan')}
+          data-kind={kind}
+          aria-label={own.map(threatTitle).join(', ')}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <ThreatIcon kind={kind} />
+          {THREAT_LABELS[kind]}
+        </button>
+      </NodePopup>
+    );
+  });
 }
 
 /**

@@ -1,6 +1,7 @@
 import { actorRef, mapStream, newEvent, type Actor, type Clock, type EventLog } from '@darkbeacon/core';
 import { DAY, HOUR, MINUTE } from '../domain/activity.js';
 import type { Killmail } from '../domain/killmail.js';
+import { isWormholeSpace } from '../domain/sovereignty.js';
 import type {
   ActivitySource,
   IntelChange,
@@ -9,6 +10,7 @@ import type {
   IntelPublisher,
   IntelRepository,
   IntelSystems,
+  IntelUniverse,
   KillFeed,
   KillHistory,
   SovereigntySource,
@@ -29,6 +31,10 @@ const ANNOUNCE_WITHIN = 10 * MINUTE;
 /** Which systems are on maps is read again at least this often. */
 const WATCHED_TTL = 30_000;
 const MIN_REFRESH = MINUTE;
+/** Killmails of systems on no map are kept this long: they show threats on the way anywhere. */
+const ELSEWHERE_FOR = 6 * HOUR;
+/** The same in wormhole space, where an eviction takes days. */
+const ELSEWHERE_WORMHOLES_FOR = 3 * DAY;
 
 const INTEL: Actor = { kind: 'system', id: 'intel' };
 
@@ -36,6 +42,7 @@ export interface IntelJobsDeps {
   repo: IntelRepository;
   queries: IntelQueries;
   systems: IntelSystems;
+  universe: Pick<IntelUniverse, 'space'>;
   publisher: IntelPublisher;
   /** Where changes go when other processes serve viewers too (replicas). */
   changes?: IntelChanges;
@@ -62,7 +69,9 @@ export interface IntelJobsDeps {
  * `changed` tells them to their viewers and `observe` whether the feed is live.
  */
 export class IntelJobs {
-  private readonly due = { sovereignty: 0, kills: 0, jumps: 0, history: 0, prune: 0, alive: 0 };
+  private readonly due = { sovereignty: 0, kills: 0, jumps: 0, history: 0, threats: 0, prune: 0, alive: 0 };
+  /** The threats viewers were last told of, per system on a map. */
+  private told = new Map<number, string>();
   private readonly queue: number[] = [];
   private watched: { ids: Set<number>; at: number } | null = null;
   private readonly onMap = new Map<string, { ids: Set<number>; at: number }>();
@@ -114,6 +123,7 @@ export class IntelJobs {
   /** What the process running the jobs changed: pushed to this process's viewers. */
   async changed(change: IntelChange): Promise<void> {
     if (change.claims) this.deps.queries.claimsChanged();
+    this.deps.queries.killsChanged();
     await this.push(change.systemIds);
   }
 
@@ -161,6 +171,7 @@ export class IntelJobs {
       ['kills', () => this.refreshActivity('kills')],
       ['jumps', () => this.refreshActivity('jumps')],
       ['history', () => this.fetchHistory()],
+      ['threats', () => this.followThreats()],
       ['prune', () => this.prune()],
       ['alive', () => this.rememberAlive()],
     ];
@@ -237,9 +248,33 @@ export class IntelJobs {
     const now = this.deps.clock.now();
     const { repo } = this.deps;
     await repo.pruneKills(now - (this.deps.killDays ?? DEFAULT_KILL_DAYS) * DAY);
+    const watched = await this.watchedSystems();
+    const elsewhere = (await repo.killSystems(now - ELSEWHERE_FOR)).filter((id) => !watched.has(id));
+    const inWormholes = (id: number) => isWormholeSpace(this.deps.universe.space(id));
+    await repo.pruneKills(
+      now - ELSEWHERE_FOR,
+      elsewhere.filter((id) => !inWormholes(id)),
+    );
+    await repo.pruneKills(now - ELSEWHERE_WORMHOLES_FOR, elsewhere.filter(inWormholes));
     await repo.pruneActivity(now - 26 * HOUR);
     await repo.pruneNames(now - 30 * DAY);
     return now + HOUR;
+  }
+
+  /** Tells viewers of threats that began or ended (they end with time, without a new killmail). */
+  private async followThreats(): Promise<number> {
+    const watched = await this.watchedSystems();
+    const current = new Map<number, string>();
+    for (const t of await this.deps.queries.threats()) {
+      if (!watched.has(t.systemId)) continue;
+      current.set(t.systemId, `${current.get(t.systemId) ?? ''} ${t.kind}:${t.gateId ?? ''}`);
+    }
+    const changed = [...new Set([...this.told.keys(), ...current.keys()])].filter(
+      (id) => this.told.get(id) !== current.get(id),
+    );
+    this.told = current;
+    await this.publish(changed);
+    return this.deps.clock.now() + MINUTE;
   }
 
   private async rememberAlive(): Promise<number> {
@@ -248,21 +283,27 @@ export class IntelJobs {
   }
 
   /**
-   * Stores killmails of watched systems. A new one from the live feed that is fresh is reported
-   * on every map showing its system (`kill.reported`: the map's viewers, webhooks and plugins
-   * such as the Discord notifier); viewers also get the system's new counts.
+   * Stores killmails, those of systems on no map too (for threats). A fresh one from the live feed
+   * is reported on every map showing its system (`kill.reported`: the map's viewers, webhooks and
+   * plugins such as the Discord notifier); viewers also get the system's new counts.
    */
   private async ingest(kills: readonly Killmail[], source: 'feed' | 'history'): Promise<void> {
     if (kills.length === 0) return;
     const watched = await this.watchedSystems();
-    const wanted = kills.filter((k) => watched.has(k.systemId));
+    const now = this.deps.clock.now();
+    const wanted = kills.filter((k) => {
+      if (watched.has(k.systemId)) return true;
+      const wormhole = isWormholeSpace(this.deps.universe.space(k.systemId));
+      return now - k.time <= (wormhole ? ELSEWHERE_WORMHOLES_FOR : ELSEWHERE_FOR);
+    });
     if (wanted.length === 0) return;
     const added = await this.deps.repo.addKills(wanted);
     if (added.length === 0) return;
+    this.deps.queries.killsChanged();
     this.deps.metrics?.killsStored(source, added.length);
     if (source !== 'feed') return;
-    const now = this.deps.clock.now();
     for (const kill of added) {
+      if (!watched.has(kill.systemId)) continue;
       if (now - kill.time <= ANNOUNCE_WITHIN) {
         const maps = await this.deps.systems.mapsShowing(kill.systemId);
         if (maps.length > 0) {

@@ -27,6 +27,16 @@ function partyOf(raw: unknown): KillParty {
   };
 }
 
+/** The victim's SDE category in zKillboard's labels (`["tz:eu", "cat:6", "pvp"]`). */
+function categoryOf(labels: unknown): number | null {
+  if (!Array.isArray(labels)) return null;
+  for (const label of labels) {
+    const match = typeof label === 'string' ? /^cat:(\d+)$/.exec(label) : null;
+    if (match) return id(Number(match[1]));
+  }
+  return null;
+}
+
 /**
  * A killmail as zKillboard hands it out: R2Z2 packages (`{killmail_id, hash, esi: {...}, zkb: {...}}`)
  * and its API's entries (the ESI killmail's fields with `zkb` next to them). Null when it is not
@@ -50,6 +60,8 @@ export function parseKillPackage(raw: unknown): Killmail | null {
     id: killId,
     hash,
     systemId,
+    locationId: id(zkb.locationID),
+    category: categoryOf(zkb.labels),
     time,
     value,
     npc: zkb.npc === true,

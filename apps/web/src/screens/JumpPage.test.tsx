@@ -23,6 +23,7 @@ import {
   type StructureDto,
   type StructureSystemsDto,
   type SystemIntelDto,
+  type ThreatsDto,
   type RouteHoleDto,
   type WaypointRequest,
 } from '@darkbeacon/shared';
@@ -164,6 +165,9 @@ const server = setupMockServer(
   ),
   http.get(routes.intel.systems.path, () =>
     HttpResponse.json({ systems: [], live: false } satisfies MapIntelDto),
+  ),
+  http.get(routes.intel.threats.path, () =>
+    HttpResponse.json({ threats: [], live: true } satisfies ThreatsDto),
   ),
   // EVE-Scout lists no hole unless a test says otherwise.
   http.get(routes.routing.eveScout.path, () => HttpResponse.json({ connections: [], fetchedAt: null })),
@@ -1278,6 +1282,57 @@ describe('JumpPage', () => {
       const passed = panel.querySelectorAll('[data-passed]');
       expect(passed).toHaveLength(3);
       expect([...passed].map((l) => l.textContent)).not.toContainEqual(expect.stringContaining('gate'));
+    });
+
+    it('warns of a gate camp and a battle on the way, in a folded run too', async () => {
+      const threat = { since: Date.now() - 900_000, kills: 6, structures: 0, groups: [] };
+      server.use(
+        http.get(routes.routing.route.path, () =>
+          HttpResponse.json({
+            ...throughThera,
+            jumps: 3,
+            steps: [
+              step(30002647, 'Ignoitton', 'start'),
+              step(30000001, 'Tanoo', 'gate'),
+              step(30000002, 'Lashesih', 'gate'),
+              step(30005035, 'Ami', 'gate'),
+            ],
+          } satisfies RouteDto),
+        ),
+        http.get(routes.intel.threats.path, () =>
+          HttpResponse.json({
+            threats: [
+              {
+                ...threat,
+                kind: 'gate-camp',
+                solarSystemId: 30000002,
+                lastAt: Date.now() - 60_000,
+                pilots: 5,
+                gate: { id: 50000002, name: 'Tanoo' },
+              },
+              {
+                ...threat,
+                kind: 'battle',
+                solarSystemId: 30005035,
+                lastAt: Date.now() - 60_000,
+                pilots: 60,
+                gate: null,
+              },
+            ],
+            live: true,
+          } satisfies ThreatsDto),
+        ),
+      );
+      window.history.replaceState(null, '', '/jump?from=Ignoitton&to=Ami&mode=travel');
+      const user = userEvent.setup();
+      renderPage(CHAIN);
+      const panel = await screen.findByRole('complementary', { name: 'Planner' });
+      const run = await within(panel).findByRole('button', { name: /by gate/ });
+      await waitFor(() => expect(run.textContent).toContain('Gate camp'));
+      expect(within(panel).getByText('Battle')).toBeTruthy();
+      await user.click(run);
+      const rows = [...panel.querySelectorAll('[data-passed]')].map((r) => r.textContent);
+      expect(rows.filter((r) => r?.includes('Gate camp'))).toEqual([expect.stringContaining('Lashesih')]);
     });
 
     it('sends the waypoints only as far as the first hole, where the autopilot stops', async () => {

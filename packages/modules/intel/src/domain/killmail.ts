@@ -16,13 +16,18 @@ export interface AttackerGroup {
 
 /**
  * What is kept of a killmail: enough for the kill list, "who is active" and a link to zKillboard.
- * Items, positions, damage and every attacker but the final blow are dropped.
+ * Items, positions, damage and every attacker but the final blow are dropped; of the place only
+ * the celestial nearest to the wreck is kept.
  */
 export interface Killmail {
   id: number;
   /** zKillboard's (and ESI's) hash of the killmail. */
   hash: string;
   systemId: number;
+  /** The celestial, stargate or station nearest to the wreck, as zKillboard gives it. */
+  locationId: number | null;
+  /** The victim's SDE category (6 ship, 65 Upwell structure), as zKillboard labels it. */
+  category: number | null;
   /** epoch ms */
   time: number;
   /** zKillboard's estimate in ISK. */

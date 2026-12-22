@@ -1,6 +1,7 @@
 import type { Clock } from '@darkbeacon/core';
 import {
   esiHour,
+  isStargate,
   type ActivitySource,
   type Contact,
   type ContactOwner,
@@ -264,9 +265,28 @@ export class EsiNameResolver implements NameResolver {
   async names(ids: readonly number[]): Promise<ResolvedName[]> {
     const unique = [...new Set(ids)].filter((i) => Number.isInteger(i) && i > 0);
     const result: ResolvedName[] = [];
-    for (let i = 0; i < unique.length; i += NAMES_BATCH)
-      result.push(...(await this.batch(unique.slice(i, i + NAMES_BATCH))));
+    // `POST /universe/names` does not know stargates, and one unknown id fails the whole batch.
+    const others = unique.filter((i) => !isStargate(i));
+    for (let i = 0; i < others.length; i += NAMES_BATCH)
+      result.push(...(await this.batch(others.slice(i, i + NAMES_BATCH))));
+    for (const gate of unique.filter(isStargate)) {
+      const name = await this.stargate(gate);
+      if (name !== null) result.push({ id: gate, name, category: 'stargate' });
+    }
     return result;
+  }
+
+  /** The system a stargate leads to: `GET /universe/stargates/{id}` names it "Stargate (Perimeter)". */
+  private async stargate(gateId: number): Promise<string | null> {
+    const answer = await this.client.request('/universe/stargates/{id}', `/universe/stargates/${gateId}`);
+    // A camp reads fine without its gate's name: the other names count.
+    if (!answer.ok) return null;
+    if (answer.response.status === 404) {
+      await answer.response.body?.cancel();
+      return null;
+    }
+    const body = (await answer.response.json()) as { name?: unknown };
+    return typeof body.name === 'string' ? (/^Stargate \((.+)\)$/.exec(body.name)?.[1] ?? null) : null;
   }
 
   private async batch(ids: number[]): Promise<ResolvedName[]> {

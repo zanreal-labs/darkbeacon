@@ -1,3 +1,4 @@
+import type { ThreatKind } from '@darkbeacon/shared';
 import type { HoleMark } from './holes';
 import { BUCKET_POCHVEN, BUCKET_ZARZAKH, COLOR_BUCKETS, type StarModel } from './model';
 
@@ -56,6 +57,8 @@ export interface Overlay {
    * colour, and Turnur's are joined to Turnur (`turnur`, its index; Thera is off the map).
    */
   holes?: { turnur: number | null; marks: readonly HoleMark[] } | null;
+  /** Systems with a gate camp (a crosshair) or a battle (a burst) going on, always named. */
+  threats?: ReadonlyMap<number, ThreatKind>;
 }
 
 /** Theme colours, read from the `--dbk-*` tokens. */
@@ -417,6 +420,39 @@ export function drawStarMap(
     ctx.fill();
   }
 
+  // Threats: a crosshair on a gate camp, a burst on a battle, around the route's own markers.
+  const onRoute = new Set(route.flatMap((leg) => [leg.from, leg.to]));
+  for (const [i, kind] of overlay.threats ?? []) {
+    const x = sx(i);
+    const y = sy(i);
+    if (!visible(x, y)) continue;
+    const d = onRoute.has(i) ? 13 : Math.max(6, r + 3);
+    ctx.beginPath();
+    if (kind === 'battle') {
+      for (let k = 0; k < 16; k++) {
+        const a = (k * Math.PI) / 8;
+        const at = k % 2 === 0 ? d + 3 : d - 1;
+        if (k === 0) ctx.moveTo(x + at * Math.cos(a), y + at * Math.sin(a));
+        else ctx.lineTo(x + at * Math.cos(a), y + at * Math.sin(a));
+      }
+      ctx.closePath();
+    } else {
+      ctx.arc(x, y, d, 0, Math.PI * 2);
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const) {
+        ctx.moveTo(x + dx * (d - 2), y + dy * (d - 2));
+        ctx.lineTo(x + dx * (d + 4), y + dy * (d + 4));
+      }
+    }
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = kind === 'battle' ? palette.warning : palette.danger;
+    ctx.stroke();
+  }
+
   if (overlay.hover !== null) {
     ctx.beginPath();
     ctx.arc(sx(overlay.hover), sy(overlay.hover), Math.max(7, r + 4), 0, Math.PI * 2);
@@ -486,6 +522,12 @@ function drawLabels(
   }
   for (const i of [overlay.origin, overlay.destination, overlay.hover]) if (i !== null) important.add(i);
   for (const i of important) label(i, 600, 13, palette.text, true);
+  // Threats come before every other name.
+  for (const [i, kind] of overlay.threats ?? []) {
+    if (important.has(i)) continue;
+    important.add(i);
+    label(i, 600, 12, kind === 'battle' ? palette.warning : palette.danger, false);
+  }
   // The systems with the docks picked are named where there is room, before the rest.
   if (overlay.highlight && scale >= SYSTEM_LABELS_FROM / 2) {
     let named = 0;

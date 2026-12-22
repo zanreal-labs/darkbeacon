@@ -13,6 +13,7 @@ import {
   ShipRender,
   Spinner,
 } from '../ui';
+import { ThreatBadges, type ThreatsBySystem } from '../lib/threats';
 import { ShareButton, SystemPill } from './JumpPanel';
 import { leaveText, stepText, type Hop } from './live';
 import type { TravelLeg, TravelSystem } from './travel';
@@ -45,6 +46,8 @@ export interface LiveRouteProps {
   hop(leg: TravelLeg): Hop | null;
   /** A map hole ahead that is end of life or critical. */
   warning(leg: TravelLeg): 'EOL' | 'Critical' | null;
+  /** Gate camps, battles and evictions going on, by EVE id. */
+  threats?: ThreatsBySystem;
   /** The route as a link for the fleet. */
   onShare(): Promise<string>;
   phone: boolean;
@@ -227,7 +230,8 @@ function PathRow({
   place,
   hop,
   warning,
-}: { row: Row } & Pick<LiveRouteProps, 'place' | 'hop' | 'warning'>) {
+  threats,
+}: { row: Row } & Pick<LiveRouteProps, 'place' | 'hop' | 'warning' | 'threats'>) {
   const { system, state, leave } = row;
   const warn = leave && state !== 'done' ? warning(leave) : null;
   return (
@@ -244,6 +248,7 @@ function PathRow({
           <SystemPill system={system} />
           <strong>{place(system.id, system.name)}</strong>
           {state === 'done' && <span className="sr-only">, flown</span>}
+          {state !== 'done' && <ThreatBadges threats={threats?.get(system.id) ?? []} />}
         </span>
         {leave ? (
           <span className={styles.liveLeave}>

@@ -30,7 +30,15 @@ import {
   type NearestHub,
 } from './nodeFacts';
 import { HOVER_DELAY_MS, mapPopups, PEEK_LINGER_MS, peekKey, type PeekPopup } from './mapPopups';
-import { EffectDot, NodeHint, NodeKills, NodePopup, NodeSovereignty, ShatteredMark } from './NodeIntel';
+import {
+  EffectDot,
+  NodeHint,
+  NodeKills,
+  NodePopup,
+  NodeSovereignty,
+  NodeThreats,
+  ShatteredMark,
+} from './NodeIntel';
 import { destinationToken } from './WormholeFacts';
 import { lockedText } from './sharing/chain';
 import styles from './SystemNode.module.css';
@@ -303,8 +311,9 @@ export const SystemNode = memo(function SystemNode({
   const toast = useToast();
   const name = nodeName(system, info);
   const kills = intel?.kills1h ?? 0;
+  const threats = intel?.threats ?? [];
   // With pinned systems or a kill tag the row under the node is long: the holder joins it.
-  const sovInRow = pinnedWays.length > 0 || kills > 0;
+  const sovInRow = pinnedWays.length > 0 || kills > 0 || threats.length > 0;
   const sovereignty = (
     <NodeSovereignty
       intel={intel}
@@ -460,8 +469,9 @@ export const SystemNode = memo(function SystemNode({
         </span>
       </div>
 
-      {(hub || pinnedWays.length > 0 || kills > 0) && (
+      {(hub || pinnedWays.length > 0 || kills > 0 || threats.length > 0) && (
         <span className={styles.hubs}>
+          <NodeThreats threats={threats} className={styles.hub} />
           <NodeKills
             mapId={mapId}
             solarSystemId={system.solarSystemId}
