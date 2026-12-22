@@ -24,6 +24,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import '@xyflow/react/dist/style.css';
 import {
+  type ChatReportDto,
   type LabelDto,
   type PresencePeerDto,
   type SystemLabelDto,
@@ -192,6 +193,8 @@ interface Props {
   openOn?: number;
   /** The viewer's site checks: per system that answers one, what its Sites tag says (`siteMarks`). */
   siteMarks?: ReadonlyMap<number, string>;
+  /** What in-game intel channels said in the last minutes, per system. */
+  reports?: ReadonlyMap<number, ChatReportDto[]>;
 }
 
 /**
@@ -259,6 +262,7 @@ export function MapCanvas({
   highlight,
   openOn,
   siteMarks,
+  reports,
 }: Props) {
   const { theme } = useTheme();
   const demo = useProviders({ enabled: !readOnly }).data?.demo ?? false;
@@ -424,6 +428,7 @@ export function MapCanvas({
             mine: myLocation?.solarSystemId === system.solarSystemId,
             intel: intel.systems.get(system.solarSystemId),
             standing: holderStanding(intel.systems.get(system.solarSystemId), standings),
+            reports: reports?.get(system.solarSystemId),
             pulse: intel.pulses.has(system.solarSystemId),
             withAccount: !readOnly,
             pilots: pilotsHere.get(system.solarSystemId) ?? [],
@@ -439,6 +444,7 @@ export function MapCanvas({
     });
   }, [
     intel,
+    reports,
     standings,
     readOnly,
     routeHubs,

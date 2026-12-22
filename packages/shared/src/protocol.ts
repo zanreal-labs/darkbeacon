@@ -5,6 +5,7 @@ import { PresencePeerPatch, PresenceStatePatch } from './dto/presence.js';
 import type { ConnectionDto, MapDto, MapSystemDto, SignatureDto } from './dto/mapping.js';
 import type { MapExitDto } from './dto/routing.js';
 import type { MapSourceDto } from './dto/sharing.js';
+import { ChatReportDto } from './dto/chat-intel.js';
 import { SystemIntelDto } from './dto/intel.js';
 
 /**
@@ -92,6 +93,12 @@ export const ServerMessage = z.discriminatedUnion('op', [
     stream: z.string(),
     /** Systems of the map whose sovereignty or activity changed (replace what is held). */
     systems: z.array(SystemIntelDto),
+  }),
+  z.object({
+    /** An in-game intel channel named a system: for the map's people, never for public links. */
+    op: z.literal('report'),
+    stream: z.string(),
+    report: ChatReportDto,
   }),
 ]);
 export type ServerMessage = z.infer<typeof ServerMessage>;

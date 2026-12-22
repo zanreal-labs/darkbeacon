@@ -20,4 +20,6 @@ export const LIMITS = {
   publicReads: 120,
   /** WebSocket subscriptions to public streams from one address. */
   publicSubscribes: 30,
+  /** Batches of in-game chat lines from one account (its browser sends one every few seconds). */
+  chatLines: 60,
 } as const;

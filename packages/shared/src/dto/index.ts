@@ -41,6 +41,7 @@ export * from './map-api.js';
 export * from './wanderer-compat.js';
 export * from './identity-admin.js';
 export * from './map-characters.js';
+export * from './chat-intel.js';
 export * from './intel.js';
 export * from './effect-modifiers.js';
 export * from './undo.js';

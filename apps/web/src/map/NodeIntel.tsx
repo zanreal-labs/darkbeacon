@@ -13,12 +13,13 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
-import { Skull, Sparkle } from 'lucide-react';
+import { MessageSquareText, Skull, Sparkle } from 'lucide-react';
 import {
   killHeat,
   THREAT_LABELS,
   type StandingTone,
   type SystemIntelDto,
+  type ChatReportDto,
   type ThreatDto,
   type WormholeEffect,
 } from '@darkbeacon/shared';
@@ -204,6 +205,44 @@ function NodeTag({ label, content, className }: { label: string; content: ReactN
         {content}
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** What in-game intel channels said about the system just now, as a tag; hovering quotes them. */
+export function NodeReports({
+  reports,
+  className,
+}: {
+  reports: readonly ChatReportDto[];
+  className?: string;
+}) {
+  if (reports.length === 0) return null;
+  return (
+    <NodePopup
+      side="bottom"
+      align="start"
+      content={
+        <ul className={styles.reports} aria-label="Intel">
+          {reports.slice(0, 5).map((r) => (
+            <li key={r.id}>
+              <strong>{r.text}</strong>
+              <span>
+                {r.author}, {ago(r.time) === 'now' ? 'just now' : `${ago(r.time)} ago`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      }
+    >
+      <button
+        type="button"
+        className={cx(className, styles.threat, 'nodrag nopan')}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <MessageSquareText />
+        Intel
+      </button>
+    </NodePopup>
   );
 }
 

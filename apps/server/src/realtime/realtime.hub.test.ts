@@ -292,6 +292,11 @@ describeEachDialect('RealtimeHub', (t) => {
     expect(member.messages.at(-1)).toEqual({ op: 'intel', stream: 'map:m1', systems: [] });
     // The public view never learns the map's stream name.
     expect(visitor.messages.at(-1)).toEqual({ op: 'intel', stream: 'public:tok', systems: [] });
+    // What people wrote in chat is for the map's own people only.
+    const report = { id: 'r', channel: 'Intel', author: 'A', text: 'x', time: 1, systems: [], clear: false };
+    hub.broadcastToMembers('map:m1', { op: 'report', stream: 'map:m1', report });
+    expect(member.messages.at(-1)).toMatchObject({ op: 'report' });
+    expect(visitor.messages.at(-1)).toMatchObject({ op: 'intel' });
   });
 
   it('lets a view narrow ephemeral intel to the systems it shows', async () => {

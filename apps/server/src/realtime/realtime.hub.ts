@@ -223,6 +223,12 @@ export class RealtimeHub {
     }
   }
 
+  /** The same for what only the map's own people may read: views of the stream (public links) get nothing. */
+  broadcastToMembers(stream: string, message: Extract<ServerMessage, { op: 'report' }>): void {
+    for (const sub of this.byStream.get(stream) ?? [])
+      if (sub.active && sub.stream === stream) sub.connection.send(message);
+  }
+
   close(): void {
     clearInterval(this.recheckTimer);
     this.unsubscribeBus();

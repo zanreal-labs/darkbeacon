@@ -6,6 +6,7 @@ import {
   WORMHOLE_DESTINATION_LABEL,
   WORMHOLE_EFFECTS,
   wormholeDestination,
+  type ChatReportDto,
   type LabelDto,
   type LinkedMapDto,
   type MapSystemDto,
@@ -38,12 +39,15 @@ import {
   NodePopup,
   NodeSovereignty,
   nodeThreats,
+  NodeReports,
   NodeThreats,
   ShatteredMark,
 } from './NodeIntel';
 import { destinationToken } from './WormholeFacts';
 import { lockedText } from './sharing/chain';
 import styles from './SystemNode.module.css';
+
+const NO_REPORTS: readonly ChatReportDto[] = [];
 
 export interface SystemNodeData extends Record<string, unknown> {
   mapId: string;
@@ -74,6 +78,8 @@ export interface SystemNodeData extends Record<string, unknown> {
    * and an unmarked system takes its status from it.
    */
   standing?: number | null;
+  /** What in-game intel channels said about it in the last minutes. */
+  reports?: readonly ChatReportDto[] | undefined;
   /** A kill just came in: the node rings softly for a moment. */
   pulse?: boolean;
   /** The viewer reads the map with an account (not a public view): killmail lists, wormhole facts. */
@@ -303,6 +309,7 @@ export const SystemNode = memo(function SystemNode({
     pinnedWays = [],
     mine,
     intel,
+    reports = NO_REPORTS,
     standing,
     pulse,
     withAccount,
@@ -315,7 +322,7 @@ export const SystemNode = memo(function SystemNode({
   const kills = intel?.kills1h ?? 0;
   const threats = nodeThreats(intel?.threats);
   // With pinned systems or a kill tag the row under the node is long: the holder joins it.
-  const sovInRow = pinnedWays.length > 0 || kills > 0 || threats.length > 0;
+  const sovInRow = pinnedWays.length > 0 || kills > 0 || threats.length > 0 || reports.length > 0;
   const sovereignty = (
     <NodeSovereignty
       intel={intel}
@@ -472,9 +479,10 @@ export const SystemNode = memo(function SystemNode({
         </span>
       </div>
 
-      {(hub || pinnedWays.length > 0 || kills > 0 || threats.length > 0) && (
+      {(hub || pinnedWays.length > 0 || kills > 0 || threats.length > 0 || reports.length > 0) && (
         <span className={styles.hubs}>
           <NodeThreats threats={threats} className={styles.hub} />
+          <NodeReports reports={reports} className={styles.hub} />
           <NodeKills
             mapId={mapId}
             solarSystemId={system.solarSystemId}

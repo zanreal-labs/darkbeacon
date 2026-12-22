@@ -21,6 +21,7 @@ import {
   LocateFixed,
   Map as MinimapIcon,
   Maximize,
+  MessageSquareText,
   Minus,
   Plus,
   ScanSearch,
@@ -32,6 +33,7 @@ import { Dialog, DialogContent, IconButton } from '../ui';
 import { BookmarkLabelSettings } from './BookmarkSettings';
 import { MapLegend } from './MapLegend';
 import { EvictionsSheet } from './evictions/EvictionsSheet';
+import { openIntelChannels } from './chat/reports';
 import { openSiteChecks } from './checks/useSiteChecks';
 import { DEFAULT_CANVAS_PREFS, setCanvasPrefs, useCanvasPrefs } from './canvas/prefs';
 import styles from './MapControls.module.css';
@@ -182,6 +184,16 @@ export function MapControls({
             icon={<Flame />}
             aria-haspopup="dialog"
             onClick={() => setEvictions(true)}
+          />
+        )}
+        {!readOnly && (
+          <IconButton
+            tooltipSide="right"
+            size="sm"
+            label="Intel channels"
+            icon={<MessageSquareText />}
+            aria-haspopup="dialog"
+            onClick={openIntelChannels}
           />
         )}
         {!readOnly && (
