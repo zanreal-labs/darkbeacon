@@ -8,6 +8,12 @@
   font-family: var(--dbk-font-family);
 }
 
+/* On the left while a sheet is open on the right: its buttons are at its bottom. */
+body:has([data-side-sheet]) .toaster[data-sonner-toaster][data-x-position='right'] {
+  right: auto;
+  left: var(--offset-left, 24px);
+}
+
 .toast {
   --title-line: 20px;
   display: grid;

@@ -481,7 +481,6 @@ function MapSettingsSheet({ map, role }: { map: MapDto; role: MapRole | null | u
     <Dialog open={section !== null} onOpenChange={(open) => !open && hide()}>
       <DialogSheet
         width={960}
-        height={720}
         // The map's own keys (F, C, L, /, Escape for the legend) stay with the map.
         onKeyDown={(e) => e.stopPropagation()}
         onOpenAutoFocus={(e) => {

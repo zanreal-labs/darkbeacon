@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { routes, type EvictionsDto, type UniverseSystemDto } from '@darkbeacon/shared';
@@ -9,6 +9,7 @@ import { TooltipProvider } from '../../ui';
 import { chainUniverse } from '../checks/chainFixture';
 import { useShowPlaceMap } from '../alerts/pingPlaces';
 import { systemFixture } from '../../test/fixtures';
+import { openMapTool } from '../tools';
 import { EvictionsSheet } from './EvictionsSheet';
 
 installFlowMocks();
@@ -56,20 +57,20 @@ const placeMap = {
   bookmarkOf: () => undefined,
 };
 
-function Sheet(props: { onOpenChange(open: boolean): void; onSelectSystem(id: number): void }) {
+function Sheet(props: { onSelectSystem(id: number): void }) {
   useShowPlaceMap('m1', placeMap as never);
-  return <EvictionsSheet mapId="m1" open {...props} />;
+  return <EvictionsSheet mapId="m1" {...props} />;
 }
 
 const show = () => {
-  const onOpenChange = vi.fn();
   const onSelectSystem = vi.fn();
   renderWithProviders(
     <TooltipProvider>
-      <Sheet onOpenChange={onOpenChange} onSelectSystem={onSelectSystem} />
+      <Sheet onSelectSystem={onSelectSystem} />
     </TooltipProvider>,
   );
-  return { onOpenChange, onSelectSystem };
+  act(() => openMapTool('evictions'));
+  return { onSelectSystem };
 };
 
 beforeEach(() => {
@@ -78,18 +79,19 @@ beforeEach(() => {
 
 it('lists the live evictions apart from the recent ones, and shows one on the map', async () => {
   evictions = [eviction(OURS, 1, true), eviction(HOLE, 30, false)];
-  const { onOpenChange, onSelectSystem } = show();
+  const { onSelectSystem } = show();
   const live = await screen.findByRole('region', { name: 'Live' });
   expect(await within(live).findByText(`J${OURS}`)).toBeTruthy();
-  expect(live.textContent).toContain('2 structures and 5 ships lost, 6.0b ISK');
-  expect(live.textContent).toContain('[HOLE]');
+  expect(live.textContent).toContain('2 structures and 5 ships lost');
+  expect(live.textContent).toContain('by Hole Control');
+  expect(live.textContent).toContain('6.0b');
   expect(live.textContent).toContain('1h ago');
   const recent = screen.getByRole('region', { name: 'Recent' });
   expect(within(recent).getByRole('link', { name: 'zKillboard' }).getAttribute('href')).toContain(
     String(HOLE),
   );
   await userEvent.setup().click(within(live).getByRole('button', { name: 'Show on the map' }));
-  expect(onOpenChange).toHaveBeenCalledWith(false);
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect(onSelectSystem).toHaveBeenCalledWith(OURS);
 });
 

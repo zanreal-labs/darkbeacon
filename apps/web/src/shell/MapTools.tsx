@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
-import { Bookmark, Flame, History, MessageSquareText, ScanSearch } from 'lucide-react';
+import { Flame, History, MessageSquareText, ScanSearch } from 'lucide-react';
 import { useMapSettings } from '../lib/useMapSettings';
 import { openMapTool } from '../map/tools';
 import { Tooltip } from '../ui';
@@ -23,7 +23,6 @@ export function useMapTools(): readonly MapToolEntry[] {
     { label: 'Intel channels', icon: <MessageSquareText />, open: () => openMapTool('intel-channels') },
     { label: 'Evictions', icon: <Flame />, open: () => openMapTool('evictions') },
     { label: 'Site alerts', icon: <ScanSearch />, open: () => openMapTool('site-checks') },
-    { label: 'Bookmark labels', icon: <Bookmark />, open: () => openMapTool('bookmark-labels') },
     { label: 'History', icon: <History />, open: () => settings.show('history') },
   ];
 }

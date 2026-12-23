@@ -44,7 +44,7 @@ Every rule is a yes/no check. `docs/design.md` has the reasoning; where they dis
 | Card | `Card` › `CardHeader` › `CardBody` (`flush` + `Rows`/`Row` for lists) › `CardFooter`; `Disclosure` |
 | Action | `Button` (`primary`/`secondary`/`ghost`/`danger`), `IconButton` |
 | Page | `Page` + `PageHeader` + `Stack` |
-| Modal | `DialogContent`, `DialogSheet` (map settings), `DialogPanel`, `ConfirmDialog` |
+| Window | A sheet, never a centred modal (the owner, 2026-12-23): `DialogContent`, `DialogSheet` (wide: map settings), `DialogPanel`, `ConfirmDialog`. From the right edge on wide screens, from the bottom on phones |
 | Phone sheet | `Drawer` / `PanelDrawer` (Vaul, `ui/Drawer.tsx`) with `SheetHeader`/`SheetBody`/`SheetFooter`; `usePhone()` |
 | Dropdown | `Menu` + `MenuItem`/`MenuCheckboxItem`; map right-click `components/ContextMenu` |
 | Toast, notification | `toast()` / `showPing` (Sonner, `ui/Toast.tsx`); nothing hand-rolled |

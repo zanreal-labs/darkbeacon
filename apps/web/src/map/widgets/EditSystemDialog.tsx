@@ -155,7 +155,6 @@ function EditSystemContent({
         </span>
       }
       width={540}
-      sheetOnPhone
       onEscapeKeyDown={(e) => {
         // Escape in a field with unsaved typing puts the field back; the next one closes.
         if (e.target instanceof HTMLElement && e.target.dataset.dirty) e.preventDefault();

@@ -2,13 +2,20 @@
 
 import { useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 import { Dialog as D } from 'radix-ui';
+import { Drawer as Vaul } from 'vaul';
 import { X } from 'lucide-react';
 import { Button, IconButton, type ButtonVariant } from './Button';
 import { cx } from './cx';
-import { Drawer, usePhone } from './Drawer';
+import { Drawer, DrawerContent, usePhone } from './Drawer';
 import styles from './overlay.module.css';
 
-export const Dialog = D.Root;
+/**
+ * Every window of the app is a sheet: from the right edge, as tall as the screen, on wider screens,
+ * and the bottom sheet (`Drawer`) on phones. Nothing opens centred over the page.
+ */
+export function Dialog({ children, ...props }: ComponentProps<typeof D.Root>) {
+  return usePhone() ? <Vaul.Root {...props}>{children}</Vaul.Root> : <D.Root {...props}>{children}</D.Root>;
+}
 export const DialogTrigger = D.Trigger;
 export const DialogClose = D.Close;
 export const DialogTitle = D.Title;
@@ -22,44 +29,52 @@ export interface DialogContentProps {
   footer?: ReactNode;
   /** Max width in px (default 480). */
   width?: number;
-  /** On phones, fill the screen (a full-height sheet) instead of floating; for long forms. */
-  sheetOnPhone?: boolean;
   /** Escape was pressed; `event.preventDefault()` keeps the dialog open. */
   onEscapeKeyDown?(event: KeyboardEvent): void;
 }
 
-/** A centred modal with a title, optional description, body and footer. Escape and the X close it. */
+/** A sheet with a title, optional description, body and footer. Escape and the X close it. */
 export function DialogContent({
   title,
   description,
   children,
   footer,
   width,
-  sheetOnPhone,
   onEscapeKeyDown,
 }: DialogContentProps) {
+  const phone = usePhone();
+  const inside = (
+    <>
+      <div className={styles.dialogHeader}>
+        <D.Title className={styles.dialogTitle}>{title}</D.Title>
+        {description ? (
+          <D.Description className={styles.dialogDescription}>{description}</D.Description>
+        ) : (
+          <D.Description className="sr-only">{title}</D.Description>
+        )}
+      </div>
+      {children ? (
+        <div className={styles.dialogBody}>{children}</div>
+      ) : (
+        <div style={{ height: 'var(--dbk-space-4)' }} />
+      )}
+      {footer && <div className={cx(styles.dialogFooter, styles.sheetFooter)}>{footer}</div>}
+      <D.Close asChild>
+        <IconButton className={styles.close} label="Close" icon={<X />} size="sm" tooltip={false} />
+      </D.Close>
+    </>
+  );
+  if (phone) return <DrawerContent onEscapeKeyDown={onEscapeKeyDown}>{inside}</DrawerContent>;
   return (
     <D.Portal>
       <D.Overlay className={styles.overlay} />
       <D.Content
-        className={cx(styles.dialog, sheetOnPhone && styles.phoneSheet)}
+        className={styles.dialog}
+        data-side-sheet=""
         onEscapeKeyDown={onEscapeKeyDown}
         style={width ? ({ '--dialog-width': `${width}px` } as CSSProperties) : undefined}
       >
-        <div className={styles.dialogHeader}>
-          <D.Title className={styles.dialogTitle}>{title}</D.Title>
-          {description ? (
-            <D.Description className={styles.dialogDescription}>{description}</D.Description>
-          ) : (
-            <D.Description className="sr-only">{title}</D.Description>
-          )}
-        </div>
-        {children && <div className={styles.dialogBody}>{children}</div>}
-        {!children && <div style={{ height: 'var(--dbk-space-4)' }} />}
-        {footer && <div className={styles.dialogFooter}>{footer}</div>}
-        <D.Close asChild>
-          <IconButton className={styles.close} label="Close" icon={<X />} size="sm" tooltip={false} />
-        </D.Close>
+        {inside}
       </D.Content>
     </D.Portal>
   );
@@ -68,27 +83,27 @@ export function DialogContent({
 export interface DialogSheetProps extends Omit<ComponentProps<typeof D.Content>, 'asChild' | 'style'> {
   /** Width in px on wider screens (default 960). */
   width?: number;
-  /** Height in px on wider screens (default 720); never more than the window. */
-  height?: number;
 }
 
 /**
- * A large modal whose inside the caller lays out (map settings: sections beside their content).
- * It keeps one size whatever is inside, so switching sections does not make it jump; on phones it
- * fills the screen. Escape, a click outside and `DialogClose` close it. It needs a `DialogTitle`.
+ * A wide sheet whose inside the caller lays out (map settings: sections beside their content); on
+ * phones it fills the screen. Escape, a click outside and `DialogClose` close it. It needs a
+ * `DialogTitle`.
  */
-export function DialogSheet({ width, height, className, children, ...props }: DialogSheetProps) {
-  const size = {
-    ...(width ? { '--dialog-width': `${width}px` } : {}),
-    ...(height ? { '--dialog-height': `${height}px` } : {}),
-  } as CSSProperties;
+export function DialogSheet({ width, className, children, ...props }: DialogSheetProps) {
+  const Part = usePhone() ? Vaul : D;
   return (
-    <D.Portal>
-      <D.Overlay className={styles.overlay} />
-      <D.Content className={cx(styles.dialog, styles.sheet, className)} style={size} {...props}>
+    <Part.Portal>
+      <Part.Overlay className={styles.overlay} />
+      <Part.Content
+        className={cx(styles.dialog, styles.sheet, className)}
+        data-side-sheet=""
+        style={width ? ({ '--dialog-width': `${width}px` } as CSSProperties) : undefined}
+        {...props}
+      >
         {children}
-      </D.Content>
-    </D.Portal>
+      </Part.Content>
+    </Part.Portal>
   );
 }
 
@@ -100,9 +115,8 @@ export interface DialogPanelProps extends Omit<ComponentProps<typeof D.Content>,
 }
 
 /**
- * A modal whose inside the caller lays out (a `SheetHeader`, then its content, a `SheetBody` and a
- * `SheetFooter` where it has them), as tall as its content: centred on wider screens, on phones the
- * one bottom sheet (`Drawer`). Escape, a click outside and `DialogClose` close it. It needs a
+ * A sheet whose inside the caller lays out (a `SheetHeader`, then its content, a `SheetBody` and a
+ * `SheetFooter` where it has them). Escape, a click outside and `DialogClose` close it. It needs a
  * `DialogTitle`, which `SheetHeader` gives it.
  */
 export function DialogPanel({ open, onOpenChange, width, className, children, ...props }: DialogPanelProps) {
@@ -120,6 +134,7 @@ export function DialogPanel({ open, onOpenChange, width, className, children, ..
         <D.Content
           asChild
           className={cx(styles.dialog, className)}
+          data-side-sheet=""
           style={width ? ({ '--dialog-width': `${width}px` } as CSSProperties) : undefined}
           {...props}
         >
@@ -239,7 +254,7 @@ export interface ConfirmDialogProps {
   onConfirm(): unknown;
 }
 
-/** Replaces `window.confirm`: a small dialog with Cancel and one confirm button. */
+/** Replaces `window.confirm`: a sheet with Cancel and one confirm button. */
 export function ConfirmDialog({
   open,
   onOpenChange,

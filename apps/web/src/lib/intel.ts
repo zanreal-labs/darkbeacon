@@ -271,9 +271,9 @@ export const evewho = {
 
 /** Image server (https://images.evetech.net; sizes 32-1024). */
 export const images = {
-  alliance: (id: number, size: 32 | 64 = 32) =>
+  alliance: (id: number, size: 32 | 64 | 128 = 32) =>
     `https://images.evetech.net/alliances/${id}/logo?size=${size}`,
-  corporation: (id: number, size: 32 | 64 = 32) =>
+  corporation: (id: number, size: 32 | 64 | 128 = 32) =>
     `https://images.evetech.net/corporations/${id}/logo?size=${size}`,
-  type: (id: number, size: 32 | 64 = 32) => `https://images.evetech.net/types/${id}/icon?size=${size}`,
+  type: (id: number, size: 32 | 64 | 128 = 32) => `https://images.evetech.net/types/${id}/icon?size=${size}`,
 };

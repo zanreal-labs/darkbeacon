@@ -375,7 +375,7 @@ export function WormholeReference({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogSheet width={1120} height={780} className={styles.sheet} data-wormhole-reference>
+      <DialogSheet width={1120} className={styles.sheet} data-wormhole-reference>
         <header className={styles.header}>
           <div className={styles.heading}>
             <DialogTitle className={styles.title}>Wormhole types</DialogTitle>

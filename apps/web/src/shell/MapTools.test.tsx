@@ -27,7 +27,7 @@ it('is in the menu on a map only', () => {
   expect(names()).toEqual([]);
   path.now = '/m/home-chain';
   show();
-  expect(names()).toEqual(['Intel channels', 'Evictions', 'Site alerts', 'Bookmark labels', 'History']);
+  expect(names()).toEqual(['Intel channels', 'Evictions', 'Site alerts', 'History']);
 });
 
 it('opens a tool of the open map', async () => {

@@ -5,7 +5,6 @@
   flex-direction: column;
   gap: var(--dbk-space-4);
   min-height: 0;
-  max-height: min(70vh, 640px);
   padding-block: var(--dbk-space-3);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -39,17 +38,25 @@
 }
 
 .meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--dbk-space-3);
+  display: grid;
   overflow-wrap: anywhere;
 }
 
-.when {
+/* What fell, over when: right-aligned, as in Kills. */
+.side {
+  display: grid;
   flex: none;
   color: var(--dbk-color-text-muted);
   font-size: var(--dbk-font-size-small);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
   white-space: nowrap;
+}
+
+.value {
+  color: var(--dbk-color-success);
+  font-size: var(--dbk-font-size);
+  font-weight: 600;
 }
 
 .more {
@@ -57,6 +64,11 @@
 }
 
 @media (max-width: 640px) {
+  /* In line with the sheet's title. */
+  .body {
+    padding-inline: var(--dbk-space-1);
+  }
+
   .heading {
     padding-inline: var(--dbk-space-3);
   }
