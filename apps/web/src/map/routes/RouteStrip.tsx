@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, type CSSProperties, type MouseEvent } from 'react';
-import type { RouteStepDto } from '@darkbeacon/shared';
+import { threatTitle, type RouteStepDto } from '@darkbeacon/shared';
 import { readableTextOn } from '@darkbeacon/theme-sdk';
+import { useThreats } from '../../lib/threats';
 import { Tooltip } from '../../ui';
 import { SECURITY_COLORS, shownSecurity } from '../nodeFacts';
 import styles from './routes.module.css';
@@ -126,12 +127,13 @@ interface Props {
 /**
  * A route as a row of small marks, one per system after the start, as Wanderer draws it: 8 px
  * marks 2 px apart, wrapping, shaped and coloured by the kind of space (see `stepLook`). Hovering
- * one names it at once - its security or class in that colour, and its name, nothing else - and
- * fades the others. The name is the shared tooltip: in a portal, so the widget's scrolling list
+ * one names it at once - its security or class in that colour, its name and a threat going on
+ * there (a system with one is underlined in red) - and fades the others. The name is the shared tooltip: in a portal, so the widget's scrolling list
  * and its tab bar never cover it, and below the mark where there is no room above (the first row).
  */
 export function RouteStrip({ steps, onSelect, onMenu }: Props) {
   const [hover, setHover] = useState<number | null>(null);
+  const threats = useThreats();
   const shown = steps.slice(1);
   return (
     <span
@@ -142,6 +144,7 @@ export function RouteStrip({ steps, onSelect, onMenu }: Props) {
       {shown.map((step, i) => {
         const look = stepLook(step);
         const color = stepClassColor(step);
+        const dangers = (threats.get(step.solarSystemId) ?? []).map(threatTitle);
         return (
           <Tooltip
             key={`${i}-${step.solarSystemId}`}
@@ -155,6 +158,11 @@ export function RouteStrip({ steps, onSelect, onMenu }: Props) {
                   {stepClass(step)}
                 </span>
                 <span className={styles.stepTipName}>{step.name}</span>
+                {dangers.map((d) => (
+                  <span key={d} className={styles.stepTipThreat}>
+                    {d}
+                  </span>
+                ))}
               </span>
             }
           >
@@ -163,8 +171,9 @@ export function RouteStrip({ steps, onSelect, onMenu }: Props) {
               className={styles.step}
               data-shape={look.shape}
               data-active={hover === i || undefined}
+              data-threat={dangers.length > 0 || undefined}
               style={{ '--step-color': look.color } as CSSProperties}
-              aria-label={`${stepClass(step)} ${step.name}`}
+              aria-label={[`${stepClass(step)} ${step.name}`, ...dangers].join(', ')}
               onPointerEnter={() => setHover(i)}
               onFocus={() => setHover(i)}
               onBlur={() => setHover(null)}

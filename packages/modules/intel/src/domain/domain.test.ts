@@ -38,6 +38,8 @@ function kill(id: number, time: number, victim: KillParty, attackers: KillParty[
     id,
     hash: `h${id}`,
     systemId: 31000005,
+    locationId: null,
+    category: 6,
     time,
     value: 1e6,
     npc: false,

@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Ban, Building2, Flag, MapPin, NotebookPen, Pin, PinOff, Star, X } from 'lucide-react';
-import { inWormholeSpace, type TheraConnectionDto } from '@darkbeacon/shared';
+import { inWormholeSpace, type TheraConnectionDto, type ThreatDto } from '@darkbeacon/shared';
 import { structureKindText, structureLabel, useKnownStructures } from '../lib/known-structures';
 import { AccessPrompt } from '../components/AccessPrompt';
 import { Avatar, Button, IconButton, Textarea } from '../ui';
@@ -21,6 +21,7 @@ import {
 } from './model';
 import { OwnerTag } from '../map/OwnerTag';
 import { useStandings } from '../lib/intel';
+import { ThreatFacts } from '../lib/threats';
 import styles from './jump.module.css';
 
 /** Stations and structures listed on the card; the rest are counted. */
@@ -50,6 +51,7 @@ export function SystemCard({
   travel = false,
   docked = false,
   holes = [],
+  threats = [],
   onClose,
   onOrigin,
   onDestination,
@@ -72,6 +74,8 @@ export function SystemCard({
    * EVE-Scout's holes coming out here, or (on Thera's and Turnur's cards) every hole of the hub.
    */
   holes?: readonly TheraConnectionDto[];
+  /** Gate camps and battles going on here. */
+  threats?: readonly ThreatDto[];
   onClose(): void;
   onOrigin(): void;
   onDestination(): void;
@@ -166,6 +170,7 @@ export function SystemCard({
         {model.regionNames[model.regionOf[system]!]}
         {hasStation(model, system) && ', NPC station'}
       </div>
+      <ThreatFacts threats={threats} />
       {distance !== null && (
         <div className={styles.cardLine}>
           {formatLy(distance)} from {model.names[origin!]}

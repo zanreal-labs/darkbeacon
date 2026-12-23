@@ -108,6 +108,7 @@ import {
 import { rankSystems, whyLabel, type End, type Suggestion, type SuggestionWhy } from './suggest';
 import { FLEET_SIZES, type FleetSize } from './live';
 import { freightQuote, parseIsk, type FreightTerms } from './freight';
+import { ThreatBadges, type ThreatsBySystem } from '../lib/threats';
 import styles from './jump.module.css';
 
 interface SystemOption extends PickerOption {
@@ -200,6 +201,8 @@ export interface JumpPanelProps {
   phone: boolean;
   /** Systems on the route held by someone neither mine nor blue (by EVE id). */
   heldBy: ReadonlyMap<number, ForeignSpace>;
+  /** Gate camps, battles and evictions going on, by EVE id. */
+  threats: ThreatsBySystem;
   /** Stations and structures EVE knows in the route's systems (by EVE id). */
   docksIn: ReadonlyMap<number, readonly KnownStructureDto[]>;
   /** Systems with the Upwell structures of the filter (`settings.filter`). */
@@ -317,6 +320,7 @@ export function JumpPanel({ ref, ...props }: JumpPanelProps) {
     show: props.onShowLeg,
     rangeAt: props.rangeAt ?? null,
     held: props.heldBy,
+    threats: props.threats,
     docks: props.docksIn,
     // Read from the structures the route was planned with (its filter), not the plan's `dock`:
     // the plan is asked with no `docks`, so the server cannot tell.
@@ -355,7 +359,16 @@ export function JumpPanel({ ref, ...props }: JumpPanelProps) {
         </PointRow>
       );
     return (
-      <PointRow key={`p${k}`} n={k} label={label} drag={drag} grip={grip} arrival={arrival} {...legHover}>
+      <PointRow
+        key={`p${k}`}
+        n={k}
+        label={label}
+        drag={drag}
+        grip={grip}
+        arrival={arrival}
+        system={value === null ? null : model.ids[value]!}
+        {...legHover}
+      >
         <SearchPicker<SystemOption>
           value={value === null ? null : option(value)}
           onChange={(o) => {
@@ -582,6 +595,8 @@ interface LegHover {
   rangeAt?: number | null;
   /** Systems held by someone neither mine nor blue. */
   held?: ReadonlyMap<number, ForeignSpace>;
+  /** Gate camps, battles and evictions going on, by EVE id. */
+  threats?: ThreatsBySystem;
   /** Stations and structures of the systems, to say where one can dock. */
   docks?: ReadonlyMap<number, readonly KnownStructureDto[]>;
   /** What the pilot lands at: what a jump lands at, or what it lacks. */
@@ -615,6 +630,8 @@ function PointRow({
   setActive,
   show,
   held,
+  threats,
+  system = null,
   docks,
   landing = SHARED_LANDING,
   fold = false,
@@ -625,6 +642,8 @@ function PointRow({
   drag: Drag | null;
   grip(n: number): GripHandlers;
   arrival?: { leg: PlannerLeg; n: number };
+  /** The system picked, by EVE id. */
+  system?: number | null;
   children: ReactNode;
 } & LegHover) {
   const [open, setOpen] = useState(false);
@@ -632,6 +651,7 @@ function PointRow({
     drag && drag.from !== n && drag.to === n ? (drag.to < drag.from ? 'before' : 'after') : undefined;
   const jump = arrival?.leg.kind === 'jump' ? (arrival as { leg: JumpLegDto; n: number }) : null;
   const fact = jump ? landingFactOf(jump.leg, landing) : null;
+  const dangers = system === null ? [] : (threats?.get(system) ?? []);
   return (
     <div
       className={styles.point}
@@ -660,6 +680,11 @@ function PointRow({
         <Field label={label} hideLabel>
           {children}
         </Field>
+        {dangers.length > 0 && (
+          <div className={styles.pointThreats}>
+            <ThreatBadges threats={dangers} />
+          </div>
+        )}
         {jump && fold && (
           <button
             type="button"
@@ -785,6 +810,7 @@ function LegRow({
   setActive,
   show,
   held,
+  threats,
   docks,
   landing = SHARED_LANDING,
   brief,
@@ -801,6 +827,7 @@ function LegRow({
     <>
       <SystemPill system={leg.to} />
       <strong>{leg.to.name}</strong>
+      <ThreatBadges threats={threats?.get(leg.to.id) ?? []} />
       <span className={styles.systemRegion}>{leg.to.region}</span>
       {leg.kind !== 'jump' && !passed && <em>{LEG_TAGS[leg.kind]}</em>}
       {fact?.at && <em>lands at {fact.at}</em>}
@@ -901,6 +928,7 @@ function GateRun({ legs, ...hover }: { legs: ReadonlyArray<{ leg: PlannerLeg; n:
         <span>
           <strong>{jumpsText(legs.length)}</strong> by gate
         </span>
+        <ThreatBadges threats={legs.flatMap(({ leg }) => hover.threats?.get(leg.to.id) ?? [])} />
         {regions.length > 0 && (
           <span className={styles.gateRegions} title={regions.join(' → ')}>
             {regions.join(' → ')}

@@ -30,7 +30,17 @@ import {
   type NearestHub,
 } from './nodeFacts';
 import { HOVER_DELAY_MS, mapPopups, PEEK_LINGER_MS, peekKey, type PeekPopup } from './mapPopups';
-import { EffectDot, NodeHint, NodeKills, NodePopup, NodeSovereignty, ShatteredMark } from './NodeIntel';
+import {
+  EffectDot,
+  isCamped,
+  NodeHint,
+  NodeKills,
+  NodePopup,
+  NodeSovereignty,
+  nodeThreats,
+  NodeThreats,
+  ShatteredMark,
+} from './NodeIntel';
 import { destinationToken } from './WormholeFacts';
 import { lockedText } from './sharing/chain';
 import styles from './SystemNode.module.css';
@@ -303,8 +313,9 @@ export const SystemNode = memo(function SystemNode({
   const toast = useToast();
   const name = nodeName(system, info);
   const kills = intel?.kills1h ?? 0;
+  const threats = nodeThreats(intel?.threats);
   // With pinned systems or a kill tag the row under the node is long: the holder joins it.
-  const sovInRow = pinnedWays.length > 0 || kills > 0;
+  const sovInRow = pinnedWays.length > 0 || kills > 0 || threats.length > 0;
   const sovereignty = (
     <NodeSovereignty
       intel={intel}
@@ -312,8 +323,9 @@ export const SystemNode = memo(function SystemNode({
       {...(standing != null ? { standing: standingTone(standing) } : {})}
     />
   );
-  // A status someone set wins; an unmarked system takes the game colour of the holder's standing.
-  const tint = nodeTint(system.status, standing);
+  // A camped system looks like one marked as a warning for as long as the camp stands. Else a status
+  // someone set wins; an unmarked system takes the game colour of the holder's standing.
+  const tint = nodeTint(isCamped(threats) ? 'warning' : system.status, standing);
 
   const copyBookmark = (e: MouseEvent) => {
     e.stopPropagation();
@@ -460,8 +472,9 @@ export const SystemNode = memo(function SystemNode({
         </span>
       </div>
 
-      {(hub || pinnedWays.length > 0 || kills > 0) && (
+      {(hub || pinnedWays.length > 0 || kills > 0 || threats.length > 0) && (
         <span className={styles.hubs}>
+          <NodeThreats threats={threats} className={styles.hub} />
           <NodeKills
             mapId={mapId}
             solarSystemId={system.solarSystemId}

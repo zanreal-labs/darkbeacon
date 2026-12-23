@@ -232,6 +232,16 @@ describe('ESI names', () => {
   });
 });
 
+describe('ESI stargate names', () => {
+  it('names a stargate by where it leads, and leaves out one ESI does not answer', async () => {
+    fake.routes.set('/universe/stargates/50001248', (_req, res) =>
+      json(res, 200, { stargate_id: 50001248, name: 'Stargate (Perimeter)' }),
+    );
+    const names = await new EsiNameResolver(client()).names([50001248, 50001249]);
+    expect(names).toEqual([expect.objectContaining({ id: 50001248, name: 'Perimeter' })]);
+  });
+});
+
 describe('ESI contacts', () => {
   it('reads every page with the character token', async () => {
     fake.routes.set('/alliances/99000001/contacts', (req, res) => {
@@ -381,6 +391,8 @@ describe('killmail packages', () => {
       id: 7,
       hash: 'hash7',
       systemId: 31000005,
+      locationId: null,
+      category: null,
       time: Date.UTC(2026, 9, 12, 13, 55),
       value: 12_500_000,
       npc: false,
@@ -403,5 +415,8 @@ describe('killmail packages', () => {
       attackers: [{ corporationId: 98000002, allianceId: 99000002, pilots: 2 }],
     });
     expect(parseKillPackage({ killmail_id: 1 })).toBeNull();
+    const raw = killPackage(7, 31000005);
+    const placed = { ...raw, zkb: { ...raw.zkb, locationID: 50001248, labels: ['pvp', 'cat:65'] } };
+    expect(parseKillPackage(placed)).toMatchObject({ locationId: 50001248, category: 65 });
   });
 });

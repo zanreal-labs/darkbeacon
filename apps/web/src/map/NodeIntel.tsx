@@ -14,10 +14,18 @@ import {
   type ReactNode,
 } from 'react';
 import { Skull, Sparkle } from 'lucide-react';
-import { killHeat, type StandingTone, type SystemIntelDto, type WormholeEffect } from '@darkbeacon/shared';
+import {
+  killHeat,
+  THREAT_LABELS,
+  type StandingTone,
+  type SystemIntelDto,
+  type ThreatDto,
+  type WormholeEffect,
+} from '@darkbeacon/shared';
 import { cssVar, type TokenName } from '@darkbeacon/theme-sdk';
 import { ago, formatIsk, groupLabel, groupOf, useMapKills } from '../lib/intel';
-import { cx, Tooltip } from '../ui';
+import { ThreatFacts } from '../lib/threats';
+import { cx, Popover, PopoverContent, PopoverTrigger, Tooltip } from '../ui';
 import { HOVER_DELAY_MS, mapPopups, usePopupOpen } from './mapPopups';
 import { STANDING_COLOR, STANDING_LABEL } from './nodeFacts';
 import styles from './NodeIntel.module.css';
@@ -143,6 +151,60 @@ export function killsText(kills: number, pods?: number | null): string {
   if (pods === null || pods === undefined || pods > kills) return total;
   const ships = kills - pods;
   return `${total}: ${ships} ship${ships === 1 ? '' : 's'}, ${pods} pod${pods === 1 ? '' : 's'}`;
+}
+
+/**
+ * What of a system's threats its node shows: a gate camp or an eviction. A battle is in its kills
+ * already.
+ */
+export function nodeThreats(threats: readonly ThreatDto[] | undefined): ThreatDto[] {
+  return (threats ?? []).filter((t) => t.kind !== 'battle');
+}
+
+/** A camped system says so and looks like one marked as a warning, whatever its own status. */
+export function isCamped(threats: readonly ThreatDto[]): boolean {
+  return threats.some((t) => t.kind === 'gate-camp');
+}
+
+/**
+ * A gate camp or eviction going on in the system, as a tag before its kills. A click says how big,
+ * how long ago and who. One tag a kind, whatever the number of camped gates.
+ */
+export function NodeThreats({ threats, className }: { threats: readonly ThreatDto[]; className?: string }) {
+  return [...new Set(threats.map((t) => t.kind))].map((kind) => (
+    <NodeTag
+      key={kind}
+      label={kind === 'gate-camp' ? 'CAMPED' : THREAT_LABELS[kind]}
+      content={<ThreatFacts threats={threats.filter((t) => t.kind === kind)} />}
+      className={className}
+    />
+  ));
+}
+
+/** An alert under the node: its details open on a click or a tap, and close when the map moves. */
+function NodeTag({ label, content, className }: { label: string; content: ReactNode; className?: string }) {
+  const key = useId();
+  const open = usePopupOpen(key);
+  useEffect(() => () => mapPopups.close(key), [key]);
+  return (
+    <Popover open={open} onOpenChange={(next) => (next ? mapPopups.open(key) : mapPopups.close(key))}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className={cx(className, styles.threat, 'nodrag nopan')}
+          data-popup=""
+          // The node closes what is open on a press; this press is the tag's own.
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {label}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" aria-label={label} className={styles.details}>
+        {content}
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 /**

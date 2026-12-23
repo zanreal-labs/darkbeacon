@@ -39,6 +39,8 @@ export interface KillHistory {
     systemId: number,
     pastSeconds: number,
   ): Promise<SourceResult<{ kills: Killmail[]; capped: boolean }>>;
+  /** The newest losses of an item group (structures) in wormhole space, some weeks back. */
+  wormholeLosses?(groupId: number): Promise<SourceResult<Killmail[]>>;
 }
 
 /** zKillboard's live feed of every new killmail (R2Z2). */
@@ -65,7 +67,7 @@ export interface ResolvedName {
 
 /**
  * ESI's names: `POST /universe/names` for anything (characters, corporations, alliances, factions,
- * ship types) and the tickers of corporations and alliances.
+ * ship types), the system a stargate leads to and the tickers of corporations and alliances.
  */
 export interface NameResolver {
   /** Unknown ids are left out; throws when ESI cannot be asked. */
@@ -166,7 +168,14 @@ export interface IntelRepository {
   killCounts(systemIds: readonly number[], since: number): Promise<Map<number, KillTally>>;
   /** Newest kill time per system, whatever its age. */
   lastKills(systemIds: readonly number[]): Promise<Map<number, number>>;
-  pruneKills(before: number): Promise<void>;
+  /** Every killmail from `since` on, in every system. */
+  killsSince(since: number): Promise<Killmail[]>;
+  /** Systems where something of an SDE category died from `since` on. */
+  systemsLosing(category: number, since: number): Promise<number[]>;
+  /** Systems with killmails older than `before`. */
+  killSystems(before: number): Promise<number[]>;
+  /** Drops killmails older than `before`, of every system or only these. */
+  pruneKills(before: number, systemIds?: readonly number[]): Promise<void>;
 
   // Since when a system's killmails are complete (fetched from zKillboard's history, then live)
   coverage(systemIds: readonly number[]): Promise<Map<number, { since: number; at: number }>>;

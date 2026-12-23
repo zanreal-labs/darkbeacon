@@ -3,7 +3,8 @@
  * theme's kill orange filled, a skull and the count. An alert, so it may stand out. `button.` wins
  * over the chip frame of the node's own stylesheet, whichever loads first.
  */
-button.kills {
+button.kills,
+button.threat {
   gap: 4px;
   border-color: var(--dbk-node-kills);
   background: var(--dbk-node-kills);
@@ -17,13 +18,29 @@ button.kills {
   cursor: help;
 }
 
+button.threat {
+  cursor: pointer;
+}
+
+div.details {
+  width: max-content;
+  min-width: 0;
+  max-width: min(300px, calc(100vw - 24px));
+  padding: var(--dbk-space-2) var(--dbk-space-3);
+}
+
+.details ul {
+  margin: 0;
+}
+
 .kills svg {
   width: 14px;
   height: 14px;
   stroke-width: 2.25;
 }
 
-button.kills:focus-visible {
+button.kills:focus-visible,
+button.threat:focus-visible {
   outline: 2px solid var(--dbk-color-focus);
   outline-offset: 1px;
 }

@@ -34,6 +34,8 @@ export interface IntelTables {
     id: number;
     hash: string;
     system_id: number;
+    location_id: number | null;
+    category: number | null;
     time: number;
     value: number | null;
     npc: number;
@@ -79,6 +81,8 @@ function killOf(row: IntelTables['intel_kills']): Killmail {
     id: Number(row.id),
     hash: row.hash,
     systemId: Number(row.system_id),
+    locationId: num(row.location_id),
+    category: num(row.category),
     time: Number(row.time),
     value: row.value === null ? null : Number(row.value),
     npc: bool.decode(row.npc),
@@ -276,6 +280,8 @@ export class KyselyIntelRepository implements IntelRepository {
               id: k.id,
               hash: k.hash,
               system_id: k.systemId,
+              location_id: k.locationId,
+              category: k.category,
               time: k.time,
               value: k.value,
               npc: bool.encode(k.npc),
@@ -363,7 +369,42 @@ export class KyselyIntelRepository implements IntelRepository {
     return result;
   }
 
-  async pruneKills(before: number): Promise<void> {
+  async killsSince(since: number): Promise<Killmail[]> {
+    const rows = await this.db.selectFrom('intel_kills').selectAll().where('time', '>=', since).execute();
+    return rows.map(killOf);
+  }
+
+  async systemsLosing(category: number, since: number): Promise<number[]> {
+    const rows = await this.db
+      .selectFrom('intel_kills')
+      .select('system_id')
+      .distinct()
+      .where('time', '>=', since)
+      .where('category', '=', category)
+      .execute();
+    return rows.map((r) => Number(r.system_id));
+  }
+
+  async killSystems(before: number): Promise<number[]> {
+    const rows = await this.db
+      .selectFrom('intel_kills')
+      .select('system_id')
+      .distinct()
+      .where('time', '<', before)
+      .execute();
+    return rows.map((r) => Number(r.system_id));
+  }
+
+  async pruneKills(before: number, systemIds?: readonly number[]): Promise<void> {
+    if (systemIds) {
+      for (const ids of chunks(systemIds))
+        await this.db
+          .deleteFrom('intel_kills')
+          .where('time', '<', before)
+          .where('system_id', 'in', ids)
+          .execute();
+      return;
+    }
     await this.db.deleteFrom('intel_kills').where('time', '<', before).execute();
   }
 

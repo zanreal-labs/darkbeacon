@@ -12,6 +12,7 @@ import {
   type RouteDto,
   type RouteStepDto,
   type RouteWatchDto,
+  type ThreatDto,
   type RouteWatchListDto,
 } from '@darkbeacon/shared';
 import { mapPermissions } from '../../lib/roles';
@@ -78,8 +79,11 @@ const watch = (extra: Partial<RouteWatchDto> = {}): RouteWatchDto => ({
 });
 /** What the next hub routes request answers for the map's hubs. */
 let mapHubRoutes: Pick<HubRoutesDto, 'routes' | 'unreachable'> = { routes: [jita, far] };
+/** Gate camps, battles and evictions going on. */
+let threats: ThreatDto[] = [];
 const server = setupMockServer(
   http.get(routes.accounts.me.path, () => HttpResponse.json(meFixture())),
+  http.get(routes.intel.threats.path, () => HttpResponse.json({ threats, live: true })),
   http.get(routes.routing.hubs.path, () =>
     HttpResponse.json({ trade: [jita, far], map: [jita, far], personal: [] }),
   ),
@@ -120,6 +124,7 @@ beforeEach(() => {
   mapHubRoutes = { routes: [jita, far] };
   watchList = { watches: [], home: null };
   watchRequests.length = 0;
+  threats = [];
 });
 
 const section = (onSelectSystem = vi.fn()) => {
@@ -181,6 +186,30 @@ describe('route strip', () => {
 });
 
 describe('routes section', () => {
+  it('rings a system with a gate camp in the strip and names it', async () => {
+    const camped = jita.steps[1]!;
+    threats = [
+      {
+        kind: 'gate-camp',
+        solarSystemId: camped.solarSystemId,
+        since: Date.now() - 900_000,
+        lastAt: Date.now() - 300_000,
+        kills: 4,
+        pilots: 6,
+        structures: 0,
+        value: 4e8,
+        gate: { id: 50001248, name: 'Perimeter' },
+        groups: [],
+      },
+    ];
+    section();
+    const marked = await screen.findAllByRole('button', {
+      name: new RegExp(`${camped.name}, Gate camp on the Perimeter gate$`),
+    });
+    expect(marked[0]!.dataset.threat).toBe('true');
+    expect(document.querySelectorAll('[data-threat]')).toHaveLength(marked.length);
+  });
+
   it('ranks the exits by jumps to Turnur by stargates, after the best way from here', async () => {
     const exit = (solarSystemId: number, name: string): MapExitDto => ({
       kind: 'connected',

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ReactFlow, ReactFlowProvider } from '@xyflow/react';
 import type { LabelDto, SystemIntelDto, SystemLabelDto, UniverseSystemDto } from '@darkbeacon/shared';
@@ -8,6 +8,7 @@ import { installFlowMocks, renderWithProviders } from '../test/setup';
 import { MAP_ID, systemFixture } from '../test/fixtures';
 import { Toaster, TooltipProvider } from '../ui';
 import { mapPopups } from './mapPopups';
+import { statusTint } from './nodeFacts';
 import { SystemNode, type SystemNodeData, type SystemNodeType } from './SystemNode';
 
 installFlowMocks();
@@ -324,6 +325,108 @@ describe('SystemNode', () => {
     busy.unmount();
     renderNode({ intel: intel({ kills1h: 0 }) });
     expect(screen.queryByRole('button', { name: /kills? in the last hour/ })).toBeNull();
+  });
+
+  it('tags a gate camp or an eviction under the node, first in the row', async () => {
+    renderNode({
+      intel: intel({
+        kills1h: 6,
+        threats: [
+          {
+            kind: 'eviction',
+            solarSystemId: 31000001,
+            since: Date.now() - 7_200_000,
+            lastAt: Date.now() - 600_000,
+            kills: 5,
+            pilots: 40,
+            structures: 2,
+            value: 9e9,
+            gate: null,
+            groups: [
+              {
+                kind: 'alliance',
+                entity: { id: 99000002, name: 'Hole Control', ticker: 'HOLE' },
+                pilots: 40,
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    const tag = screen.getByRole('button', { name: 'Eviction' });
+    expect(tag.nextElementSibling).toBe(screen.getByRole('button', { name: /^6 kills in the last hour/ }));
+    fireEvent.click(tag);
+    const popup = await screen.findByRole('dialog', { name: 'Eviction' });
+    expect(popup.textContent).toContain('2 structures');
+    expect(popup.textContent).toContain('40+ pilots');
+    expect(popup.textContent).toContain('10m ago');
+    expect(popup.textContent).toContain('HOLE');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('says CAMPED, looks like a warning, and tells more only on a click', async () => {
+    const { container } = renderNode({
+      system: { ...systemFixture(31000001), status: 'unknown' },
+      intel: intel({
+        threats: [
+          {
+            kind: 'gate-camp',
+            solarSystemId: 31000001,
+            since: Date.now() - 1_800_000,
+            lastAt: Date.now() - 300_000,
+            kills: 3,
+            pilots: 6,
+            structures: 0,
+            value: 2e8,
+            gate: null,
+            groups: [],
+          },
+        ],
+      }),
+    });
+    const node = container.querySelector<HTMLElement>('[data-status]')!;
+    expect(node.style.getPropertyValue('--node-tint-image')).toBe(statusTint('warning'));
+    const tag = screen.getByRole('button', { name: 'CAMPED' });
+    vi.useFakeTimers();
+    fireEvent.pointerEnter(tag, { pointerType: 'mouse' });
+    fireEvent.pointerMove(tag, { pointerType: 'mouse' });
+    act(() => void vi.advanceTimersByTime(1000));
+    vi.useRealTimers();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(tag);
+    expect((await screen.findByRole('dialog', { name: 'CAMPED' })).textContent).toContain('5m ago');
+    act(() => mapPopups.clear());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(tag);
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    fireEvent.click(tag);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('leaves a battle to the kills tag', () => {
+    renderNode({
+      intel: intel({
+        kills1h: 9,
+        threats: [
+          {
+            kind: 'battle',
+            solarSystemId: 31000001,
+            since: Date.now() - 600_000,
+            lastAt: Date.now() - 60_000,
+            kills: 9,
+            pilots: 40,
+            structures: 0,
+            value: 2e9,
+            gate: null,
+            groups: [],
+          },
+        ],
+      }),
+    });
+    expect(screen.getByRole('button', { name: /^9 kills in the last hour/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Battle' })).toBeNull();
   });
 
   it('hangs the holder below the node on the right, a faction by its short name, nothing in wormholes', async () => {

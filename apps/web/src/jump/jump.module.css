@@ -1606,3 +1606,11 @@ button.systemName > svg,
 .liveWarn {
   flex: none;
 }
+
+/* Threats at a point of the trip, under its picker. */
+.pointThreats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dbk-space-1);
+  padding: 0 var(--dbk-space-3) var(--dbk-space-2);
+}

@@ -33,6 +33,8 @@ import {
   SignatureGroup,
   SignatureKind,
   scopesAllow,
+  threatSize,
+  threatTitle,
   type CharacterPresenceDto,
   type ConnectionDto,
   type KillmailDto,
@@ -122,6 +124,10 @@ function intelLines(intel: SystemIntelDto): string[] {
   lines.push(
     `last hour: ${intel.kills1h} kills${intel.npcKills1h === null ? '' : `, ${intel.npcKills1h} NPC kills`}${intel.jumps1h === null ? '' : `, ${intel.jumps1h} jumps`}`,
   );
+  for (const t of intel.threats ?? [])
+    lines.push(
+      `${threatTitle(t)}: ${threatSize(t)}, last kill ${new Date(t.lastAt).toISOString().slice(0, 16).replace('T', ' ')}`,
+    );
   return lines;
 }
 

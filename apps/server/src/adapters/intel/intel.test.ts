@@ -52,6 +52,8 @@ function kill(
     id,
     hash: `h${id}`,
     systemId,
+    locationId: null,
+    category: 6,
     time,
     value: 25_000_000,
     npc: false,
@@ -162,6 +164,21 @@ describeEachDialect('intel repository', (ctx) => {
     expect((await repo.kills(S.hole, 0)).map((k) => k.id)).toEqual([1]);
   });
 
+  it('reads killmails of every system, those that lost a structure, and prunes some systems only', async () => {
+    const astrahus = { ...kill(1, S.hole, NOW - 3 * HOUR), category: 65, locationId: 40_000_001 };
+    const recent = kill(2, S.jita, NOW - 10 * 60_000);
+    await repo.addKills([astrahus, recent, kill(3, S.oneDq, NOW - 5 * HOUR)]);
+    expect(await repo.killsSince(NOW - HOUR)).toEqual([recent]);
+    expect(await repo.kills(S.hole, 0)).toEqual([astrahus]);
+    expect(await repo.systemsLosing(65, NOW - 4 * HOUR)).toEqual([S.hole]);
+    expect(await repo.systemsLosing(65, NOW - HOUR)).toEqual([]);
+    expect((await repo.killSystems(NOW - 2 * HOUR)).sort()).toEqual([S.oneDq, S.hole].sort());
+    await repo.pruneKills(NOW, []);
+    await repo.pruneKills(NOW - HOUR, [S.oneDq]);
+    expect(await repo.kills(S.oneDq, 0)).toEqual([]);
+    expect(await repo.kills(S.hole, 0)).toHaveLength(1);
+  });
+
   it('keeps coverage, names with or without a looked-up ticker, and small state', async () => {
     await repo.setCoverage(S.hole, { since: 1, at: 2 });
     expect(await repo.coverage([S.hole, S.jita])).toEqual(new Map([[S.hole, { since: 1, at: 2 }]]));
@@ -205,6 +222,7 @@ describeEachDialect('intel jobs and queries', (ctx) => {
   let events: DomainEvent[];
   let history: Map<number, Killmail[]>;
   let historyCalls: number[];
+  let losses: Map<number, Killmail[]>;
 
   beforeEach(async () => {
     env = mappingTestPorts(ctx.db);
@@ -223,6 +241,7 @@ describeEachDialect('intel jobs and queries', (ctx) => {
     publisher = new FakePublisher();
     history = new Map();
     historyCalls = [];
+    losses = new Map();
     let live = () => false;
     queries = new IntelQueries({
       repo,
@@ -237,6 +256,7 @@ describeEachDialect('intel jobs and queries', (ctx) => {
       repo,
       queries,
       systems: new MappingIntelSystems(ctx.db, env.ports),
+      universe: new CatalogIntelUniverse(universe),
       publisher,
       events: env.ports.events,
       clock: env.clock,
@@ -246,6 +266,7 @@ describeEachDialect('intel jobs and queries', (ctx) => {
           historyCalls.push(systemId);
           return ok({ kills: history.get(systemId) ?? [], capped: false }, NOW);
         },
+        wormholeLosses: async (groupId) => ok(losses.get(groupId) ?? [], NOW),
       },
       sovereignty: {
         claims: async () =>
@@ -373,6 +394,90 @@ describeEachDialect('intel jobs and queries', (ctx) => {
     events.length = 0;
     await feed.push(kill(5, S.hole, env.clock.now() - 2 * HOUR));
     expect(events.filter((e) => e.type === 'kill.reported')).toEqual([]);
+  });
+
+  it('warns of a camp anywhere, tells viewers when one on their map begins and ends', async () => {
+    const amarr = 30002187;
+    const gate = 50_001_248;
+    const camp = (id: number, systemId: number, ago: number): Killmail => ({
+      ...kill(id, systemId, env.clock.now() - ago * 60_000, [
+        party(98000002, 99000002),
+        party(98000002, 99000002),
+      ]),
+      locationId: gate,
+      victim: { ...party(98000001, 99000001, 587), characterId: 90001000 + id },
+    });
+    for (let i = 0; i < 4; i++) {
+      await jobs.tick();
+      env.clock.advance(2_000);
+    }
+    publisher.followed = [map.id];
+    events.length = 0;
+    await feed.push(camp(1, amarr, 9), camp(2, amarr, 5), kill(3, amarr, env.clock.now() - 7 * HOUR));
+    // Kept for the warning, reported on no map; one too old for a threat is not kept.
+    expect(events).toEqual([]);
+    expect(await repo.kills(amarr, 0)).toHaveLength(2);
+    expect((await queries.allThreats(bob)).threats).toEqual([
+      expect.objectContaining({
+        kind: 'gate-camp',
+        solarSystemId: amarr,
+        kills: 2,
+        pilots: 2,
+        gate: { id: gate, name: `Name ${gate}` },
+        groups: [
+          { kind: 'alliance', entity: expect.objectContaining({ id: 99000002, ticker: 'T2' }), pilots: 2 },
+        ],
+      }),
+    ]);
+    await expect(queries.allThreats(null)).rejects.toBeInstanceOf(UnauthenticatedError);
+
+    await feed.push(camp(4, S.oneDq, 9), camp(5, S.oneDq, 5));
+    const last = () =>
+      publisher.pushes
+        .flatMap((p) => p.systems)
+        .filter((s) => s.solarSystemId === S.oneDq)
+        .at(-1)?.threats;
+    expect(last()).toMatchObject([{ kind: 'gate-camp' }]);
+    env.clock.advance(61_000);
+    await jobs.tick();
+    // It ends with time alone.
+    env.clock.advance(40 * 60_000);
+    await jobs.tick();
+    expect(last()).toEqual([]);
+    // Off the map killmails go after six hours, on it they stay.
+    env.clock.advance(6 * HOUR);
+    await jobs.tick();
+    expect(await repo.kills(amarr, 0)).toEqual([]);
+    expect(await repo.kills(S.oneDq, 0)).toHaveLength(2);
+  });
+
+  it('lists the evictions from before the feed ran, live ones apart, and keeps their killmails', async () => {
+    const elsewhere = 31001924;
+    const structure = (id: number, days: number): Killmail => ({
+      ...kill(id, elsewhere, NOW - days * 24 * HOUR),
+      category: 65,
+    });
+    losses.set(1657, [structure(1, 9), structure(2, 8), structure(3, 30)]);
+    losses.set(1406, [structure(4, 0.1)]);
+    history.set(elsewhere, [
+      structure(4, 0.1),
+      ...[5, 6, 7].map((id) => kill(id, elsewhere, NOW - 2 * HOUR)),
+    ]);
+    for (let i = 0; i < 9; i++) {
+      await jobs.tick();
+      env.clock.advance(2_000);
+    }
+    expect(historyCalls).toContain(elsewhere);
+    // A system on no map gets no coverage, and nobody is told.
+    expect((await repo.coverage([elsewhere])).size).toBe(0);
+    expect((await queries.evictions(bob)).evictions).toMatchObject([
+      { solarSystemId: elsewhere, ongoing: true, structures: 1, kills: 3, value: 100_000_000 },
+      { solarSystemId: elsewhere, ongoing: false, structures: 2, kills: 0 },
+    ]);
+    await expect(queries.evictions(null)).rejects.toBeInstanceOf(UnauthenticatedError);
+    env.clock.advance(HOUR);
+    await jobs.tick();
+    expect((await repo.kills(elsewhere, 0)).map((k) => k.id).sort()).toEqual([1, 2, 4, 5, 6, 7]);
   });
 
   it('lists a system on the map with its hours, killmails and who is active, for viewers only', async () => {
