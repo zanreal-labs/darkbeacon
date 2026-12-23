@@ -476,14 +476,26 @@ export class StandingsRuntime implements OnModuleInit, OnModuleDestroy {
     },
     {
       provide: ChatReports,
-      useFactory: (access: MapAccess, clock: Clock, universe: StaticUniverseCatalog, signals: Signals) =>
+      useFactory: (
+        access: MapAccess,
+        clock: Clock,
+        universe: StaticUniverseCatalog,
+        signals: Signals,
+        ports: MappingPorts,
+      ) =>
         new ChatReports({
           access,
           clock,
           systems: () => universe.systems(),
+          openMapSystems: async (mapId) =>
+            (await ports.maps.findById(mapId))?.kind === 'hub'
+              ? new Set(
+                  (await ports.systems.list(mapId)).filter((s) => s.visible).map((s) => s.solarSystemId),
+                )
+              : null,
           announce: (mapId, report) => signals.publish(CHAT_REPORTED, { mapId, report }),
         }),
-      inject: [MAP_ACCESS, CLOCK, UNIVERSE_CATALOG, SIGNALS],
+      inject: [MAP_ACCESS, CLOCK, UNIVERSE_CATALOG, SIGNALS, MAPPING_PORTS],
     },
     {
       provide: IntelJobs,

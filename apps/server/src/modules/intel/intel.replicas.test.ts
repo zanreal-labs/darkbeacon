@@ -28,6 +28,7 @@ function setup(leader: boolean) {
   const reports = new ChatReports({
     access: { roleOf: async () => 'member' } as never,
     clock: { now: () => 1_000_000 },
+    openMapSystems: async () => null,
     systems: () => [{ id: 30002537, name: 'Amamake' }],
     announce: (mapId, report) => signals.publish('intel.chat', { mapId, report }),
   });

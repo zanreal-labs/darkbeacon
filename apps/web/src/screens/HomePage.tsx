@@ -23,6 +23,7 @@ import {
   type ImportMapResultDto,
   type MapDto,
   type MapSummaryDto,
+  POCHVEN_MAP,
 } from '@darkbeacon/shared';
 import { MAP_FILE_TYPE, readJsonFile } from '../lib/map-files';
 import { api, ApiError } from '../lib/api';
@@ -277,7 +278,7 @@ function MapRow({
             <span className="sr-only"> online</span>
           </span>
         )}
-        {map.kind === 'hub' && (
+        {map.kind === 'hub' && map.name !== POCHVEN_MAP && (
           <Badge variant="outline" title="Darkbeacon keeps this map from EVE-Scout for everyone">
             EVE-Scout
           </Badge>

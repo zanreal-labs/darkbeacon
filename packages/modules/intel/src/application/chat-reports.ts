@@ -14,6 +14,8 @@ export interface ChatReportsDeps {
   clock: Clock;
   /** Every system, by its name. */
   systems(): Iterable<{ id: number; name: string }>;
+  /** The systems of a map kept for everyone (Pochven), null for any other map. */
+  openMapSystems(mapId: string): Promise<ReadonlySet<number> | null>;
   /** Hands a report to every process of the instance, this one included (`receive`). */
   announce(mapId: string, report: ChatReportDto): void;
 }
@@ -28,10 +30,19 @@ export class ChatReports {
 
   constructor(private readonly deps: ChatReportsDeps) {}
 
-  /** The map's reports of the last hour, newest first (viewer). */
+  /**
+   * The map's reports of the last hour, newest first (viewer). Nobody reports to a map kept for
+   * everyone: it shows each viewer what their own maps heard about its systems.
+   */
   async list(actor: Actor | null, mapId: string): Promise<ChatReportsDto> {
     await requireMapRole(this.deps.access, actor, mapId, 'viewer');
-    return { reports: this.kept(mapId) };
+    const systems = await this.deps.openMapSystems(mapId);
+    if (!systems) return { reports: this.kept(mapId) };
+    const heard = new Map<string, ChatReportDto>();
+    for (const own of await this.deps.access.mapsFor(actor!))
+      for (const report of this.kept(own.mapId))
+        if (report.systems.some((s) => systems.has(s.id))) heard.set(report.id, report);
+    return { reports: [...heard.values()].sort((a, b) => b.time - a.time) };
   }
 
   /** Lines a member's browser read (member). */
