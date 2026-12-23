@@ -1,0 +1,62 @@
+/* Its own body: SheetBody has no box of its own on wide screens. */
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--dbk-space-4);
+  min-height: 0;
+  max-height: min(70vh, 640px);
+  padding-block: var(--dbk-space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.setup {
+  display: grid;
+  gap: var(--dbk-space-3);
+  justify-items: start;
+  padding-inline: var(--dbk-space-4);
+}
+
+.setup > :first-child {
+  width: 100%;
+}
+
+.heading {
+  margin: 0;
+  padding: 0 var(--dbk-space-4) var(--dbk-space-1);
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+  font-weight: 600;
+}
+
+.title,
+.said {
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  display: grid;
+}
+
+.said {
+  color: var(--dbk-color-text);
+}
+
+.when {
+  flex: none;
+  color: var(--dbk-color-text-muted);
+  font-size: var(--dbk-font-size-small);
+  white-space: nowrap;
+}
+
+.more {
+  margin: var(--dbk-space-2) var(--dbk-space-4) 0;
+}
+
+@media (max-width: 640px) {
+  .setup,
+  .heading {
+    padding-inline: var(--dbk-space-3);
+  }
+}

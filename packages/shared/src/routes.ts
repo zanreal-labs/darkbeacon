@@ -2993,6 +2993,27 @@ export const routes = {
       query: dto.SystemsIntelQuery,
       response: dto.MapIntelDto,
     }),
+    /** What members' in-game intel channels said about systems in the last hour. */
+    reports: route({
+      method: 'GET',
+      path: '/api/maps/:mapId/intel/reports',
+      auth: 'account',
+      scope: { resource: 'maps', action: 'read' },
+      mapRole: 'viewer',
+      response: dto.ChatReportsDto,
+    }),
+    /**
+     * Lines of in-game chat a member's browser read from their EVE client's logs. The ones naming
+     * a system are shown to the map for an hour; the rest are dropped.
+     */
+    sendReports: route({
+      method: 'POST',
+      path: '/api/maps/:mapId/intel/reports',
+      auth: 'account',
+      scope: { resource: 'systems', action: 'write' },
+      mapRole: 'member',
+      body: dto.SendChatLinesRequest,
+    }),
     /** Gate camps, battles and evictions going on anywhere (public game data). */
     threats: route({
       method: 'GET',

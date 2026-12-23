@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   Global,
+  HttpCode,
   Put,
   HttpException,
   Optional,
@@ -13,11 +14,13 @@ import {
   Logger,
   Module,
   Param,
+  Post,
   Query,
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
 import {
+  mapStream,
   NotFoundError,
   parseStream,
   type Actor,
@@ -30,6 +33,8 @@ import {
 } from '@darkbeacon/core';
 import { Database } from '@darkbeacon/db';
 import {
+  asChatReport,
+  ChatReports,
   DEFAULT_KILL_DAYS,
   IntelJobs,
   IntelNames,
@@ -44,6 +49,7 @@ import { MapPublishing } from '@darkbeacon/publishing';
 import {
   EveId,
   MapKillsQuery,
+  SendChatLinesRequest,
   SystemsIntelQuery,
   nestPath,
   routes,
@@ -93,6 +99,8 @@ import { RealtimeHub } from '../../realtime/realtime.hub.js';
 import { MappingModule } from '../mapping/mapping.module.js';
 import { MAPPING_PORTS } from '../mapping/mapping.tokens.js';
 
+/** The signal topic reports from in-game chat travel on. */
+const CHAT_REPORTED = 'intel.chat';
 const INTEL_REPOSITORY = 'IntelRepository';
 const INTEL_OPTIONS = 'IntelOptions';
 /** Whether the live feed runs: the jobs know, the queries ask (the jobs are built after them). */
@@ -146,7 +154,30 @@ export class IntelController {
   constructor(
     @Inject(IntelQueries) private readonly queries: IntelQueries,
     @Inject(Standings) private readonly standings: Standings,
+    @Inject(ChatReports) private readonly reports: ChatReports,
+    @Inject(RateLimiter) private readonly limiter: RateLimiter,
   ) {}
+
+  @Get(nestPath(routes.intel.reports.path))
+  chatReports(@CurrentActor() actor: Actor | null, @Param('mapId') mapId: string) {
+    return this.reports.list(actor, mapId);
+  }
+
+  @Post(nestPath(routes.intel.sendReports.path))
+  @HttpCode(204)
+  async sendChatLines(
+    @CurrentActor() actor: Actor | null,
+    @Param('mapId') mapId: string,
+    @Body(new ZodPipe(SendChatLinesRequest)) body: SendChatLinesRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<void> {
+    const limit = this.limiter.take(`chat:${actor?.id ?? 'unknown'}`, LIMITS.chatLines);
+    if (!limit.ok) {
+      reply.header('retry-after', String(limit.retryAfterSeconds));
+      throw new HttpException('Too many requests; slow down', 429);
+    }
+    await this.reports.send(actor, mapId, body.lines);
+  }
 
   @Get(nestPath(routes.intel.standings.path))
   myStandings(@CurrentActor() actor: Actor | null) {
@@ -247,6 +278,7 @@ export class IntelRuntime implements OnModuleInit, OnModuleDestroy {
   private timer: NodeJS.Timeout | undefined;
   private unsubscribe: (() => void) | undefined;
   private unsubscribeChanges: (() => void) | undefined;
+  private unsubscribeReports: (() => void) | undefined;
   private readonly pending = new Map<string, NodeJS.Timeout>();
   private leading = false;
 
@@ -256,9 +288,17 @@ export class IntelRuntime implements OnModuleInit, OnModuleDestroy {
     @Inject(INTEL_OPTIONS) private readonly options: IntelOptions,
     @Inject(LEADERSHIP) private readonly leadership: Leadership,
     @Inject(SIGNALS) private readonly signals: Signals,
+    @Inject(ChatReports) private readonly reports: ChatReports,
+    @Inject(RealtimeHub) private readonly hub: RealtimeHub,
   ) {}
 
   async onModuleInit(): Promise<void> {
+    this.unsubscribeReports = this.signals.subscribe(CHAT_REPORTED, (payload) => {
+      const said = asChatReport(payload);
+      if (!said || !this.reports.receive(said.mapId, said.report)) return;
+      const stream = mapStream(said.mapId);
+      this.hub.broadcastToMembers(stream, { op: 'report', stream, report: said.report });
+    });
     this.unsubscribeChanges = this.signals.subscribe(INTEL_CHANGED, (payload) => {
       const change = asIntelChange(payload);
       if (change) this.jobs.changed(change).catch((error: unknown) => this.logger.warn(String(error)));
@@ -315,6 +355,7 @@ export class IntelRuntime implements OnModuleInit, OnModuleDestroy {
     clearInterval(this.timer);
     this.unsubscribe?.();
     this.unsubscribeChanges?.();
+    this.unsubscribeReports?.();
     for (const timer of this.pending.values()) clearTimeout(timer);
     await this.jobs.stop();
   }
@@ -432,6 +473,17 @@ export class StandingsRuntime implements OnModuleInit, OnModuleDestroy {
         CLOCK,
         INTEL_LIVE,
       ],
+    },
+    {
+      provide: ChatReports,
+      useFactory: (access: MapAccess, clock: Clock, universe: StaticUniverseCatalog, signals: Signals) =>
+        new ChatReports({
+          access,
+          clock,
+          systems: () => universe.systems(),
+          announce: (mapId, report) => signals.publish(CHAT_REPORTED, { mapId, report }),
+        }),
+      inject: [MAP_ACCESS, CLOCK, UNIVERSE_CATALOG, SIGNALS],
     },
     {
       provide: IntelJobs,

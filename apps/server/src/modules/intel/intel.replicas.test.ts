@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LocalSignals, type EventBus, type Leadership } from '@darkbeacon/core';
-import type { IntelJobs } from '@darkbeacon/intel';
+import { ChatReports, type IntelJobs } from '@darkbeacon/intel';
+import type { RealtimeHub } from '../../realtime/realtime.hub.js';
 import { INTEL_CHANGED } from '../../adapters/intel/server-ports.js';
 import { IntelRuntime } from './intel.module.js';
 
@@ -23,16 +24,25 @@ function setup(leader: boolean) {
   };
   const signals = new LocalSignals();
   const bus = { subscribe: () => () => {} } as unknown as EventBus;
+  const broadcastToMembers = vi.fn();
+  const reports = new ChatReports({
+    access: { roleOf: async () => 'member' } as never,
+    clock: { now: () => 1_000_000 },
+    systems: () => [{ id: 30002537, name: 'Amamake' }],
+    announce: (mapId, report) => signals.publish('intel.chat', { mapId, report }),
+  });
   const runtime = new IntelRuntime(
     jobs as unknown as IntelJobs,
     bus,
     { sources: new Set(['esi', 'zkill', 'r2z2']), killDays: 7 },
     leadership,
     signals,
+    reports,
+    { broadcastToMembers } as unknown as RealtimeHub,
   );
   // The runtime's own timer is not waited for; ticks are driven here.
   const tick = () => (runtime as unknown as { tick(): Promise<void> }).tick();
-  return { runtime, jobs, calls, signals, set, tick };
+  return { runtime, jobs, calls, signals, set, tick, reports, broadcastToMembers };
 }
 
 describe('intel with replicas', () => {
@@ -62,6 +72,30 @@ describe('intel with replicas', () => {
     replica.signals.publish(INTEL_CHANGED, { nonsense: true });
     expect(replica.jobs.changed).toHaveBeenCalledTimes(1);
     expect(replica.jobs.changed).toHaveBeenCalledWith({ systemIds: [30004759], claims: true });
+    await replica.runtime.onModuleDestroy();
+  });
+
+  it('tells the map of a chat report once, whoever read it', async () => {
+    const replica = setup(false);
+    await replica.runtime.onModuleInit();
+    const report = {
+      id: 'a',
+      channel: 'Intel',
+      author: 'Scout',
+      text: 'Amamake 3 reds',
+      time: 999_000,
+      systems: [{ id: 30002537, name: 'Amamake' }],
+      clear: false,
+    };
+    replica.signals.publish('intel.chat', { mapId: 'm1', report });
+    replica.signals.publish('intel.chat', { mapId: 'm1', report: { ...report, id: 'b', time: 998_000 } });
+    replica.signals.publish('intel.chat', { mapId: 'm1' });
+    expect(replica.broadcastToMembers).toHaveBeenCalledTimes(1);
+    expect(replica.broadcastToMembers).toHaveBeenCalledWith('map:m1', {
+      op: 'report',
+      stream: 'map:m1',
+      report,
+    });
     await replica.runtime.onModuleDestroy();
   });
 });

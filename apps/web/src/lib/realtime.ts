@@ -5,7 +5,9 @@ export type StreamListener = (message: StreamMessage) => void;
 export type PresenceMessage = Extract<ServerMessage, { op: 'presence' }>;
 export type PresenceListener = (message: PresenceMessage) => void;
 export type IntelMessage = Extract<ServerMessage, { op: 'intel' }>;
+export type ReportMessage = Extract<ServerMessage, { op: 'report' }>;
 export type IntelListener = (message: IntelMessage) => void;
+export type ReportListener = (message: ReportMessage) => void;
 export type ConnectionStatus = 'connecting' | 'open' | 'closed';
 
 interface MinimalSocket {
@@ -66,6 +68,7 @@ export class RealtimeClient {
   private readonly presence = new Map<string, PresenceStatePatch>();
   private readonly presenceListeners = new Map<string, Set<PresenceListener>>();
   private readonly intelListeners = new Map<string, Set<IntelListener>>();
+  private readonly reportListeners = new Map<string, Set<ReportListener>>();
   private readonly statusListeners = new Set<(status: ConnectionStatus) => void>();
   private readonly resetListeners = new Set<() => void>();
   private readonly latencyListeners = new Set<(ms: number | null) => void>();
@@ -181,6 +184,17 @@ export class RealtimeClient {
     return () => {
       set.delete(listener);
       if (set.size === 0) this.intelListeners.delete(stream);
+    };
+  }
+
+  /** Reports of the map's in-game intel channels (`{op:'report'}`). */
+  onReport(stream: string, listener: ReportListener): () => void {
+    let set = this.reportListeners.get(stream);
+    if (!set) this.reportListeners.set(stream, (set = new Set()));
+    set.add(listener);
+    return () => {
+      set.delete(listener);
+      if (set.size === 0) this.reportListeners.delete(stream);
     };
   }
 
@@ -333,6 +347,10 @@ export class RealtimeClient {
     }
     if (parsed.op === 'intel') {
       for (const listener of this.intelListeners.get(parsed.stream) ?? []) listener(parsed);
+      return;
+    }
+    if (parsed.op === 'report') {
+      for (const listener of this.reportListeners.get(parsed.stream) ?? []) listener(parsed);
       return;
     }
     const stream = parsed.op === 'event' ? parsed.event.stream : parsed.stream;

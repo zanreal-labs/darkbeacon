@@ -100,6 +100,10 @@ import { SourceFilter, useHiddenSources } from '../map/sharing/SourceFilter';
 import { useSlot } from '../plugins/PluginSlot';
 import { provideMapCounts } from '../lib/support';
 import { Badge, Button, EmptyState, IconButton, Spinner, useToast } from '../ui';
+import { IntelChannelsSheet } from '../map/chat/IntelChannelsSheet';
+import { useChatReports, useFreshReports } from '../map/chat/reports';
+import { pingFrom, useChatReader } from '../map/chat/useChatReader';
+import { usePingNow } from '../map/alerts/usePingNow';
 import { ChecksDialog } from '../map/checks/ChecksDialog';
 import { siteMarks } from '../map/checks/sitesTag';
 import { useSiteChecks } from '../map/checks/useSiteChecks';
@@ -346,6 +350,21 @@ export function MapView({
   // The admin view is read-only: no pings (the server refuses them too).
   const canPing = !map.adminView && mayPing(role, shownMap.settings.pings, 'peacetime', isFc);
   const canStrategic = !map.adminView && mayPing(role, shownMap.settings.pings, 'strategic', isFc);
+  // In-game intel channels: what they said, and reading them from this computer's chat logs.
+  const reports = useChatReports(map.id);
+  const freshReports = useFreshReports(reports);
+  const { send: pingNow } = usePingNow(map.id);
+  const myNames = useMemo(() => me.data?.characters.map((c) => c.name) ?? [], [me.data]);
+  const chatReader = useChatReader({
+    mapId: map.id,
+    enabled: can.edit,
+    myNames,
+    canPing,
+    onPing: (ping, author) =>
+      pingNow(pingFrom(ping, author, isFc), {
+        onError: (description) => toast({ title: 'The ping did not go out', description, tone: 'danger' }),
+      }),
+  });
   const systemLabels = useMemo(() => shownMap.systemLabels ?? [], [shownMap]);
   const ids = useMemo(() => [...state.systems.keys()], [state.systems]);
   const universe = useUniverseSystems(ids);
@@ -877,6 +896,7 @@ export function MapView({
           }}
           coveredBottom={covered.bottom}
           siteMarks={siteTags}
+          reports={freshReports}
         />
 
         <div className={styles.topbar}>
@@ -1129,6 +1149,14 @@ export function MapView({
           />
         )}
 
+        <IntelChannelsSheet
+          mapId={map.id}
+          reports={reports}
+          reader={chatReader}
+          canSend={can.edit}
+          canPing={canPing}
+          onSelectSystem={(id) => select(id, true)}
+        />
         <ChecksDialog
           checks={siteChecks}
           state={state}

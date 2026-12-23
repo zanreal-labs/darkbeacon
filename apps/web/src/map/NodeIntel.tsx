@@ -19,6 +19,7 @@ import {
   THREAT_LABELS,
   type StandingTone,
   type SystemIntelDto,
+  type ChatReportDto,
   type ThreatDto,
   type WormholeEffect,
 } from '@darkbeacon/shared';
@@ -161,24 +162,66 @@ export function nodeThreats(threats: readonly ThreatDto[] | undefined): ThreatDt
   return (threats ?? []).filter((t) => t.kind !== 'battle');
 }
 
-/** A camped system says so and looks like one marked as a warning, whatever its own status. */
-export function isCamped(threats: readonly ThreatDto[]): boolean {
-  return threats.some((t) => t.kind === 'gate-camp');
+/**
+ * A camped system says so and looks like one marked as a warning, whatever its own status: kills on
+ * a gate show the camp, or pilots reported somebody there in an intel channel.
+ */
+export function isCamped(threats: readonly ThreatDto[], reports: readonly ChatReportDto[]): boolean {
+  return reports.length > 0 || threats.some((t) => t.kind === 'gate-camp');
 }
 
-/**
- * A gate camp or eviction going on in the system, as a tag before its kills. A click says how big,
- * how long ago and who. One tag a kind, whatever the number of camped gates.
- */
-export function NodeThreats({ threats, className }: { threats: readonly ThreatDto[]; className?: string }) {
-  return [...new Set(threats.map((t) => t.kind))].map((kind) => (
-    <NodeTag
-      key={kind}
-      label={kind === 'gate-camp' ? 'CAMPED' : THREAT_LABELS[kind]}
-      content={<ThreatFacts threats={threats.filter((t) => t.kind === kind)} />}
-      className={className}
-    />
-  ));
+/** A camp or an eviction in the system, as tags before its kills. A click tells more. */
+export function NodeThreats({
+  threats,
+  reports,
+  className,
+}: {
+  threats: readonly ThreatDto[];
+  reports: readonly ChatReportDto[];
+  className?: string;
+}) {
+  const camps = threats.filter((t) => t.kind === 'gate-camp');
+  const evictions = threats.filter((t) => t.kind === 'eviction');
+  return (
+    <>
+      {isCamped(threats, reports) && (
+        <NodeTag
+          label="CAMPED"
+          content={
+            <>
+              <ThreatFacts threats={camps} />
+              <Reports reports={reports} />
+            </>
+          }
+          className={className}
+        />
+      )}
+      {evictions.length > 0 && (
+        <NodeTag
+          label={THREAT_LABELS.eviction}
+          content={<ThreatFacts threats={evictions} />}
+          className={className}
+        />
+      )}
+    </>
+  );
+}
+
+/** The newest reports of a system, in the pilots' own words. */
+function Reports({ reports }: { reports: readonly ChatReportDto[] }) {
+  if (reports.length === 0) return null;
+  return (
+    <ul className={styles.reports} aria-label="Reports">
+      {reports.slice(0, 5).map((r) => (
+        <li key={r.id}>
+          <strong>{r.text}</strong>
+          <span>
+            {r.author}, {ago(r.time) === 'now' ? 'just now' : `${ago(r.time)} ago`}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** An alert under the node: its details open on a click or a tap, and close when the map moves. */
