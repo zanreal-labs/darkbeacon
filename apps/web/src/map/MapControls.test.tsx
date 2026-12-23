@@ -4,8 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ReactFlow, ReactFlowProvider } from '@xyflow/react';
-import { mapPermissions } from '../lib/roles';
-import { MAP_ID } from '../test/fixtures';
 import { installFlowMocks, renderWithProviders } from '../test/setup';
 import { TooltipProvider } from '../ui';
 import { edgeInnerStyle, edgeOuterStyle, edgeVisual } from './edgeStyle';
@@ -21,16 +19,7 @@ function Harness({ onFit, onCenterMe }: { onFit(): void; onCenterMe(): void }) {
       <ReactFlowProvider>
         <div style={{ width: 800, height: 600 }}>
           <ReactFlow nodes={[]} edges={[]}>
-            <MapControls
-              onSelectSystem={() => {}}
-              mapId={MAP_ID}
-              can={mapPermissions('member')}
-              onFit={onFit}
-              onCenterMe={onCenterMe}
-              located
-              legend={legend}
-              onLegend={setLegend}
-            />
+            <MapControls onFit={onFit} onCenterMe={onCenterMe} located legend={legend} onLegend={setLegend} />
           </ReactFlow>
         </div>
       </ReactFlowProvider>
@@ -47,6 +36,15 @@ describe('MapControls', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Center on me' }));
     expect(onFit).toHaveBeenCalledOnce();
     expect(onCenterMe).toHaveBeenCalledOnce();
+    // Nothing but the canvas: the map's tools are in the main menu.
+    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Zoom in',
+      'Zoom out',
+      'Fit chain',
+      'Center on me',
+      expect.stringContaining('the minimap'),
+      'Show the legend',
+    ]);
   });
 
   it('toggles the legend, which draws every state exactly like the edge, and Escape closes it', async () => {

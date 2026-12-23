@@ -6,7 +6,7 @@ import type { ChatReportDto } from '@darkbeacon/shared';
 import { installFlowMocks, renderWithProviders } from '../../test/setup';
 import { TooltipProvider } from '../../ui';
 import { IntelChannelsSheet } from './IntelChannelsSheet';
-import { openIntelChannels } from './reports';
+import { openMapTool } from '../tools';
 import type { ChatReaderState } from './useChatReader';
 
 installFlowMocks();
@@ -43,7 +43,7 @@ function show(reader: Partial<ChatReaderState>, reports: ChatReportDto[] = [], c
       />
     </TooltipProvider>,
   );
-  act(() => openIntelChannels());
+  act(() => openMapTool('intel-channels'));
   return state;
 }
 

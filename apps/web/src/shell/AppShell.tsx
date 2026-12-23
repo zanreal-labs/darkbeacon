@@ -13,6 +13,7 @@ import { NotificationsMenu } from './NotificationsMenu';
 import { JumpIcon } from './JumpIcon';
 import { LogoMark } from './Logo';
 import { MapSettingsRailButton } from './MapSettingsButton';
+import { MapToolsRail } from './MapTools';
 import { NativePush } from './NativePush';
 import { NavLink } from './NavLink';
 import { PhoneNavMenu } from './PhoneNavMenu';
@@ -129,6 +130,9 @@ export function AppShell({
             <RailLink item={CHARACTERS_NAV} />
             <WormholeReferenceRailButton />
             {adminRail}
+            <Suspense fallback={null}>
+              <MapToolsRail />
+            </Suspense>
             {/* At the bottom, above Help, on every page: the rail never shifts. */}
             <span className={styles.railBottom}>
               <Suspense fallback={<span className={styles.railLink} aria-hidden />}>

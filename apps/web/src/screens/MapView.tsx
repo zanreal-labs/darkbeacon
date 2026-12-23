@@ -100,6 +100,7 @@ import { SourceFilter, useHiddenSources } from '../map/sharing/SourceFilter';
 import { useSlot } from '../plugins/PluginSlot';
 import { provideMapCounts } from '../lib/support';
 import { Badge, Button, EmptyState, IconButton, Spinner, useToast } from '../ui';
+import { MapToolDialogs } from '../map/MapToolDialogs';
 import { IntelChannelsSheet } from '../map/chat/IntelChannelsSheet';
 import { useChatReports, useFreshReports } from '../map/chat/reports';
 import { pingFrom, useChatReader } from '../map/chat/useChatReader';
@@ -871,7 +872,6 @@ export function MapView({
             if (id !== null) setSelectedConnection(null);
             setSelected(id);
           }}
-          onShowSystem={(id) => select(id, true)}
           onSelectConnection={(id) => {
             if (id === null) return setSelectedConnection(null);
             if (id !== selectedConnection) setPanel(true);
@@ -1149,6 +1149,7 @@ export function MapView({
           />
         )}
 
+        <MapToolDialogs mapId={map.id} can={can} onSelectSystem={(id) => select(id, true)} />
         <IntelChannelsSheet
           mapId={map.id}
           reports={reports}

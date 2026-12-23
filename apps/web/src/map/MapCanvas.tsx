@@ -154,8 +154,6 @@ interface Props {
   can: MapPermissions;
   store: Pick<MapStore, 'moveSystems' | 'addConnection'>;
   onSelect(solarSystemId: number | null): void;
-  /** Selects a system and brings it into view (the evictions list). */
-  onShowSystem?(solarSystemId: number): void;
   /** A connection was clicked (selected) or let go. */
   onSelectConnection?(connectionId: string | null): void;
   /** Passages and mass used per connection, for the hover card. */
@@ -243,7 +241,6 @@ export function MapCanvas({
   can,
   store,
   onSelect,
-  onShowSystem,
   onSelectConnection,
   traffic,
   focus,
@@ -1111,9 +1108,6 @@ export function MapCanvas({
         {prefs.minimap !== 'off' && <CanvasMinimap corner={prefs.minimap} />}
         {presence && <PresenceCursors peers={presence.peers} />}
         <MapControls
-          mapId={mapId}
-          can={can}
-          onSelectSystem={onShowSystem ?? onSelect}
           onFit={fitChain}
           onCenterMe={centerOnMe}
           located={myLocation !== null}
