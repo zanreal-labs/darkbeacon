@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ReactFlow, ReactFlowProvider } from '@xyflow/react';
 import type { LabelDto, SystemIntelDto, SystemLabelDto, UniverseSystemDto } from '@darkbeacon/shared';
@@ -8,6 +8,7 @@ import { installFlowMocks, renderWithProviders } from '../test/setup';
 import { MAP_ID, systemFixture } from '../test/fixtures';
 import { Toaster, TooltipProvider } from '../ui';
 import { mapPopups } from './mapPopups';
+import { statusTint } from './nodeFacts';
 import { SystemNode, type SystemNodeData, type SystemNodeType } from './SystemNode';
 
 installFlowMocks();
@@ -354,15 +355,53 @@ describe('SystemNode', () => {
     });
     const tag = screen.getByRole('button', { name: 'Eviction' });
     expect(tag.nextElementSibling).toBe(screen.getByRole('button', { name: /^6 kills in the last hour/ }));
-    fireEvent.pointerEnter(tag, { pointerType: 'mouse' });
-    fireEvent.pointerMove(tag, { pointerType: 'mouse' });
+    fireEvent.click(tag);
     const popup = await screen.findByRole('tooltip');
     expect(popup.textContent).toContain('2 structures');
     expect(popup.textContent).toContain('40+ pilots');
     expect(popup.textContent).toContain('10m ago');
     expect(popup.textContent).toContain('HOLE');
-    fireEvent.pointerLeave(tag, { pointerType: 'mouse' });
-    mapPopups.clear();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('says CAMPED, looks like a warning, and tells more only on a click', async () => {
+    const { container } = renderNode({
+      system: { ...systemFixture(31000001), status: 'unknown' },
+      intel: intel({
+        threats: [
+          {
+            kind: 'gate-camp',
+            solarSystemId: 31000001,
+            since: Date.now() - 1_800_000,
+            lastAt: Date.now() - 300_000,
+            kills: 3,
+            pilots: 6,
+            structures: 0,
+            value: 2e8,
+            gate: null,
+            groups: [],
+          },
+        ],
+      }),
+    });
+    const node = container.querySelector<HTMLElement>('[data-status]')!;
+    expect(node.style.getPropertyValue('--node-tint-image')).toBe(statusTint('warning'));
+    const tag = screen.getByRole('button', { name: 'CAMPED' });
+    vi.useFakeTimers();
+    fireEvent.pointerEnter(tag, { pointerType: 'mouse' });
+    fireEvent.pointerMove(tag, { pointerType: 'mouse' });
+    act(() => void vi.advanceTimersByTime(1000));
+    vi.useRealTimers();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.click(tag);
+    expect((await screen.findByRole('tooltip')).textContent).toContain('5m ago');
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.click(tag);
+    fireEvent.pointerDown(tag);
+    fireEvent.click(tag);
+    expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
   it('leaves a battle to the kills tag', () => {

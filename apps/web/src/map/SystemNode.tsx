@@ -32,6 +32,7 @@ import {
 import { HOVER_DELAY_MS, mapPopups, PEEK_LINGER_MS, peekKey, type PeekPopup } from './mapPopups';
 import {
   EffectDot,
+  isCamped,
   NodeHint,
   NodeKills,
   NodePopup,
@@ -322,8 +323,9 @@ export const SystemNode = memo(function SystemNode({
       {...(standing != null ? { standing: standingTone(standing) } : {})}
     />
   );
-  // A status someone set wins; an unmarked system takes the game colour of the holder's standing.
-  const tint = nodeTint(system.status, standing);
+  // A camped system looks like one marked as a warning for as long as the camp stands. Else a status
+  // someone set wins; an unmarked system takes the game colour of the holder's standing.
+  const tint = nodeTint(isCamped(threats) ? 'warning' : system.status, standing);
 
   const copyBookmark = (e: MouseEvent) => {
     e.stopPropagation();

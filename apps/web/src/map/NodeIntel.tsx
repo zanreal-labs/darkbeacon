@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useRef,
   type CSSProperties,
   type FocusEvent,
   type HTMLAttributes,
@@ -17,7 +18,6 @@ import { Skull, Sparkle } from 'lucide-react';
 import {
   killHeat,
   THREAT_LABELS,
-  threatTitle,
   type StandingTone,
   type SystemIntelDto,
   type ThreatDto,
@@ -25,7 +25,7 @@ import {
 } from '@darkbeacon/shared';
 import { cssVar, type TokenName } from '@darkbeacon/theme-sdk';
 import { ago, formatIsk, groupLabel, groupOf, useMapKills } from '../lib/intel';
-import { ThreatFacts, ThreatIcon } from '../lib/threats';
+import { ThreatFacts } from '../lib/threats';
 import { cx, Tooltip } from '../ui';
 import { HOVER_DELAY_MS, mapPopups, usePopupOpen } from './mapPopups';
 import { STANDING_COLOR, STANDING_LABEL } from './nodeFacts';
@@ -162,28 +162,67 @@ export function nodeThreats(threats: readonly ThreatDto[] | undefined): ThreatDt
   return (threats ?? []).filter((t) => t.kind !== 'battle');
 }
 
+/** A camped system says so and looks like one marked as a warning, whatever its own status. */
+export function isCamped(threats: readonly ThreatDto[]): boolean {
+  return threats.some((t) => t.kind === 'gate-camp');
+}
+
 /**
- * A gate camp or eviction going on in the system, as a tag before its kills; hovering says how
- * big, how long ago and who. One tag a kind, whatever the number of camped gates.
+ * A gate camp or eviction going on in the system, as a tag before its kills. A click says how big,
+ * how long ago and who. One tag a kind, whatever the number of camped gates.
  */
 export function NodeThreats({ threats, className }: { threats: readonly ThreatDto[]; className?: string }) {
-  return [...new Set(threats.map((t) => t.kind))].map((kind) => {
-    const own = threats.filter((t) => t.kind === kind);
-    return (
-      <NodePopup key={kind} side="bottom" align="start" content={<ThreatFacts threats={own} />}>
-        <button
-          type="button"
-          className={cx(className, styles.threat, 'nodrag nopan')}
-          data-kind={kind}
-          aria-label={own.map(threatTitle).join(', ')}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <ThreatIcon kind={kind} />
-          {THREAT_LABELS[kind]}
-        </button>
-      </NodePopup>
-    );
-  });
+  return [...new Set(threats.map((t) => t.kind))].map((kind) => (
+    <NodeTag
+      key={kind}
+      label={kind === 'gate-camp' ? 'CAMPED' : THREAT_LABELS[kind]}
+      content={<ThreatFacts threats={threats.filter((t) => t.kind === kind)} />}
+      className={className}
+    />
+  ));
+}
+
+/** An alert under the node: its details open on a click, and close on the next press or Escape. */
+function NodeTag({ label, content, className }: { label: string; content: ReactNode; className?: string }) {
+  const key = useId();
+  const open = usePopupOpen(key);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const press = (e: globalThis.PointerEvent) => {
+      if (!button.current?.contains(e.target as Node)) mapPopups.close(key);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') mapPopups.close(key);
+    };
+    document.addEventListener('pointerdown', press, true);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', press, true);
+      document.removeEventListener('keydown', escape);
+      mapPopups.close(key);
+    };
+  }, [key, open]);
+  return (
+    <Tooltip side="bottom" align="start" open={open} content={content}>
+      <button
+        ref={button}
+        type="button"
+        className={cx(className, styles.threat, 'nodrag nopan')}
+        data-popup=""
+        aria-expanded={open}
+        // The node closes what is open on a press; this press is the tag's own.
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (open) mapPopups.close(key);
+          else mapPopups.open(key);
+        }}
+      >
+        {label}
+      </button>
+    </Tooltip>
+  );
 }
 
 /**
