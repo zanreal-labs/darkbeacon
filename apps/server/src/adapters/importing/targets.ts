@@ -92,6 +92,10 @@ export class MappingChainTarget implements ChainTarget {
     return this.mapping.imports.signatureTombstones(actor, mapId);
   }
 
+  connectionTombstones(actor: Actor, mapId: string) {
+    return this.mapping.imports.connectionTombstones(actor, mapId);
+  }
+
   seeSignature(...args: Parameters<ChainTarget['seeSignature']>) {
     return this.mapping.imports.seeSignature(...args);
   }

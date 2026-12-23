@@ -176,15 +176,17 @@ export class ImportService {
     const mapId = request.mapId;
     const role = await this.requireMergeRole(account, mapId);
     const admin = hasMapRole(role, 'admin');
-    const [map, systems, connections, signatures, signatureTombstones, rules, links] = await Promise.all([
-      this.deps.target.map(account, mapId),
-      this.deps.target.systems(account, mapId),
-      this.deps.target.connections(account, mapId),
-      this.deps.target.signatures(account, mapId),
-      this.deps.target.signatureTombstones(account, mapId),
-      admin ? this.deps.access.list(account, mapId) : Promise.resolve(null),
-      this.deps.links.list(mapId, sourceKey(job.source)),
-    ]);
+    const [map, systems, connections, signatures, signatureTombstones, connectionTombstones, rules, links] =
+      await Promise.all([
+        this.deps.target.map(account, mapId),
+        this.deps.target.systems(account, mapId),
+        this.deps.target.connections(account, mapId),
+        this.deps.target.signatures(account, mapId),
+        this.deps.target.signatureTombstones(account, mapId),
+        this.deps.target.connectionTombstones(account, mapId),
+        admin ? this.deps.access.list(account, mapId) : Promise.resolve(null),
+        this.deps.links.list(mapId, sourceKey(job.source)),
+      ]);
     const index = new LinkIndex(links);
     const scale = index.get('setting', 'layout')?.written;
     const { plan: placed } = translate(job.dump, {
@@ -201,6 +203,7 @@ export class ImportService {
         connections,
         signatures,
         signatureTombstones,
+        connectionTombstones,
         rules,
       },
       index,

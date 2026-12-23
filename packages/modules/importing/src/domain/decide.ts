@@ -108,13 +108,16 @@ export interface SystemOptions {
   importedAt?: number | null;
   /** Whose the system is (see `ownership`); by default native without a base, legacy with one. */
   owner?: Ownership;
+  /** Wanderer connects it through a hole never removed here (see `reconnectedSystems`). */
+  reconnected?: boolean;
 }
 
 /**
  * A system: created as Wanderer has it, or merged field by field (see `mergeFields`) when the
  * import created it, the map's value winning where both sides changed a field. A system made on
  * the map is never changed or hidden by an import. A system that is not on the map (hidden) is
- * the import's to show. One the import created and Wanderer hid is hidden only when removals were
+ * the import's to show, unless it was taken off here while Wanderer kept showing it; a hole of it
+ * that was never removed here brings it back all the same. One the import created and Wanderer hid is hidden only when removals were
  * asked for, it is not locked and nobody changed it here since the import last wrote it; shown
  * again here after the import hid it, it is the map's own from then on.
  */
@@ -155,9 +158,9 @@ export function decideSystem(
 
   if (!here.visible) {
     if (!wanderer.visible) return unchanged(wanderer, [], originOf(owner));
-    if (owner !== 'imported') {
+    if (owner !== 'imported' || options.reconnected) {
       // Taken off the map here while Wanderer kept showing it: it stays off.
-      if (base?.visible === true) return unchanged(wanderer, [], originOf(owner));
+      if (base?.visible === true && !options.reconnected) return unchanged(wanderer, [], originOf(owner));
       // Not on the map: Wanderer brings it, where Wanderer has it, filling what the hidden
       // record lacks and keeping what it has.
       const { patch } = mergeFields<SystemWrite>({

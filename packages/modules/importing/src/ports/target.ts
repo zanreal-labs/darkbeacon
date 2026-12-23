@@ -73,6 +73,8 @@ export interface ChainTarget {
    * on purpose (by someone, a paste, an earlier removal of an import) or expired by the sweeper.
    */
   signatureTombstones(actor: Actor, mapId: string): Promise<Map<string, SignatureTombstone>>;
+  /** When connections were deleted on the map, by pair key (the plan's keys). */
+  connectionTombstones(actor: Actor, mapId: string): Promise<Map<string, number>>;
   /**
    * Wanderer still has the signature, unchanged: its times follow Wanderer's (`seenAt` moves
    * `updatedAt` forward, a later `createdAt` moves it forward), same record, nothing published.
