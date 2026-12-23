@@ -101,7 +101,7 @@ import { SourceFilter, useHiddenSources } from '../map/sharing/SourceFilter';
 import { useSlot } from '../plugins/PluginSlot';
 import { provideMapCounts } from '../lib/support';
 import { Badge, Button, EmptyState, IconButton, Spinner, useToast } from '../ui';
-import { MapToolDialogs } from '../map/MapToolDialogs';
+import { EvictionsSheet } from '../map/evictions/EvictionsSheet';
 import { IntelChannelsSheet } from '../map/chat/IntelChannelsSheet';
 import { useChatReports, useFreshReports } from '../map/chat/reports';
 import { pingFrom, useChatReader } from '../map/chat/useChatReader';
@@ -1151,7 +1151,7 @@ export function MapView({
           />
         )}
 
-        <MapToolDialogs mapId={map.id} can={can} onSelectSystem={(id) => select(id, true)} />
+        <EvictionsSheet mapId={map.id} onSelectSystem={(id) => select(id, true)} />
         <IntelChannelsSheet
           mapId={map.id}
           reports={reports}

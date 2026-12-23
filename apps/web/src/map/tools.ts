@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 
 /** The dialogs of the open map that the main menu opens (the menu sits outside the map's page). */
-export type MapTool = 'intel-channels' | 'evictions' | 'site-checks' | 'bookmark-labels';
+export type MapTool = 'intel-channels' | 'evictions' | 'site-checks';
 
 const eventOf = (tool: MapTool) => `dbk:open-${tool}`;
 

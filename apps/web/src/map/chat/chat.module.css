@@ -5,7 +5,6 @@
   flex-direction: column;
   gap: var(--dbk-space-4);
   min-height: 0;
-  max-height: min(70vh, 640px);
   padding-block: var(--dbk-space-4);
   overflow-y: auto;
   overscroll-behavior: contain;

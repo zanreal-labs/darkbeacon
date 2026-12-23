@@ -12,11 +12,11 @@ import {
   type UniverseSystemDto,
 } from '@darkbeacon/shared';
 import { api } from '../../lib/api';
-import { ago, formatIsk, groupLabel, zkill } from '../../lib/intel';
+import { ago, formatIsk, images, zkill } from '../../lib/intel';
 import { useUniverseSystems } from '../../lib/universe';
 import { ClassPill } from '../../reference/WormholeReference';
 import {
-  Badge,
+  Avatar,
   Button,
   DialogPanel,
   EmptyState,
@@ -28,6 +28,7 @@ import {
   SkeletonRows,
 } from '../../ui';
 import { usePlaceMap } from '../alerts/pingPlaces';
+import { useMapTool } from '../tools';
 import styles from './evictions.module.css';
 
 /** Past evictions shown before "Show more". */
@@ -47,15 +48,12 @@ function SystemClass({ info }: { info: UniverseSystemDto | undefined }) {
  */
 export function EvictionsSheet({
   mapId,
-  open,
-  onOpenChange,
   onSelectSystem,
 }: {
   mapId: string;
-  open: boolean;
-  onOpenChange(open: boolean): void;
   onSelectSystem(solarSystemId: number): void;
 }) {
+  const [open, setOpen] = useMapTool('evictions');
   const query = useQuery({
     enabled: open,
     queryKey: ['intel', 'evictions'],
@@ -75,36 +73,50 @@ export function EvictionsSheet({
   const row = (e: Eviction) => {
     const info = systems.get(e.solarSystemId);
     const onMap = map?.systems.some((s) => s.solarSystemId === e.solarSystemId && s.visible) ?? false;
-    const place = pingPlace(e.solarSystemId, map, info?.name);
-    const who = e.groups.map((g) => groupLabel(g.entity)).join(' ');
+    const [first, ...others] = e.groups;
+    const when = ago(e.lastAt);
     return (
       <Row
         key={`${e.solarSystemId}:${e.since}`}
+        leading={
+          <Avatar
+            shape="rounded"
+            size={40}
+            name={first?.entity.name ?? '?'}
+            src={first ? images[first.kind](first.entity.id, 64) : null}
+            srcSet={first ? `${images[first.kind](first.entity.id, 128)} 2x` : undefined}
+          />
+        }
         title={
           <span className={styles.title}>
             <SystemClass info={info} />
-            <span>{place}</span>
-            {onMap && <Badge tone="danger">On this map</Badge>}
+            <span>{pingPlace(e.solarSystemId, map, info?.name)}</span>
           </span>
         }
         meta={
           <span className={styles.meta}>
-            <span>
-              {threatLosses(e)}, {formatIsk(e.value)} ISK
-            </span>
-            {who && <span>{who}</span>}
+            {first && (
+              <span>
+                by {first.entity.name}
+                {others.length > 0 && ` +${others.length}`}
+              </span>
+            )}
+            <span>{threatLosses(e)}</span>
           </span>
         }
         actions={
           <>
-            <span className={styles.when}>{ago(e.lastAt) === 'now' ? 'now' : `${ago(e.lastAt)} ago`}</span>
+            <span className={styles.side}>
+              <span className={styles.value}>{formatIsk(e.value)}</span>
+              <span>{when === 'now' ? 'now' : `${when} ago`}</span>
+            </span>
             {onMap ? (
               <IconButton
                 size="sm"
                 label="Show on the map"
                 icon={<LocateFixed />}
                 onClick={() => {
-                  onOpenChange(false);
+                  setOpen(false);
                   onSelectSystem(e.solarSystemId);
                 }}
               />
@@ -120,7 +132,7 @@ export function EvictionsSheet({
   };
 
   return (
-    <DialogPanel open={open} onOpenChange={onOpenChange} width={520} aria-describedby={undefined}>
+    <DialogPanel open={open} onOpenChange={setOpen} width={520} aria-describedby={undefined}>
       <SheetHeader title="Evictions" />
       <div className={styles.body}>
         {query.isError && !evictions ? (

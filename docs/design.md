@@ -248,7 +248,7 @@ unless the template places `{tempName}` itself. The chain is walked from the hom
 
 ### Around the map
 
-- Map settings open as a modal dialog from an icon in the left rail; the map stays live behind it.
+- Map settings open as a sheet from the right, from an icon in the left rail; the map stays live behind it.
   There is no settings button on the canvas, and no settings screen replaces the map.
 - The selected system has one sidebar, docked to the right edge under the top bar (380 px, resized
   by dragging its left edge, width remembered) and hidden while nothing is selected; the close
@@ -336,7 +336,7 @@ unless the template places `{tempName}` itself. The chain is walked from the hom
 
 One action tells everyone on the map: the top bar's megaphone (A on the map), the bell's "Ping"
 (a large button at the bottom of the bell, filled like the megaphone: the `inverse` button) and a
-system's or a signature's "Ping" all open the same modal, titled "Ping": centred on wider
+system's or a signature's "Ping" all open the same sheet, titled "Ping": from the right on wider
 screens, a bottom sheet on phones (`DialogPanel`). Its steps stay inside it, each with its title,
 Back where there is a way back, and Close; Escape and a press outside close it, and the focus goes
 back to what opened it (the bell's button for the bell, the system for its menu).

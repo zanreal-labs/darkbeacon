@@ -104,7 +104,6 @@ export function ChecksDialog({ checks, state, universe, loaded, map, canAdmin = 
       <DialogContent
         title="Site alerts"
         width={420}
-        sheetOnPhone
         footer={
           ready &&
           !full &&

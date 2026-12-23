@@ -186,25 +186,21 @@
   animation: fade var(--dbk-motion-normal) var(--dbk-motion-easing);
 }
 
+/* Every window is a sheet from the right edge, as tall as the screen (phones: `.drawer`). */
 .dialog {
   position: fixed;
   z-index: 50;
-  top: 50%;
-  left: 50%;
+  top: 0;
+  right: 0;
   display: flex;
   flex-direction: column;
-  width: min(calc(100vw - 32px), var(--dialog-width, 480px));
-  /* Clear of a phone's status bar and home indicator (the insets are 0 elsewhere). */
-  max-height: calc(
-    var(--dbk-app-height, 100dvh) - 48px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
-  );
-  margin-top: calc((env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) / 2);
-  border: 1px solid var(--dbk-color-border);
-  border-radius: var(--dbk-radius-large);
+  width: min(calc(100vw - 48px), var(--dialog-width, 480px));
+  /* The installed iOS app's real height when its viewport falls short (pwa/viewport.ts). */
+  height: var(--dbk-app-height, 100dvh);
+  border-left: 1px solid var(--dbk-color-border);
   background: var(--dbk-color-surface-raised);
   box-shadow: var(--dbk-shadow-large);
-  transform: translate(-50%, -50%);
-  animation: dialogIn var(--dbk-motion-normal) var(--dbk-motion-easing);
+  animation: sheetIn var(--dbk-motion-normal) var(--dbk-motion-easing);
 }
 
 .dialog:focus {
@@ -228,8 +224,11 @@
 }
 
 .dialogBody {
+  flex: 1 1 auto;
+  min-height: 0;
   padding: var(--dbk-space-4) var(--dbk-space-5);
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .dialogFooter {
@@ -241,58 +240,17 @@
   border-top: 1px solid var(--dbk-color-border);
 }
 
-/* A large dialog laid out by its caller (DialogSheet). */
+/* A wide sheet laid out by its caller (DialogSheet): it fills a phone's screen. */
 .sheet {
-  width: min(calc(100vw - 32px), var(--dialog-width, 960px));
-  height: min(calc(100dvh - 48px), var(--dialog-height, 720px));
+  width: min(calc(100vw - 48px), var(--dialog-width, 960px));
   overflow: hidden;
 }
 
 @media (max-width: 767px) {
   .sheet {
-    top: 0;
     left: 0;
     width: 100vw;
-    /* The installed iOS app's real height when its viewport falls short (pwa/viewport.ts). */
-    height: var(--dbk-app-height, 100dvh);
-    max-height: none;
     border: 0;
-    border-radius: 0;
-    margin-top: 0;
-    transform: none;
-    animation: sheetIn var(--dbk-motion-normal) var(--dbk-motion-easing);
-  }
-}
-
-/* A dialog that fills a phone's screen (DialogContent's `sheetOnPhone`): the body scrolls, the
-   footer stays at the bottom. */
-@media (max-width: 767px) {
-  .phoneSheet {
-    top: 0;
-    left: 0;
-    width: 100vw;
-    /* The installed iOS app's real height when its viewport falls short (pwa/viewport.ts). */
-    height: var(--dbk-app-height, 100dvh);
-    max-height: none;
-    border: 0;
-    border-radius: 0;
-    margin-top: 0;
-    transform: none;
-    animation: sheetIn var(--dbk-motion-normal) var(--dbk-motion-easing);
-  }
-
-  .phoneSheet .dialogBody {
-    flex: 1;
-  }
-
-  /* Its header below the status bar, its footer above the home indicator. */
-  .phoneSheet {
-    padding-top: env(safe-area-inset-top, 0px);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-  }
-
-  .dialog.phoneSheet .close {
-    top: calc(var(--dbk-space-3) + env(safe-area-inset-top, 0px));
   }
 }
 
@@ -372,6 +330,15 @@
 .drawerUnder {
   flex: none;
   height: var(--drawer-under, env(safe-area-inset-bottom, 0px));
+}
+
+/* What DialogContent lays out, with the sheet's own sides. */
+.drawer .dialogHeader {
+  padding: 12px 52px 0 var(--sheet-pad);
+}
+
+.drawer .dialogBody {
+  padding: 12px var(--sheet-pad);
 }
 
 /* A sheet's body: 16 px sides, it scrolls inside the sheet. Nothing of its own on wider screens. */
@@ -558,7 +525,7 @@
 }
 
 /* Two classes: the button's own `position: relative` must not win, whichever stylesheet loads last. */
-.dialog .close {
+:is(.dialog, .drawer) .close {
   position: absolute;
   top: var(--dbk-space-3);
   right: var(--dbk-space-3);
@@ -604,17 +571,10 @@
   }
 }
 
-@keyframes dialogIn {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -48%) scale(0.98);
-  }
-}
-
 @keyframes sheetIn {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateX(24px);
   }
 }
 

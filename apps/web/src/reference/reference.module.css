@@ -42,7 +42,8 @@
   min-width: 200px;
 }
 
-.classSelect {
+/* Two classes: the select's own width and display must not win, whichever stylesheet loads last. */
+.toolbar .classSelect {
   width: 140px;
 }
 
@@ -51,7 +52,7 @@
 }
 
 /* Phones have no column headers to click: they sort with a select. */
-.phoneSort {
+.toolbar .phoneSort {
   display: none;
 }
 
@@ -415,8 +416,8 @@
     flex: 1 1 100%;
   }
 
-  .classSelect,
-  .phoneSort {
+  .toolbar .classSelect,
+  .toolbar .phoneSort {
     display: flex;
     flex: 1 1 0;
     width: auto;

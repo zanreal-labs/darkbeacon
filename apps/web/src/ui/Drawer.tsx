@@ -46,18 +46,25 @@ export interface DrawerProps extends ContentProps {
  * content, and a drag down (or the X, Escape, a tap on the dim) closes it. `PanelDrawer` is the
  * same sheet for the panels the map stays live behind.
  */
-export function Drawer({ open, onOpenChange, className, children, ...props }: DrawerProps) {
+export function Drawer({ open, onOpenChange, ...props }: DrawerProps) {
   return (
     <Vaul.Root open={open} onOpenChange={onOpenChange}>
-      <Vaul.Portal>
-        <Vaul.Overlay className={styles.drawerOverlay} />
-        <Vaul.Content className={cx(styles.drawer, className)} {...props}>
-          <Vaul.Handle className={styles.drawerHandle} />
-          {children}
-          <span className={styles.drawerUnder} aria-hidden />
-        </Vaul.Content>
-      </Vaul.Portal>
+      <DrawerContent {...props} />
     </Vaul.Root>
+  );
+}
+
+/** What a `Drawer` shows; on its own inside a `Dialog`, which is Vaul's on phones. */
+export function DrawerContent({ className, children, ...props }: ContentProps) {
+  return (
+    <Vaul.Portal>
+      <Vaul.Overlay className={styles.drawerOverlay} />
+      <Vaul.Content className={cx(styles.drawer, className)} {...props}>
+        <Vaul.Handle className={styles.drawerHandle} />
+        {children}
+        <span className={styles.drawerUnder} aria-hidden />
+      </Vaul.Content>
+    </Vaul.Portal>
   );
 }
 
