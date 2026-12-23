@@ -356,13 +356,13 @@ describe('SystemNode', () => {
     const tag = screen.getByRole('button', { name: 'Eviction' });
     expect(tag.nextElementSibling).toBe(screen.getByRole('button', { name: /^6 kills in the last hour/ }));
     fireEvent.click(tag);
-    const popup = await screen.findByRole('tooltip');
+    const popup = await screen.findByRole('dialog', { name: 'Eviction' });
     expect(popup.textContent).toContain('2 structures');
     expect(popup.textContent).toContain('40+ pilots');
     expect(popup.textContent).toContain('10m ago');
     expect(popup.textContent).toContain('HOLE');
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('tooltip')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('says CAMPED, looks like a warning, and tells more only on a click', async () => {
@@ -394,14 +394,15 @@ describe('SystemNode', () => {
     act(() => void vi.advanceTimersByTime(1000));
     vi.useRealTimers();
     expect(screen.queryByRole('tooltip')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(tag);
-    expect((await screen.findByRole('tooltip')).textContent).toContain('5m ago');
-    fireEvent.pointerDown(document.body);
-    expect(screen.queryByRole('tooltip')).toBeNull();
+    expect((await screen.findByRole('dialog', { name: 'CAMPED' })).textContent).toContain('5m ago');
+    act(() => mapPopups.clear());
+    expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(tag);
-    fireEvent.pointerDown(tag);
+    expect(await screen.findByRole('dialog')).toBeTruthy();
     fireEvent.click(tag);
-    expect(screen.queryByRole('tooltip')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('leaves a battle to the kills tag', () => {

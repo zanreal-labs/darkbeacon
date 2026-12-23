@@ -6,7 +6,6 @@ import {
   useContext,
   useEffect,
   useId,
-  useRef,
   type CSSProperties,
   type FocusEvent,
   type HTMLAttributes,
@@ -26,7 +25,7 @@ import {
 import { cssVar, type TokenName } from '@darkbeacon/theme-sdk';
 import { ago, formatIsk, groupLabel, groupOf, useMapKills } from '../lib/intel';
 import { ThreatFacts } from '../lib/threats';
-import { cx, Tooltip } from '../ui';
+import { cx, Popover, PopoverContent, PopoverTrigger, Tooltip } from '../ui';
 import { HOVER_DELAY_MS, mapPopups, usePopupOpen } from './mapPopups';
 import { STANDING_COLOR, STANDING_LABEL } from './nodeFacts';
 import styles from './NodeIntel.module.css';
@@ -182,46 +181,29 @@ export function NodeThreats({ threats, className }: { threats: readonly ThreatDt
   ));
 }
 
-/** An alert under the node: its details open on a click, and close on the next press or Escape. */
+/** An alert under the node: its details open on a click or a tap, and close when the map moves. */
 function NodeTag({ label, content, className }: { label: string; content: ReactNode; className?: string }) {
   const key = useId();
   const open = usePopupOpen(key);
-  const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const press = (e: globalThis.PointerEvent) => {
-      if (!button.current?.contains(e.target as Node)) mapPopups.close(key);
-    };
-    const escape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') mapPopups.close(key);
-    };
-    document.addEventListener('pointerdown', press, true);
-    document.addEventListener('keydown', escape);
-    return () => {
-      document.removeEventListener('pointerdown', press, true);
-      document.removeEventListener('keydown', escape);
-      mapPopups.close(key);
-    };
-  }, [key, open]);
+  useEffect(() => () => mapPopups.close(key), [key]);
   return (
-    <Tooltip side="bottom" align="start" open={open} content={content}>
-      <button
-        ref={button}
-        type="button"
-        className={cx(className, styles.threat, 'nodrag nopan')}
-        data-popup=""
-        aria-expanded={open}
-        // The node closes what is open on a press; this press is the tag's own.
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation();
-          if (open) mapPopups.close(key);
-          else mapPopups.open(key);
-        }}
-      >
-        {label}
-      </button>
-    </Tooltip>
+    <Popover open={open} onOpenChange={(next) => (next ? mapPopups.open(key) : mapPopups.close(key))}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className={cx(className, styles.threat, 'nodrag nopan')}
+          data-popup=""
+          // The node closes what is open on a press; this press is the tag's own.
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {label}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" aria-label={label} className={styles.details}>
+        {content}
+      </PopoverContent>
+    </Popover>
   );
 }
 
