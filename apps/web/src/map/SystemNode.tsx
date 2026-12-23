@@ -39,7 +39,6 @@ import {
   NodePopup,
   NodeSovereignty,
   nodeThreats,
-  NodeReports,
   NodeThreats,
   ShatteredMark,
 } from './NodeIntel';
@@ -332,7 +331,7 @@ export const SystemNode = memo(function SystemNode({
   );
   // A camped system looks like one marked as a warning for as long as the camp stands. Else a status
   // someone set wins; an unmarked system takes the game colour of the holder's standing.
-  const tint = nodeTint(isCamped(threats) ? 'warning' : system.status, standing);
+  const tint = nodeTint(isCamped(threats, reports) ? 'warning' : system.status, standing);
 
   const copyBookmark = (e: MouseEvent) => {
     e.stopPropagation();
@@ -481,8 +480,7 @@ export const SystemNode = memo(function SystemNode({
 
       {(hub || pinnedWays.length > 0 || kills > 0 || threats.length > 0 || reports.length > 0) && (
         <span className={styles.hubs}>
-          <NodeThreats threats={threats} className={styles.hub} />
-          <NodeReports reports={reports} className={styles.hub} />
+          <NodeThreats threats={threats} reports={reports} className={styles.hub} />
           <NodeKills
             mapId={mapId}
             solarSystemId={system.solarSystemId}

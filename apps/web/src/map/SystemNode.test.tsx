@@ -405,6 +405,27 @@ describe('SystemNode', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('says CAMPED once for a camp reported in an intel channel, quoted on a click', async () => {
+    renderNode({
+      reports: [
+        {
+          id: 'r1',
+          time: Date.now() - 120_000,
+          channel: 'Intel',
+          author: 'Scout One',
+          text: 'J100001 3 reds on the hole',
+          systems: [{ id: 31000001, name: 'J100001' }],
+          clear: false,
+        },
+      ],
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'CAMPED' }));
+    const popup = await screen.findByRole('tooltip');
+    expect(popup.textContent).toContain('3 reds on the hole');
+    expect(popup.textContent).toContain('Scout One, 2m ago');
+    mapPopups.clear();
+  });
+
   it('leaves a battle to the kills tag', () => {
     renderNode({
       intel: intel({
