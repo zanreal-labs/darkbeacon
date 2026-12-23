@@ -11,37 +11,13 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Panel, useReactFlow } from '@xyflow/react';
-import { useQuery } from '@tanstack/react-query';
-import { buildPath, routes, type MapDto } from '@darkbeacon/shared';
-import {
-  Bookmark,
-  Flame,
-  History,
-  Info,
-  LocateFixed,
-  Map as MinimapIcon,
-  Maximize,
-  MessageSquareText,
-  Minus,
-  Plus,
-  ScanSearch,
-} from 'lucide-react';
-import { api } from '../lib/api';
-import { useMapSettings } from '../lib/useMapSettings';
-import type { MapPermissions } from '../lib/roles';
-import { Dialog, DialogContent, IconButton } from '../ui';
-import { BookmarkLabelSettings } from './BookmarkSettings';
+import { Info, LocateFixed, Map as MinimapIcon, Maximize, Minus, Plus } from 'lucide-react';
+import { IconButton } from '../ui';
 import { MapLegend } from './MapLegend';
-import { EvictionsSheet } from './evictions/EvictionsSheet';
-import { openIntelChannels } from './chat/reports';
-import { openSiteChecks } from './checks/useSiteChecks';
 import { DEFAULT_CANVAS_PREFS, setCanvasPrefs, useCanvasPrefs } from './canvas/prefs';
 import styles from './MapControls.module.css';
 
 interface Props {
-  mapId: string;
-  can: MapPermissions;
-  onSelectSystem(solarSystemId: number): void;
   /** Fit the whole chain (F). */
   onFit(): void;
   /** Center on my character (C). */
@@ -50,44 +26,17 @@ interface Props {
   located: boolean;
   legend: boolean;
   onLegend(open: boolean): void;
-  /** Public views: no bookmark labels (they need an account) and no "center on me". */
+  /** Public views: no "center on me" and no minimap switch. */
   readOnly?: boolean;
 }
 
-function BookmarkDialog({ mapId, can }: { mapId: string; can: MapPermissions }) {
-  const map = useQuery({
-    queryKey: ['map-by-id', mapId],
-    queryFn: () => api<MapDto>(buildPath(routes.maps.get.path, { mapId })),
-    staleTime: 0,
-  });
-  return (
-    <DialogContent
-      title="Bookmark labels"
-      description="The short label above each system, ready to paste into your in-game bookmark."
-      width={640}
-    >
-      {map.data ? <BookmarkLabelSettings map={map.data} canManage={can.manage} canEdit={can.edit} /> : null}
-    </DialogContent>
-  );
-}
-
-/** Zoom, fit the chain, center on me, bookmark labels and the legend, bottom left of the canvas. */
-export function MapControls({
-  mapId,
-  can,
-  onSelectSystem,
-  onFit,
-  onCenterMe,
-  located,
-  legend,
-  onLegend,
-  readOnly = false,
-}: Props) {
+/**
+ * What moves or shows the canvas, bottom left of it: zoom, fit the chain, center on me, the minimap
+ * and the legend. Everything else of the map is in the main menu (`shell/MapTools.tsx`).
+ */
+export function MapControls({ onFit, onCenterMe, located, legend, onLegend, readOnly = false }: Props) {
   const rf = useReactFlow();
   const legendId = useId();
-  const [labels, setLabels] = useState(false);
-  const [evictions, setEvictions] = useState(false);
-  const settings = useMapSettings();
   const barRef = useRef<HTMLDivElement>(null);
   const legendAt = useBeside(barRef, legend);
 
@@ -102,14 +51,6 @@ export function MapControls({
 
   return (
     <Panel position="bottom-left" className={styles.panel}>
-      {!readOnly && (
-        <EvictionsSheet
-          mapId={mapId}
-          open={evictions}
-          onOpenChange={setEvictions}
-          onSelectSystem={onSelectSystem}
-        />
-      )}
       <div
         ref={barRef}
         className={styles.bar}
@@ -154,58 +95,6 @@ export function MapControls({
           />
         )}
         <span className={styles.divider} aria-hidden />
-        {!readOnly && (
-          <Dialog open={labels} onOpenChange={setLabels}>
-            <IconButton
-              tooltipSide="right"
-              size="sm"
-              label="Bookmark labels"
-              icon={<Bookmark />}
-              onClick={() => setLabels(true)}
-            />
-            {labels && <BookmarkDialog mapId={mapId} can={can} />}
-          </Dialog>
-        )}
-        {!readOnly && (
-          <IconButton
-            tooltipSide="right"
-            size="sm"
-            label="Site alerts"
-            icon={<ScanSearch />}
-            aria-haspopup="dialog"
-            onClick={openSiteChecks}
-          />
-        )}
-        {!readOnly && (
-          <IconButton
-            tooltipSide="right"
-            size="sm"
-            label="Evictions"
-            icon={<Flame />}
-            aria-haspopup="dialog"
-            onClick={() => setEvictions(true)}
-          />
-        )}
-        {!readOnly && (
-          <IconButton
-            tooltipSide="right"
-            size="sm"
-            label="Intel channels"
-            icon={<MessageSquareText />}
-            aria-haspopup="dialog"
-            onClick={openIntelChannels}
-          />
-        )}
-        {!readOnly && (
-          <IconButton
-            tooltipSide="right"
-            size="sm"
-            label="History"
-            icon={<History />}
-            aria-haspopup="dialog"
-            onClick={() => settings.show('history')}
-          />
-        )}
         {!readOnly && <MinimapToggle />}
         <IconButton
           tooltipSide="right"

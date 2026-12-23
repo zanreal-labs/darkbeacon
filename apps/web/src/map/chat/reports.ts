@@ -50,10 +50,3 @@ export function useFreshReports(
   }, [some]);
   return useMemo(() => freshReports(reports ?? [], Math.max(now, reports?.[0]?.time ?? 0)), [reports, now]);
 }
-
-export const OPEN_CHAT_EVENT = 'dbk:open-intel-channels';
-
-/** Opens the Intel channels sheet (the map controls). */
-export function openIntelChannels(): void {
-  window.dispatchEvent(new CustomEvent(OPEN_CHAT_EVENT));
-}

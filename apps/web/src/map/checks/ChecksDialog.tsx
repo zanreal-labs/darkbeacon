@@ -83,7 +83,7 @@ interface Props {
 }
 
 /**
- * Site alerts, in one dialog (the map's toolbar, its right-click menu, a signature's "Tracked"):
+ * Site alerts, in one dialog (the main menu, its right-click menu, a signature's "Tracked"):
  * first the viewer's own checks (where they count from, each as one line, "Gas within 3 jumps",
  * with how many sites answer it, its editor, one-tap adds), shown on the map as the Sites tag on
  * the systems that have them; then the map's site alerts, which tell everyone on the map (the bell,

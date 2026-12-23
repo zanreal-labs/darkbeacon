@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { LocateFixed, MessageSquareText } from 'lucide-react';
 import { pingPlace, type ChatReportDto } from '@darkbeacon/shared';
 import { ago } from '../../lib/intel';
@@ -18,8 +18,8 @@ import {
   useToast,
 } from '../../ui';
 import { usePlaceMap } from '../alerts/pingPlaces';
+import { useMapTool } from '../tools';
 import styles from './chat.module.css';
-import { OPEN_CHAT_EVENT } from './reports';
 import type { ChatReaderState } from './useChatReader';
 
 /** Reports shown before "Show more". */
@@ -45,14 +45,9 @@ export function IntelChannelsSheet({
   onSelectSystem(solarSystemId: number): void;
 }) {
   const toast = useToast();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useMapTool('intel-channels');
   const [all, setAll] = useState(false);
   const map = usePlaceMap(mapId);
-  useEffect(() => {
-    const show = () => setOpen(true);
-    window.addEventListener(OPEN_CHAT_EVENT, show);
-    return () => window.removeEventListener(OPEN_CHAT_EVENT, show);
-  }, []);
 
   const start = () =>
     reader.start().catch(() => toast({ title: 'The folder could not be opened', tone: 'danger' }));
