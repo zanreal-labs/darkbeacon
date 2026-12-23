@@ -6,6 +6,7 @@ import type { KnownStructureDto, StructureStatusDto } from '@darkbeacon/shared';
 import { renderWithProviders } from '../../test/setup';
 import { TooltipProvider } from '../../ui';
 import { burndown, StructureFuelSheet } from './StructureFuelSheet';
+import { StructureStatusLine } from './StructureStatus';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -65,6 +66,7 @@ describe('a structure fuel sheet', () => {
         <StructureFuelSheet structure={structure} title="Whatever Fab" open onOpenChange={() => {}} />
       </TooltipProvider>,
     );
+    expect(screen.getByText('RF 19:00')).toBeTruthy();
     // Athanor: drill 5 and reprocessing 10, 20 % off.
     expect(await screen.findByText('12 blocks an hour, 288 a day')).toBeTruthy();
     // 30 days wanted, 10 days 30 min there: 12 an hour for the rest, rounded up.
@@ -74,5 +76,24 @@ describe('a structure fuel sheet', () => {
     await userEvent.type(days, '5');
     expect(screen.getByText('Enough fuel already')).toBeTruthy();
     expect(screen.getByRole('list', { name: 'Services' }).textContent).toContain('Moon Drilling');
+  });
+
+  it('leaves fuel and the reinforcement hour out of lists', () => {
+    const status: StructureStatusDto = {
+      fuelExpires: NOW + 10 * DAY,
+      state: 'shield_vulnerable',
+      stateTimerStart: null,
+      stateTimerEnd: null,
+      reinforceHour: 19,
+      services: [],
+      unanchorsAt: null,
+      readAt: NOW,
+    };
+    renderWithProviders(
+      <TooltipProvider>
+        <StructureStatusLine status={status} now={NOW} details={false} />
+      </TooltipProvider>,
+    );
+    expect(screen.getByLabelText('Structure status').childNodes.length).toBe(0);
   });
 });

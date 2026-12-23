@@ -75,13 +75,13 @@ export function StructureStatusLine({
   status,
   now,
   className,
-  fuel = true,
+  details = true,
 }: {
   status: StructureStatusDto;
   now: number;
   className?: string;
-  /** Lists leave fuel to the structure's details. */
-  fuel?: boolean;
+  /** Lists leave fuel and the reinforcement hour to the structure's details. */
+  details?: boolean;
 }) {
   const fuelLeft = status.fuelExpires === null ? null : status.fuelExpires - now;
   const fuelTone =
@@ -102,7 +102,7 @@ export function StructureStatusLine({
   const offline = status.services.filter((s) => !s.online);
   return (
     <span className={className ? `${styles.line} ${className}` : styles.line} aria-label="Structure status">
-      {fuel && (
+      {details && (
         <NodeHint
           text={
             status.fuelExpires === null
@@ -145,7 +145,7 @@ export function StructureStatusLine({
           </span>
         </NodeHint>
       )}
-      {status.reinforceHour !== null && (
+      {details && status.reinforceHour !== null && (
         <NodeHint text="Reinforcements end around this hour, EVE time">
           <span className={styles.subtle}>RF {String(status.reinforceHour).padStart(2, '0')}:00</span>
         </NodeHint>

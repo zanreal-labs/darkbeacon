@@ -9,6 +9,11 @@
   line-height: 1;
 }
 
+/* Nothing to say in a list: no room left under the name. */
+.line:empty {
+  display: none;
+}
+
 .chip {
   display: inline-flex;
   align-items: center;

@@ -89,7 +89,12 @@ export function StructuresPeek({
                 </NodeHint>
                 <OwnerTag owner={d.owner} standings={standings} />
                 {d.status && (
-                  <StructureStatusLine status={d.status} now={now} className={styles.status} fuel={false} />
+                  <StructureStatusLine
+                    status={d.status}
+                    now={now}
+                    className={styles.status}
+                    details={false}
+                  />
                 )}
               </li>
             ))}

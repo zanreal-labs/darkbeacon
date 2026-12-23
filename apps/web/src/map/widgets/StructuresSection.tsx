@@ -504,7 +504,7 @@ function KnownStructures({
                     <span className={styles.ellipsis}>{structureLabel(s, systemName)}</span>
                   </span>
                 </NodeHint>
-                {s.status && <StructureStatusLine status={s.status} now={now} fuel={false} />}
+                {s.status && <StructureStatusLine status={s.status} now={now} details={false} />}
               </td>
               <td className={own.ownerCell}>
                 {s.owner ? (
