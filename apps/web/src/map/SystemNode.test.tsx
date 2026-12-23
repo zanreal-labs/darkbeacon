@@ -420,10 +420,10 @@ describe('SystemNode', () => {
       ],
     });
     fireEvent.click(screen.getByRole('button', { name: 'CAMPED' }));
-    const popup = await screen.findByRole('tooltip');
+    const popup = await screen.findByRole('dialog');
     expect(popup.textContent).toContain('3 reds on the hole');
     expect(popup.textContent).toContain('Scout One, 2m ago');
-    mapPopups.clear();
+    act(() => mapPopups.clear());
   });
 
   it('leaves a battle to the kills tag', () => {
