@@ -134,8 +134,8 @@ export const SystemIntelDto = z.object({
     })
     .nullable(),
   /**
-   * Ships and pods destroyed in the last hour: zKillboard's killmails of the last 60 minutes when
-   * the system's kills are followed live, else the larger of that and ESI's last hourly figure.
+   * Ships and pods destroyed in the last hour: the larger of zKillboard's killmails of the last 60
+   * minutes and ESI's last hourly figure.
    */
   kills1h: z.number().int().nonnegative(),
   /**
