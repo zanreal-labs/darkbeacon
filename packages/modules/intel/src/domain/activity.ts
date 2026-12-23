@@ -70,17 +70,14 @@ export function latestHour(series: readonly ActivityHour[], now: number): Activi
 }
 
 /**
- * Ships and pods destroyed in the last hour. zKillboard's killmails of the last 60 minutes are the
- * freshest count, and the only one in wormhole space (ESI leaves it out); when they are complete
- * (followed live and fetched for at least the last hour) they are the answer, otherwise the larger
- * of them and ESI's last hourly figure.
+ * Ships and pods destroyed in the last hour: the larger of zKillboard's killmails of the last 60
+ * minutes and ESI's last hourly figure. zKillboard is fresher, and the only one in wormhole space
+ * (ESI leaves it out), but it has only the killmails someone posts: in Pochven, a minority.
  */
 export function killsLastHour(input: {
   zkill: number;
   esi: Pick<ActivityHour, 'shipKills' | 'podKills'> | null;
-  complete: boolean;
 }): number {
-  if (input.complete) return input.zkill;
   const esi = (input.esi?.shipKills ?? 0) + (input.esi?.podKills ?? 0);
   return Math.max(esi, input.zkill);
 }
@@ -125,15 +122,14 @@ export interface KillSplit {
 
 /**
  * `killsLastHour` with the pods split out, from the same source as the total: zKillboard's
- * killmails when they are complete or the larger count, else ESI's hourly ship and pod figures.
+ * killmails, or ESI's hourly ship and pod figures when they are more.
  */
 export function killSplitLastHour(input: {
   zkill: { count: number; pods: number };
   esi: Pick<ActivityHour, 'shipKills' | 'podKills'> | null;
-  complete: boolean;
 }): KillSplit {
-  const total = killsLastHour({ zkill: input.zkill.count, esi: input.esi, complete: input.complete });
+  const total = killsLastHour({ zkill: input.zkill.count, esi: input.esi });
   if (total === 0) return { total: 0, pods: 0 };
-  if (input.complete || total === input.zkill.count) return { total, pods: input.zkill.pods };
+  if (total === input.zkill.count) return { total, pods: input.zkill.pods };
   return { total, pods: input.esi?.podKills ?? null };
 }

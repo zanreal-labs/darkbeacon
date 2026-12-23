@@ -74,12 +74,11 @@ describe('hourly activity', () => {
     expect(latestHour(series, T0)).toMatchObject({ shipKills: 4, podKills: 1 });
   });
 
-  it('counts zKillboard alone when complete, else whichever is larger', () => {
+  it('counts zKillboard or ESI, whichever is larger', () => {
     const esi = { shipKills: 6, podKills: 2 };
-    expect(killsLastHour({ zkill: 3, esi, complete: true })).toBe(3);
-    expect(killsLastHour({ zkill: 3, esi, complete: false })).toBe(8);
-    expect(killsLastHour({ zkill: 11, esi, complete: false })).toBe(11);
-    expect(killsLastHour({ zkill: 0, esi: null, complete: false })).toBe(0);
+    expect(killsLastHour({ zkill: 3, esi })).toBe(8);
+    expect(killsLastHour({ zkill: 11, esi })).toBe(11);
+    expect(killsLastHour({ zkill: 0, esi: null })).toBe(0);
   });
 
   it('counts the last hour from its first millisecond, never older, split into pods and ships', () => {
@@ -107,18 +106,13 @@ describe('hourly activity', () => {
 
   it('splits pods from the source that gave the total', () => {
     const esi = { shipKills: 6, podKills: 2 };
-    // Complete zKillboard: its own split, whatever ESI says.
-    expect(killSplitLastHour({ zkill: { count: 3, pods: 1 }, esi, complete: true })).toEqual({
-      total: 3,
-      pods: 1,
-    });
     // ESI's hour is larger: its pods.
-    expect(killSplitLastHour({ zkill: { count: 3, pods: 1 }, esi, complete: false })).toEqual({
+    expect(killSplitLastHour({ zkill: { count: 3, pods: 1 }, esi })).toEqual({
       total: 8,
       pods: 2,
     });
     // zKillboard is larger: its pods.
-    expect(killSplitLastHour({ zkill: { count: 11, pods: 4 }, esi, complete: false })).toEqual({
+    expect(killSplitLastHour({ zkill: { count: 11, pods: 4 }, esi })).toEqual({
       total: 11,
       pods: 4,
     });
@@ -127,10 +121,9 @@ describe('hourly activity', () => {
       killSplitLastHour({
         zkill: { count: 0, pods: 0 },
         esi: { shipKills: 5, podKills: null },
-        complete: false,
       }),
     ).toEqual({ total: 5, pods: null });
-    expect(killSplitLastHour({ zkill: { count: 0, pods: 0 }, esi: null, complete: false })).toEqual({
+    expect(killSplitLastHour({ zkill: { count: 0, pods: 0 }, esi: null })).toEqual({
       total: 0,
       pods: 0,
     });

@@ -314,13 +314,9 @@ function NodeKillList({
     <div className={styles.killList}>
       <p className={styles.killListTitle}>{title}</p>
       {kills.isLoading && <p className={styles.killListMuted}>Loading killmails</p>}
-      {!kills.isLoading && list.length === 0 && (
-        <p className={styles.killListMuted}>ESI's hourly count; zKillboard has no killmails for it yet.</p>
-      )}
+      {!kills.isLoading && list.length === 0 && <p className={styles.killListMuted}>No killmails to list.</p>}
       {!kills.isLoading && list.length > 0 && list.length < Math.min(count, 10) && (
-        <p className={styles.killListMuted}>
-          ESI counts {count} in its last hour; zKillboard has {list.length} of them.
-        </p>
+        <p className={styles.killListMuted}>Killmails of {list.length} of them</p>
       )}
       <ul>
         {list.map((k) => (

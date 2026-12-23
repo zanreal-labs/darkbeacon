@@ -61,7 +61,7 @@ export interface IntelQueriesDeps {
   universe: IntelUniverse;
   access: MapAccess;
   clock: Clock;
-  /** Whether zKillboard's live feed is running (counts of the last hour are then complete). */
+  /** Whether zKillboard's live feed is running (viewers are told). */
   live(): boolean;
 }
 
@@ -293,13 +293,12 @@ export class IntelQueries {
     const { repo, clock, universe } = this.deps;
     const now = clock.now();
     const hours = lastHours(now - HOUR, 3);
-    const [claims, rows, answered, counts, last, coverage, threats] = await Promise.all([
+    const [claims, rows, answered, counts, last, threats] = await Promise.all([
       repo.claims(systemIds),
       repo.activity(systemIds, hours[0]!),
       repo.answeredHours(hours[0]!),
       repo.killCounts(systemIds, now - HOUR),
       repo.lastKills(systemIds),
-      repo.coverage(systemIds),
       this.threatsIn(systemIds),
     ]);
     const shown = new Map<number, SovereigntyClaim>();
@@ -327,18 +326,11 @@ export class IntelQueries {
       ...[...unheld.values()].map((h) => h.allianceId),
     ];
     const book = holders.length > 0 ? await this.deps.names.lookup(holders, alliances) : new Map();
-    const live = this.deps.live();
     return systemIds.map((id) => {
       const latest = isWormholeSpace(universe.space(id))
         ? null
         : latestHour(activitySeries(id, rows, answered, hours), now);
-      const cover = coverage.get(id);
-      const zkill = counts.get(id) ?? { count: 0, pods: 0 };
-      const kills = killSplitLastHour({
-        zkill,
-        esi: latest,
-        complete: live && cover !== undefined && cover.since <= now - HOUR,
-      });
+      const kills = killSplitLastHour({ zkill: counts.get(id) ?? { count: 0, pods: 0 }, esi: latest });
       return {
         solarSystemId: id,
         sovereignty: sovereigntyDto(shown.get(id) ?? null, book),
