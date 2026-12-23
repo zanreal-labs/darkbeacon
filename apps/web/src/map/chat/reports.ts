@@ -37,7 +37,7 @@ export function useChatReports(mapId: string, enabled = true): readonly ChatRepo
   return query.data?.reports;
 }
 
-/** The fresh reports of each system: its Intel tag, gone after 15 minutes. */
+/** The fresh reports of each system: they make it CAMPED for 15 minutes. */
 export function useFreshReports(
   reports: readonly ChatReportDto[] | undefined,
 ): ReadonlyMap<number, ChatReportDto[]> {
