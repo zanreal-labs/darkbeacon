@@ -112,6 +112,12 @@ export class ChainImportUseCases extends MappingUseCases {
     return this.ports.stamps.signatureTombstones(mapId);
   }
 
+  /** When connections of the map were deleted, by `<low>-<high>` pair. */
+  async connectionTombstones(actor: Actor | null, mapId: string): Promise<Map<string, number>> {
+    await this.authorize(actor, mapId, 'viewer');
+    return this.ports.stamps.tombstones(mapId, 'connection');
+  }
+
   /**
    * The source still has the signature, unchanged: its times follow the source's, so the lazy
    * delete counts from when it was last seen there. `seenAt` (the source's last change, never in

@@ -561,6 +561,67 @@ describeEachDialect('imports from Wanderer over HTTP', (t) => {
     expect((await snapshot(owner, mapId)).connections).toHaveLength(before - 1);
   });
 
+  it('brings a system taken off here back when it is in the Wanderer chain again', async () => {
+    await allowPrivate();
+    const { systems, connections } = wanderer.map;
+    const touches = (id: number) => (c: { solar_system_source: number; solar_system_target: number }) =>
+      c.solar_system_source === id || c.solar_system_target === id;
+    // The end of a chain: a wormhole system with one connection.
+    const leaf = 31002586;
+    const system = systems.find((s) => s.solar_system_id === leaf)!;
+    const connection = connections.find(touches(leaf))!;
+    const drop = <T>(list: T[], item: T) => list.splice(list.indexOf(item), 1);
+
+    const job = await importNew(owner, { keepSyncing: { intervalMinutes: 5 } });
+    const mapId = job.mapId!;
+    const deps = app.get<ImportingDeps>(IMPORTING_DEPS);
+    const pull = async () => {
+      await deps.syncs.update({ ...(await deps.syncs.find(job.syncId!))!, nextRunAt: 0 });
+      expect(await app.get(SyncScheduler).tick()).toBe(1);
+      await drain();
+    };
+    const onMap = async () => {
+      const shown = await snapshot(owner, mapId);
+      return {
+        system: shown.systems.some((s) => s.solarSystemId === leaf),
+        connection: shown.connections.some((c) => c.source === leaf || c.target === leaf),
+      };
+    };
+    const remove = async () => {
+      const response = await owner.request(`/api/maps/${mapId}/systems/${leaf}`, { method: 'DELETE' });
+      expect(response.ok).toBe(true);
+    };
+    const both = { system: true, connection: true };
+    const neither = { system: false, connection: false };
+    expect(await onMap()).toEqual(both);
+
+    // Removed here with its connection while Wanderer still shows both: it stays off.
+    await remove();
+    await pull();
+    expect(await onMap()).toEqual(neither);
+
+    // Wanderer takes it off its map, and later scans it again: back, with its connection.
+    drop(systems, system);
+    drop(connections, connection);
+    await pull();
+    expect(await onMap()).toEqual(neither);
+    systems.push(system);
+    connections.push(connection);
+    await pull();
+    expect(await onMap()).toEqual(both);
+
+    // Off here for want of a connection, none of which was ever removed: its hole brings it back.
+    await remove();
+    await t.db
+      .db<{ map_tombstones: { map_id: string; kind: string } }>()
+      .deleteFrom('map_tombstones')
+      .where('map_id', '=', mapId)
+      .where('kind', '=', 'connection')
+      .execute();
+    await pull();
+    expect(await onMap()).toEqual(both);
+  }, 60_000);
+
   it("a sync's pull removes the signatures Wanderer deleted or replaced, not ones changed or deleted here", async () => {
     await allowPrivate();
     const job = await importNew(owner, { keepSyncing: { intervalMinutes: 5 } });

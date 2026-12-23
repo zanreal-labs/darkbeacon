@@ -79,6 +79,8 @@ export interface TargetState {
   signatures: SignatureDto[];
   /** When and how signatures were deleted on the map (by plan key); see `removedHere`. */
   signatureTombstones?: ReadonlyMap<string, SignatureTombstone>;
+  /** When connections were deleted on the map, by pair key; see `reconnectedSystems`. */
+  connectionTombstones?: ReadonlyMap<string, number>;
   /** Null when the caller may not see or change access rules. */
   rules: AccessRuleDto[] | null;
 }
@@ -123,6 +125,29 @@ export function systemLabelIdsFor(
   return out;
 }
 
+/**
+ * The systems Wanderer joins by a wormhole that was never removed here. One of them that is off the
+ * map is part of the chain again: it was hidden for its earlier holes (expired, removed) or before
+ * its hole came over. Where every hole of it was removed here, it stays off.
+ */
+export function reconnectedSystems(
+  plan: ImportPlan,
+  connectionTombstones: ReadonlyMap<string, number>,
+): Set<number> {
+  const shown = new Set(plan.systems.filter((s) => s.fields.visible).map((s) => s.solarSystemId));
+  return new Set(
+    plan.connections
+      .filter(
+        (c) =>
+          c.fields.type === 'wormhole' &&
+          shown.has(c.source) &&
+          shown.has(c.target) &&
+          !connectionTombstones.has(pairKey(c.source, c.target)),
+      )
+      .flatMap((c) => [c.source, c.target]),
+  );
+}
+
 export interface Assessment {
   outcome: Record<string, ImportOutcomeDto>;
   conflicts: ImportConflictDto[];
@@ -158,6 +183,7 @@ export function assess(
 
   const systems = new Map(state.systems.map((s) => [s.solarSystemId, s]));
   const visibleAfter = new Set(state.systems.filter((s) => s.visible).map((s) => s.solarSystemId));
+  const reconnected = reconnectedSystems(plan, state.connectionTombstones ?? new Map());
   for (const planned of plan.systems) {
     const link = links.get('system', planned.key);
     const current = systems.get(planned.solarSystemId);
@@ -170,6 +196,7 @@ export function assess(
         ...options,
         importedAt: link?.importedAt ?? null,
         owner: ownership(link, current ? String(current.solarSystemId) : undefined),
+        reconnected: reconnected.has(planned.solarSystemId),
       },
       systemLabelIds,
     );

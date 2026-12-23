@@ -32,6 +32,7 @@ import {
   emptyOutcomes,
   labelIdsFor,
   LinkIndex,
+  reconnectedSystems,
   systemLabelIdsFor,
   type ImportKind,
 } from './planner.js';
@@ -290,6 +291,7 @@ export class ImportRunner {
         ),
       ];
       // Outwards from what the map shows, so a new system finds the one it hangs off placed first.
+      const reconnected = reconnectedSystems(plan, await deps.target.connectionTombstones(actor, mapId));
       const ordered = merging ? outwardsFrom(plan.systems, laidOut, neighbours) : plan.systems;
       for (const planned of ordered) {
         this.check(r.id);
@@ -304,6 +306,7 @@ export class ImportRunner {
             ...options,
             importedAt: link?.importedAt ?? null,
             owner: ownership(link, current ? String(current.solarSystemId) : undefined),
+            reconnected: reconnected.has(planned.solarSystemId),
           },
           systemLabelIds,
         );
@@ -817,6 +820,17 @@ export class ImportRunner {
       await deps.links.delete(mapId, key, 'signature', link.externalId);
     }
     if (signaturesOnly) {
+      // Off both maps: when Wanderer shows the system again, that is news and it comes back here.
+      const hidden = new Set(
+        (await deps.target.systems(actor, mapId))
+          .filter((s) => !s.visible)
+          .map((s) => String(s.solarSystemId)),
+      );
+      for (const link of links.all('system')) {
+        const written = link.written as SystemWrite;
+        if (planned.system.has(link.externalId) || !hidden.has(link.localId) || !written.visible) continue;
+        await deps.links.save({ ...link, written: { ...written, visible: false } });
+      }
       await job.step(0);
       return;
     }
