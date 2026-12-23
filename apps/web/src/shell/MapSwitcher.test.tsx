@@ -26,6 +26,7 @@ const MAPS = [
   map('m2', 'PvP roams'),
   map('m3', 'Alliance chain'),
   map('h1', 'Thera', 'hub'),
+  map('h2', 'Pochven', 'hub'),
 ];
 const defaults: string[] = [];
 setupMockServer(
@@ -82,6 +83,7 @@ describe('the map switcher', () => {
       'Home chain',
       'Alliance chain',
       'TheraEVE-Scout',
+      'Pochven',
       'Open this map first',
       'Map settings',
       'All maps',

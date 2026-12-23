@@ -298,7 +298,18 @@ export class RoutingRuntime implements OnModuleInit, OnModuleDestroy {
         this.logger.warn(`hub maps: ${error instanceof Error ? error.message : String(error)}`);
       }
     };
+    let pochvenKept = false;
+    const keepPochven = async () => {
+      if (pochvenKept || !this.leadership.isLeader()) return;
+      try {
+        await this.hubMaps.ensurePochven();
+        pochvenKept = true;
+      } catch (error) {
+        this.logger.warn(`Pochven map: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    };
     const readEveScout = async () => {
+      await keepPochven();
       try {
         const changed = await this.thera.refresh();
         if (changed || !hubMapsSynced) await syncHubMaps();

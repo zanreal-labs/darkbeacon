@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { useReactFlow } from '@xyflow/react';
 import {
+  POCHVEN_MAP,
   mayPing,
   pingPlace,
   SYSTEM_NODE_CENTRE,
@@ -352,7 +353,7 @@ export function MapView({
   const canPing = !map.adminView && mayPing(role, shownMap.settings.pings, 'peacetime', isFc);
   const canStrategic = !map.adminView && mayPing(role, shownMap.settings.pings, 'strategic', isFc);
   // In-game intel channels: what they said, and reading them from this computer's chat logs.
-  const reports = useChatReports(map.id);
+  const reports = useChatReports(map.id, map.kind === 'hub');
   const freshReports = useFreshReports(reports);
   const { send: pingNow } = usePingNow(map.id);
   const myNames = useMemo(() => me.data?.characters.map((c) => c.name) ?? [], [me.data]);
@@ -886,6 +887,7 @@ export function MapView({
             pointer.current = p;
           }}
           presence={presence}
+          whole={map.kind === 'hub' && map.name === POCHVEN_MAP}
           coveredLeft={canvasCover.left}
           coveredRight={canvasCover.right}
           coveredRightBottom={canvasCover.rightBottom}

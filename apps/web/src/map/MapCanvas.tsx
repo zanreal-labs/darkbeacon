@@ -164,6 +164,8 @@ interface Props {
   coveredLeft?: number;
   /** Pixels on the right covered by the widget panel; views keep systems out from under it. */
   coveredRight?: number;
+  /** A map read as one picture (Pochven): a desktop opens on all of it, however small. */
+  whole?: boolean;
   /** The covers are measured: the first view waits for it (true when nothing covers the map). */
   coverReady?: boolean;
   /** How far down from the top the right-hand cover reaches (the widgets' column); all the way by default. */
@@ -247,6 +249,7 @@ export function MapCanvas({
   onMenu,
   coveredLeft = 0,
   coveredRight = 0,
+  whole = false,
   coverReady = true,
   coveredRightBottom = Infinity,
   onEditSystem,
@@ -562,6 +565,22 @@ export function MapCanvas({
     return true;
   }, [rf]);
 
+  const fitChain = useCallback(() => {
+    const bounds = boundsOf(rectsOf());
+    const box = canvasRef.current?.getBoundingClientRect();
+    if (!bounds || !box) return;
+    const phone = box.width < PHONE_WIDTH;
+    const viewport = fitViewport(
+      bounds,
+      box,
+      phone
+        ? phonePadding(coveredBottom)
+        : { top: 80, right: coveredRight + 48, bottom: 56, left: Math.max(72, coveredLeft + 24) },
+      { minZoom: whole && !phone ? MIN_ZOOM : FIT_MIN_ZOOM, maxZoom: phone ? DEFAULT_ZOOM : FIT_MAX_ZOOM },
+    );
+    void rf.setViewport(viewport, { duration: 250 });
+  }, [rf, rectsOf, coveredLeft, coveredRight, coveredBottom, whole]);
+
   // First view, once systems are measured and the saved view is known.
   useEffect(() => {
     if (readOnly || opened.current || !loaded || !settled || !coverReady || nodes.length === 0) return;
@@ -595,6 +614,10 @@ export function MapCanvas({
         centerOn({ x, y }, at, false);
         return;
       }
+    }
+    if (whole && !phone) {
+      fitChain();
+      return;
     }
     const bounds = boundsOf(rectsOf());
     const systems = [...state.systems.values()];
@@ -656,23 +679,9 @@ export function MapCanvas({
     visibleBox,
     reopen,
     coveredBottom,
+    whole,
+    fitChain,
   ]);
-
-  const fitChain = useCallback(() => {
-    const bounds = boundsOf(rectsOf());
-    const box = canvasRef.current?.getBoundingClientRect();
-    if (!bounds || !box) return;
-    const phone = box.width < PHONE_WIDTH;
-    const viewport = fitViewport(
-      bounds,
-      box,
-      phone
-        ? phonePadding(coveredBottom)
-        : { top: 80, right: coveredRight + 48, bottom: 56, left: Math.max(72, coveredLeft + 24) },
-      { minZoom: FIT_MIN_ZOOM, maxZoom: phone ? DEFAULT_ZOOM : FIT_MAX_ZOOM },
-    );
-    void rf.setViewport(viewport, { duration: 250 });
-  }, [rf, rectsOf, coveredLeft, coveredRight, coveredBottom]);
 
   // A public view has no saved view and no "me": visitors see the whole shared chain first.
   useEffect(() => {

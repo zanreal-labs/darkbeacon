@@ -8,16 +8,19 @@ import { useConnectionStatus, useRealtime } from '../../lib/RealtimeProvider';
 
 const reportsKey = (mapId: string) => ['intel', mapId, 'reports'] as const;
 
-/** What the map's intel channels said in the last hour, newest first, live. */
-export function useChatReports(mapId: string, enabled = true): readonly ChatReportDto[] | undefined {
+/**
+ * What the map's intel channels said in the last hour, newest first, live. A map kept for everyone
+ * (`open`) shows what the viewer's own maps heard, asked for every 30 seconds.
+ */
+export function useChatReports(mapId: string, open = false): readonly ChatReportDto[] | undefined {
   const client = useRealtime();
   const queryClient = useQueryClient();
   const status = useConnectionStatus();
   const query = useQuery({
-    enabled,
     queryKey: reportsKey(mapId),
     queryFn: () => api<ChatReportsDto>(buildPath(routes.intel.reports.path, { mapId })),
     staleTime: 30_000,
+    refetchInterval: open ? 30_000 : false,
   });
   useEffect(
     () =>
@@ -32,8 +35,8 @@ export function useChatReports(mapId: string, enabled = true): readonly ChatRepo
   );
   // What was said while the connection was down.
   useEffect(() => {
-    if (status === 'open' && enabled) void queryClient.invalidateQueries({ queryKey: reportsKey(mapId) });
-  }, [status, enabled, mapId, queryClient]);
+    if (status === 'open') void queryClient.invalidateQueries({ queryKey: reportsKey(mapId) });
+  }, [status, mapId, queryClient]);
   return query.data?.reports;
 }
 

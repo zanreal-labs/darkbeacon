@@ -13,7 +13,7 @@ import {
   type NewEvent,
   type UnitOfWork,
 } from '@darkbeacon/core';
-import { layoutRepairs, type EventPayloads, type EventType } from '@darkbeacon/shared';
+import { POCHVEN_MAP, layoutRepairs, type EventPayloads, type EventType } from '@darkbeacon/shared';
 import { eolNotices, type EolNotice } from '../domain/eol-notices.js';
 import type { MapSystem } from '../domain/map.js';
 import type {
@@ -182,8 +182,11 @@ export abstract class MappingUseCases {
    * keep their spots; what hangs off them follows them.
    */
   private async healLayout(events: EventBatch, mapId: string): Promise<void> {
+    const map = await this.ports.maps.findById(mapId);
     // A composite's own systems are laid out with everything it merges, by its merge.
-    if ((await this.ports.maps.findById(mapId))?.kind === 'composite') return;
+    if (map?.kind === 'composite') return;
+    // Pochven stands as on the in-game map.
+    if (map?.kind === 'hub' && map.name === POCHVEN_MAP) return;
     const systems = (await this.ports.systems.list(mapId))
       .filter((s) => s.visible)
       .sort((a, b) => a.createdAt - b.createdAt || a.solarSystemId - b.solarSystemId);

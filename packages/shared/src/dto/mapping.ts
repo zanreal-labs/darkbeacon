@@ -139,11 +139,13 @@ export const Slug = z
  * objects of its own that merges other maps (an alliance chain). Absent means `standard`.
  */
 /**
- * `hub`: a map the server keeps for every account, read-only, from EVE-Scout's Thera or Turnur
- * holes.
+ * `hub`: a map the server keeps for every account, read-only: EVE-Scout's Thera and Turnur holes,
+ * and Pochven.
  */
 export const MapKind = z.enum(['standard', 'composite', 'hub']);
 export type MapKind = z.infer<typeof MapKind>;
+/** The name of the hub map with all of Pochven; the other hub maps are EVE-Scout's. */
+export const POCHVEN_MAP = 'Pochven';
 
 /** Longest map description. */
 export const MAP_DESCRIPTION_MAX = 1000;

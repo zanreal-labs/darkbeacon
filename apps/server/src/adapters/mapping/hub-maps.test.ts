@@ -2,7 +2,16 @@ import { beforeEach, expect, it } from 'vitest';
 import { OPEN_MAP_OWNER } from '@darkbeacon/core';
 import { describeEachDialect } from '@darkbeacon/db/testing';
 import type { TheraConnectionDto } from '@darkbeacon/shared';
-import { EVE_SCOUT_ACTOR, HubMapUseCases, MapUseCases } from '@darkbeacon/mapping';
+import {
+  ChainImportUseCases,
+  EVE_SCOUT_ACTOR,
+  HubMapUseCases,
+  MapUseCases,
+  POCHVEN_ACTOR,
+  POCHVEN_SYSTEMS,
+  POCHVEN_UNIT,
+} from '@darkbeacon/mapping';
+import { loadUniverseData } from '@darkbeacon/sde';
 import { fixtureUniverse, mappingTestPorts, SYSTEMS } from './testing.js';
 
 const THERA = 31000005;
@@ -129,5 +138,34 @@ describeEachDialect('hub maps', (t) => {
     ]);
     // Turnur's hole left the feed too.
     expect(await visible(turnur)).toEqual([TURNUR]);
+  });
+
+  it('keeps the whole of Pochven, joined by its stargates, as the in-game map draws it', async () => {
+    const pochven = loadUniverseData().systems.filter((s) => s.whClass === 25);
+    expect(POCHVEN_SYSTEMS.map(([id]) => id).sort()).toEqual(pochven.map((s) => s.id).sort());
+    env.ports.universe = fixtureUniverse({}, [...HUBS, ...pochven]);
+    // The map grants the system its role once it exists.
+    env.ports.access = { roleOf: async () => 'admin', mapsFor: async () => [] };
+    const mapId = await hubs.ensurePochven();
+
+    const spots = async () =>
+      new Map((await env.ports.systems.list(mapId)).map((s) => [s.solarSystemId, s.position]));
+    const drawn = new Map(
+      POCHVEN_SYSTEMS.map(([id, x, y]) => [id, { x: x * POCHVEN_UNIT, y: y * POCHVEN_UNIT }]),
+    );
+    expect(await spots()).toEqual(drawn);
+    const connections = await env.ports.connections.list(mapId);
+    expect(connections).toHaveLength(pochven.reduce((n, s) => n + s.gates.length, 0) / 2);
+    expect(connections.every((c) => c.type === 'gate')).toBe(true);
+
+    // Again: the same map, nothing written, nothing laid out anew.
+    const before = (await env.ports.maps.findById(mapId))!;
+    expect(await hubs.ensurePochven()).toBe(mapId);
+    expect(before).toMatchObject({ slug: 'pochven', kind: 'hub', ownerAccountId: OPEN_MAP_OWNER });
+    const again = await new ChainImportUseCases(env.ports).putSystem(POCHVEN_ACTOR, mapId, 30001372, {
+      visible: true,
+    });
+    expect(again.outcome).toBe('unchanged');
+    expect(await spots()).toEqual(drawn);
   });
 });

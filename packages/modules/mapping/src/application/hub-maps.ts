@@ -1,6 +1,11 @@
 import { OPEN_MAP_OWNER, newId, type Actor } from '@darkbeacon/core';
-import { DEFAULT_SYSTEM_LABELS, DEFAULT_TAGS, type TheraConnectionDto } from '@darkbeacon/shared';
-import { HUB_MAPS, planHubMap, type HubMapKey } from '../domain/hub-maps.js';
+import {
+  DEFAULT_SYSTEM_LABELS,
+  DEFAULT_TAGS,
+  POCHVEN_MAP,
+  type TheraConnectionDto,
+} from '@darkbeacon/shared';
+import { HUB_MAPS, POCHVEN_SYSTEMS, POCHVEN_UNIT, planHubMap, type HubMapKey } from '../domain/hub-maps.js';
 import type { ChainMap } from '../domain/map.js';
 import { pairKey, signatureKey } from '../domain/stamps.js';
 import { MappingUseCases } from './base.js';
@@ -10,6 +15,9 @@ import { SystemUseCases } from './systems.js';
 
 /** Who writes the hub maps: Darkbeacon itself, from EVE-Scout's feed. */
 export const EVE_SCOUT_ACTOR: Actor = { kind: 'system', id: 'eve-scout' };
+
+/** Who writes the Pochven map: Darkbeacon itself. */
+export const POCHVEN_ACTOR: Actor = { kind: 'system', id: 'pochven' };
 
 /** What one pass changed on a hub map. */
 export interface HubMapSyncResult {
@@ -26,13 +34,41 @@ export interface HubMapSyncResult {
 export class HubMapUseCases extends MappingUseCases {
   /** The hub maps, created when missing; by hub. */
   async ensure(): Promise<Map<HubMapKey, string>> {
-    const kept = await this.ports.maps.listOwnedBy(OPEN_MAP_OWNER);
     const ids = new Map<HubMapKey, string>();
-    for (const { hub, name } of HUB_MAPS) {
-      const found = kept.find((m) => m.kind === 'hub' && m.name === name);
-      ids.set(hub, found?.id ?? (await this.create(name)));
-    }
+    for (const { hub, name } of HUB_MAPS)
+      ids.set(
+        hub,
+        await this.kept(
+          EVE_SCOUT_ACTOR,
+          name,
+          `The holes EVE-Scout lists from ${name}, kept by Darkbeacon for everyone (read-only).`,
+        ),
+      );
     return ids;
+  }
+
+  /**
+   * The Pochven map every account sees (read-only): its 27 systems where the in-game map has them,
+   * joined by their stargates. Nothing on it changes by itself, so once a start is enough.
+   */
+  async ensurePochven(): Promise<string> {
+    const { universe } = this.ports;
+    const imports = new ChainImportUseCases(this.ports);
+    const mapId = await this.kept(
+      POCHVEN_ACTOR,
+      POCHVEN_MAP,
+      'Pochven as the in-game map shows it, kept by Darkbeacon for everyone (read-only).',
+    );
+    for (const [id, x, y] of POCHVEN_SYSTEMS)
+      await imports.putSystem(POCHVEN_ACTOR, mapId, id, {
+        visible: true,
+        position: { x: x * POCHVEN_UNIT, y: y * POCHVEN_UNIT },
+      });
+    for (const [i, [source]] of POCHVEN_SYSTEMS.entries())
+      for (const [target] of POCHVEN_SYSTEMS.slice(i + 1))
+        if (universe.gateLinked(source, target))
+          await imports.putConnection(POCHVEN_ACTOR, mapId, { source, target }, { type: 'gate' });
+    return mapId;
   }
 
   /**
@@ -113,13 +149,20 @@ export class HubMapUseCases extends MappingUseCases {
     return changed;
   }
 
-  private async create(name: string): Promise<string> {
+  /** The open map of that name, created when missing. */
+  private async kept(actor: Actor, name: string, description: string): Promise<string> {
+    const maps = await this.ports.maps.listOwnedBy(OPEN_MAP_OWNER);
+    const found = maps.find((m) => m.kind === 'hub' && m.name === name);
+    return found?.id ?? (await this.create(actor, name, description));
+  }
+
+  private async create(actor: Actor, name: string, description: string): Promise<string> {
     const now = this.ports.clock.now();
     const map: ChainMap = {
       id: newId(),
       slug: await this.freeSlug(name.toLowerCase()),
       name,
-      description: `The holes EVE-Scout lists from ${name}, kept by Darkbeacon for everyone (read-only).`,
+      description,
       kind: 'hub',
       ownerAccountId: OPEN_MAP_OWNER,
       settings: { scopes: ['wormhole'] },
@@ -128,7 +171,7 @@ export class HubMapUseCases extends MappingUseCases {
       createdAt: now,
       updatedAt: now,
     };
-    return this.write(EVE_SCOUT_ACTOR, map.id, async (events) => {
+    return this.write(actor, map.id, async (events) => {
       await this.ports.maps.insert(map);
       events.add('map.created', map);
       return map.id;

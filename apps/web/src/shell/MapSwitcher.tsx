@@ -3,7 +3,7 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, ChevronsUpDown, LayoutList, Plus, Search, Settings, Star, StarOff } from 'lucide-react';
-import type { MapDto, MapSummaryDto, MeDto } from '@darkbeacon/shared';
+import { POCHVEN_MAP, type MapDto, type MapSummaryDto, type MeDto } from '@darkbeacon/shared';
 import { mapSettingsSections } from '../lib/map-settings';
 import { orderedMaps, useCachedData, useEnsureMaps, useSetDefaultMap } from '../lib/maps';
 import { mapPermissions } from '../lib/roles';
@@ -73,7 +73,7 @@ export function MapSwitcher({ slug }: { slug: string }) {
   const q = query.trim().toLowerCase();
   const matches = (label: string) => q === '' || label.toLowerCase().includes(q);
   const all = maps ?? [];
-  // The hub maps (Thera, Turnur) are always there, after the maps opened recently.
+  // The hub maps (Thera, Turnur, Pochven) are always there, after the maps opened recently.
   const own = orderedMaps(
     all.filter((m) => m.kind !== 'hub' && matches(m.name)),
     me?.account.recentMapIds,
@@ -113,7 +113,10 @@ export function MapSwitcher({ slug }: { slug: string }) {
     { key: 'all', label: 'All maps', icon: <LayoutList />, action: true, run: () => router.push('/maps') },
     { key: 'new', label: 'New map', icon: <Plus />, action: true, run: () => setCreating(true) },
   );
-  const mapRows = [...own.map((m) => mapRow(m)), ...hubs.map((m) => mapRow(m, 'EVE-Scout'))];
+  const mapRows = [
+    ...own.map((m) => mapRow(m)),
+    ...hubs.map((m) => mapRow(m, m.name === POCHVEN_MAP ? undefined : 'EVE-Scout')),
+  ];
   const actionRows = actions.filter((a) => matches(a.label));
   const rows = [...mapRows, ...actionRows];
   const at = Math.min(active, Math.max(rows.length - 1, 0));

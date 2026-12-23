@@ -12,6 +12,45 @@ export const HUB_MAPS = [
   { hub: 'thera', name: 'Thera', solarSystemId: 31000005 },
   { hub: 'turnur', name: 'Turnur', solarSystemId: 30002086 },
 ] as const;
+/**
+ * Pochven as the in-game map draws it, one unit a step: each system's `position2D` in EVE's static
+ * data (mapSolarSystems.jsonl), from the triangle's top left corner, y pointing down.
+ */
+export const POCHVEN_SYSTEMS: ReadonlyArray<readonly [solarSystemId: number, x: number, y: number]> = [
+  // Krai Perun
+  [30001372, 9, 0], // Kino
+  [30000157, 8, 1], // Otela
+  [30001445, 10, 1], // Nalvula
+  [30005005, 7, 2], // Ignebaener
+  [30002737, 11, 2], // Konola
+  [30031392, 6, 3], // Komo
+  [30002079, 12, 3], // Krirald
+  [30010141, 5, 4], // Sakenta
+  [30000192, 13, 4], // Otanuomi
+  // Krai Veles
+  [30001381, 4, 5], // Arvasaras
+  [30002797, 3, 6], // Kaunokka
+  [30045329, 2, 7], // Ichoriya
+  [30003046, 1, 8], // Angymonne
+  [30002702, 0, 9], // Archee
+  [30005029, 2, 9], // Vale
+  [30002652, 4, 9], // Ala
+  [30000206, 6, 9], // Wirashoda
+  [30020141, 8, 9], // Senda
+  // Krai Svarog
+  [30040141, 14, 5], // Urhinichi
+  [30001413, 15, 6], // Nani
+  [30002411, 16, 7], // Skarkon
+  [30003495, 17, 8], // Raravoss
+  [30045328, 10, 9], // Ahtila
+  [30000021, 12, 9], // Kuharah
+  [30002770, 14, 9], // Tunudan
+  [30002225, 16, 9], // Harva
+  [30003504, 18, 9], // Niarja
+];
+/** Pixels a unit, the same both ways: the closest at which no two nodes touch (six grid cells). */
+export const POCHVEN_UNIT = 144;
+
 export type HubMapKey = (typeof HUB_MAPS)[number]['hub'];
 
 /** A hole is end of life under four hours. */

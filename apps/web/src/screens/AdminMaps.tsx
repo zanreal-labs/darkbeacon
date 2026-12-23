@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Map as MapIcon, MoreHorizontal, RotateCcw, Search, Trash2, UserRound } from 'lucide-react';
-import { buildPath, routes, type AdminMapDto, type MapDto } from '@darkbeacon/shared';
+import { POCHVEN_MAP, buildPath, routes, type AdminMapDto, type MapDto } from '@darkbeacon/shared';
 import { AccountPicker, type AccountOption } from '../components/pickers';
 import { api, ApiError } from '../lib/api';
 import { mapsKey } from '../lib/session-keys';
@@ -145,7 +145,7 @@ export function AdminMapsTab() {
                     {m.name}
                     <span className={`${styles.version} mono`}>{m.slug}</span>
                     {m.kind === 'composite' && <Badge variant="outline">Composite</Badge>}
-                    {m.kind === 'hub' && <Badge variant="outline">EVE-Scout</Badge>}
+                    {m.kind === 'hub' && m.name !== POCHVEN_MAP && <Badge variant="outline">EVE-Scout</Badge>}
                     {m.deletedAt !== null && (
                       <Badge tone="danger" dot>
                         Deleted {relativeTime(m.deletedAt)}
