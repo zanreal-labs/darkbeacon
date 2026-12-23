@@ -32,6 +32,8 @@ Every rule is a yes/no check. `docs/design.md` has the reasoning; where they dis
 ## 1. Scope of a change
 
 - Change only what was asked. Anything else you notice goes in the report, not in the diff.
+- The owner's message and screenshots win over this file. An example they send is the specification:
+  list what is on it, build that, and compare point by point before reporting.
 - A reported defect is a class: fix every instance in apps/web in the same change (grep for it).
 - Never add a line to a guard baseline to get a change through. Baselines only shrink.
 
