@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import {
@@ -1067,6 +1067,85 @@ describe('JumpPage', () => {
       await user.click(await screen.findByRole('menuitem', { name: 'Bram Holt' }));
       await waitFor(() => expect(sent).toHaveLength(6));
       expect(sent.slice(4).every((w) => w.characterId === ALT)).toBe(true);
+    });
+  });
+
+  describe('the right-click menu of a system', () => {
+    const ALT = 3_900_000_002;
+    const sent: Array<{ characterId: number } & WaypointRequest> = [];
+    const character = (id: number, name: string, canSetWaypoints = true): CharacterDto => ({
+      ...meFixture().characters[0]!,
+      id,
+      name,
+      canSetWaypoints,
+    });
+    /** The planner with Ami in the middle of the map's free part, where a right click finds it. */
+    const openMenu = async (...characters: CharacterDto[]) => {
+      sent.length = 0;
+      vi.stubGlobal('matchMedia', (media: string) => ({
+        matches: media.includes('reduced-motion'),
+        media,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1200, 800));
+      server.use(
+        http.get(routes.accounts.me.path, () => HttpResponse.json({ ...meFixture(), characters })),
+        http.get(routes.routing.stations.path, () => HttpResponse.json([])),
+        http.get(routes.characters.myTracking.path, () =>
+          HttpResponse.json({
+            characters: characters.map((c) => ({
+              characterId: c.id,
+              solarSystemId: 30002647,
+              shipTypeId: null,
+              shipName: null,
+              online: true,
+              docked: false,
+              updatedAt: 0,
+              trackedOn: [],
+            })),
+            maps: [],
+          } satisfies MyTrackingDto),
+        ),
+        http.post(routes.routing.waypoint.path, async ({ request, params }) => {
+          sent.push({
+            characterId: Number(params.characterId),
+            ...((await request.json()) as WaypointRequest),
+          });
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+      const user = userEvent.setup();
+      renderPage();
+      const map = await screen.findByRole('img', { name: /^Star map/ });
+      await user.type(screen.getByRole('combobox', { name: 'Find a system on the map' }), 'Ami');
+      await user.click(await screen.findByRole('option', { name: /Ami/ }));
+      // The map moves there on the next frame (at once: reduced motion).
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      fireEvent.contextMenu(map, { clientX: 600, clientY: 400 });
+      return { user, menu: await screen.findByRole('menu', { name: 'Ami' }) };
+    };
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+
+    it('sets the in-game destination for the character picked', async () => {
+      const { user, menu } = await openMenu(character(AYLA, 'Ayla Vex'), character(ALT, 'Bram Holt'));
+      await user.click(within(menu).getByRole('menuitem', { name: 'Set destination' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Bram Holt' }));
+      await waitFor(() =>
+        expect(sent).toEqual([{ characterId: ALT, solarSystemId: 30005035, mode: 'destination' }]),
+      );
+      expect(await screen.findByText('Destination set to Ami')).toBeTruthy();
+      expect(screen.queryByRole('menu')).toBeNull();
+    });
+
+    it('says so when no character may have a route set', async () => {
+      const { menu } = await openMenu(character(AYLA, 'Ayla Vex', false));
+      expect(within(menu).getByText('No character may have a route set')).toBeTruthy();
+      expect(within(menu).queryByRole('menuitem')).toBeNull();
     });
   });
 
