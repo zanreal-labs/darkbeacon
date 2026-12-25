@@ -51,6 +51,7 @@ import { holeMarks, holesFor, useEveScout } from '../jump/holes';
 import { PinnedRoutes } from '../jump/PinnedRoutes';
 import { MapSearch } from '../jump/MapSearch';
 import { SystemCard } from '../jump/SystemCard';
+import { SystemMenu } from '../jump/SystemMenu';
 import {
   buildStarModel,
   distanceLy,
@@ -273,6 +274,9 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
   };
   const [hover, setHover] = useState<Pinned | null>(null);
   const [pinned, setPinned] = useState<Pinned | null>(null);
+  // The system right-clicked (on touch, held) and where in the window its menu opens.
+  const [menu, setMenu] = useState<Pinned | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
   const [activeLeg, setActiveLeg] = useState<number | null>(null);
   // A route system clicked in the panel: the map shows the range of a jump from it (on that route).
   const [rangeOn, setRangeOn] = useState<{ legs: unknown; at: number } | null>(null);
@@ -890,7 +894,9 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
     if (fleet) query.set('fleet', fleet);
     return `${window.location.origin}/jump?${query.toString().replace(/%2C/g, ',')}`;
   };
-  const card = phone ? (pinned ?? hover) : hover && hover.system !== pinned?.system ? hover : null;
+  // One popup at a time: no preview by the pointer while a system's menu is open.
+  const preview = menu ? null : hover;
+  const card = phone ? (pinned ?? preview) : preview && preview.system !== pinned?.system ? preview : null;
   const cardProps = (system: number) => ({
     model,
     system,
@@ -949,6 +955,10 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
         insets={insets}
         onHover={(system, at) => setHover(system === null || at === null ? null : { system, at })}
         onPick={(system, at) => setPinned(system === null ? null : { system, at })}
+        onMenu={(system, at) => {
+          setHover(null);
+          setMenu({ system, at });
+        }}
         onPickAlternative={(k) => {
           const n = others[k];
           if (n !== undefined) chooseRoute(n);
@@ -986,6 +996,15 @@ function Planner({ meta, model, chain }: { meta: JumpMetaDto; model: StarModel; 
         </div>
       )}
       {phone && marks.routes.length > 0 && <div className={styles.mapTopPhone}>{pinnedRoutes}</div>}
+      {menu && (
+        <SystemMenu
+          key={menu.system}
+          system={{ solarSystemId: model.ids[menu.system]!, name: model.names[menu.system]! }}
+          x={menu.at.x}
+          y={menu.at.y}
+          onClose={closeMenu}
+        />
+      )}
       {card && <SystemCard {...cardProps(card.system)} at={card.at} pinned={phone && pinned !== null} />}
       {docked && <SystemCard {...cardProps(pinned.system)} at={pinned.at} pinned docked />}
       {!liveSheetOpen && (

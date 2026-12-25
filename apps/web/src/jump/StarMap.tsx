@@ -13,6 +13,7 @@ import {
   type View,
 } from './draw';
 import { systemAt, type StarModel } from './model';
+import { LONG_PRESS_MS } from '../map/signatures/longPress';
 import styles from './jump.module.css';
 
 export interface StarMapHandle {
@@ -31,6 +32,8 @@ export interface StarMapProps {
   onHover(system: number | null, at: { x: number; y: number } | null): void;
   /** A click (or tap) on a system, or on empty space (null). */
   onPick(system: number | null, at: { x: number; y: number }): void;
+  /** A right click (or a long press) on a system, at this point of the window. */
+  onMenu?(system: number, at: { x: number; y: number }): void;
   /** A click on one of the other routes drawn faintly (its index in `overlay.alternatives`). */
   onPickAlternative?(index: number): void;
   ref?: Ref<StarMapHandle>;
@@ -73,7 +76,16 @@ function isDark(color: string): boolean {
  * The star map: all of known space on a 2D canvas, panned by dragging, zoomed by the wheel or a
  * pinch. It redraws only when something changed, one frame at a time.
  */
-export function StarMap({ model, overlay, insets, onHover, onPick, onPickAlternative, ref }: StarMapProps) {
+export function StarMap({
+  model,
+  overlay,
+  insets,
+  onHover,
+  onPick,
+  onMenu,
+  onPickAlternative,
+  ref,
+}: StarMapProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const view = useRef<View>({ scale: 6, cx: 0, cy: 0, width: 0, height: 0 });
@@ -82,9 +94,9 @@ export function StarMap({ model, overlay, insets, onHover, onPick, onPickAlterna
   const frame = useRef(0);
   const flight = useRef(0);
   const insetsRef = useRef(insets);
-  const callbacks = useRef({ onHover, onPick, onPickAlternative });
+  const callbacks = useRef({ onHover, onPick, onMenu, onPickAlternative });
   useEffect(() => {
-    callbacks.current = { onHover, onPick, onPickAlternative };
+    callbacks.current = { onHover, onPick, onMenu, onPickAlternative };
     insetsRef.current = insets;
   });
 
@@ -230,7 +242,8 @@ export function StarMap({ model, overlay, insets, onHover, onPick, onPickAlterna
     };
   }, [fitted, model, schedule]);
 
-  // Pointer: drag to pan, pinch or wheel to zoom, click to pick, hover to preview.
+  // Pointer: drag to pan, pinch or wheel to zoom, click to pick, right click or a long press for
+  // the menu, hover to preview.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -238,6 +251,7 @@ export function StarMap({ model, overlay, insets, onHover, onPick, onPickAlterna
     let moved = false;
     let downAt: { x: number; y: number } | null = null;
     let pinch: { distance: number; scale: number } | null = null;
+    let press: ReturnType<typeof setTimeout> | undefined;
 
     const local = (e: { clientX: number; clientY: number }) => {
       const rect = canvas.getBoundingClientRect();
@@ -263,8 +277,19 @@ export function StarMap({ model, overlay, insets, onHover, onPick, onPickAlterna
       schedule();
     };
 
+    /** Opens the menu of the system there; the press that asked for it does nothing more. */
+    const menuAt = (e: { clientX: number; clientY: number }) => {
+      const i = hit(local(e));
+      if (i === null || !callbacks.current.onMenu) return false;
+      pointers.clear();
+      downAt = null;
+      callbacks.current.onMenu(i, { x: e.clientX, y: e.clientY });
+      return true;
+    };
+
     const down = (e: PointerEvent) => {
       if (e.button !== 0) return;
+      clearTimeout(press);
       cancelAnimationFrame(flight.current);
       canvas.setPointerCapture(e.pointerId);
       const p = local(e);
@@ -272,6 +297,10 @@ export function StarMap({ model, overlay, insets, onHover, onPick, onPickAlterna
       if (pointers.size === 1) {
         moved = false;
         downAt = p;
+        if (e.pointerType === 'touch') {
+          const { clientX, clientY } = e;
+          press = setTimeout(() => menuAt({ clientX, clientY }), LONG_PRESS_MS);
+        }
       } else if (pointers.size === 2) {
         const [a, b] = [...pointers.values()];
         pinch = { distance: Math.hypot(a!.x - b!.x, a!.y - b!.y), scale: view.current.scale };
@@ -299,6 +328,7 @@ export function StarMap({ model, overlay, insets, onHover, onPick, onPickAlterna
         return;
       }
       if (downAt && !moved && Math.hypot(p.x - downAt.x, p.y - downAt.y) < 5) return;
+      clearTimeout(press);
       if (!moved) callbacks.current.onHover(null, null);
       moved = true;
       canvas.style.cursor = 'grabbing';
@@ -307,6 +337,7 @@ export function StarMap({ model, overlay, insets, onHover, onPick, onPickAlterna
       schedule();
     };
     const up = (e: PointerEvent) => {
+      clearTimeout(press);
       const p = local(e);
       const was = pointers.delete(e.pointerId);
       if (pointers.size < 2) pinch = null;
@@ -329,8 +360,9 @@ export function StarMap({ model, overlay, insets, onHover, onPick, onPickAlterna
     };
     const context = (e: MouseEvent) => {
       e.preventDefault();
-      const p = local(e);
-      callbacks.current.onPick(hit(p), p);
+      // Android sends this for a long press too, which the press's own timer answers.
+      if ((e as PointerEvent).pointerType === 'touch') return;
+      if (!menuAt(e)) callbacks.current.onPick(null, local(e));
     };
     const leave = () => callbacks.current.onHover(null, null);
 
@@ -342,6 +374,7 @@ export function StarMap({ model, overlay, insets, onHover, onPick, onPickAlterna
     canvas.addEventListener('wheel', wheel, { passive: false });
     canvas.addEventListener('contextmenu', context);
     return () => {
+      clearTimeout(press);
       canvas.removeEventListener('pointerdown', down);
       canvas.removeEventListener('pointermove', move);
       canvas.removeEventListener('pointerup', up);
