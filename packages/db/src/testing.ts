@@ -51,26 +51,43 @@ export async function createTestDatabase(dialect: Dialect): Promise<TestDatabase
   const schema = `${TEST_SCHEMA_PREFIX}${randomUUID().replaceAll('-', '').slice(0, 20)}`;
   const db = await createDatabase({ url, schema, poolSize: 4 });
   await db.migrate();
-  // Schemas are dropped by `dropTestSchemas` after the run: dropping one while another worker
-  // introspects the catalog makes that worker fail.
-  return { db, dispose: () => db.close() };
+  return {
+    db,
+    // Migrating reads the whole catalog, so a schema left behind slows down every later test. No
+    // other worker reads this catalog meanwhile: each has its own database.
+    dispose: async () => {
+      await db.close();
+      await query(url, (client) => client.query(`drop schema if exists "${schema}" cascade`));
+    },
+  };
 }
 
 const TEST_SCHEMA_PREFIX = 't_';
 
-/** Drops every test schema. Run from a vitest globalSetup before and after the whole run. */
-export async function dropTestSchemas(url = process.env.TEST_DATABASE_URL): Promise<void> {
-  if (!url) return;
+async function query(url: string, work: (client: pg.Client) => Promise<unknown>): Promise<void> {
   const client = new pg.Client({ connectionString: url });
   await client.connect();
   try {
-    const { rows } = await client.query<{ nspname: string }>(
-      `select nspname from pg_namespace where nspname like '${TEST_SCHEMA_PREFIX}%'`,
-    );
-    for (const { nspname } of rows) await client.query(`drop schema if exists "${nspname}" cascade`);
+    await work(client);
   } finally {
     await client.end();
   }
+}
+
+/** Drops the databases of the vitest workers and, with `create`, makes empty ones. */
+export async function resetWorkerDatabases(
+  workers: number,
+  { create }: { create: boolean },
+  url = process.env.TEST_DATABASE_URL,
+): Promise<void> {
+  if (!url) return;
+  await query(url, async (client) => {
+    for (let worker = 1; worker <= workers; worker++) {
+      const name = `${new URL(url).pathname.slice(1)}_test_${worker}`;
+      await client.query(`drop database if exists "${name}" with (force)`);
+      if (create) await client.query(`create database "${name}"`);
+    }
+  });
 }
 
 export interface DbTestContext {

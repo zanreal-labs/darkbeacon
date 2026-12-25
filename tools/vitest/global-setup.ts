@@ -1,10 +1,9 @@
-import { dropTestSchemas } from '@darkbeacon/db/testing';
+import type { TestProject } from 'vitest/node';
+import { resetWorkerDatabases } from '@darkbeacon/db/testing';
 
-// Removes Postgres test schemas left by this or an earlier run.
-export async function setup(): Promise<void> {
-  await dropTestSchemas();
-}
-
-export async function teardown(): Promise<void> {
-  await dropTestSchemas();
+// One Postgres database per worker (worker-database.ts points each worker at its own).
+export async function setup({ config }: TestProject): Promise<() => Promise<void>> {
+  const workers = Number(config.maxWorkers);
+  await resetWorkerDatabases(workers, { create: true });
+  return () => resetWorkerDatabases(workers, { create: false });
 }
