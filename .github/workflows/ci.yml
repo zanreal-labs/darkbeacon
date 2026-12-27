@@ -2,6 +2,7 @@
 #
 # - Pull requests: lint, typecheck and tests, and an image build for both architectures (not pushed).
 # - main: the same, then pushes ghcr.io/zanreal-labs/darkbeacon:edge and :sha-<commit>.
+#   Once the checks pass it also deploys to app.darkbeacon.space.
 # - A tag vX.Y.Z: pushes :X.Y.Z, :X.Y, :X and :latest (a pre-release tag like v1.0.0-rc.1 gets only its own).
 #
 # Each architecture builds on its own native runner (no emulation: better-sqlite3 compiles natively);
@@ -52,6 +53,18 @@ jobs:
       - name: Stop Postgres
         if: always()
         run: docker compose -p ci -f docker-compose.dev.yml down -v
+
+  # app.darkbeacon.space follows main. The script on mothership takes no input: it deploys the head of
+  # main (blue/green, the old version stays when the new one is not healthy) once its check above is
+  # green. The runner's user may run that one script and nothing else.
+  deploy:
+    name: Deploy to app.darkbeacon.space
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, darkbeacon]
+    timeout-minutes: 40
+    steps:
+      - run: sudo -n -u debian /opt/darkbeacon/deploy-main.sh
 
   image:
     name: Image (${{ matrix.arch }})
